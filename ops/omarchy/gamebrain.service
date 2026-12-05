@@ -13,6 +13,9 @@ Environment=GAMEBRAIN_STUDIO_KEY_FILE=%d/studio-key
 UnsetEnvironment=GAMEBRAIN_STUDIO_KEY
 StateDirectory=gamebrain
 StateDirectoryMode=0700
+RuntimeDirectory=gamebrain
+RuntimeDirectoryMode=0700
+Environment=GAMEBRAIN_DESKTOP_RUNTIME=%t/gamebrain
 UMask=0077
 ExecStart=/usr/bin/env "${GAMEBRAIN_NODE}" "${GAMEBRAIN_ENTRYPOINT}"
 Restart=on-failure

@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { renameSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
@@ -998,8 +999,23 @@ async function start() {
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
+    const listeningPort = server.address().port;
+    const desktopRuntime = process.env.GAMEBRAIN_DESKTOP_RUNTIME;
+    if (desktopRuntime) {
+      try {
+        const marker = join(desktopRuntime, 'studio.ready');
+        const pending = `${marker}.${process.pid}`;
+        writeFileSync(pending, `${process.pid} ${listeningPort}\n`, { mode: 0o600 });
+        renameSync(pending, marker);
+      } catch (error) {
+        console.error('GameBrain could not record desktop readiness:', error.message);
+        process.exitCode = 1;
+        server.close();
+        return;
+      }
+    }
     worker.start();
-    console.log(`GameBrain is running at http://127.0.0.1:${server.address().port}`);
+    console.log(`GameBrain is running at http://127.0.0.1:${listeningPort}`);
     if (suppliedKey === undefined) console.log(`Studio access key: ${accessKey}`);
   });
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
