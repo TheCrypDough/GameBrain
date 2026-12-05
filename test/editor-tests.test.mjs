@@ -4,12 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { createEditorTestRunner, evaluateUnityReport, evaluateUnrealReport } from '../src/editor-tests.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createPortableEngineRunner } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { sourceChangeProposal } from '../src/source-changes.mjs';
 import { readSelected } from '../src/source-files.mjs';
@@ -159,7 +160,7 @@ test('runs documented editor commands through missions and privately attaches th
   assert.ok(commands[3].args[0].endsWith('Project Sample.uproject'));
 });
 
-test('approved Unity and Unreal repairs preserve the project and replay the pinned suite', async t => {
+test('Unity and Unreal repairs replay the pinned suite and package the passing source', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain editor repair-')));
   const state = join(root, 'studio');
   const outputRoot = join(state, 'editor-tests');
@@ -175,6 +176,56 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
     writeFile(join(engineRoot, 'Build', 'Build.version'), '{"MajorVersion":5,"MinorVersion":9,"PatchVersion":1}')
   ]);
   const sourceNames = { unity: 'Assets/Relay.cs', unreal: 'Source/Relay.cpp' };
+  const windows = process.platform === 'win32';
+  const desktopHost = windows || process.platform === 'linux';
+  const uat = join(engineRoot, 'Build', 'BatchFiles', windows ? 'RunUAT.bat' : 'RunUAT.sh');
+  await mkdir(dirname(uat), { recursive: true });
+  await writeFile(uat, 'Automation Tool stub', { mode: 0o755 });
+  const buildCalls = [];
+  const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, studioState: state, outputRoot: join(state, 'portable-packages'),
+    unityEditor: unityPath, unrealEditor: unrealPath,
+    async execute(file, args, options) {
+      if (args[0] === '-version') return { stdout: '6000.3.8f1', stderr: '' };
+      const engine = file === unityPath ? 'unity' : 'unreal';
+      const project = options.cwd;
+      const source = await readFile(join(project, sourceNames[engine]), 'utf8');
+      assert.equal(source, 'int pulses = 4;\n');
+      buildCalls.push(engine);
+      const binary = Buffer.alloc(72);
+      if (windows) {
+        binary.write('MZ');
+        binary.writeUInt32LE(64, 0x3c);
+        binary.write('PE\0\0', 64);
+        binary.writeUInt16LE(0x8664, 68);
+      } else {
+        binary.writeUInt32BE(0x7f454c46);
+        binary[4] = 2;
+        binary[5] = 1;
+        binary.writeUInt16LE(0x3e, 18);
+      }
+      if (engine === 'unity') {
+        const launcher = args[args.indexOf(windows ? '-buildWindows64Player' : '-buildLinux64Player') + 1];
+        const output = dirname(launcher);
+        await writeFile(launcher, binary, { mode: 0o755 });
+        await writeFile(join(output, windows ? 'UnityPlayer.dll' : 'UnityPlayer.so'), binary);
+        await mkdir(join(output, 'Game_Data'));
+        await writeFile(join(output, 'Game_Data', 'scene'), source);
+      } else {
+        assert.equal(await readFile(join(project, 'GamePlugins', 'Local', 'fixture.txt'), 'utf8'), 'Pinned dependency.');
+        const command = options.windowsVerbatimArguments ? [...args.at(-1).matchAll(/"([^"]+)"/gu)].map(([, value]) => value) : args;
+        assert.ok(command.includes('BuildCookRun'));
+        const output = command.find(arg => arg.startsWith('-archivedirectory=')).slice(18);
+        await mkdir(join(output, 'Relay', 'Content', 'Paks'), { recursive: true });
+        await writeFile(join(output, 'Relay', 'Content', 'Paks', 'Relay.pak'), source);
+        if (windows) await writeFile(join(output, 'Relay.exe'), binary);
+        else {
+          await mkdir(join(output, 'Relay', 'Binaries', 'Linux'), { recursive: true });
+          await writeFile(join(output, 'Relay', 'Binaries', 'Linux', 'Relay-Linux-Shipping'), binary, { mode: 0o755 });
+          await writeFile(join(output, 'Relay.sh'), '#!/bin/sh\nexec "./Relay/Binaries/Linux/Relay-Linux-Shipping" "$@"\n', { mode: 0o755 });
+        }
+      }
+      return { stdout: '', stderr: '' };
+    } });
   const stagedCompiles = new Set();
   const alteredSuites = new Set();
   const fixture = join(root, 'report.mjs');
@@ -236,7 +287,7 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
       return { files: [selected.file], question, model: 'source-fixture', digest: 'f'.repeat(64), proposeChange: true };
     }
   };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'editor-repair-fixture-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -249,8 +300,8 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   let cookie = '';
-  const send = (path, fields) => fetch(origin + path, { method: fields ? 'POST' : 'GET',
-    body: fields && new URLSearchParams(fields), headers: { Origin: origin, Cookie: cookie }, redirect: 'manual' });
+  const send = (path, fields, authorized = true) => fetch(origin + path, { method: fields ? 'POST' : 'GET',
+    body: fields && new URLSearchParams(fields), headers: { Origin: origin, Cookie: authorized ? cookie : '' }, redirect: 'manual' });
   const post = async (path, fields) => {
     const response = await send(path, fields);
     assert.equal(response.status, 303, await response.text());
@@ -267,6 +318,8 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
     await mkdir(join(workspace, source.split('/')[0]), { recursive: true });
     if (engine === 'unity') {
       await mkdir(join(workspace, 'ProjectSettings'));
+      await mkdir(join(workspace, 'Packages'));
+      await writeFile(join(workspace, 'Packages', 'manifest.json'), '{"dependencies":{}}');
       await writeFile(join(workspace, 'ProjectSettings', 'ProjectVersion.txt'), 'm_EditorVersion: 6000.3.8f1\n');
     } else {
       await writeFile(join(workspace, 'Relay.uproject'), '{"EngineAssociation":"5.9"}');
@@ -340,5 +393,81 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
     await post(route + '/revisions', { label: 'Review staged check', destination: 'store', url: 'https://example.test/game',
       notes: 'Private test evidence.', editorTestId: passing.id });
     assert.match(await (await send(route)).text(), /Tested staged replacement/u);
+    if (!desktopHost) continue;
+    const packageRoute = `${repair}/tasks/${finished.tasks.at(-1).id}/editor-build`;
+    assert.equal((await send(packageRoute, {}, false)).status, 401);
+    assert.equal((await send(packageRoute, {})).status, 409);
+    store.missions.saveScope(project, { workspace, mode: 'mission',
+      agentIds: [`gamebrain-${engine}`, `gamebrain-${engine}-build`, sourceSpecialist.id], actions: ['test', 'plan', 'build'] });
+    assert.match(await (await send(repair)).text(), /Draft desktop build from tested source/u);
+    assert.equal((await send(`${baseline}/tasks/${failed.id}/editor-build`, {})).status, 404);
+    const report = join(passing.output_directory, passing.evidence.reportFile);
+    const reportBytes = await readFile(report);
+    const staleBuild = await post(packageRoute, {});
+    const changedFile = engine === 'unreal' ? join(workspace, 'GamePlugins', 'Local', 'fixture.txt') : report;
+    const bytes = await readFile(changedFile);
+    await writeFile(changedFile, 'Changed after draft');
+    await approve(staleBuild);
+    await runTask();
+    assert.match(details(staleBuild).tasks[0].answer, engine === 'unreal' ? /no longer matches the tested editor source/u : /report changed/u);
+    await writeFile(changedFile, bytes);
+    assert.ok(!buildCalls.includes(engine));
+    let build;
+    if (engine === 'unreal' && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + repair);
+        await page.getByRole('button', { name: 'Draft desktop build from tested source' }).click();
+        await page.waitForURL(url => url.pathname.startsWith(route + '/missions/') && url.pathname !== repair);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+        build = new URL(page.url()).pathname;
+      } finally {
+        await browser.close();
+      }
+    } else {
+      build = await post(packageRoute, {});
+    }
+    assert.match(await (await send(build)).text(), /Tested source SHA-256/u);
+    assert.equal(await worker.tick(), false);
+    await approve(build);
+    await runTask();
+    const [built] = details(build).tasks;
+    assert.equal(built.run_state, 'completed', built.answer);
+    const [result] = store.portableEngines.list(project);
+    assert.equal(result.id, built.delivery_id);
+    assert.equal(result.evidence.inputs.sha256, passing.evidence.candidateSha256);
+    assert.equal(result.evidence.testedEditor.id, passing.id);
+    assert.equal(result.evidence.testedEditor.reportSha256, passing.evidence.sha256);
+    assert.deepEqual(buildCalls.filter(call => call === engine), [engine]);
+    const payload = engine === 'unity' ? 'Game_Data/scene' : 'Relay/Content/Paks/Relay.pak';
+    assert.equal(await readFile(join(result.output_directory, payload), 'utf8'), 'int pulses = 4;\n');
+    assert.equal(await readFile(join(workspace, source), 'utf8'), 'int pulses = 3;\n');
+    assert.match(await (await send(build)).text(), /Use tested build in a revision/u);
+    const revisionPage = await (await send(`${route}?portableResult=${result.id}`)).text();
+    for (const id of [result.id, passing.id]) assert.match(revisionPage, new RegExp(id + '" selected', 'u'));
+    const revisionFields = { label: 'Desktop from tested source', destination: 'download', hostedPackage: 'yes',
+      notes: 'Review the package and its original editor report.', portableResultId: result.id };
+    assert.equal((await send(route + '/revisions', { ...revisionFields, editorTestId: randomUUID() })).status, 409);
+    await writeFile(report, 'Tampered after packaging');
+    assert.equal((await send(route + '/revisions', revisionFields)).status, 409);
+    await writeFile(report, reportBytes);
+    await post(route + '/revisions', revisionFields);
+    const [revision] = store.projectDetails(project).revisions;
+    assert.equal(revision.editorTest.sha256, passing.evidence.sha256);
+    assert.equal(revision.buildEvidence.inputs.sha256, revision.editorTest.candidateSha256);
+    assert.match(await (await send(route)).text(), /source verified by the attached editor report/u);
+    const revisionRoute = `${route}/revisions/${revision.id}`;
+    assert.equal((await send(revisionRoute + '/package', undefined, false)).status, 401);
+    assert.equal((await send(revisionRoute + '/publish', {})).status, 409);
+    await post(revisionRoute + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the reviewed package.' });
+    await post(revisionRoute + '/publish', {});
+    const release = store.catalog().find(item => item.project_id === project);
+    const download = await send(`/releases/${release.id}/download`, undefined, false);
+    assert.equal(download.status, 200);
+    assert.equal(Buffer.from(await download.arrayBuffer()).readUInt32LE(), 0x04034b50);
   }
 });

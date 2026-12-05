@@ -222,6 +222,22 @@ async function compileStagedUnreal(workspace, plan, settings, execute, options) 
   await execute(command.file, command.args, { ...options, windowsVerbatimArguments: command.windowsVerbatimArguments });
 }
 
+export function stageEditorProject(workspace, staged, state, recipe) {
+  const { engine } = recipe;
+  const roots = engine === 'unity' ? unitySourceFolders : [...unrealSourceFolders, recipe.descriptor, ...recipe.additionalFolders];
+  const included = [...roots, `gamebrain-${engine}.json`];
+  return stageWorkspace(workspace, staged, state, (name, parent) => {
+    const path = [...parent, name].join('/');
+    return name === '.git' || !included.some(root => path === root || path.startsWith(root + '/') || root.startsWith(path + '/')) ||
+      engine === 'unreal' && parent.length === 2 && parent[0] === 'Plugins' && ['Intermediate', 'Saved', 'DerivedDataCache'].includes(name);
+  }, nativeArtifactLimits);
+}
+
+export function editorTestReference({ id, mission_id, evidence }) {
+  const { engine, version, sha256, candidateSha256, testsSha256 } = evidence;
+  return { id, missionId: mission_id, engine, version, reportSha256: sha256, candidateSha256, testsSha256 };
+}
+
 export function createEditorTestRunner({ engine, executable, jobs, outputRoot, studioState, execute = runFile, clock = Date.now }) {
   const engineInfo = editorSpecialists[engine];
   if (!engineInfo || typeof executable !== 'string' || !isAbsolute(executable)) {
@@ -302,13 +318,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     const scratch = await mkdtemp(join(await realpath(scratchRoot), '.editor-work-'));
     try {
       const workspace = join(scratch, 'project');
-      const roots = engine === 'unity' ? unitySourceFolders : [...unrealSourceFolders, recipe.descriptor, ...recipe.additionalFolders];
-      const included = [...roots, settingsName];
-      const files = await stageWorkspace(job.workspace, workspace, state, (name, parent) => {
-        const path = [...parent, name].join('/');
-        return name === '.git' || !included.some(root => path === root || path.startsWith(root + '/') || root.startsWith(path + '/')) ||
-          engine === 'unreal' && parent.length === 2 && parent[0] === 'Plugins' && ['Intermediate', 'Saved', 'DerivedDataCache'].includes(name);
-      }, nativeArtifactLimits);
+      const files = await stageEditorProject(job.workspace, workspace, state, recipe);
       const settingsSha256 = files.find(file => file.path === settingsName)?.sha256;
       return await performTest(job, workspace, editor, folder, files, settingsSha256);
     } finally {

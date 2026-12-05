@@ -238,6 +238,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.editorCheck') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new editor check to change the reviewed settings.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.portable.testedEditor') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft another build from the passing editor check to change this mission.', 409);
+    }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
     }
@@ -491,8 +494,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             || !actions.every(action => current.actions.includes(action))) {
           throw new StudioError('Allow the selected actions for ' + worker.name + ' in this project.', 409);
         }
-        const id = create(projectId, { title: portable.engine + (desktopWorker ? ' desktop build' : ' pipeline'),
-          goal: desktopWorker ? 'Build the selected project with its recorded editor version and verify the desktop package.'
+        if (portable.testedEditor && portable.testedEditor.workspace !== current.workspace) {
+          throw new StudioError('Build the tested source from its original project workspace.', 409);
+        }
+        const id = create(projectId, { title: portable.engine + (portable.testedEditor ? ' tested desktop build' : desktopWorker ? ' desktop build' : ' pipeline'),
+          goal: portable.testedEditor ? 'Package the exact source that passed the selected editor check.'
+            : desktopWorker ? 'Build the selected project with its recorded editor version and verify the desktop package.'
             : 'Verify the tool version and declared source files, run the approved commands, and keep evidence for revision review.' });
         for (const [index, action] of actions.entries()) {
           const task = { specialist: desktopWorker?.name ?? (action === 'test' ? 'Portable engine tests' : 'Portable engine build'),
@@ -1150,6 +1157,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),
+        testedEditorBuild: steps.some(task => task.input && JSON.parse(task.input).portable?.testedEditor),
         godotPackage: steps.some(task => {
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;

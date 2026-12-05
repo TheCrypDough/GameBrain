@@ -586,8 +586,10 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
     return `<details><summary>${e(build.engine)} ${e(build.version)} · Portable ${e(build.action)} evidence</summary>
       ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
-      <p>Source SHA-256 <code>${e(build.inputs.sha256)}</code></p>
-      <p>Version probe <code>${e(build.probe.line)}</code></p>
+      <p>Source SHA-256 <code class="preview-hash">${e(build.inputs.sha256)}</code></p>
+      ${build.probe ? `<p>Version probe <code>${e(build.probe.line)}</code></p>` : build.unrealDesktop ?
+        `<p>Build.version SHA-256 <code>${e(build.unrealDesktop.versionSha256)}</code></p>` : ''}
+      ${build.testedEditor ? '<p>Packaged from the source verified by the attached editor report.</p>' : ''}
       <ul>${build.checks.map(check => `<li>${e(check.tool)} · ${e(check.line || 'Command completed')}</li>`).join('')}</ul>
       ${build.artifacts.length ? `<ul class="artifact-list">${build.artifacts.map(file =>
         `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
@@ -1210,12 +1212,13 @@ function audienceFeedbackRow(base, item) {
 
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], selectedEditorTest, portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
+    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
   const nativeSelected = godotBuilds.some(build => build.id === selectedNativeBuild);
+  const testedReport = portableResults.find(run => run.id === selectedPortableResult)?.evidence.testedEditor?.id;
   const destination = nativeSelected ? 'download' : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
@@ -1306,10 +1309,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       </details>
       ${editorTests.length ? `<label>Editor test evidence<select name="editorTestId">
         <option value="">Choose a test run</option>${options(Object.fromEntries(editorTests.map(test => [test.id,
-          `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])), selectedEditorTest)}</select></label>` : ''}
+          `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])), testedReport ?? selectedEditorTest)}</select></label>` : ''}
       ${portableResults.length ? `<label>Portable pipeline result<select name="portableResultId">
         <option value="">Choose a completed test or build</option>${options(Object.fromEntries(portableResults.map(run => [run.id,
-          run.mission_title + ' · ' + run.evidence.version + ' · ' + run.evidence.platform + ' · ' + run.action])))}</select></label>
+          run.mission_title + ' · ' + run.evidence.version + ' · ' + run.evidence.platform + ' · ' + run.action])), selectedPortableResult)}</select></label>
         ${portableResults.some(run => run.evidence.artifacts.length) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
           <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
         </fieldset><p class="muted">For package hosting, choose Download and leave the destination URL empty.</p>` : ''}` : ''}
@@ -2206,20 +2209,25 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
   </div>`;
 }
 
-function editorCheckCard(task, assignment, mission, path, scope, engines) {
+function editorCheckCard(task, assignment, mission, path, scope, engines, testedBuildEngines) {
   const result = task.editor_check && JSON.parse(task.editor_check);
   const { engine, suite, version, baseline } = assignment.editorCheck;
   const name = editorNames[engine];
   const canDraft = result?.outcome === 'failed' && engines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(sourceSpecialist.id) && scope.agents.includes(task.agent_id) && ['plan', 'test'].every(action => scope.actions.includes(action));
   const project = projectPath(mission.project_id);
+  const buildWorker = engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist;
+  const canBuild = testedBuildEngines.includes(engine) && scope?.workspace === assignment.workspace &&
+    scope.agents.includes(buildWorker.id) && scope.actions.includes('build');
   return `<div class="review"><h4>${name} editor check</h4>
     <p>${baseline ? 'Replay ' : ''}${e(suite)} · ${e(version)}</p>
     ${result ? `<p>${e(result.suite)} · ${e(result.version)} · ${e(result.passed)} passed · ${e(result.failed)} failed</p>
       ${result.failures.length ? `<ul>${result.failures.map(failure =>
         `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>` : ''}` : ''}
     ${result?.outcome === 'passed' && mission.complete ?
-      `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>` : ''}
+      `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>
+        ${canBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
+          <button class="action">Draft desktop build from tested source</button></form>` : ''}` : ''}
     ${canDraft ? `<details><summary>Editor repair loop</summary><form method="post" action="${path}/tasks/${e(task.id)}/editor-repair">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
       ${input('file', 'Gameplay source file', 300)}
@@ -2230,7 +2238,8 @@ function editorCheckCard(task, assignment, mission, path, scope, engines) {
   </div>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines }) {
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid,
+  editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
@@ -2247,7 +2256,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.godotDesktop || edit?.godotPackage ? packagedCheckCard(task, edit, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) : ''}
-    ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines) : ''}
+    ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines, testedBuildEngines) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
@@ -2269,6 +2278,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
+      ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
+        <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>
+        ${task.run_state === 'completed' && mission.complete ? `<p><a class="quiet"
+          href="${project}?portableResult=${e(task.delivery_id)}#revisions">Use tested build in a revision</a></p>` : ''}` : ''}
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
         <code>${e(edit.portable.unrealDesktop.versionSha256)}</code></p>` : ''}
       ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
@@ -2398,12 +2411,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
 export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false,
-  godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [] } = {}) {
+  godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
@@ -2429,9 +2442,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines })).join('')}</ol>`
+        { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
