@@ -30,13 +30,11 @@ export const localResultSchema = `
   PRAGMA user_version = 10;
 `;
 
-const rebuildLocalJob = providerConstraint => `
-  DROP INDEX local_job_state;
-  ALTER TABLE local_job RENAME TO local_job_legacy;
-  CREATE TABLE local_job (
+export function localJobTable(providerConstraint, { standalone = false } = {}) {
+  return `CREATE TABLE local_job (
     id TEXT PRIMARY KEY,
     provider TEXT NOT NULL CHECK(${providerConstraint}),
-    task_id TEXT NOT NULL REFERENCES mission_task(id),
+    task_id TEXT NOT NULL${standalone ? '' : ' REFERENCES mission_task(id)'},
     workspace TEXT NOT NULL,
     action TEXT NOT NULL,
     input TEXT NOT NULL CHECK(json_valid(input)),
@@ -48,7 +46,13 @@ const rebuildLocalJob = providerConstraint => `
     manifest_hash TEXT,
     created_at INTEGER NOT NULL,
     result TEXT CHECK(result IS NULL OR json_valid(result))
-  ) STRICT;
+  ) STRICT;`;
+}
+
+const rebuildLocalJob = providerConstraint => `
+  DROP INDEX local_job_state;
+  ALTER TABLE local_job RENAME TO local_job_legacy;
+  ${localJobTable(providerConstraint)}
   INSERT INTO local_job (id, provider, task_id, workspace, action, input, status, token,
     lease_until, answer, output_directory, manifest_hash, created_at, result)
     SELECT id, provider, task_id, workspace, action, input, status, token,
@@ -82,7 +86,7 @@ export const additionalLocalProviderSchema = `
 
 const lease = 120_000;
 
-export function createLocalJobStore(db, write, provider, { resumePending = false } = {}) {
+export function createLocalJobStore(db, write, provider, { resumePending = false, retryExpired = false } = {}) {
   function read(id) {
     const job = db.prepare('SELECT * FROM local_job WHERE id = ? AND provider = ?').get(id, provider);
     return job ? { ...job, input: JSON.parse(job.input) } : null;
@@ -105,10 +109,12 @@ export function createLocalJobStore(db, write, provider, { resumePending = false
     },
     status(id, at) {
       db.prepare(`
-        UPDATE local_job SET status = CASE WHEN ? AND result IS NOT NULL THEN 'queued' ELSE 'interrupted' END,
+        UPDATE local_job SET status = CASE WHEN ? OR (? AND result IS NOT NULL) THEN 'queued' ELSE 'interrupted' END,
           token = NULL, answer = ?
         WHERE id = ? AND provider = ? AND status = 'running' AND lease_until <= ?
-      `).run(Number(resumePending), 'The local worker stopped before recording a result. Review the task before approving a replacement.', id, provider, at);
+      `).run(Number(retryExpired), Number(resumePending),
+        retryExpired ? 'Reconnecting to the original delivery.'
+          : 'The local worker stopped before recording a result. Review the task before approving a replacement.', id, provider, at);
       return read(id);
     },
     claim(id, at) {

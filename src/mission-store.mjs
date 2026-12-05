@@ -289,6 +289,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftNetworkBuild(projectId, scopeId, input, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        const agentId = input.networkBuild.agentId;
+        if (!current || current.id !== scopeId || current.workspace !== input.workspace ||
+          !current.agents.includes(agentId) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for this worker in the current project scope.', 409);
+        }
+        const { engine, version, platform } = input.portable;
+        const task = { specialist: 'Network build worker', agentId, action: 'build',
+          instructions: 'Build ' + engine + ' ' + version + ' for ' + platform + ' from the approved worker workspace.' };
+        validateTask(task, input);
+        const id = create(projectId, { title: engine + ' network build',
+          goal: 'Run the approved package build on the selected worker and keep the checked files for revision review.' });
+        insertTask(id, 1, task, input);
+        return id;
+      });
+    },
     draftScenePlacement(projectId, scopeId, edit, validateTask) {
       return write(() => {
         const current = scope(projectId);

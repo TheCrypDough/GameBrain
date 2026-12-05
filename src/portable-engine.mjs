@@ -16,8 +16,8 @@ import { checkUnrealDesktopPackage, unrealDesktopPlan, unrealInvocation } from '
 
 const runFile = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
-const artifactLimit = 8 * 1024 ** 3;
-const fileLimit = 4096;
+export const artifactLimit = 8 * 1024 ** 3;
+export const fileLimit = 4096;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const toolName = /^[a-z][a-z0-9-]{0,31}$/u;
 const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };
@@ -26,7 +26,7 @@ export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], 
 const streamFile = createPrivateStreamer();
 const zipTimestamp = new Date('2000-01-01T00:00:00.000Z');
 
-function fileParts(value) {
+export function fileParts(value) {
   const path = required(value, 'Relative pipeline path', 1024);
   const parts = path.split('/');
   if (parts.length > 32 || parts.some(part => !part || part === '.' || part === '..' || part.length > 255
@@ -357,7 +357,7 @@ export function createPortableResultStore(db, stateDirectory) {
     FROM local_job j
     JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
-    WHERE m.project_id = ? AND j.provider = 'portable-engine' AND j.status = 'completed'
+    WHERE m.project_id = ? AND j.provider IN ('portable-engine', 'network-build') AND j.status = 'completed'
       AND json_extract(j.result, '$.portableEngine.kind') = 'portable-engine'
       AND NOT EXISTS (SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
         WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed'))`;
@@ -383,9 +383,12 @@ export async function verifyPortableResult(run, evidence = run.evidence) {
   }
   if (!evidence.artifacts.length) return;
   const files = await collectFiles(run.output_directory).catch(() => null);
-  // Windows records no Unix executable bits. A copy to Linux can acquire them.
-  const current = evidence.platform === 'windows' ? files?.map(file => ({ ...file, executable: false })) : files;
-  if (!isDeepStrictEqual(current, evidence.artifacts)) {
+  // NTFS cannot preserve Unix permission bits. Keep the reviewed modes in the download metadata.
+  const unixModes = evidence.platform !== 'windows' && evidence.networkBuild?.storagePlatform !== 'win32';
+  const content = ({ path, bytes, sha256 }) => ({ path, bytes, sha256 });
+  const compare = unixModes ? files : files?.map(content);
+  const reviewed = unixModes ? evidence.artifacts : evidence.artifacts.map(content);
+  if (!isDeepStrictEqual(compare, reviewed)) {
     throw new StudioError('Restore the reviewed package files or attach a new build.', 409);
   }
 }

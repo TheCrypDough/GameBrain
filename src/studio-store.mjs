@@ -328,6 +328,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     playableFilms,
     npcCards,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db, stateDirectory) },
+    networkBuildJobs: createLocalJobStore(db, write, 'network-build', { retryExpired: true }),
     editorTests: createEditorTestStore(db, stateDirectory),
     library,
     marketing: createMarketingStore(db, write, project, revision),

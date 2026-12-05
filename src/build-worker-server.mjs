@@ -1,0 +1,184 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { mkdir, realpath } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import {
+  buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, readBuildJson, readBuildProjects, workspaceKeyPattern
+} from './build-network.mjs';
+import { createLocalJobStore, localJobTable } from './local-jobs.mjs';
+import { resolveWorkspace } from './mission-worker.mjs';
+import { createPortableEngineRunner, fileParts, readPortableTools } from './portable-engine.mjs';
+import { createPrivateStreamer } from './private-media.mjs';
+import { StudioError } from './studio-fields.mjs';
+import { readProviderKey } from './studio-files.mjs';
+
+const buildRoute = /^\/v1\/builds\/([a-f0-9]{64})(?:\/files\/(0|[1-9]\d{0,3}))?$/u;
+const streamFile = createPrivateStreamer();
+const tokenDigest = input => createHash('sha256').update(input).digest();
+
+function send(response, status, object) {
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  response.end(JSON.stringify(object));
+}
+
+function openBuildWorkerStore(filename) {
+  const db = new DatabaseSync(filename, { timeout: 3000 });
+  function write(operation) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = operation();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  try {
+    write(() => {
+      const { user_version: version } = db.prepare('PRAGMA user_version').get();
+      if (version > 1) throw new Error('Unsupported build worker database version.');
+      if (!version) db.exec(localJobTable("provider = 'portable-engine'", { standalone: true }) +
+        'CREATE INDEX local_job_state ON local_job(status, lease_until); PRAGMA user_version = 1;');
+    });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return { jobs: createLocalJobStore(db, write, 'portable-engine'), close: () => db.close() };
+}
+
+export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, port = 0, clock = Date.now }) {
+  if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
+  const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
+  const registeredProjects = new Map(await Promise.all([...projects].map(async ([key, project]) =>
+    [key, { ...project, directory: await resolveWorkspace(project.directory) }])));
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const state = await realpath(directory);
+  const engineStore = openBuildWorkerStore(join(state, 'build-worker.sqlite'));
+  const { jobs } = engineStore;
+  let engine;
+  try {
+    engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), tools, unityEditor, unrealEditor, clock });
+  } catch (error) {
+    engineStore.close();
+    throw error;
+  }
+
+  async function select(key) {
+    const project = typeof key === 'string' && workspaceKeyPattern.test(key) && registeredProjects.get(key);
+    if (!project) throw new StudioError('Select a configured workspace on this build worker.', 404);
+    if (await resolveWorkspace(project.directory) !== project.directory) throw new StudioError('The build worker workspace has moved.', 409);
+    return { workspace: project.directory, pipeline: project.pipeline };
+  }
+  async function draft({ workspace, pipeline }) {
+    if (pipeline === 'unity') return engine.draftUnity(workspace);
+    if (pipeline === 'unreal') return engine.draftUnreal(workspace);
+    if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
+    return engine.draft(workspace, ['build']);
+  }
+  async function confirm(job, key) {
+    const project = await select(key);
+    if (job.input.networkWorkspace !== key || job.workspace !== project.workspace || job.input.networkPipeline !== project.pipeline) {
+      throw new StudioError('The approved build worker workspace has changed.', 409);
+    }
+  }
+
+  const server = createServer(async (request, response) => {
+    try {
+      if (!timingSafeEqual(expectedAuthorization, tokenDigest(request.headers.authorization ?? ''))) {
+        return send(response, 401, { error: 'A build worker key is required.' });
+      }
+      response.setHeader('Cache-Control', 'no-store');
+      if (request.method === 'POST' && request.url === '/v1/drafts') {
+        const { workspace } = await readBuildJson(request, 4096) ?? {};
+        const plan = await draft(await select(workspace));
+        return send(response, 200, { plan, fingerprint: buildDigest(plan) });
+      }
+      const route = buildRoute.exec(request.url ?? '');
+      if (!route) throw new StudioError('Build worker route not found.', 404);
+      const [, id, index] = route;
+      const previous = jobs.status(id, clock());
+      if (request.method === 'POST' && index === undefined) {
+        const { taskId, workspace: key, fingerprint } = await readBuildJson(request, 4096) ?? {};
+        if (typeof taskId !== 'string' || !buildTaskPattern.test(taskId) ||
+          typeof fingerprint !== 'string' || !buildDigestPattern.test(fingerprint)) {
+          throw new StudioError('Use the approved task and build fingerprint.');
+        }
+        if (previous) {
+          await confirm(previous, key);
+          if (previous.task_id !== taskId || previous.input.networkFingerprint !== fingerprint) {
+            throw new StudioError('This build ID already belongs to another approved task.', 409);
+          }
+          return send(response, 200, { id, status: previous.status });
+        }
+        const project = await select(key);
+        const plan = await draft(project);
+        if (buildDigest(plan) !== fingerprint) throw new StudioError('Worker inputs changed after review. Draft the build again.', 409);
+        const queued = engine.queue({ requestId: id, taskId, workspace: project.workspace, action: 'build',
+          input: { portable: plan, networkWorkspace: key, networkPipeline: project.pipeline, networkFingerprint: fingerprint } });
+        return send(response, 200, { id, status: queued.status });
+      }
+      if (request.method !== 'GET' || !previous) throw new StudioError('Build worker delivery not found.', 404);
+      await confirm(previous, previous.input.networkWorkspace);
+      const evidence = previous.status === 'completed' && JSON.parse(previous.result)?.portableEngine;
+      if (index === undefined) {
+        const delivery = engine.delivery(id);
+        return send(response, 200, { ...delivery, ...(evidence && { evidence }) });
+      }
+      const file = evidence?.artifacts?.[Number(index)];
+      if (!file || !previous.output_directory) throw new StudioError('Build worker package file not found.', 404);
+      const path = join(previous.output_directory, ...fileParts(file.path));
+      if (await realpath(path).catch(() => null) !== path) throw new StudioError('The build worker package path changed.', 409);
+      return await streamFile(request, response, { path, size: file.bytes, digest: file.sha256, type: 'application/octet-stream' });
+    } catch (error) {
+      if (response.headersSent) return response.destroy(error);
+      if (error instanceof StudioError) return send(response, error.status, { error: error.message });
+      console.error('GameBrain build worker:', error.message);
+      return send(response, 500, { error: 'The build worker could not complete the request.' });
+    }
+  });
+
+  try {
+    await new Promise((ready, fail) => {
+      server.once('error', fail);
+      server.listen(port, '127.0.0.1', ready);
+    });
+  } catch (error) {
+    engineStore.close();
+    throw error;
+  }
+  return {
+    port: server.address().port,
+    async close() {
+      await new Promise((ready, fail) => server.close(error => error ? fail(error) : ready()));
+      await engine.stop();
+      engineStore.close();
+    }
+  };
+}
+
+export async function buildWorkerMain(env = process.env) {
+  const settings = env.GAMEBRAIN_BUILD_WORKER_PROJECTS;
+  const keyPath = env.GAMEBRAIN_BUILD_WORKER_KEY_FILE;
+  const port = Number(env.GAMEBRAIN_BUILD_WORKER_PORT ?? 4391);
+  if (!settings || !keyPath || !Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('Set GAMEBRAIN_BUILD_WORKER_PROJECTS, GAMEBRAIN_BUILD_WORKER_KEY_FILE and a valid worker port.');
+  }
+  const worker = await startBuildWorker({ directory: resolve(env.GAMEBRAIN_BUILD_WORKER_DATA_DIR ?? '.gamebrain/build-worker'),
+    projects: readBuildProjects(settings), accessKey: await readProviderKey(resolve(keyPath), 'build worker', buildKeyPattern), port,
+    tools: env.GAMEBRAIN_PORTABLE_TOOLS ? readPortableTools(env.GAMEBRAIN_PORTABLE_TOOLS) : undefined,
+    unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR });
+  console.log('GameBrain build worker listening on http://127.0.0.1:' + worker.port);
+  async function stop() {
+    process.off('SIGTERM', stop);
+    process.off('SIGINT', stop);
+    await worker.close();
+  }
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildWorkerMain();
