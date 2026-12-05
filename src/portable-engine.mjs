@@ -6,10 +6,11 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { ZipFile } from 'yazl';
+import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
-import { nativeArtifactLimits } from './staged-workspace.mjs';
+import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
@@ -205,7 +206,7 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map(), unityEditor, unrealEditor,
+export function createPortableEngineRunner({ jobs, outputRoot, studioState, tools = new Map(), unityEditor, unrealEditor,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -251,6 +252,25 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
 
+  async function confirmTestedEditor(workspace, approved, tested) {
+    const engine = approved.unityDesktop ? 'unity' : approved.unrealDesktop ? 'unreal' : null;
+    const { report, recipe } = tested;
+    const editor = engine === 'unity' ? approved.selectedTools.unity.path : engine === 'unreal' && await realpath(unrealEditor);
+    if (!studioState || workspace !== tested.workspace || !engine || recipe.engine !== engine || report.engine !== engine ||
+        report.outcome !== 'passed' || editor !== report.editor || approved.version !== report.version ||
+        approved.unrealDesktop?.versionSha256 !== report.versionSha256) {
+      throw new StudioError('Package the tested source with its original workspace and editor version.', 409);
+    }
+    await verifyEditorReport(tested.reportDirectory, report);
+  }
+
+  async function draftTestedEditor(workspace, testedEditor) {
+    const { engine } = testedEditor.recipe;
+    const approved = await (engine === 'unity' ? draftUnity(workspace) : draftUnreal(workspace));
+    await confirmTestedEditor(workspace, approved, testedEditor);
+    return { ...approved, testedEditor };
+  }
+
   async function checkProposal(agentId, workspace, action) {
     let plan;
     if (agentId === unityBuildSpecialist.id) plan = await unityDesktopPlan(workspace, platform);
@@ -260,8 +280,9 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
   }
 
   async function perform(job) {
-    const approved = job.input.portable;
-    if (!approved || !portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
+    if (!job.input.portable) throw new Error('Draft the pipeline from the approved workspace.');
+    const { testedEditor, ...approved } = job.input.portable;
+    if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     async function confirm() {
       let current;
@@ -269,6 +290,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       else if (approved.unrealDesktop) current = await draftUnreal(job.workspace);
       else current = await draft(job.workspace, Object.keys(approved.commands));
       if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
+      if (testedEditor) await confirmTestedEditor(job.workspace, approved, testedEditor);
     }
     await confirm();
     await mkdir(outputRoot, { recursive: true, mode: 0o700 });
@@ -305,7 +327,19 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     };
     try {
       await mkdir(output, { mode: 0o700 });
-      if (stageProject) await stageDesktopSources(job.workspace, project, approved);
+      let inputs = approved.inputs;
+      if (testedEditor) {
+        const files = await stageEditorProject(job.workspace, project, await realpath(studioState), testedEditor.recipe);
+        if (sourceFilesDigest(files) !== testedEditor.report.sourceSha256) {
+          throw new StudioError('The workspace no longer matches the tested editor source. Run an editor check on the current project.', 409);
+        }
+        if (testedEditor.candidate) await stageSourceReplacement(project, files, testedEditor.candidate, nativeArtifactLimits);
+        const sha256 = sourceFilesDigest(files);
+        if (sha256 !== testedEditor.reference.candidateSha256) {
+          throw new StudioError('The staged source does not match the passing editor check.', 409);
+        }
+        inputs = { count: files.length, sha256 };
+      } else if (stageProject) await stageDesktopSources(job.workspace, project, approved);
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
       for (const command of approved.commands[job.action]) checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
@@ -333,7 +367,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
         desktopLauncher = { path, architecture };
       }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
-        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
+        inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
+        ...(testedEditor && { testedEditor: testedEditor.reference }),
         ...(approved.unrealDesktop && { unrealDesktop: { project: approved.unrealDesktop.project, versionSha256: approved.unrealDesktop.versionSha256 } }),
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
@@ -346,7 +381,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       const answer = [
         approved.engine + ' ' + approved.version + ' · ' + platform,
         probe ? 'Verified version output: ' + probe.line : 'Verified Unreal Engine Build.version: ' + approved.version,
-        'Declared source files checked: ' + approved.inputs.count,
+        'Declared source files checked: ' + inputs.count,
+        ...(testedEditor ? ['Matched the staged source to the passing editor check.'] : []),
         ...checks.map(check => check.line ? check.tool + ' reported ' + check.line : check.tool + ' exited successfully.'),
         ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : []),
         ...(approved.unityDesktop ? ['Verified the x86-64 player, Unity engine library and game data in the staged build.'] : []),
@@ -357,7 +393,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, checkProposal, canBuildUnity, canBuildUnreal,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftTestedEditor,
+    canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     hasPortableTools: tools.size > 0 };
 }
 

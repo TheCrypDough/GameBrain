@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { iosDestination } from './apple-distribution.mjs';
 import { googlePlayDestination } from './google-play-distribution.mjs';
 import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
@@ -16,6 +17,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
+import { editorTestReference } from './editor-tests.mjs';
 import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
@@ -556,6 +558,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
       { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters } = {}) {
       const label = required(input.label, 'Revision label', 80);
+      const testedEditor = buildEvidence?.testedEditor;
+      if (testedEditor && (!editorTest || !isDeepStrictEqual(testedEditor, editorTestReference(editorTest)) ||
+          testedEditor.candidateSha256 !== buildEvidence.inputs?.sha256)) {
+        throw new StudioError('The editor report no longer matches the selected build.', 409);
+      }
       const url = typeof input.url === 'string' ? input.url.trim() : '';
       if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
       if (hostedBuild && (url || input.destination !== 'browser')) {

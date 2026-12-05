@@ -295,6 +295,12 @@ The staged editor check records a complete failed suite, then an approved repair
 
 Windows and Ubuntu under WSL exercised the Studio routes with editor and Source Review fixtures. In both engines the three-pulse baseline and five-pulse candidate failed, then the four-pulse candidate passed and attached to revision review. The tests rejected a changed worktree, an altered test list, an Unreal dependency outside the project, and an attempt to apply a failed candidate. An additional Unreal plugin directory inside the project was staged and tested. The original source was preserved. Licensed-editor replay, live-model repair, packaged gameplay and native Omarchy acceptance remain open. [Editor repair verification](../test/editor-tests.test.mjs)
 
+### Unity and Unreal builds from tested source
+
+Studio can draft an authorized desktop build from a passing staged editor check. It reconstructs the tested source in a clean copy, applies the exact recorded replacement when there is one, checks the tested fingerprint and verifies the saved report. The private package carries that source fingerprint and can enter revision review with the matching report automatically attached.
+
+Windows and Ubuntu under WSL used engine fixtures to package the four-pulse candidate in both engines while preserving the three-pulse workspace. The checks rejected a changed report, a changed Unreal dependency and an attempted report substitution. They verified the packaged candidate and the download after review and publication. At 390 CSS pixels, Chrome drafted the tested Unreal build. Live licensed-editor packaging, packaged gameplay and native Omarchy acceptance remain open. [Verification test](../test/editor-tests.test.mjs)
+
 ### Unreal desktop builds
 
 An approved Unreal mission checks the project's editor version and the installed `Build.version` fingerprint, stages selected project folders, and runs Automation Tool to cook and archive a Shipping build. Studio verifies the x86-64 player and cooked package files. On Linux it records the packaged launch script and the native player it references. The same archive can enter private revision review, become a Discover download, or supply an accepted SteamPipe depot. [Epic packaging operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine)

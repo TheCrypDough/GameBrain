@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { managedJobOutput } from './studio-files.mjs';
+import { editorTestReference } from './editor-tests.mjs';
 
 const passingTest = `
   SELECT j.id, j.output_directory, json_extract(j.result, '$.engineTest') AS evidence,
@@ -26,6 +27,23 @@ export function createEditorTestStore(db, stateDirectory) {
       const result = db.prepare(`${passingTest} AND j.id = ?`).get(projectId, id);
       if (!result) throw new StudioError('Select a completed editor test from this project.', 404);
       return details(result);
+    },
+    buildSource(projectId, missionId, taskId) {
+      const row = db.prepare(`${passingTest} AND m.id = ? AND t.id = ?`).get(projectId, missionId, taskId);
+      if (!row) throw new StudioError('Select a completed passing editor check from this project.', 404);
+      const test = details(row);
+      const { workspace, input } = db.prepare('SELECT workspace, input FROM local_job WHERE id = ?').get(test.id);
+      const { editorCheck: recipe, editorCandidate: candidate } = JSON.parse(input);
+      const report = test.evidence;
+      const { stagedChange } = report;
+      if (!recipe || report.outcome !== 'passed' || !report.candidateSha256 || !report.testsSha256 ||
+          recipe.engine !== report.engine || Boolean(candidate) !== Boolean(stagedChange) ||
+          (candidate && (candidate.baselineSource !== report.sourceSha256 || candidate.taskId !== stagedChange.taskId ||
+            candidate.missionId !== stagedChange.missionId || candidate.change?.resultHash !== stagedChange.file.sha256))) {
+        throw new StudioError('Run a staged editor check before packaging the tested source.', 409);
+      }
+      return { workspace, recipe, candidate: candidate ?? null, reference: editorTestReference(test),
+        reportDirectory: test.output_directory, report };
     }
   };
 }

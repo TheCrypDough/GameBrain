@@ -160,6 +160,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
+    testedBuildEngines: portableEngine?.canBuildTestedEditor
+      ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
@@ -194,6 +196,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     draftUnreal(workspace) {
       if (!portableEngine?.canBuildUnreal) throw new StudioError('Configure Unreal on a Linux or Windows Studio host.', 409);
       return portableEngine.draftUnreal(workspace);
+    },
+    draftTestedEditor(workspace, tested) {
+      return portableEngine.draftTestedEditor(workspace, tested);
     },
     draftSourceReview(workspace, input) {
       if (!sourceReview) throw new StudioError('Local source review is unavailable on this host.', 409);
