@@ -28,7 +28,11 @@ Open **Missions** in a project to set its execution scope and create a draft. Us
 
 Use **Refresh progress** to see deliveries and any pending agent requests. Answer those requests in OpenBot. **Pause dispatch** holds new assignments and keeps already-sent deliveries visible. Saving a different scope requires a new mission for remaining work. If a delivery receipt cannot be confirmed, inspect OpenBot before using the option to close it. When all tasks have reports, select the completed mission on the revision form. Review and Publish then follow the same explicit creator workflow.
 
-The local service listens on loopback. Its access key is for one operator. The current catalog opens builds and media at the destination supplied by the creator. Public hosting, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
+The local service listens on loopback. Its access key grants access to one operator. Give each browser an optional device name when you sign in. **Signed-in devices** in Studio shows the active sessions and lets you sign out an individual browser. Sessions expire after 12 hours or when Studio restarts. Rotate the access key and restart Studio if the key is shared or lost.
+
+For an existing private HTTPS relay, set `GAMEBRAIN_PRIVATE_ORIGIN` to the relay's exact HTTPS origin, such as `https://studio.example.com`. Configure the relay to pass that host and the browser's `Origin` header to `http://127.0.0.1:4390`, and restrict its audience to authorized devices. Studio sets a Secure cookie for this address and continues to serve the local loopback address. The relay handles TLS and network access. Leave the origin unset for local use only.
+
+The current catalog opens builds and media at the destination supplied by the creator. A browser on another device needs its own access to that destination. Public hosting, private host-local previews, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
 
 With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The tests exercise OpenBot's Local scripts API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and dedicated agents opted into Local scripts.
 

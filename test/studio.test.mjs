@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { createStudioSessions } from '../src/studio-sessions.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { releaseManifestName } from '../src/release-artifacts.mjs';
 
@@ -125,6 +127,101 @@ test('normal HTTP routes keep studio actions gated and export only the published
   assert.equal((await get(publicUrl)).status, 404);
   assert.equal((await post('/studio/sign-out')).status, 303);
   assert.equal((await get('/studio', true)).headers.get('location'), '/studio/sign-in');
+});
+
+test('private HTTPS origin shares a project across independently revocable device sessions', async t => {
+  const store = openStudio(':memory:');
+  const privateOrigin = 'https://studio.example.test';
+  for (const invalid of ['http://studio.example.test', 'https://studio.example.test/path', 'https://user@studio.example.test']) {
+    assert.throws(() => createStudioServer({ store, accessKey: loginKey, privateOrigin: invalid }), /Set GAMEBRAIN_PRIVATE_ORIGIN/u);
+  }
+  const server = createStudioServer({ store, accessKey: loginKey, privateOrigin });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  const port = server.address().port;
+  const loopbackHost = `127.0.0.1:${port}`;
+
+  function send(path, { fields, cookie, host = 'studio.example.test', origin = privateOrigin, headers = {} } = {}) {
+    const body = fields && new URLSearchParams(fields).toString();
+    return new Promise((resolve, reject) => {
+      const outgoing = request({ host: '127.0.0.1', port, path, method: fields ? 'POST' : 'GET',
+        headers: { Host: host, Origin: origin, Cookie: cookie ?? '', ...headers,
+          ...(fields ? { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) } : {}) }
+      }, response => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => { text += chunk; });
+        response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text }));
+        response.on('error', reject);
+      });
+      outgoing.on('error', reject);
+      outgoing.end(body);
+    });
+  }
+
+  assert.equal((await send('/studio', { host: 'other.example.test', headers: { 'X-Forwarded-Host': 'studio.example.test' } })).status, 400);
+  assert.equal((await send('/studio/sign-in', { origin: 'http://studio.example.test', fields: { key: loginKey }, headers: { 'X-Forwarded-Proto': 'https' } })).status, 403);
+  assert.equal((await send('/studio/sessions')).headers.location, '/studio/sign-in');
+
+  const login = device => send('/studio/sign-in', { fields: { key: loginKey, device } });
+  const desktopSignIn = await login('Desktop');
+  const phoneSignIn = await login('<Phone>');
+  assert.equal(desktopSignIn.status, 303);
+  assert.equal(phoneSignIn.status, 303);
+  const [phoneHeader] = phoneSignIn.headers['set-cookie'];
+  assert.match(phoneHeader, /^__Host-gb_studio=[a-zA-Z0-9_-]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/u);
+  const desktop = desktopSignIn.headers['set-cookie'][0].split(';')[0];
+  const phone = phoneHeader.split(';')[0];
+  assert.notEqual(phone, desktop);
+  assert.equal((await send('/studio', { host: loopbackHost, cookie: phone })).headers.location, '/studio/sign-in');
+
+  const create = await send('/studio/projects', { cookie: desktop, fields: project });
+  assert.equal(create.status, 303);
+  const path = create.headers.location;
+  assert.equal((await send(`${path}/revisions`, { cookie: desktop, fields: first })).status, 303);
+  assert.equal((await send(path)).headers.location, '/studio/sign-in');
+  assert.match((await send(path, { cookie: phone })).text, /First build\./);
+
+  const signOut = await send('/studio/sign-out', { cookie: phone, fields: {} });
+  assert.equal(signOut.status, 303);
+  assert.match(signOut.headers['set-cookie'][0], /^__Host-gb_studio=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0; Secure$/u);
+  assert.equal((await send(path, { cookie: phone })).headers.location, '/studio/sign-in');
+  assert.equal((await send(path, { cookie: desktop })).status, 200);
+  const secondPhone = (await login('<Phone>')).headers['set-cookie'][0].split(';')[0];
+
+  const sessions = await send('/studio/sessions', { cookie: desktop });
+  assert.match(sessions.text, /Desktop/);
+  assert.match(sessions.text, /&lt;Phone&gt;/);
+  assert.doesNotMatch(sessions.text, /<Phone>/);
+  assert.ok(!sessions.text.includes(secondPhone));
+  const revokePath = sessions.text.match(/action="(\/studio\/sessions\/[a-f0-9-]+\/revoke)"/u)?.[1];
+  assert.ok(revokePath);
+  assert.equal((await send(revokePath, { fields: {} })).status, 401);
+  assert.equal((await send(revokePath, { origin: 'https://other.example.test', cookie: desktop, fields: {} })).status, 403);
+  assert.equal((await send(revokePath, { cookie: desktop, fields: {} })).headers.location, '/studio/sessions');
+  assert.equal((await send(path, { cookie: secondPhone })).headers.location, '/studio/sign-in');
+  assert.equal((await send(path, { cookie: desktop })).status, 200);
+});
+
+test('Studio sessions expire server-side and stay bound to the issuing origin', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-05T00:00:00Z') });
+  const sessions = createStudioSessions();
+  const privateOrigin = 'https://studio.example.test';
+  const desktop = sessions.create(privateOrigin, 'Desktop').split(';')[0];
+  t.mock.timers.tick(60_000);
+  const phone = sessions.create(privateOrigin, 'Phone').split(';')[0];
+  assert.equal(sessions.find(privateOrigin, desktop)?.device, 'Desktop');
+  assert.equal(sessions.find('https://other.example.test', desktop), null);
+  assert.equal(sessions.find(privateOrigin, `${desktop}; ${phone}`), null);
+
+  t.mock.timers.tick(12 * 60 * 60 * 1000 - 60_000);
+  assert.equal(sessions.find(privateOrigin, desktop), null);
+  assert.equal(sessions.find(privateOrigin, phone)?.device, 'Phone');
+  assert.equal(sessions.list().length, 1);
 });
 
 async function checkRevisionBuild(t, { platform, label, launcher }) {
