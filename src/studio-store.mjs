@@ -97,6 +97,17 @@ const canvasSchema = `
   PRAGMA user_version = 4;
 `;
 
+const reviewMediaSchema = `
+  CREATE TABLE revision_preview (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    id TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL CHECK (type IN ('video/mp4', 'video/webm')),
+    size INTEGER NOT NULL CHECK (size > 0),
+    sha256 TEXT NOT NULL
+  ) STRICT;
+  PRAGMA user_version = 5;
+`;
+
 export const briefLimit = 1800;
 const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -121,11 +132,12 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 4) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 5) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
       if (version <= 3) db.exec(canvasSchema);
+      if (version <= 4) db.exec(reviewMediaSchema);
     });
   } catch (error) {
     db.close();
@@ -155,6 +167,12 @@ export function openStudio(filename) {
     missions,
     project,
     projectBrief,
+    revisionPreview(projectId, revisionId) {
+      const revisionData = revision(projectId, revisionId);
+      const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
+      if (!media) throw new StudioError('This revision has no private preview.', 404);
+      return { label: revisionData.label, media };
+    },
     close: () => db.close(),
     createProject(input) {
       const id = randomUUID();
@@ -205,6 +223,7 @@ export function openStudio(filename) {
         project: project(id),
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
+            EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
@@ -219,8 +238,10 @@ export function openStudio(filename) {
         `).all(id)
       };
     },
-    addRevision(projectId, input, buildEvidence = null) {
+    addRevision(projectId, input, buildEvidence = null, preview = null) {
       const label = required(input.label, 'Revision label', 80);
+      const url = typeof input.url === 'string' ? input.url.trim() : '';
+      if (!url && !preview) throw new StudioError('Add a destination URL or attach a private video preview.');
       return write(() => {
         project(projectId);
         const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
@@ -233,9 +254,20 @@ export function openStudio(filename) {
           INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(id, projectId, label,
-          choice(input.destination, destinations, 'destination type'), destinationUrl(input.url),
+          choice(input.destination, destinations, 'destination type'), url ? destinationUrl(url) : '',
           required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
+        if (preview) {
+          db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256) VALUES (?, ?, ?, ?, ?)')
+            .run(id, preview.id, preview.type, preview.size, preview.sha256);
+        }
         return id;
+      });
+    },
+    setReleaseDestination(projectId, revisionId, input) {
+      write(() => {
+        if (revision(projectId, revisionId).url) throw new StudioError('This revision already has a release destination.', 409);
+        db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
+          .run(choice(input.destination, destinations, 'destination type'), destinationUrl(input.url), revisionId);
       });
     },
     review(projectId, revisionId, input) {
@@ -251,10 +283,11 @@ export function openStudio(filename) {
     },
     publish(projectId, revisionId) {
       return write(() => {
-        revision(projectId, revisionId);
+        const { url } = revision(projectId, revisionId);
         if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
           throw new StudioError('Record acceptance of this revision before publishing.', 409);
         }
+        if (!url) throw new StudioError('Add a release destination before publishing.', 409);
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
