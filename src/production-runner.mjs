@@ -81,9 +81,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return sourceReview.draft(workspace, input);
     },
     voiceOptions() { return voice?.options() ?? []; },
-    draftVoice(input) {
+    draftVoice(input, scriptSource) {
       if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);
-      return voice.draft(input);
+      return voice.draft(input, scriptSource);
     },
     validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
     queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },

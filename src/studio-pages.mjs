@@ -216,7 +216,8 @@ function assetVersion(asset, version, projects, pins) {
     <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
-    ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">Source specialist handoff</a></p>` : ''}
+    ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${version.source_kind === 'handoff'
+      ? 'Source specialist handoff' : version.source_kind === 'voice' ? 'Source voice mission' : 'Source render mission'}</a></p>` : ''}
     <dl class="asset-metadata">
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
@@ -647,7 +648,7 @@ export function contentPage(project, cuts) {
         <button class="action">Create cut</button></form></section></div>`, 'studio');
 }
 
-export function voiceTakesPage(project, voices, takes, scope) {
+export function voiceTakesPage(project, voices, takes, scope, references = []) {
   const base = projectPath(project.id);
   const path = `${base}/content/voice`;
   const enabled = scope?.agents.includes(voiceSpecialist.id) && scope.actions.includes('render');
@@ -661,12 +662,18 @@ export function voiceTakesPage(project, voices, takes, scope) {
           ${input('title', 'Take title', 100)}
           <label>Voice<select name="voice">${options(Object.fromEntries(voices.map(voice =>
             [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`])))}</select></label>
-          ${area('script', 'Script', voiceScriptLimit)}<button class="action">Review voice mission</button>
+          ${references.length ? `<label>Library script<select name="referenceId">
+            ${options(Object.fromEntries([['', 'Enter a script'], ...references.map(version => [version.id, `${version.title} · ${version.label}`])]))}</select></label>
+            <label>Script<textarea name="script" maxlength="${voiceScriptLimit}" rows="3"></textarea></label>
+            <p class="muted">Choose a saved script or enter the spoken lines. Review the exact text before rendering.</p>`
+            : area('script', 'Script', voiceScriptLimit)}
+          <button class="action">Review voice mission</button>
         </form>`}
     </section>
     ${takes.length ? `<section class="feedback"><h2>Finished takes</h2>${takes.map(take => `
       <article class="revision panel"><h3>${e(take.title)}</h3>
         <p class="muted">${e(take.voice.name)} · ${e(voiceProviders[take.voice.provider])} · ${take.durationSeconds.toFixed(2)} seconds</p>
+        ${take.scriptSource ? `<p><a href="${assetPath(take.scriptSource.assetId)}#version-${e(take.scriptSource.id)}">${e(take.scriptSource.title)} · ${e(take.scriptSource.label)}</a></p>` : ''}
         <audio class="library-audio" controls preload="none" src="${path}/${e(take.id)}/preview" aria-label="${e(take.title)}"></audio>
         <div class="row"><a class="quiet" href="${base}/missions/${e(take.mission_id)}">Open voice mission</a>
           <form method="post" action="${path}/${e(take.id)}/library"><button class="quiet">Pin take to Library</button></form></div>
@@ -1028,6 +1035,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
     ${edit?.voiceTake ? `<div class="review"><h4>Voice take</h4>
       <p>${e(edit.voiceTake.name)} · ${e(voiceProviders[edit.voiceTake.provider])} · <code>${e(edit.voiceTake.id)}</code> · ${e(edit.voiceTake.model)}</p>
+      ${edit.voiceTake.scriptSource ? `<p>Library script · <a href="${assetPath(edit.voiceTake.scriptSource.assetId)}#version-${e(edit.voiceTake.scriptSource.id)}">${e(edit.voiceTake.scriptSource.title)} · ${e(edit.voiceTake.scriptSource.label)}</a></p>
+        <p>SHA-256 <code class="preview-hash">${e(edit.voiceTake.scriptSource.sha256)}</code></p>` : ''}
       <p class="muted">${[...edit.voiceTake.script].length} characters</p>
       <p class="prose">${e(edit.voiceTake.script)}</p>
       ${task.run_state === 'completed' && task.delivery_id ? `<div class="row">

@@ -125,6 +125,12 @@ export function createLibraryStore(db, write, project) {
       JOIN mission_task t ON t.id = h.task_id JOIN mission m ON m.id = t.mission_id
       WHERE m.project_id = ? ORDER BY a.title, a.id`).all(projectId);
   }
+
+  function reference(projectId, versionId) {
+    const value = db.prepare(`${referenceVersions} AND v.id = ?`).get(projectId, versionId);
+    if (!value) throw new StudioError('Pin a Markdown or text reference to this project first.', 404);
+    return value;
+  }
   return {
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
@@ -139,9 +145,12 @@ export function createLibraryStore(db, write, project) {
     },
     details(id) {
       return { asset: asset(id),
-        versions: db.prepare(`SELECT v.*, h.task_id, m.id AS mission_id, m.project_id FROM library_version v
+        versions: db.prepare(`SELECT v.*, t.id AS task_id, m.id AS mission_id, m.project_id,
+          CASE WHEN h.task_id IS NOT NULL THEN 'handoff' ELSE j.provider END AS source_kind
+          FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
-          LEFT JOIN mission_task t ON t.id = h.task_id LEFT JOIN mission m ON m.id = t.mission_id
+          LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
+          LEFT JOIN mission_task t ON t.id = COALESCE(h.task_id, j.task_id) LEFT JOIN mission m ON m.id = t.mission_id
           WHERE v.asset_id = ? ORDER BY v.rowid DESC`).all(id),
         projects: db.prepare(`
           SELECT p.id, p.title, r.version_id FROM project_library_version r
@@ -179,10 +188,10 @@ export function createLibraryStore(db, write, project) {
     references(projectId) {
       return db.prepare(`${referenceVersions} ORDER BY p.created_at DESC, p.rowid DESC`).all(projectId);
     },
-    reference(projectId, versionId) {
-      const reference = db.prepare(`${referenceVersions} AND v.id = ?`).get(projectId, versionId);
-      if (!reference) throw new StudioError('Pin a Markdown or text reference to this project first.', 404);
-      return reference;
+    reference,
+    referenceIdentity(projectId, versionId) {
+      const version = reference(projectId, versionId);
+      return { projectId, id: version.id, assetId: version.asset_id, title: version.title, label: version.label, sha256: version.sha256 };
     },
     saveRender(projectId, renderId, media, provenance, snapshot) {
       return write(() => {

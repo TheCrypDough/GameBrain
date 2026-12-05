@@ -171,11 +171,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Choose a named Studio specialist and allow Plan for Local specialist conversations in the project scope.', 409);
     }
     const { title, media, description } = requireProject(projectId);
-    const reference = referenceId && library.reference(projectId, referenceId);
+    const reference = referenceId && library.referenceIdentity(projectId, referenceId);
     return { workspace: current.workspace, specialistWork: { roleId: role.id, project: { title, media, description },
       brief: briefId ? projectBrief(projectId, briefId).body : undefined,
-      ...(reference && { reference: { projectId, id: reference.id, assetId: reference.asset_id, title: reference.title,
-        label: reference.label, sha256: reference.sha256 } }) } };
+      ...(reference && { reference }) } };
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
@@ -557,7 +556,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('This task was drafted for a different workspace.', 409);
         }
         for (const task of steps) {
-          const reference = task.input && JSON.parse(task.input).specialistWork?.reference;
+          const input = task.input && JSON.parse(task.input);
+          const reference = input?.specialistWork?.reference ?? input?.voiceTake?.scriptSource;
           if (reference && library.reference(projectId, reference.id).sha256 !== reference.sha256) {
             throw new StudioError('The Library reference changed after review.', 409);
           }

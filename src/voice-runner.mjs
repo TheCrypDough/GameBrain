@@ -72,7 +72,7 @@ async function providerSpeech({ request, key, take }) {
   }
 }
 
-export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, espeak, keyFile, allowedVoices, request = fetch,
+export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReference, espeak, keyFile, allowedVoices, request = fetch,
   ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   if (espeak && espeak !== 'espeak-ng' && !isAbsolute(espeak)) throw new Error('Set GAMEBRAIN_ESPEAK to espeak-ng on PATH or an absolute executable path.');
   if (Boolean(keyFile) !== Boolean(allowedVoices) || (keyFile && !isAbsolute(keyFile))) {
@@ -104,6 +104,9 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, espeak, keyF
   async function perform(job) {
     const take = job.input.voiceTake;
     validate(take);
+    if (take.scriptSource && (!loadReference || await loadReference(take.scriptSource) !== take.script)) {
+      throw new Error('The pinned Library script no longer matches the reviewed take.');
+    }
     await Promise.all([run(probe, ['-version'], 5000), run(ffmpeg, ['-version'], 5000)])
       .catch(() => { throw new Error('FFmpeg and FFprobe are required to verify a voice take.'); });
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -130,7 +133,8 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, espeak, keyF
       const audio = await reviewMedia.retainSpeech(output, voiceByteLimit);
       const { title, provider, name, model, id } = take;
       return { status: 'completed', answer: `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`,
-        data: { audio, title, durationSeconds, voice: { provider, name, model, id } } };
+        data: { audio, title, durationSeconds, voice: { provider, name, model, id },
+          ...(take.scriptSource && { scriptSource: take.scriptSource }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
@@ -138,9 +142,11 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, espeak, keyF
 
   return {
     ...createLocalWorker({ jobs, perform }), options, validate,
-    async draft(input) {
+    async draft(input, scriptSource) {
       const selected = (await options()).find(voice => voiceKey(voice) === input.voice);
-      const take = { ...selected, title: required(input.title, 'Take title', 100), script: required(input.script, 'Script', voiceScriptLimit) };
+      const take = { ...selected, title: required(input.title, 'Take title', 100),
+        script: scriptSource ? input.script : required(input.script, 'Script', voiceScriptLimit),
+        ...(scriptSource && { scriptSource }) };
       validate(take);
       return take;
     }

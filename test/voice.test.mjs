@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
-import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
@@ -49,6 +49,7 @@ for (const provider of ['elevenlabs', 'espeak']) {
     let providerFailure = false;
     const keyFile = join(root, 'voice.key');
     const voice = createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, ffmpeg: executable, probe,
+      loadReference: libraryReferenceLoader(store.library, libraryFiles),
       ...(provider === 'espeak' ? { espeak } : { keyFile, allowedVoices: JSON.stringify([{ id: providerId, name: 'Narrator fixture' }]),
         async request(url, options) {
           requests.push({ url: url.href, options });
@@ -115,9 +116,27 @@ for (const provider of ['elevenlabs', 'espeak']) {
       return store.missions.details(project, missionId).tasks[0];
     }
 
-    const mission = await post(page, fields);
+    const file = 'station-voice.txt';
+    const reviewedScript = `${script}\n`;
+    await writeFile(join(source, file), reviewedScript);
+    const libraryScript = await post('/studio/library/assets', { title: 'Station narration', file, label: 'Approved opening' });
+    const [scriptAsset, scriptId] = libraryScript.split('#version-');
+    const fromLibrary = { title: fields.title, voice: selection, referenceId: scriptId };
+    assert.equal((await send(page, { fields: fromLibrary })).status, 404);
+    await post(`${scriptAsset}/versions/${scriptId}/pin`, { projectId: project });
+    assert.equal((await send(`/studio/projects/${other}/content/voice`, { fields: fromLibrary })).status, 404);
+    assert.equal((await send(page, { fields: { ...fromLibrary, script } })).status, 400);
+    assert.match(await (await send(page)).text(), /Station narration · Approved opening/u);
+    const mission = await post(page, fromLibrary);
+    await writeFile(join(source, file), 'This later wording must stay out of the approved take.');
+    const laterScript = await post(`${scriptAsset}/versions`, { file, label: 'Later opening' });
+    const laterId = laterScript.split('#version-')[1];
+    await post(`${scriptAsset}/versions/${laterId}/pin`, { projectId: project });
     const missionHtml = await (await send(mission)).text();
     assert.match(missionHtml, /Attention &amp; welcome/u);
+    assert.match(missionHtml, /Station narration · Approved opening/u);
+    assert.match(missionHtml, new RegExp(sha256(reviewedScript), 'u'));
+    assert.doesNotMatch(missionHtml, /This later wording/u);
     assert.doesNotMatch(missionHtml, new RegExp(key, 'u'));
     assert.equal(await worker.tick(), false);
     const paid = provider === 'elevenlabs' ? { providerCredits: 'elevenlabs' } : {};
@@ -138,11 +157,13 @@ for (const provider of ['elevenlabs', 'espeak']) {
       assert.equal(url, `https://api.elevenlabs.io/v1/text-to-speech/${providerId}?output_format=mp3_44100_128`);
       assert.equal(options.headers['xi-api-key'], key);
       assert.equal(options.redirect, 'error');
-      assert.deepEqual(JSON.parse(options.body), { text: script, model_id: 'eleven_multilingual_v2' });
+      assert.deepEqual(JSON.parse(options.body), { text: reviewedScript, model_id: 'eleven_multilingual_v2' });
     }
 
     const [take] = store.content.voiceTakes(project);
     assert.equal(take.voice.provider, provider);
+    assert.equal(take.scriptSource.id, scriptId);
+    assert.equal(take.scriptSource.sha256, sha256(reviewedScript));
     const preview = `${page}/${take.id}/preview`;
     assert.equal((await send(preview, { anonymous: true, method: 'HEAD' })).status, 401);
     assert.equal((await send(`/studio/projects/${other}/content/voice/${take.id}/preview`)).status, 404);
@@ -157,6 +178,7 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const asset = await post(`${page}/${take.id}/library`, {});
     assert.equal(await post(`${page}/${take.id}/library`, {}), asset);
     const [assetPath, versionId] = asset.split('#version-');
+    assert.match(await (await send(assetPath)).text(), /Source voice mission/u);
     assert.deepEqual(await readFile(join(libraryDirectory, versionId)), recording);
     const cut = await post(`${base}/content/cuts`, { title: 'Private cut', format: 'landscape' });
     const unrelated = await post(`/studio/projects/${other}/content/cuts`, { title: 'Unrelated cut', format: 'landscape' });
@@ -185,6 +207,19 @@ for (const provider of ['elevenlabs', 'espeak']) {
     assert.deepEqual(Buffer.from(await (await send(`${base}/revisions/${revision.id}/preview/media`)).arrayBuffer()), await readFile(mp4));
     assert.equal((await send(`${base}/revisions/${revision.id}/publish`, { fields: {} })).status, 409);
     assert.equal((await send(`${assetPath}/versions/${versionId}/preview`)).status, 200);
+
+    const removed = await post(page, fromLibrary);
+    store.library.unpin(project, scriptId);
+    assert.equal((await send(`${removed}/authorize`, { fields: { mode, ...paid,
+      reviewed: store.missions.details(project, removed.split('/').at(-1)).reviewKey } })).status, 404);
+    assert.equal(await worker.tick(), false);
+    store.library.pin(project, scriptAsset.split('/').at(-1), scriptId);
+    const tampered = await post(page, fromLibrary);
+    await writeFile(join(libraryDirectory, scriptId), Buffer.alloc(Buffer.byteLength(reviewedScript), 'x'));
+    const rejected = await dispatch(tampered, paid);
+    assert.equal(rejected.run_state, 'failed');
+    assert.match(rejected.answer, /stored file no longer matches/u);
+    assert.equal(requests.length, provider === 'elevenlabs' ? 1 : 0);
 
     if (provider === 'elevenlabs') {
       providerFailure = true;
