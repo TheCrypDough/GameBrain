@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, opendir, realpath, rm } from 'node:fs/promises';
+import { mkdir, open, opendir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
+import { byteRange, saveSnapshot } from './private-media.mjs';
 
 const limit = 512 * 1024 * 1024;
 const maxEntries = 2048;
@@ -130,32 +131,25 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     }
   }
 
-  async function snapshot(directory, save) {
-    const source = await realpath(directory);
+  async function retain(save, populate) {
     const id = randomUUID();
     await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
     const storage = await realpath(storageDirectory);
-    if (source === storage || inside(source, storage) || inside(storage, source)) {
-      throw new StudioError('Choose a web export folder separate from the Studio web build storage.');
-    }
     const target = join(storage, id);
     await mkdir(target, { mode: 0o700 });
     let retained = false;
     try {
       const files = [];
-      let entries = 0;
       let bytes = 0;
-      for await (const { parts, location, folder } of walk(source)) {
-        if (++entries > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
-        if (folder) continue;
-        const path = parts.join('/');
-        if (!mime(path)) throw new StudioError(`Unsupported web build file ${path}.`);
-        const actual = await realpath(location);
-        if (!inside(source, actual) || actual !== location) throw new StudioError('The export contains a linked file.');
-        const copied = await copyFile(actual, join(target, ...parts), limit - bytes);
+      await populate(storage, async (path, copy) => {
+        const parts = path.split('/');
+        if (parts.length > 24 || !parts.every(part => segment.test(part) && !part.endsWith('.')) || !mime(path)) {
+          throw new StudioError('Unsupported web build file ' + path + '.');
+        }
+        const copied = await copy(join(target, ...parts), limit - bytes);
         files.push({ path, ...copied });
         bytes += copied.bytes;
-      }
+      });
       if (!files.some(file => file.path === topPage && file.bytes > 0)) throw new StudioError('Include an index.html entry point in the web export.');
       files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
       const result = await save({ id, files, bytes });
@@ -164,6 +158,24 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     } finally {
       if (!retained) await rm(target, { recursive: true, force: true });
     }
+  }
+
+  async function snapshot(directory, save) {
+    const source = await realpath(directory);
+    return retain(save, async (storage, add) => {
+      if (source === storage || inside(source, storage) || inside(storage, source)) {
+        throw new StudioError('Choose a web export folder separate from the Studio web build storage.');
+      }
+      let entries = 0;
+      for await (const { parts, location, folder } of walk(source)) {
+        if (++entries > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
+        if (folder) continue;
+        const path = parts.join('/');
+        const actual = await realpath(location);
+        if (!inside(source, actual) || actual !== location) throw new StudioError('The export contains a linked file.');
+        await add(path, (output, available) => copyFile(actual, output, available));
+      }
+    });
   }
 
   return {
@@ -177,7 +189,42 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     },
     async attach(value, save) { return snapshot(await sourceFolder(value), save); },
     snapshot,
-    async serve(response, build, path, origin, prefix) {
+    async assemble(entries, save) {
+      if (entries.length > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
+      return retain(save, async (_storage, add) => {
+        for (const { path, content, source, openVerified } of entries) {
+          await add(path, async (output, available) => {
+            const size = content?.byteLength ?? source.size;
+            if (size > available) throw new StudioError('Web builds can contain up to 512 MiB of files.', 413);
+            await mkdir(dirname(output), { recursive: true, mode: 0o700 });
+            if (content) {
+              await writeFile(output, content, { flag: 'wx', mode: 0o600 });
+              return { bytes: size, sha256: createHash('sha256').update(content).digest('hex') };
+            }
+            const copied = await openVerified(source, (handle, info) => saveSnapshot(handle, info, output));
+            if (copied.size !== size || copied.sha256 !== source.sha256) {
+              throw new StudioError('A selected film render changed during assembly.', 409);
+            }
+            return { bytes: copied.size, sha256: copied.sha256 };
+          });
+        }
+      });
+    },
+    async *archiveChunks(build, asset) {
+      const { handle, info } = await openAsset(build, asset);
+      try {
+        await verifyAsset(handle, info, asset, build.id + '/' + asset.path);
+        const hash = createHash('sha256');
+        for await (const chunk of readChunks(handle, 0, info.size - 1)) {
+          hash.update(chunk);
+          yield chunk;
+        }
+        if (hash.digest('hex') !== asset.sha256) throw new StudioError('The web build changed during export.', 409);
+      } finally {
+        await handle.close();
+      }
+    },
+    async serve(request, response, build, path, origin, prefix) {
       const relativePath = path || topPage;
       const type = mime(relativePath);
       const asset = build.files.find(file => file.path === relativePath);
@@ -185,12 +232,19 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
       const { handle, info } = await openAsset(build, asset);
       try {
         await verifyAsset(handle, info, asset, `${build.id}/${relativePath}`);
-        response.writeHead(200, {
-          'Content-Type': type, 'Content-Length': info.size,
+        const range = request.method === 'GET' && !request.headers['if-range'] && info.size > 0
+          ? byteRange(request.headers.range, info.size) : null;
+        const { start, end } = range || { start: 0, end: info.size - 1 };
+        response.writeHead(range === false ? 416 : range ? 206 : 200, {
+          'Content-Type': type, 'Content-Length': range === false ? 0 : end - start + 1,
+          'Accept-Ranges': 'bytes',
+          ...(range === false ? { 'Content-Range': 'bytes */' + info.size } :
+            range ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + info.size } : {}),
           'Content-Security-Policy': assetPolicy(origin, prefix), 'Referrer-Policy': 'no-referrer',
           'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin'
         });
-        await pipeline(readChunks(handle, 0, info.size - 1), response);
+        if (request.method === 'HEAD' || range === false) return response.end();
+        await pipeline(readChunks(handle, start, end), response);
       } finally {
         await handle.close();
       }

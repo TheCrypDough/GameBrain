@@ -30,7 +30,7 @@ export async function saveSnapshot(handle, info, path) {
   }
 }
 
-function byteRange(value, size) {
+export function byteRange(value, size) {
   const match = /^bytes=(\d*)-(\d*)$/iu.exec(value ?? '');
   if (!match || (!match[1] && !match[2])) return null;
   const [, first, last] = match;

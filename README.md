@@ -158,6 +158,10 @@ npm run build:godot-android -- fixtures/godot/weather-signal smoke.gd ../weather
 
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
 
+In **Content Studio → Playable film**, select a finished render for each scene and set the opening. Add choices that link to other scenes, and leave the choices empty on endings. Save the draft to keep editing, or create a private revision to play and review the exact film. A film can contain up to 16 scenes and three choices per scene. Every scene needs a path from the opening and a path to an ending.
+
+Accept and publish the reviewed revision to make it playable in Discover. The private player offers a ZIP containing the browser player, the exact scenes and their caption tracks. Extract it and serve the folder as a static site with `index.html` as the entry point. A playable film browser build can contain up to 512 MiB. [Playable film verification](docs/first-release.md#playable-films)
+
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.
 
 The [production-loop prototype](https://github.com/TheCrypDough/GameBrain/blob/prototype/production-loop/prototypes/production-loop.html) is a standalone HTML file. Download it and open it in a browser to simulate a game release, a short film and a native update.

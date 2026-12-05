@@ -11,6 +11,7 @@ import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
+import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
@@ -601,10 +602,11 @@ export function previewPage(project, revisionId, label, media, captions) {
     </section>${findingCaptureForm(project.id, revisionId, 'video')}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
-      <h1>${e(title)}</h1><p>${e(label)}</p></div>
+      <h1>${e(title)}</h1><p>${e(label)}</p>
+      ${download ? `<a class="quiet" href="${e(download)}}">Download playable film ZIP</a>` : ''}</div>
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
     ${build ? `<section class="panel feedback"><h2>Web build files</h2>
@@ -887,13 +889,60 @@ export function contentPage(project, cuts) {
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
-        <a class="quiet" href="${path}/content/voice">Voice takes</a></div></div>
+        <a class="quiet" href="${path}/content/voice">Voice takes</a>
+        <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
         <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
       <section class="panel"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
         ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
         <button class="action">Create cut</button></form></section></div>`, 'studio');
+}
+
+export function playableFilmPage(project, draft, renders, available) {
+  const path = projectPath(project.id) + '/content';
+  const seed = id => ({ id, label: '', renderId: '', choices: [] });
+  const scenes = draft?.scenes ?? ['s1', 's2', 's3'].map(seed);
+  const sceneNames = Object.fromEntries(scenes.map(({ id, label }, index) => [id, label || 'Untitled scene ' + (index + 1)]));
+  const renderNames = Object.fromEntries(renders.map(render => [render.id, render.title + ' · ' + formatPostTime.format(new Date(render.created_at))]));
+  const row = scene => {
+    const prefix = 'scene-' + scene.id;
+    return `<fieldset class="panel" data-film-scene="${e(scene.id)}"><legend data-scene-legend>${e(sceneNames[scene.id] || 'New scene')}</legend>
+      <label>Scene title<input name="${prefix}-label" value="${e(scene.label)}" maxlength="100" data-scene-title></label>
+      <label>Finished render<select name="${prefix}-render"><option value="">Choose a render</option>${options(renderNames, scene.renderId)}</select></label>
+      <details${scene.choices.length ? ' open' : ''}><summary>Choices after this scene</summary>
+        <p class="muted">Leave the choices empty for an ending.</p>
+        ${Array.from({ length: filmChoiceLimit }, (_, index) => {
+          const item = scene.choices[index];
+          return `<div class="detail-grid">
+            <label>Choice ${index + 1}<input name="${prefix}-choice-${index}" value="${e(item?.label)}" maxlength="100"></label>
+            <label>Goes to<select name="${prefix}-target-${index}" data-scene-target>
+              <option value="">Choose a scene</option>${options(sceneNames, item?.next)}</select></label></div>`;
+        }).join('')}
+      </details><button type="button" class="quiet" data-remove-scene disabled>Remove scene</button></fieldset>`;
+  };
+  return layout('Playable film', `
+    <div class="hero"><a class="back" href="${path}">← Content Studio</a><h1>Playable film</h1>
+      <p>Choose finished renders and decide what the viewer can do when each scene ends.</p></div>
+    ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
+      !renders.length ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
+      `<form method="post" action="${path}/playable-film" data-film-editor data-scene-limit="${filmSceneLimit}">
+        <input type="hidden" name="version" value="${draft?.version ?? 0}">
+        <section class="panel detail-grid">
+          <label>Film title<input name="title" value="${e(draft?.title ?? project.title)}" maxlength="100"></label>
+          <label>Opening scene<select name="opening" data-scene-target><option value="">Choose the opening</option>
+            ${options(sceneNames, draft?.opening ?? scenes[0].id)}</select></label>
+        </section>
+        <div class="detail-grid" data-film-scenes>${scenes.map(row).join('')}</div>
+        <template data-scene-template>${row(seed('new'))}</template>
+        <button type="button" class="quiet" data-add-scene disabled>Add scene</button>
+        <section class="panel">
+          <label>Revision label<input name="revision" maxlength="80" placeholder="First playable cut"></label>
+          <label>Review notes<textarea name="notes" maxlength="2400" rows="3"></textarea></label>
+          <div class="row"><button name="intent" value="save" class="quiet">Save draft</button>
+            <button name="intent" value="review" class="action">Create private revision</button></div>
+        </section>
+      </form><script defer src="/playable-film-form.js"></script>`}`, 'studio');
 }
 
 export function voiceTakesPage(project, voices, takes, scope, references = []) {
