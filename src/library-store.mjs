@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assetKinds } from './library-files.mjs';
+import { assetKinds, maxReferenceBytes } from './library-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const librarySchema = `
@@ -41,8 +41,20 @@ export const libraryShotSchema = `
   PRAGMA user_version = 18;
 `;
 
+export const libraryHandoffSchema = `
+  CREATE TABLE library_handoff (
+    task_id TEXT PRIMARY KEY REFERENCES mission_task(id),
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id)
+  ) STRICT;
+  PRAGMA user_version = 20;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
+const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
+  JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id
+  WHERE p.project_id = ? AND a.kind = 'document' AND v.size <= ${maxReferenceBytes}
+    AND (lower(v.filename) LIKE '%.md' OR lower(v.filename) LIKE '%.txt')`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -102,6 +114,17 @@ export function createLibraryStore(db, write, project) {
     return { assetId: version.asset_id, versionId: version.id };
   }
 
+  function savedHandoff(taskId) {
+    return db.prepare(`SELECT v.id AS versionId, v.asset_id AS assetId FROM library_handoff h
+      JOIN library_version v ON v.id = h.version_id WHERE h.task_id = ?`).get(taskId);
+  }
+
+  function handoffDocuments(projectId) {
+    return db.prepare(`SELECT DISTINCT a.id, a.title FROM library_asset a
+      JOIN library_version v ON v.asset_id = a.id JOIN library_handoff h ON h.version_id = v.id
+      JOIN mission_task t ON t.id = h.task_id JOIN mission m ON m.id = t.mission_id
+      WHERE m.project_id = ? ORDER BY a.title, a.id`).all(projectId);
+  }
   return {
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
@@ -116,7 +139,10 @@ export function createLibraryStore(db, write, project) {
     },
     details(id) {
       return { asset: asset(id),
-        versions: db.prepare('SELECT * FROM library_version WHERE asset_id = ? ORDER BY rowid DESC').all(id),
+        versions: db.prepare(`SELECT v.*, h.task_id, m.id AS mission_id, m.project_id FROM library_version v
+          LEFT JOIN library_handoff h ON h.version_id = v.id
+          LEFT JOIN mission_task t ON t.id = h.task_id LEFT JOIN mission m ON m.id = t.mission_id
+          WHERE v.asset_id = ? ORDER BY v.rowid DESC`).all(id),
         projects: db.prepare(`
           SELECT p.id, p.title, r.version_id FROM project_library_version r
           JOIN library_version v ON v.id = r.version_id JOIN project p ON p.id = r.project_id WHERE v.asset_id = ?
@@ -129,6 +155,35 @@ export function createLibraryStore(db, write, project) {
       return write(() => saveVersion(assetId, input, snapshot));
     },
     savedRender,
+    savedHandoff,
+    handoffDocuments,
+    saveHandoff(projectId, handoff, fields, snapshot) {
+      return write(() => {
+        project(projectId);
+        const previous = savedHandoff(handoff.id);
+        if (previous) {
+          pinVersion(projectId, previous.versionId);
+          return previous;
+        }
+        const assetId = fields.assetId || null;
+        if (assetId && !handoffDocuments(projectId).some(document => document.id === assetId)) {
+          throw new StudioError('Choose a handoff document created in this project.', 404);
+        }
+        const saved = saveVersion(assetId, { title: fields.title, label: fields.label,
+          credit: handoff.specialist, tool: 'GameBrain local specialist' }, snapshot);
+        db.prepare('INSERT INTO library_handoff VALUES (?, ?)').run(handoff.id, saved.versionId);
+        pinVersion(projectId, saved.versionId);
+        return saved;
+      });
+    },
+    references(projectId) {
+      return db.prepare(`${referenceVersions} ORDER BY p.created_at DESC, p.rowid DESC`).all(projectId);
+    },
+    reference(projectId, versionId) {
+      const reference = db.prepare(`${referenceVersions} AND v.id = ?`).get(projectId, versionId);
+      if (!reference) throw new StudioError('Pin a Markdown or text reference to this project first.', 404);
+      return reference;
+    },
     saveRender(projectId, renderId, media, provenance, snapshot) {
       return write(() => {
         project(projectId);

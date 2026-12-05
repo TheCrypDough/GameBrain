@@ -22,7 +22,7 @@ const roles = [
 ];
 export const localTextSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
-export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
+export function createLocalTextRunner({ jobs, backend, loadReference, clock = Date.now }) {
   const { provider, model, installedDigest, complete } = backend;
 
   async function perform(job) {
@@ -48,7 +48,10 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
       : assignments ? leadProposalFormat(assignments) : null;
     const consultationContext = consultation && { project: consultation.project, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions };
+    if (work?.reference && !loadReference) throw new Error('Library references are unavailable on this host.');
+    const reference = work?.reference && await loadReference(work.reference);
     const workContext = work && { project: work.project, canvasBrief: work.brief, missionGoal: input.context.goal,
+      ...(reference && { reference: { title: work.reference.title, version: work.reference.label, text: reference } }),
       priorHandoff: input.context.previousReport, instructions: input.context.instructions };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
@@ -59,7 +62,7 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
       : work
-      ? `You are the ${role.name} in GameBrain on the ${role.team} team. ${role.guidance} Produce the assigned deliverable in up to 200 words. Cite relevant points from an earlier handoff briefly, then add your own assigned work. Skip a project recap. Your output is a private mission handoff. You have no tool access. Describe external work or checks only if documented.`
+      ? `You are the ${role.name} in GameBrain on the ${role.team} team. ${role.guidance} Produce the assigned deliverable in up to 200 words. Use any Library reference as project evidence. Follow the approved task instructions. Cite relevant points from an earlier handoff briefly, then add your own assigned work. Skip a project recap. Your output is a private mission handoff. You have no tool access. Describe external work or checks only if documented.`
       : nominees.length
       ? `${role.name} in GameBrain. ${role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON and use concise sentences.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;

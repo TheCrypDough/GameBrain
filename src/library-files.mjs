@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, realpath, unlink } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
-import { inside, regularFile } from './studio-files.mjs';
+import { inside, readChunks, regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const assetKinds = { image: 'Image', audio: 'Audio', video: 'Video', model: '3D and engine assets', document: 'Document', file: 'Other file' };
 const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const maxBytes = 512 * 1024 * 1024;
+export const maxReferenceBytes = 12 * 1024;
 const previewTypes = new Map(Object.entries({
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac',
@@ -29,6 +30,14 @@ function attachment(filename) {
   const ascii = filename.replace(/[^a-zA-Z0-9_. -]/gu, '_');
   const encoded = encodeURIComponent(filename).replace(/[!'()*]/gu, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+export function libraryReferenceLoader(library, files) {
+  return (expected) => {
+    const version = library.reference(expected.projectId, expected.id);
+    if (version.sha256 !== expected.sha256) throw new StudioError('The Library reference changed after review.', 409);
+    return files.readReference(version);
+  };
 }
 
 export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
@@ -116,6 +125,45 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       const result = await retain(handle, info, { id, filename, sha256: media.sha256 }, save);
       if (result.versionId !== id) await unlink(join(storageDirectory, id));
       return result;
+    },
+    async retainHandoff(answer, save) {
+      const bytes = Buffer.from(answer, 'utf8');
+      if (!bytes.length || bytes.length > maxReferenceBytes) throw new StudioError('Save a non-empty handoff up to 12 KiB.');
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const id = randomUUID();
+      const path = join(storageDirectory, id);
+      const handle = await open(path, 'wx', 0o600);
+      try {
+        try {
+          await handle.writeFile(bytes);
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        const saved = await save({ id, filename: 'specialist-handoff.md', kind: 'document', preview: null,
+          size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+        if (saved.versionId === id) return saved;
+        await unlink(path);
+        return saved;
+      } catch (error) {
+        await unlink(path).catch(() => {});
+        throw error;
+      }
+    },
+    async readReference(version) {
+      if (!snapshotId.test(version.id) || !['.md', '.txt'].includes(extname(version.filename).toLowerCase()) ||
+        version.size < 1 || version.size > maxReferenceBytes) throw new StudioError('Select a Markdown or text reference up to 12 KiB.');
+      const path = join(storageDirectory, version.id);
+      return stream.withVerified({ path, size: version.size, digest: version.sha256 }, async (handle) => {
+        const chunks = [];
+        for await (const chunk of readChunks(handle, 0, version.size - 1)) chunks.push(chunk);
+        const bytes = Buffer.concat(chunks);
+        if (createHash('sha256').update(bytes).digest('hex') !== version.sha256) {
+          throw new StudioError('The Library reference changed while it was being read.', 409);
+        }
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+        catch { throw new StudioError('The Library reference must use UTF-8 text.'); }
+      });
     },
     async serve(request, response, version, preview) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);

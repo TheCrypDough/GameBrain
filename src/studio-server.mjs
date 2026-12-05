@@ -12,7 +12,7 @@ import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
-import { assetKinds, createLibraryFiles } from './library-files.mjs';
+import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
@@ -53,7 +53,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -625,7 +625,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief));
           }
           if (method === 'GET' && missionId && !operation) {
-            return page(response, missionPage(project, missions.details(projectId, missionId), missions.scope(projectId), departments));
+            const details = missions.details(projectId, missionId);
+            return page(response, missionPage(project, details, missions.scope(projectId), departments, {
+              canSaveDocuments: Boolean(libraryFiles),
+              documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
+              references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
+            }));
           }
           if (method === 'POST' && !resource) {
             const id = missions.create(projectId, await formData(request));
@@ -677,6 +682,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input));
               return redirect(response, `${index}/${draftId}`);
             }
+            if (operation === 'tasks' && taskAction === 'library') {
+              if (!libraryFiles) throw new StudioError('The Library is unavailable on this host.', 409);
+              const handoff = missions.handoffDocument(projectId, missionId, taskId);
+              const fields = await formData(request);
+              const existing = store.library.savedHandoff(taskId);
+              if (existing) {
+                await libraryFiles.verify(store.library.version(existing.assetId, existing.versionId));
+                store.library.pin(projectId, existing.assetId, existing.versionId);
+                return redirect(response, `/studio/library/assets/${existing.assetId}#version-${existing.versionId}`);
+              }
+              const saved = await libraryFiles.retainHandoff(handoff.answer, snapshot => store.library.saveHandoff(projectId, handoff, fields, snapshot));
+              return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+            }
             if (operation === 'tasks' && taskAction === 'remove') missions.removeTask(projectId, missionId, taskId);
             else if (operation === 'tasks' && taskAction === 'close') missions.closeUnconfirmed(projectId, missionId, taskId);
             else if (operation === 'tasks' && taskAction === 'handoff') {
@@ -685,6 +703,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (operation === 'tasks') {
               const fields = await formData(request);
+              if (fields.referenceId && !libraryFiles) throw new StudioError('Library references are unavailable on this host.', 409);
               missions.addTask(projectId, missionId, fields, (task, input) => runner.validateTask?.(task, input));
             }
             else if (taskId) throw new StudioError('Page not found.', 404);
@@ -803,10 +822,12 @@ async function start() {
   const accessKey = suppliedKey ?? randomBytes(24).toString('base64url');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const store = openStudio(join(directory, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
+  const loadReference = libraryReferenceLoader(store.library, libraryFiles);
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
-  const localText = omarchyModel ? createLocalTextRunner({ jobs: store.ollamaJobs, backend: createOmarchyModel({ model: omarchyModel }) })
-    : ollamaModel ? createOllamaRunner({ jobs: store.ollamaJobs, model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const localText = omarchyModel ? createLocalTextRunner({ jobs: store.ollamaJobs, backend: createOmarchyModel({ model: omarchyModel }), loadReference })
+    : ollamaModel ? createOllamaRunner({ jobs: store.ollamaJobs, model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, loadReference }) : undefined;
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
@@ -815,7 +836,6 @@ async function start() {
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
-  const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
     jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia

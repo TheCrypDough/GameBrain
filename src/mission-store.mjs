@@ -89,7 +89,7 @@ const findTask = job => `
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -108,9 +108,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
-        json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
+        json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
+        h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa')
+      LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -164,13 +166,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function specialistWork(projectId, briefId, role, current) {
+  function specialistWork(projectId, briefId, role, current, referenceId) {
     if (!role || !canConsultSpecialists(current)) {
       throw new StudioError('Choose a named Studio specialist and allow Plan for Local specialist conversations in the project scope.', 409);
     }
     const { title, media, description } = requireProject(projectId);
+    const reference = referenceId && library.reference(projectId, referenceId);
     return { workspace: current.workspace, specialistWork: { roleId: role.id, project: { title, media, description },
-      brief: briefId ? projectBrief(projectId, briefId).body : undefined } };
+      brief: briefId ? projectBrief(projectId, briefId).body : undefined,
+      ...(reference && { reference: { projectId, id: reference.id, assetId: reference.asset_id, title: reference.title,
+        label: reference.label, sha256: reference.sha256 } }) } };
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
@@ -502,10 +507,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     addTask(projectId, missionId, input, validateTask = () => {}) {
       const agent = required(input.agentId, 'OpenBot agent ID', 128);
       if (!allowedAgent.test(agent) || !productionActions.includes(input.action)) throw new StudioError('Select a valid agent ID and supported action.');
+      if (input.referenceId && agent !== specialistConsultant.id) {
+        throw new StudioError('Only a named local specialist can use a Library reference with this task.');
+      }
       write(() => {
         checkEditableTasks(projectId, missionId);
         const metadata = agent === specialistConsultant.id ? specialistWork(projectId, mission(projectId, missionId).brief_id,
-          specialistNamed(input.specialist), scope(projectId)) : null;
+          specialistNamed(input.specialist), scope(projectId), input.referenceId) : null;
         validateTask(input, metadata);
         const { position, count } = db.prepare(
           'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
@@ -513,6 +521,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (count >= 32) throw new StudioError('This mission already has 32 tasks.');
         insertTask(missionId, position + 1, { ...input, agentId: agent }, metadata);
       });
+    },
+    handoffDocument(projectId, missionId, taskId) {
+      const handoff = db.prepare(`SELECT t.id, t.specialist, r.answer
+        FROM mission_task t JOIN mission m ON m.id = t.mission_id
+        JOIN mission_run r ON r.task_id = t.id
+        JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed'
+        WHERE m.project_id = ? AND m.id = ? AND t.id = ? AND t.agent_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
+          AND json_extract(t.input, '$.specialistWork') IS NOT NULL`).get(projectId, missionId, taskId, specialistConsultant.id);
+      if (!handoff) throw new StudioError('Choose a completed local specialist handoff from this project.', 404);
+      return handoff;
     },
     removeTask(projectId, missionId, taskId) {
       write(() => {
@@ -537,6 +555,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         if (steps.some(task => task.input && JSON.parse(task.input).workspace !== current.workspace)) {
           throw new StudioError('This task was drafted for a different workspace.', 409);
+        }
+        for (const task of steps) {
+          const reference = task.input && JSON.parse(task.input).specialistWork?.reference;
+          if (reference && library.reference(projectId, reference.id).sha256 !== reference.sha256) {
+            throw new StudioError('The Library reference changed after review.', 409);
+          }
         }
         const voiceCredits = requiresVoiceCredits(steps);
         if (voiceCredits && providerCredits !== 'elevenlabs') {

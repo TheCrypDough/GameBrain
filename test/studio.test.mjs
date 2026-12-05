@@ -227,13 +227,21 @@ test('Studio sessions expire server-side and stay bound to the issuing origin', 
 
 async function checkRevisionBuild(t, { platform, label, launcher }) {
   const dir = await mkdtemp(join(tmpdir(), 'gamebrain-build-review-'));
+  let server, store;
+  t.after(async () => {
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    store?.close();
+    await rm(dir, { recursive: true });
+  });
   const filename = join(dir, 'studio.sqlite');
-  let store = openStudio(filename);
+  store = openStudio(filename);
   const projectId = store.createProject(project);
   store.addRevision(projectId, first);
   store.close();
+  store = undefined;
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
+    DROP TABLE library_handoff;
     DROP TABLE content_narration;
     DROP TABLE library_render;
     DROP TABLE workbench_retest;
@@ -279,14 +287,9 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
     writeFile(join(folder, 'game.pck'), 'modified game data')
   ]);
 
-  const server = createStudioServer({ store, accessKey: loginKey });
+  server = createStudioServer({ store, accessKey: loginKey });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(async () => {
-    await new Promise(resolve => server.close(resolve));
-    store.close();
-    await rm(dir, { recursive: true });
-  });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const path = `/studio/projects/${projectId}`;
   let cookie = '';
