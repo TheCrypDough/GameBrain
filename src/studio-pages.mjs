@@ -960,6 +960,9 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         <h4>QA ${e(report.outcome)} · ${report.passed} of ${report.total} steps</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
+        ${report.pixels?.length ? `<details><summary>Measured canvas pixels</summary><ul>
+          ${report.pixels.map(pixel => `<li>Step ${e(pixel.step)} · <code>${e(pixel.color)}</code></li>`).join('')}
+          </ul></details>` : ''}
         <details><summary>Final frame</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
         <div class="row"><a href="${base}/missions/${e(report.mission_id)}">Open mission</a>
           ${report.finding_id ? `<a href="${base}/workbench/${e(report.finding_id)}">Open finding</a>` : report.outcome === 'failed' ?
@@ -980,9 +983,12 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
           ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
           <label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
           ${area('plan', 'Playtest steps', browserQaPlanLimit)}
-          <p class="muted">Use one step per line with a CSS selector. Start with <code>click</code>, <code>tap</code> on the phone profile,
+          <p class="muted">Use one step per line. For HTML controls use a CSS selector. Start with <code>click</code>, <code>tap</code> on the phone profile,
             <code>press</code>, <code>select</code>, <code>expect text</code>, <code>expect value</code> or <code>expect visible</code>.
             Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
+          <details><summary>Canvas checks</summary><p>Send input to the canvas with <code>tap #canvas | 20,32</code> or <code>press #canvas | Enter</code>.
+            Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.</p>
+            <p>Use <code>expect log | Signal restored.</code> to match a game console message after the previous input, or during startup.</p></details>
           <button class="action">Review playtest mission</button></form>`}
     </section></div>` : '<section class="panel"><p>Attach a playable browser build to a revision to run browser QA.</p></section>'}`, 'studio');
 }

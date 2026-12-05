@@ -5,12 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const fixture = new URL('../fixtures/godot/weather-signal/', import.meta.url);
 const nativeGodot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
@@ -28,9 +31,12 @@ test('Godot Web missions respect approval and refuse changed export settings', a
   const webBuilds = createWebBuilds({ storageDirectory });
   const godot = createGodotRunner({ jobs: store.godotJobs, outputRoot: join(state, 'godot-builds'),
     executable: nativeGodot ?? process.execPath, web: { studioState: state, scratchRoot, webBuilds } });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot });
+  const workbenchFiles = createWorkbenchFiles(join(state, 'workbench'));
+  const browserQa = browserExecutable && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
+    getRevision: store.revisionWebBuild, executable: browserExecutable });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, browserQa });
   const key = 'fixture-for-godot-browser-build';
-  const server = createStudioServer({ store, runner, accessKey: key, webBuilds });
+  const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles });
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await runner.stop();
@@ -61,7 +67,7 @@ test('Godot Web missions respect approval and refuse changed export settings', a
     const id = path.split('/').at(-1);
     const draft = missions.details(project, id);
     assert.equal(await worker.tick(), false);
-    assert.equal(store.browserBuildJobs.list(project).length, 0);
+    assert.ok(!store.browserBuildJobs.list(project).some(build => build.mission_id === id));
     await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
     assert.equal(await worker.tick(), true);
     await runner.stop();
@@ -131,6 +137,17 @@ test('Godot Web missions respect approval and refuse changed export settings', a
     assert.equal((await send(`${revisionRoute}/${revision.id}/publish`, {})).status, 409);
 
     await t.test('Chrome plays the private WebAssembly build and boots the published release', { skip: !browserExecutable }, async () => {
+      missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+      const keys = ['Tab', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Tab', 'Enter', 'Enter', 'Enter'];
+      const plan = ['expect log | Weather Signal station panel ready.', 'click #canvas | 8,8',
+        ...keys.map(key => 'press #canvas | ' + key), 'expect log | Signal restored.'].join('\n');
+      const qa = await post(base + '/workbench/browser-qa', { profile: 'phone', revisionId: revision.id, plan });
+      const result = await run(qa);
+      assert.equal(result.run_state, 'completed', result.answer);
+      const [report] = store.browserQaJobs.list(project, revision.id);
+      assert.equal(report?.outcome, 'passed', result.answer);
+      assert.equal(report.passed, 12);
+      assert.equal(report.image.type, 'image/png');
       const { chromium } = await import('playwright-core');
       const browser = await chromium.launch({ executablePath: browserExecutable, chromiumSandbox: true, args: ['--enable-unsafe-swiftshader'] });
       try {
@@ -144,14 +161,6 @@ test('Godot Web missions respect approval and refuse changed export settings', a
           assert.ok(await page.frameLocator('iframe.web-player').locator('#canvas').isVisible());
         }
         await boot(play);
-        const canvas = page.frameLocator('iframe.web-player').locator('#canvas');
-        await canvas.click({ position: { x: 8, y: 8 } });
-        const restored = page.waitForEvent('console', { predicate: item => item.text() === 'Signal restored.', timeout: 10_000 });
-        await Promise.all([restored, (async () => {
-          for (const key of ['Tab', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Tab', 'Enter', 'Enter', 'Enter']) {
-            await page.keyboard.press(key);
-          }
-        })()]);
         await post(`${revisionRoute}/${revision.id}/review`, { reviewer: 'Owner', decision: 'accepted', evidence: 'Godot scene initialized.' });
         await post(`${revisionRoute}/${revision.id}/publish`, {});
         const { release_id: releaseId } = store.projectDetails(project).listing;

@@ -6,11 +6,19 @@ export const browserQaPlanLimit = 2400;
 export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
-const pattern = /^(click|tap|press|select|expect text|expect value|expect visible) (.+)$/u;
-const needsValue = new Set(['press', 'select', 'expect text', 'expect value']);
+const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect pixel) (.+)$/u;
+const needsValue = new Set(['press', 'select', 'expect text', 'expect value', 'expect pixel']);
+
+export function browserQaPixel(value) {
+  const parts = /^(\d{1,4}),(\d{1,4}),#([a-f0-9]{6})(?:,(\d{1,2}))?$/iu.exec(value ?? '');
+  if (!parts || Number(parts[4] ?? 0) > 32) return null;
+  const [, x, y, rgb, tolerance = '0'] = parts;
+  return { x: Number(x), y: Number(y), channels: rgb.match(/../gu).map(channel => Number.parseInt(channel, 16)),
+    tolerance: Number(tolerance) };
+}
 
 export function browserQaStep(step) {
-  return `${step.operation} ${step.selector}${step.value === undefined ? '' : ` | ${step.value}`}`;
+  return `${step.operation}${step.selector ? ' ' + step.selector : ''}${step.value === undefined ? '' : ` | ${step.value}`}`;
 }
 
 export function browserQaPlan(input) {
@@ -19,6 +27,8 @@ export function browserQaPlan(input) {
   const lines = plan.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
   if (lines.length > 16) throw new StudioError('Use up to 16 browser playtest steps.');
   const steps = lines.map((line, index) => {
+    const log = /^expect log\s+\|\s+([^\u0000-\u001f\u007f]{1,200})$/u.exec(line);
+    if (log) return { operation: 'expect log', value: log[1] };
     const match = pattern.exec(line);
     const [, operation, spec] = match ?? [];
     const separator = spec && /\s+\|\s+/u.exec(spec);
@@ -27,6 +37,7 @@ export function browserQaPlan(input) {
     const cursor = ['click', 'tap'].includes(operation);
     if (!selector || selector.length > 160 || /[\u0000-\u001f\u007f]|>>/u.test(selector) ||
       (needsValue.has(operation) && (!value || value.length > 200)) ||
+      (operation === 'expect pixel' && !browserQaPixel(value)) ||
       (!needsValue.has(operation) && value !== undefined && !(cursor && /^\d{1,4},\d{1,4}$/u.test(value))) ||
       (operation === 'tap' && profile !== 'phone')) {
       throw new StudioError(`Check the operation, selector and expected value on step ${index + 1}.`);
