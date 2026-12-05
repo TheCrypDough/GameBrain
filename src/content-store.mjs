@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { maxBlenderFrames } from './blender-runner.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
@@ -46,7 +47,7 @@ const completedRender = `
   FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
   LEFT JOIN revision_preview p ON p.id = json_extract(j.result, '$.preview.id')
-  WHERE m.project_id = ? AND j.provider = 'ffmpeg' AND j.action = 'render' AND j.status = 'completed'
+  WHERE m.project_id = ? AND j.provider IN ('ffmpeg', 'blender') AND j.action = 'render' AND j.status = 'completed'
     AND json_extract(j.result, '$.preview') IS NOT NULL
 `;
 
@@ -54,7 +55,23 @@ function renderRecord({ result, ...row }) {
   return { ...row, ...JSON.parse(result) };
 }
 
+function frameNumber(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d{0,3}$/u.test(value)) throw new StudioError('Enter frame numbers from 1 to 9999.');
+  return Number(value);
+}
+
+function optionalName(value, label) {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  if (value.length > 128 || /[\r\n\0]/u.test(value)) throw new StudioError(`${label} can be up to 128 characters on one line.`);
+  return value;
+}
+
 export function createContentStore(db, write, project) {
+  const blenderVersions = `
+    SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title
+    FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+    JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND lower(v.filename) LIKE '%.blend'
+  `;
   function cut(projectId, id) {
     const row = db.prepare('SELECT * FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!row) throw new StudioError('Cut not found in this project.', 404);
@@ -71,6 +88,25 @@ export function createContentStore(db, write, project) {
   }
 
   return {
+    blenderSources(projectId) {
+      return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
+    },
+    blenderShot(projectId, input) {
+      const source = db.prepare(`${blenderVersions} AND v.id = ?`).get(projectId, input.versionId ?? '');
+      if (!source) throw new StudioError('Pin the .blend file version to this project before rendering.', 409);
+      const startFrame = frameNumber(input.startFrame);
+      const endFrame = frameNumber(input.endFrame);
+      if (endFrame < startFrame || endFrame - startFrame + 1 > maxBlenderFrames) {
+        throw new StudioError(`Choose an ordered range of up to ${maxBlenderFrames} frames.`);
+      }
+      return {
+        title: required(input.title, 'Shot title', 100), format: choice(input.format, cutFormats, 'frame format'),
+        startFrame, endFrame, source, scene: optionalName(input.scene, 'Scene name'), camera: optionalName(input.camera, 'Camera name')
+      };
+    },
+    blenderRenders(projectId) {
+      return db.prepare(`${completedRender} AND j.provider = 'blender' ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
+    },
     list(projectId) {
       project(projectId);
       return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);

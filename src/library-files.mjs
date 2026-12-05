@@ -55,40 +55,60 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     }
   }
 
+  async function stage(version, target) {
+    if (!snapshotId.test(version.version_id)) throw new StudioError('The selected source has an invalid Library version.');
+    const { handle, info } = await regularFile(join(storageDirectory, version.version_id));
+    try {
+      if (info.size !== version.size) throw new StudioError('A stored source no longer matches its pinned version.', 409);
+      const snapshot = await saveSnapshot(handle, info, target);
+      if (snapshot.sha256 !== version.sha256) throw new StudioError('A stored source no longer matches its pinned version.', 409);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  async function retain(handle, info, { id, filename, sha256 }, save) {
+    if (info.size === 0 || info.size > maxBytes) throw new StudioError('Choose a non-empty Library file up to 512 MiB.');
+    const path = join(storageDirectory, id);
+    const snapshot = await saveSnapshot(handle, info, path);
+    try {
+      if (sha256 && snapshot.sha256 !== sha256) throw new StudioError('The finished render changed during import.', 409);
+      return await save({ id, filename, ...classify(filename), ...snapshot });
+    } catch (error) {
+      await unlink(path);
+      throw error;
+    }
+  }
+
   return {
     canImport: sourceDirectory !== undefined,
     async stageVideo(clip, target) {
-      if (!snapshotId.test(clip.version_id) || !classify(clip.filename).preview?.startsWith('video/')) {
+      if (!classify(clip.filename).preview?.startsWith('video/')) {
         throw new StudioError('The selected source is outside the Library’s supported video formats.');
       }
-      const { handle, info } = await regularFile(join(storageDirectory, clip.version_id));
-      try {
-        if (info.size !== clip.size) throw new StudioError('A stored source no longer matches its pinned version.', 409);
-        const snapshot = await saveSnapshot(handle, info, target);
-        if (snapshot.sha256 !== clip.sha256) throw new StudioError('A stored source no longer matches its pinned version.', 409);
-      } finally {
-        await handle.close();
-      }
+      await stage(clip, target);
+    },
+    async stageBlender(version, target) {
+      if (extname(version.filename).toLowerCase() !== '.blend') throw new StudioError('Select a pinned .blend file.');
+      await stage(version, target);
     },
     async attach(input, save) {
       if (!sourceDirectory) throw new StudioError('Library import is unavailable on this host.');
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const { filename, handle, info } = await openSource(input);
-      let saved;
-      let retained = false;
       try {
-        if (info.size === 0 || info.size > maxBytes) throw new StudioError('Choose a non-empty Library file up to 512 MiB.');
-        const id = randomUUID();
-        const path = join(storageDirectory, id);
-        const snapshot = await saveSnapshot(handle, info, path);
-        saved = path;
-        const result = await save({ id, filename, ...classify(filename), ...snapshot });
-        retained = true;
-        return result;
+        return await retain(handle, info, { id: randomUUID(), filename }, save);
       } finally {
         await handle.close();
-        if (saved && !retained) await unlink(saved);
       }
+    },
+    async retainShot(handle, info, media, save) {
+      if (!snapshotId.test(media.id) || media.type !== 'video/mp4') throw new StudioError('Select a finished Blender MP4.');
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const id = randomUUID();
+      const result = await retain(handle, info, { id, filename: 'blender-shot.mp4', sha256: media.sha256 }, save);
+      if (result.versionId !== id) await unlink(join(storageDirectory, id));
+      return result;
     },
     async serve(request, response, version, preview) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);

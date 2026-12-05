@@ -6,7 +6,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
-import { createLibraryStore, librarySchema } from './library-store.mjs';
+import { createLibraryStore, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
@@ -151,7 +151,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 17) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 18) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -169,6 +169,7 @@ export function openStudio(filename) {
       if (version <= 14) db.exec(specialistConversationSchema);
       if (version <= 15) db.exec(reviewCouncilSchema);
       if (version <= 16) db.exec(workbenchSchema);
+      if (version <= 17) db.exec(libraryShotSchema);
     });
   } catch (error) {
     db.close();
@@ -208,6 +209,7 @@ export function openStudio(filename) {
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
     ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
+    blenderJobs: createLocalJobStore(db, write, 'blender'),
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),

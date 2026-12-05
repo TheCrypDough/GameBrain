@@ -24,6 +24,10 @@ On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, 
 
 On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. Multi-track editing, caption authoring, creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
 
+### Blender shot rendering
+
+On 2026-12-05, Windows Blender 4.4.3 used the exact pinned `.blend` snapshot to render frames 2–5 from the named Story Camera in a test scene. Native FFmpeg created a checked 1280 × 720 MP4. Studio pinned those same bytes in Library, added the clip to a cut, and attached the preview to a private revision. The source file remained unchanged, and a fixture with an external unpacked image was rejected. The Windows proof used a Cycles CPU preview. Native Blender execution on Omarchy and broader production rendering profiles remain open. [Blender command-line arguments](https://docs.blender.org/manual/en/4.2/advanced/command_line/arguments.html)
+
 | Surface | Required evidence | Current evidence |
 | --- | --- | --- |
 | Unreal | Connect to an identified project and supported editor version. Make a scoped scene or gameplay change, run a test, produce a package and capture proof. | Studio has a version-checked Automation test worker and private JSON report evidence. Subprocess fixtures verified command arguments and report checks. Live editor, scoped edits, packages and capture still need acceptance. [Epic Automation tests](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine) |

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { cutFormats } from './content-store.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -553,13 +554,45 @@ export function contentPage(project, cuts) {
   const path = projectPath(project.id);
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
-      <p>Assemble pinned Library clips into a film, trailer, or social cut.</p></div>
+      <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
+      <p><a class="quiet" href="${path}/content/shots">Blender shots</a></p></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
         <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
       <section class="panel"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
         ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
         <button class="action">Create cut</button></form></section></div>`, 'studio');
+}
+
+export function blenderShotsPage(project, sources, renders, scope) {
+  const base = projectPath(project.id);
+  const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
+  return layout('Blender shots', `
+    <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>Blender shots</h1>
+    <p>Render a camera and frame range from a pinned Blender file.</p></div>
+    <section class="panel"><h2>Draft a shot</h2>
+      ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Blender Camera and Shots Specialist</a>.</p>`
+        : sources.length ? `<form class="review" method="post" action="${base}/content/shots">
+          ${input('title', 'Shot title', 100)}
+          <label>Pinned Blender version<select name="versionId">${options(Object.fromEntries(sources.map(source =>
+            [source.version_id, `${source.title} · ${source.label}`])))}</select></label>
+          <label>Scene name (optional)<input name="scene" maxlength="128" placeholder="Use the saved scene"></label>
+          <label>Camera name (optional)<input name="camera" maxlength="128" placeholder="Use the scene camera"></label>
+          <label>Frame format<select name="format">${options(cutFormats)}</select></label>
+          <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="1" required></label>
+          <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="24" required></label>
+          <p class="muted">Use a packed scene and up to ${maxBlenderFrames} frames for the preview.</p>
+          <button class="action">Draft render mission</button></form>`
+        : '<p>Pin an exact .blend version from the <a href="/studio/library?kind=model">Library</a>.</p>'}
+    </section>
+    ${renders.length ? `<section class="feedback"><h2>Finished shots</h2>
+      ${renders.map(render => `<article class="panel revision"><h3>${e(render.title)}</h3>
+        <p class="muted">${e(render.blender.scene)} · ${e(render.blender.camera)} · Frames ${render.blender.startFrame}–${render.blender.endFrame} · Blender ${e(render.blender.version)}</p>
+        <video class="review-video" controls playsinline preload="none" src="${base}/content/renders/${e(render.id)}/preview"></video>
+        <div class="row"><a class="quiet" href="${base}/missions/${e(render.mission_id)}">Render mission</a>
+        <a class="quiet" href="${base}#${render.revision_id ? `revision-${e(render.revision_id)}` : 'revisions'}">${render.revision_id ? 'Open revision' : 'Add to revision queue'}</a>
+        <form method="post" action="${base}/content/renders/${e(render.id)}/library"><button class="quiet">Pin shot to Library</button></form></div>
+      </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
 function trimFields(clip = { start_ms: 0, end_ms: 1000 }) {
@@ -832,6 +865,11 @@ function taskCard(task, mission, path) {
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
+    ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
+      <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
+      <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
+        · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(cutFormats[edit.blenderShot.format])}</p>
+      <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">
