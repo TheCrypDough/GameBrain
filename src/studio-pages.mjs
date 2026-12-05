@@ -14,6 +14,7 @@ import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
+import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
@@ -1537,7 +1538,7 @@ function missionProgress(mission) {
 }
 
 export function missionIndex(project, missions, scope, discovered = null, brief = null,
-  { canBuildAndroid, godotConfigured, portableEngineConfigured } = {}) {
+  { canBuildAndroid, godotConfigured, portableEngineConfigured, canBuildUnity } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
     Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
@@ -1573,6 +1574,11 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <p class="muted">Use two coordinates for a Node2D or three for a Node3D. Enter a period for the scene root.</p>
           <button class="action">Draft scene placement</button>
         </form></section>` : ''}
+    ${canBuildUnity && scope?.agents.includes(unityBuildSpecialist.id) && scope.actions.includes('build') ? `
+      <section class="panel feedback"><h2>Unity desktop build</h2>
+        <p>Use the project's editor version and build settings to package an x86-64 player for this Studio host.</p>
+        <form method="post" action="${path}/unity-desktop"><button class="action">Draft Unity desktop build</button></form>
+      </section>` : ''}
     ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
       <form method="post" action="${path}/portable-engine">
         <label>Pipeline actions<select name="plan">${options(portableChoices)}</select></label>

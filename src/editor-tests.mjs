@@ -4,11 +4,11 @@ import { mkdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
-import { inside, regularFile } from './studio-files.mjs';
+import { regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
+import { readUnityProjectVersion, unityVersion, unityVersionFile } from './unity-desktop.mjs';
 
 const runFile = promisify(execFile);
-const unityVersion = /\b[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+[a-z0-9]*\b/u;
 const unrealVersion = /^\d+\.\d+\.\d+$/u;
 const maxReportBytes = 4 * 1024 * 1024;
 
@@ -87,12 +87,7 @@ export function evaluateUnrealReport(text, suite) {
 }
 
 async function unityPlan(workspace, executable, folder, settings, execute) {
-  const descriptor = 'ProjectSettings/ProjectVersion.txt';
-  const path = await realpath(join(workspace, descriptor));
-  if (!inside(workspace, path)) throw new Error('Select a Unity project with its version file inside the approved workspace.');
-  const text = (await boundedRead(path, descriptor, 4096)).toString('utf8');
-  const expected = /^m_EditorVersion:\s*(\S+)\s*$/mu.exec(text)?.[1];
-  if (!expected || !unityVersion.test(expected)) throw new Error('Choose a Unity project with a supported editor version in ProjectVersion.txt.');
+  const expected = await readUnityProjectVersion(workspace);
   const detected = await execute(executable, ['-version'], { windowsHide: true, timeout: 30_000, maxBuffer: 256 * 1024 });
   if (unityVersion.exec(`${detected.stdout}\n${detected.stderr}`)?.[0] !== expected) {
     throw new Error(`Select the Unity ${expected} editor recorded by the project.`);
@@ -103,7 +98,7 @@ async function unityPlan(workspace, executable, folder, settings, execute) {
   if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u.test(suite)) throw new Error('Use a full Unity test name or namespace as the suite.');
   const reportFile = 'results.xml';
   const filter = `^${suite.replaceAll('.', '\\.')}($|\\.|\\()`;
-  return { descriptor, mode, suite, version: expected, reportFile, verify: evaluateUnityReport,
+  return { descriptor: unityVersionFile, mode, suite, version: expected, reportFile, verify: evaluateUnityReport,
     args: ['-batchmode', '-nographics', '-projectPath', workspace, '-runTests', '-testPlatform', mode,
       '-testFilter', filter, '-testResults', join(folder, reportFile), '-logFile', join(folder, 'editor.log')] };
 }

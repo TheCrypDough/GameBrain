@@ -9,6 +9,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
+import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
@@ -265,16 +266,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     create,
     draftPortableEngine(projectId, scopeId, portable, validateTask) {
       const actions = Object.keys(portable.commands);
+      const worker = portable.unityDesktop ? unityBuildSpecialist : portableSpecialist;
       return write(() => {
         const current = scope(projectId);
-        if (!current || current.id !== scopeId || !current.agents.includes(portableSpecialist.id)
+        if (!current || current.id !== scopeId || !current.agents.includes(worker.id)
             || !actions.every(action => current.actions.includes(action))) {
-          throw new StudioError('Allow the selected Test and Build actions for the portable engine worker.', 409);
+          throw new StudioError('Allow the selected actions for ' + worker.name + ' in this project.', 409);
         }
-        const id = create(projectId, { title: portable.engine + ' pipeline',
-          goal: 'Verify the tool version and declared source files, run the approved commands, and keep evidence for revision review.' });
+        const id = create(projectId, { title: portable.unityDesktop ? 'Unity desktop build' : portable.engine + ' pipeline',
+          goal: portable.unityDesktop ? 'Build the selected project with its recorded Unity editor version and verify the desktop package.'
+            : 'Verify the tool version and declared source files, run the approved commands, and keep evidence for revision review.' });
         for (const [index, action] of actions.entries()) {
-          const task = { specialist: action === 'test' ? 'Portable engine tests' : 'Portable engine build', agentId: portableSpecialist.id, action,
+          const task = { specialist: portable.unityDesktop ? worker.name : action === 'test' ? 'Portable engine tests' : 'Portable engine build',
+            agentId: worker.id, action,
             instructions: (action === 'test' ? 'Test ' : 'Build ') + portable.engine + ' ' + portable.version + ' on ' + portable.platform + '.' };
           const input = { workspace: current.workspace, portable };
           validateTask(task, input);

@@ -111,6 +111,7 @@ test('runs documented editor commands through missions and privately attaches th
     at += 4000;
     assert.equal(await worker.tick(), true);
     const [completed] = store.editorTests.list(project);
+    assert.ok(completed, missions.details(project, mission).tasks[0].answer);
     assert.equal(completed.evidence.engine, engine);
     assert.equal(completed.evidence.passed, 1);
     assert.equal(completed.evidence.warnings, engine === 'unreal' ? 1 : 0);
