@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createLocalWorker } from './local-worker.mjs';
+import { browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const profiles = {
@@ -77,7 +78,7 @@ async function runStep(frame, step) {
   }
 }
 
-async function usePlaytest(chromium, executable, origin, profile, use) {
+async function usePlaytest(chromium, executable, origin, profile, use, observeLog) {
   const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true, timeout: 15_000 });
   try {
     const context = await browser.newContext({ ...profiles[profile], serviceWorkers: 'block', acceptDownloads: false });
@@ -89,6 +90,7 @@ async function usePlaytest(chromium, executable, origin, profile, use) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => { if (errors.length < 4) errors.push(error.message.slice(0, 200)); });
+    if (observeLog) page.on('console', observeLog);
     const [gameResponse, opening] = await Promise.all([
       page.waitForResponse(response => response.url() === origin.assets && response.request().isNavigationRequest(), { timeout: 15_000 }),
       page.goto(origin.shell, { timeout: 15_000 })
@@ -154,18 +156,90 @@ function scanControls(frame, useTouch) {
   }, useTouch);
 }
 
+async function waitForLog(logs, expected) {
+  const until = performance.now() + 10_000;
+  do {
+    const index = logs.indexOf(expected);
+    if (index !== -1) {
+      logs.splice(0, index + 1);
+      return true;
+    }
+    await wait(50);
+  } while (performance.now() < until);
+  return false;
+}
+
+async function checkCanvasPixel(frame, page, step) {
+  const point = browserQaPixel(step.value);
+  const canvas = frame.locator(`css=${step.selector}`).and(frame.locator('canvas'));
+  const viewport = page.viewportSize();
+  const until = performance.now() + timeout;
+  let color;
+  do {
+    const remaining = Math.max(1, Math.ceil(until - performance.now()));
+    const box = await canvas.boundingBox({ timeout: remaining }).catch(() => null);
+    if (box && point.x < box.width && point.y < box.height) {
+      const x = Math.floor(box.x + point.x);
+      const y = Math.floor(box.y + point.y);
+      if (x >= 0 && y >= 0 && x < viewport.width && y < viewport.height) {
+        const screenshotTime = Math.max(1, Math.ceil(until - performance.now()));
+        const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, scale: 'css', timeout: screenshotTime })
+          .catch(() => null);
+        if (!png) break;
+        // Decode the browser's screenshot in the trusted outer page, not in the game frame.
+        const channels = await page.evaluate(async encoded => {
+          const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const context = new OffscreenCanvas(1, 1).getContext('2d');
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        }, png.toString('base64'));
+        color = '#' + channels.map(channel => channel.toString(16).padStart(2, '0')).join('');
+        if (channels.every((channel, index) => Math.abs(channel - point.channels[index]) <= point.tolerance)) {
+          return { matched: true, color };
+        }
+      }
+    }
+    await wait(100);
+  } while (performance.now() < until);
+  return { matched: false, color };
+}
+
 async function playtest(chromium, executable, origin, plan) {
+  const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
+  const logs = [];
+  const observeLog = expectedLogs.size ? message => {
+    if (!['log', 'info'].includes(message.type()) || !message.location().url.startsWith(origin.assets)) return;
+    const text = message.text().trim();
+    if (expectedLogs.has(text)) {
+      if (logs.length >= 128) logs.shift();
+      logs.push(text);
+    }
+  } : undefined;
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
+    const pixels = [];
     for (const step of plan.steps) {
-      try { await runStep(frame, step); } catch { break; }
+      try {
+        if (step.operation === 'expect log') {
+          if (!await waitForLog(logs, step.value)) break;
+        } else if (step.operation === 'expect pixel') {
+          const result = await checkCanvasPixel(frame, page, step);
+          if (result.color) pixels.push({ step: passed + 1, color: result.color });
+          if (!result.matched) break;
+        } else {
+          if (!step.operation.startsWith('expect ')) logs.length = 0;
+          await runStep(frame, step);
+        }
+      } catch { break; }
       passed++;
       if (errors.length) break;
     }
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
-      total: plan.steps.length, errors, browserVersion, screenshot };
-  });
+      total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }) };
+  }, observeLog);
 }
 
 export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable }) {
@@ -202,7 +276,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
     const firstFailed = plan.steps[evidence.passed];
     const answer = `Browser QA ${evidence.outcome}. ${evidence.passed} of ${evidence.total} steps passed.` +
-      (firstFailed ? `\nFirst unfinished step: ${[firstFailed.operation, firstFailed.selector, firstFailed.value].filter(Boolean).join(' ')}.` : '') +
+      (firstFailed ? `\nFirst unfinished step: ${browserQaStep(firstFailed)}` : '') +
       (evidence.errors.length ? `\nBrowser error: ${evidence.errors[0]}` : '');
     return { status: 'completed', answer, data: { browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,
       profile: plan.profile, revisionId: plan.revisionId,
