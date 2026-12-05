@@ -241,6 +241,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   store = undefined;
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
+    DROP TABLE release_marketing_media;
     DROP TABLE revision_caption;
     DROP TABLE content_caption;
     DROP TABLE library_handoff;

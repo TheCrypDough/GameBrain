@@ -95,5 +95,18 @@ export function createPrivateStreamer() {
     finally { await handle.close(); }
   };
   stream.verify = input => stream.withVerified(input, () => {});
+  stream.verifiedChunks = async function* (input) {
+    const { handle } = await openVerified(input);
+    const hash = createHash('sha256');
+    try {
+      for await (const chunk of readChunks(handle, 0, input.size - 1)) {
+        hash.update(chunk);
+        yield chunk;
+      }
+      if (hash.digest('hex') !== input.digest) throw new StudioError('The stored file changed during export.', 409);
+    } finally {
+      await handle.close();
+    }
+  };
   return stream;
 }

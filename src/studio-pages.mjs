@@ -837,7 +837,23 @@ function marketingAsset(asset, path, link) {
     </article>`;
 }
 
-export function marketingPage({ project, brief, revisions, assets, releases }, source) {
+function pressAsset(asset, path) {
+  const target = `${path}/media/${e(asset.id)}`;
+  const status = asset.retired_at ? 'Removed' : !asset.pinned ? 'Unpinned' : asset.approved_at ? 'Approved' : 'Draft';
+  return `<article class="revision panel" id="media-${e(asset.id)}">
+    <header><h3>${e(asset.title)} · ${e(asset.label)}</h3><span class="type">${status}</span></header>
+    <p>${e(asset.revision)} · <a href="${assetPath(asset.asset_id)}#version-${e(asset.version_id)}">Review Library version</a></p>
+    ${asset.credit ? `<p>Credit · ${e(asset.credit)}</p>` : ''}
+    ${asset.rights ? `<p>Usage rights · ${e(asset.rights)}</p>` : ''}
+    <p>SHA-256 <code class="preview-hash">${e(asset.sha256)}</code></p>
+    ${asset.retired_at ? '' : `<div class="row">
+      ${asset.pinned && !asset.approved_at ? `<form method="post" action="${target}/approve"><button class="action">Approve press asset</button></form>` : ''}
+      <form method="post" action="${target}/retire"><button class="quiet">${asset.approved_at ? 'Remove from press kit' : 'Discard draft'}</button></form>
+    </div>`}
+  </article>`;
+}
+
+export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   return layout(`${project.title} Marketing`, `
@@ -864,8 +880,18 @@ export function marketingPage({ project, brief, revisions, assets, releases }, s
       ${releases.length ? `<ul class="index">${releases.map(release => {
         const exportPath = `${path}/releases/${e(release.id)}/export`;
         return `<li class="project-row"><div><h3><a href="${releasePath(release.id)}">${e(release.revision)}</a></h3>
-          <div class="row"><a href="${exportPath}">Download share kit</a><a href="${exportPath}?format=json">Export JSON</a></div></div></li>`;
-      }).join('')}</ul>` : '<p>Publish a revision with approved copy to download its share kit.</p>'}
+          <div class="row"><a href="${exportPath}?format=zip">Download press kit ZIP</a>
+          ${release.hasCopy ? `<a href="${exportPath}">Download release copy</a><a href="${exportPath}?format=json">Export copy as JSON</a>` : ''}</div></div></li>`;
+      }).join('')}</ul>` : '<p>Publish a revision with approved copy or press assets to download its kit.</p>'}
+    </section>
+    <section class="panel feedback" id="press-assets"><h2>Press assets</h2>
+      ${revisions.length && availableMedia.length ? `<form method="post" action="${path}/media">
+        <label>Press asset revision<select name="revisionId">${options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])))}</select></label>
+        <label>Pinned media or document<select name="versionId">${options(Object.fromEntries(availableMedia.map(version =>
+          [version.id, `${version.title} · ${version.label}`])))}</select></label>
+        <button class="quiet">Draft press asset</button></form>`
+        : `<p>Add a revision and pin an image, audio file, video, or document from the <a href="/studio/library">Library</a>.</p>`}
+      ${media.map(asset => pressAsset(asset, path)).join('')}
     </section>
     <section class="feedback"><h2>Release copy</h2>
       ${assets.length ? assets.map(asset => marketingAsset(asset, path, link)).join('') : '<p>No release copy saved yet.</p>'}
