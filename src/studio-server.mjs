@@ -15,11 +15,12 @@ import { createOllamaRunner } from './ollama-runner.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
+import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, catalogPage, contentPage, cutPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome } from './studio-pages.mjs';
+import { assetPage, catalogPage, contentPage, councilPage, cutPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
@@ -29,6 +30,7 @@ const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisio
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
+const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/preview$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
@@ -64,6 +66,15 @@ function page(response, body, status = 200) {
 function redirect(response, location) {
   response.writeHead(303, { Location: location });
   response.end();
+}
+
+function scopedAssignments(runner, agents, scope) {
+  return reviewAssignments(agents, scope, task => {
+    try { runner.validateTask(task); return true; } catch (error) {
+      if (error instanceof StudioError) return false;
+      throw error;
+    }
+  });
 }
 
 function releaseDestination(entry, origin) {
@@ -364,6 +375,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, assetId ? `${back}#asset-${assetId}` : back);
           }
         }
+        const councilTarget = path.match(councilRoute);
+        if (councilTarget) {
+          const [, projectId, revisionId] = councilTarget;
+          const source = store.councilSource(projectId, revisionId);
+          back = path;
+          const scope = store.missions.scope(projectId);
+          if (method === 'GET') {
+            return page(response, councilPage(store.project(projectId), source, store.missions.revisionCouncils(projectId, revisionId), scope));
+          }
+          if (!canConveneCouncil(scope)) throw new StudioError('Allow Plan for the local review council in the project scope.', 409);
+          const { observations } = await formData(request);
+          const agents = await runner.listAgents().catch(() => []);
+          if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent?.id === councilSpecialist.id)) {
+            throw new StudioError('The local review council is unavailable. Check the configured Ollama model.', 409);
+          }
+          const assignments = scopedAssignments(runner, agents, scope);
+          const packet = await councilPacket(source, observations, { reviewMedia, webBuilds });
+          const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
+          return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
           const [, projectId, roleId, messageId] = teamTarget;
@@ -445,12 +476,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!Array.isArray(agents) || leadReviewTeam.some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured Ollama model and available specialists.', 409);
             }
-            const assignments = reviewAssignments(agents, scope, task => {
-              try { runner.validateTask(task); return true; } catch (error) {
-                if (error instanceof StudioError) return false;
-                throw error;
-              }
-            });
+            const assignments = scopedAssignments(runner, agents, scope);
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments });
             return redirect(response, `${index}/${id}`);
           }

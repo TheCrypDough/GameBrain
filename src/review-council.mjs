@@ -1,0 +1,96 @@
+import { createHash } from 'node:crypto';
+import { required, StudioError } from './studio-fields.mjs';
+
+export const reviewCouncilSchema = `
+  CREATE TABLE revision_council (
+    mission_id TEXT PRIMARY KEY REFERENCES mission(id),
+    revision_id TEXT NOT NULL REFERENCES revision(id)
+  ) STRICT;
+  CREATE INDEX council_revision ON revision_council(revision_id);
+  PRAGMA user_version = 16;
+`;
+
+export const councilSpecialist = { id: 'gamebrain-ollama-council', name: 'Local review council', actions: ['plan'] };
+export const canConveneCouncil = scope => Boolean(scope?.actions.includes('plan') && scope.agents.includes(councilSpecialist.id));
+export const councilSeats = {
+  experience: { name: 'Audience Experience Judge',
+    guidance: 'Look closely at audience comprehension, pacing and how the work feels in use.' },
+  evidence: { name: 'Production Evidence Judge',
+    guidance: 'Look closely at craft consistency, stability, accessibility and what the evidence can actually establish.' },
+  improvement: { name: 'Improvement Council',
+    guidance: 'Reconcile both judge readings and the version-bound audience notes. Identify the main disagreement or gap in your rationale. Offer two distinct scoped improvements. Give each one a testable goal, tradeoff and ordered tasks with the evidence needed to verify the fix on a new revision.' }
+};
+export const councilRubric = {
+  clarity: 'Clarity and controls',
+  engagement: 'Enjoyment and immersion',
+  craft: 'Craft and consistency',
+  stability: 'Stability and performance',
+  accessibility: 'Accessibility'
+};
+export const councilBases = { owner: 'Owner observations', qa: 'Recorded QA checks', none: 'Insufficient evidence' };
+export const councilNotesLimit = 2400;
+
+export async function councilPacket(source, observations, { reviewMedia, webBuilds }) {
+  const { version, media, build, nativeBuild, editorTest } = source;
+  const notes = required(observations, 'Playtest or screening observations', councilNotesLimit);
+  const artifacts = [];
+  if (media) {
+    if (!reviewMedia) throw new StudioError('The saved video preview is unavailable for this review.', 409);
+    await reviewMedia.verify(media);
+    artifacts.push({ kind: 'Private video preview', sha256: media.sha256, bytes: media.size, verifiedNow: true });
+  }
+  if (build) {
+    if (!webBuilds) throw new StudioError('The saved web build is unavailable for this review.', 409);
+    await webBuilds.verify(build);
+    const sha256 = createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
+    artifacts.push({ kind: 'Saved web build manifest', sha256, bytes: build.bytes, verifiedNow: true });
+  }
+  if (nativeBuild) {
+    artifacts.push({ kind: 'Recorded native build manifest', engine: nativeBuild.engine, version: nativeBuild.version,
+      platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
+      verifiedNow: false });
+  }
+  if (!artifacts.length) artifacts.push({ kind: 'External revision destination', verifiedNow: false });
+  return {
+    revision: { id: version.id, label: version.label, media: version.media },
+    observations: notes,
+    artifacts,
+    qa: {
+      ...(nativeBuild?.smoke?.passed && { smokePassed: true }),
+      ...(nativeBuild?.boot?.passed && { packagedHeadlessBootPassed: true }),
+      ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,
+        passed: editorTest.passed, warnings: editorTest.warnings } })
+    }
+  };
+}
+
+function allowedAssessments(packet, criterion) {
+  const bases = criterion === 'stability' && Object.keys(packet.qa).length ? ['owner', 'qa'] : ['owner'];
+  return new Map([['unrated', { score: 0, basis: 'none' }], ...bases.flatMap(basis =>
+    [1, 2, 3, 4, 5].map(score => [`${basis}-${score}`, { score, basis }]))]);
+}
+
+const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
+export function judgmentFormat(packet) {
+  return object(Object.fromEntries(Object.entries(councilRubric).map(([key, label]) => [key, object({
+    assessment: { description: label, type: 'string', enum: [...allowedAssessments(packet, key).keys()] },
+    observation: { type: 'string', minLength: 1, maxLength: 260 }
+  })])));
+}
+
+export function judgment(packet, answer) {
+  try {
+    const reply = JSON.parse(answer);
+    const ratings = Object.fromEntries(Object.keys(councilRubric).map(key => {
+      const { assessment, observation } = reply[key];
+      const rating = allowedAssessments(packet, key).get(assessment);
+      if (!rating) throw new Error();
+      return [key, { ...rating, observation: required(observation, 'Judgment observation', 260) }];
+    }));
+    const heading = Object.entries(ratings).map(([key, rating]) =>
+      `${councilRubric[key]} · ${rating.score ? `${rating.score}/5` : 'Unrated'}\n${rating.observation}`).join('\n\n');
+    return { status: 'completed', answer: heading, data: { councilJudgment: ratings } };
+  } catch {
+    throw new Error('The judge returned invalid ratings or cited unavailable evidence. Start a new council review to try again.');
+  }
+}
