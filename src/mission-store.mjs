@@ -148,9 +148,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         CASE json_extract(j.input, '$.provider')
           WHEN 'omarchy' THEN 'Omarchy'
+          WHEN 'lm-studio' THEN 'LM Studio'
           WHEN 'codex-local' THEN 'Codex / Ollama'
           WHEN 'openbot-ollama' THEN 'OpenBot transport / Ollama'
           WHEN 'openbot-omarchy' THEN 'OpenBot transport / Omarchy'
+          WHEN 'openbot-lm-studio' THEN 'OpenBot transport / LM Studio'
           ELSE 'Ollama'
         END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,

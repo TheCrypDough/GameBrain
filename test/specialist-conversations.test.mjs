@@ -1,30 +1,38 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
-const liveGuideModel = process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL;
+const lmStudioGuideModel = process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_LM_MODEL;
+const liveGuideModel = lmStudioGuideModel || process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL;
 
 test('a live local specialist follows the guide version frozen for each question', {
-  skip: !liveGuideModel && 'Set GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL to an installed local Ollama model.', timeout: 330_000
+  skip: !liveGuideModel && 'Configure a live Ollama or LM Studio guide test model.', timeout: 330_000
 }, async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-live-guide-')));
   const store = openStudio(join(workspace, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory: join(workspace, 'library') });
   const { missions } = store;
+  const tokenFile = lmStudioGuideModel && process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const backend = lmStudioGuideModel
+    ? createLmStudioModel({ model: liveGuideModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+      key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined })
+    : createOllamaBackend({ model: liveGuideModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
-    localText: createOllamaRunner({ jobs: store.ollamaJobs, model: liveGuideModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN,
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend,
       loadReference: libraryReferenceLoader(store.library, libraryFiles) }) });
   const accessKey = randomUUID();
   const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
@@ -80,6 +88,7 @@ test('a live local specialist follows the guide version frozen for each question
     assert.ok(completed.answer.includes(codes[index]), completed.answer);
     assert.ok(!completed.answer.includes(codes[1 - index]), completed.answer);
     assert.equal(completed.local_model, liveGuideModel);
+    assert.equal(completed.model_provider, lmStudioGuideModel ? 'LM Studio' : 'Ollama');
     assert.match(completed.model_digest, /^[a-f0-9]{64}$/u);
   }
   t.diagnostic(`${liveGuideModel} returned the distinct codename from each approved guide version.`);
