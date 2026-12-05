@@ -214,4 +214,35 @@ test('privately records one iOS upload and verifies its authorized Apple destina
     assert.equal(reopened.release(publicPath.split('/').at(-1)).ios_channel, 'app-store');
     assert.equal(reopened.release(betaRelease.split('/').at(-1)).ios_checked_at, new Date(date).toISOString());
   } finally { reopened.close(); }
+
+  const separate = store.addRevision(project, { label: 'Unrecognized storefront', destination: 'store',
+    url: 'https://store.steampowered.com.example.test/app/123456/Relay/', notes: 'Example fixture link.' });
+  const steam = store.addRevision(project, { label: 'Steam store', destination: 'store',
+    url: 'https://store.steampowered.com/app/123456/Relay/', notes: 'Reviewed Steam page.' });
+  for (const id of [steam, separate]) store.review(project, id, { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the address.' });
+  const selection = { packageSelection: 'yes', expectedReleaseId: publicPath.split('/').at(-1),
+    ['package-' + beta.id]: 'yes', ['package-' + steam]: 'yes' };
+  assert.equal((await send(stablePath + '/publish', { ...selection, ['package-' + separate]: 'yes' })).status, 409);
+  fixture.expired = false;
+  fixture.publicLinkEnabled = false;
+  assert.equal((await send(stablePath + '/publish', selection)).status, 409);
+  assert.equal('/releases/' + store.catalog()[0].id, publicPath);
+  fixture.publicLinkEnabled = true;
+  await post(stablePath + '/publish', selection);
+  const [grouped] = store.catalog();
+  const groupedPath = '/releases/' + grouped.id;
+  const groupedExport = await (await send(groupedPath + '/export', undefined, true)).json();
+  assert.deepEqual(groupedExport.destination, exported.destination);
+  const [steamTarget, testFlight] = groupedExport.storefronts;
+  assert.equal(steamTarget.platform, 'steam');
+  assert.equal(steamTarget.checkedAt, undefined);
+  assert.equal(testFlight.channel, 'testflight');
+  assert.equal(testFlight.checkedAt, new Date(date).toISOString());
+  assert.equal(store.catalog({ platform: 'steam' })[0].id, grouped.id);
+  assert.equal(store.catalog({ platform: 'ios' })[0].id, grouped.id);
+  const groupedPage = await (await send(groupedPath, undefined, true)).text();
+  assert.match(groupedPage, /View on Steam/u);
+  assert.match(groupedPage, /Join TestFlight/u);
+  const betaChild = await (await send(new URL(testFlight.releaseUrl).pathname + '/export', undefined, true)).json();
+  assert.deepEqual(betaChild.destination, betaExport.destination);
 });

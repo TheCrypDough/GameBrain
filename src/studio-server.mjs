@@ -43,7 +43,7 @@ import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { downloadRevisionPackage, hasRevisionPackage, verifyRevisionPackage } from './revision-package.mjs';
-import { releasePackageTarget } from './release-downloads.mjs';
+import { releaseTarget } from './release-targets.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -167,8 +167,10 @@ function releaseDestination(entry, origin) {
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
 }
 
-function releaseDelivery(release, origin, downloads) {
+function releaseDelivery(release, origin, targets) {
   const watch = `${origin}/releases/${release.id}/watch`;
+  const downloads = targets.filter(item => item.kind === 'download');
+  const storefronts = targets.filter(item => item.kind === 'store');
   return { destination: { type: release.destination, url: releaseDestination(release, origin),
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
@@ -176,6 +178,9 @@ function releaseDelivery(release, origin, downloads) {
     ...(downloads.length && { downloads: downloads.map(({ id, platform, architecture, revision }) => ({
       platform, ...(architecture && { architecture }), revision,
       url: `${origin}/releases/${id}/download`, releaseUrl: `${origin}/releases/${id}`
+    })) }),
+    ...(storefronts.length && { storefronts: storefronts.map(({ id, platform, channel, revision, url, checkedAt }) => ({
+      platform, ...(channel && { channel }), revision, url, ...(checkedAt && { checkedAt }), releaseUrl: `${origin}/releases/${id}`
     })) }),
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
     ...(release.hasWebBuild && release.hasWebDownload &&
@@ -214,7 +219,7 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, f
   const copy = store.marketing.approvedCopy(projectId, release.revision_id);
   const { title, creator, media, revision } = release;
   const releaseUrl = `${origin}/releases/${releaseId}`;
-  const delivery = releaseDelivery(release, origin, store.releaseDownloads(releaseId));
+  const delivery = releaseDelivery(release, origin, store.releaseTargets(releaseId));
   const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
     ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
   ].join('\n') + '\n';
@@ -305,6 +310,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
     const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
     return { entry, build };
+  }
+
+  async function verifyDistribution(projectId, { evidence, url }) {
+    let appleCheck;
+    let playCheck;
+    if (evidence?.kind === 'apple-distribution') {
+      if (!appleDistribution) throw new StudioError('App Store Connect checks are unavailable on this host.', 409);
+      appleCheck = await appleDistribution.checkPublication(evidence, url);
+    }
+    if (evidence?.kind === 'android-bundle') {
+      if (!androidBundles) throw new StudioError('The saved Android bundle is unavailable on this host.', 409);
+      await androidBundles.verify(evidence);
+      if (evidence.googlePlay) {
+        if (!googlePlay) throw new StudioError('Google Play checks are unavailable on this host.', 409);
+        playCheck = await googlePlay.checkPublication(evidence, url);
+      }
+    }
+    if (evidence?.hostedPackage) await verifyRevisionPackage(store, projectId, evidence);
+    return { appleCheck, playCheck };
   }
 
   const server = createServer(async (request, response) => {
@@ -503,11 +527,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const vote = store.community.votes(entry.project_id, viewer?.id);
           const reported = viewer && store.moderation.hasReport(entry.revision_id, viewer.id);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'`);
-          const downloads = store.releaseDownloads(id);
-          const packageTarget = entry.hasHostedPackage && releasePackageTarget(store.revisionBuildEvidence(entry.project_id, entry.revision_id));
+          const targets = store.releaseTargets(id);
+          const target = (entry.hasHostedPackage || entry.destination === 'store') &&
+            releaseTarget({ evidence: store.revisionBuildEvidence(entry.project_id, entry.revision_id), destination: entry.destination, url: entry.url });
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
             url.searchParams.get('feedback') === 'sent', campaign,
-            { viewer, vote, reported, packageTarget, downloads, parent: store.packageParent(id) }));
+            { viewer, vote, reported, target, targets, parent: store.releaseParent(id) }));
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
@@ -541,7 +566,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(JSON.stringify({
             title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
             publishedAt: entry.created_at, description: entry.description,
-            releaseUrl: origin + back, ...releaseDelivery(entry, origin, store.releaseDownloads(id))
+            releaseUrl: origin + back, ...releaseDelivery(entry, origin, store.releaseTargets(id))
           }, null, 2));
         }
         if (method === 'POST' && operation === 'activity') {
@@ -1940,30 +1965,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${back}#revision-${revisionId}`);
             }
             else if (operation === 'publish') {
-              const { evidence, url } = store.publication(projectId, revisionId);
+              const publication = store.publication(projectId, revisionId);
               const fields = request.headers['content-type'] ? await formData(request) : {};
-              const packageRevisionIds = fields.packageSelection === 'yes'
+              const targetRevisionIds = fields.packageSelection === 'yes'
                 ? Object.keys(fields).filter(key => key.startsWith('package-') && fields[key] === 'yes').map(key => key.slice(8))
                 : undefined;
-              const packages = store.publicationDownloads(projectId, revisionId, evidence, packageRevisionIds ?? []);
-              for (const pkg of packages) await verifyRevisionPackage(store, projectId, pkg.evidence);
-              let appleCheck;
-              let playCheck;
-              if (evidence?.kind === 'apple-distribution') {
-                if (!appleDistribution) throw new StudioError('App Store Connect checks are unavailable on this host.', 409);
-                appleCheck = await appleDistribution.checkPublication(evidence, url);
-              }
-              if (evidence?.kind === 'android-bundle') {
-                if (!androidBundles) throw new StudioError('The saved Android bundle is unavailable on this host.', 409);
-                await androidBundles.verify(evidence);
-                if (evidence.googlePlay) {
-                  if (!googlePlay) throw new StudioError('Google Play checks are unavailable on this host.', 409);
-                  playCheck = await googlePlay.checkPublication(evidence, url);
-                }
-              }
-              if (evidence?.hostedPackage) {
-                await verifyRevisionPackage(store, projectId, evidence);
-              }
+              const targets = store.publicationTargets(projectId, revisionId, publication, targetRevisionIds ?? []);
+              const targetChecks = new Map();
+              for (const target of targets) targetChecks.set(target.revisionId, await verifyDistribution(projectId, target));
+              const primaryChecks = await verifyDistribution(projectId, publication);
               const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
               if (savedWebBuild) {
                 if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
@@ -1975,8 +1985,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 await reviewMedia.verify(hosted.media);
                 if (hosted.captions) verifyCaptions(hosted.captions);
               }
-              store.publish(projectId, revisionId, { appleCheck, playCheck, packageRevisionIds,
-                expectedReleaseId: packageRevisionIds && (fields.expectedReleaseId ?? '') });
+              store.publish(projectId, revisionId, { ...primaryChecks, targetRevisionIds, targetChecks,
+                expectedReleaseId: targetRevisionIds && (fields.expectedReleaseId ?? '') });
             }
             return redirect(response, back);
           }

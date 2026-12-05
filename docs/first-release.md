@@ -319,6 +319,12 @@ One release can offer its primary action alongside accepted Windows, Linux or ma
 
 A phone-width Windows Chrome test published a browser release with verified Windows and Linux fixture archives. Both appeared under one Discover listing and were searchable by platform. A download click counted on the main release. Each package’s audience feedback became a Workbench finding on its own revision. The test exercised changed packages, duplicate targets, stale publication forms, revision holds, updates and withdrawal. Physical second-device play and native Omarchy acceptance remain open. [Multi-platform publishing verification](../test/release-downloads.test.mjs)
 
+### Storefronts on one listing
+
+A release can also include an accepted Steam store page, a Google Play production revision, an App Store revision or a TestFlight invitation. GameBrain checks Google Play and Apple against the exact accepted build when publishing the listing and stores the result with that destination. A Steam selection links the reviewed official store URL. Each storefront keeps its own feedback page and appears in the release export. If a selected build fails its publication checks, the current listing stays active.
+
+The App Store Connect and Google Play provider fixtures verified grouped publication. They rejected a disabled TestFlight invitation and an upload hash mismatch. A Steam link shared the listing, and a lookalike domain was rejected. The desktop publishing test migrated saved Windows and Linux links from the previous database schema. Live storefront accounts, physical-device installations and native Omarchy verification remain open. [Apple verification](../test/apple-distribution.test.mjs) · [Google Play verification](../test/google-play-distribution.test.mjs) · [Steam store presence](https://partner.steamgames.com/doc/marketing/wishlist)
+
 ### Packaged desktop startup checks
 
 An approved startup mission verifies the saved revision’s package and launches a temporary copy on the matching desktop host. A passing check requires the expected startup log line and a clean exit. The private revision records the package fingerprint, launcher, outcome and short log excerpt for review.

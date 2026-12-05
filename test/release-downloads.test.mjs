@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
 import yauzl from 'yauzl';
@@ -12,13 +13,15 @@ import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
+import { releaseDownloadSchema } from '../src/release-targets.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
 test('publishes one listing with reviewed Windows and Linux packages and revision-specific feedback', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-release-downloads-')));
-  const studio = openStudio(join(root, 'studio.sqlite'), { stateDirectory: root });
+  const database = join(root, 'studio.sqlite');
+  const studio = openStudio(database, { stateDirectory: root });
   const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web') });
   const godot = { ...createLocalWorker({ jobs: studio.godotJobs, async perform(job) {
     const platform = job.workspace.endsWith('windows') ? 'windows' : 'linux';
@@ -116,7 +119,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + base);
       const primary = page.locator('#revision-' + main);
-      await primary.getByText('Additional desktop downloads', { exact: true }).click();
+      await primary.getByText('Additional release destinations', { exact: true }).click();
       await primary.getByLabel('Windows · x64 · Windows build').check();
       await primary.getByLabel('Linux · x64 · Linux build').check();
       const [published] = await Promise.all([
@@ -193,6 +196,21 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.notEqual(updated.id, release.id);
   assert.equal(studio.releaseDownloads(updated.id).length, 1);
   assert.equal(studio.releaseDownloads(release.id).length, 2);
+  const legacyPath = join(root, 'previous-schema.sqlite');
+  const reader = new DatabaseSync(database, { readOnly: true });
+  try { await backup(reader, legacyPath); } finally { reader.close(); }
+  const previous = new DatabaseSync(legacyPath);
+  try {
+    previous.exec(releaseDownloadSchema);
+    previous.exec(`INSERT INTO release_download SELECT release_id, target_release_id FROM release_target;
+      DROP TABLE release_target;`);
+  } finally { previous.close(); }
+  const migrated = openStudio(legacyPath);
+  try {
+    assert.deepEqual(migrated.releaseTargets(release.id), studio.releaseTargets(release.id));
+    assert.deepEqual(migrated.releaseTargets(updated.id), studio.releaseTargets(updated.id));
+    assert.equal(migrated.catalog({ platform: 'windows' })[0].id, updated.id);
+  } finally { migrated.close(); }
   await post(base + '/withdraw', { releaseId: updated.id });
   for (const item of delivery.downloads) assert.equal((await request(new URL(item.url).pathname, undefined, false)).status, 404);
   assert.deepEqual(studio.catalog(), []);

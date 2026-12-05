@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
-import { currentRelease } from './release-downloads.mjs';
+import { currentRelease } from './release-targets.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const audienceSchema = `

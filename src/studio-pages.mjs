@@ -12,7 +12,7 @@ import { creatorProfileLimits } from './creator-store.mjs';
 import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
-import { releasePackageTarget } from './release-downloads.mjs';
+import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
@@ -304,12 +304,18 @@ export function studioSpotlightPage(rounds, selected) {
       </section></div>`, 'studio');
 }
 
-export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, packageTarget, downloads, parent }) {
+function storefrontAction({ label, channel }) {
+  if (channel === 'testflight') return 'Join TestFlight';
+  return label === 'App Store' ? 'View on the App Store' : `View on ${label}`;
+}
+
+export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, target, targets, parent }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
-  const action = entry.ios_channel === 'testflight' ? 'Join TestFlight' :
-    entry.ios_channel === 'app-store' ? 'View on the App Store' :
-    entry.play_checked_at ? 'View on Google Play' : packageTarget ? `Download ${packageTarget.label}` : destinations[entry.destination];
+  const downloads = targets.filter(item => item.kind === 'download');
+  const storefronts = targets.filter(item => item.kind === 'store');
+  const action = target?.kind === 'store' ? storefrontAction(target)
+    : target?.kind === 'download' ? `Download ${target.label}` : destinations[entry.destination];
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="${parent ? releasePath(parent) : '/'}">← ${parent ? 'Main release' : 'Discover'}</a><h1>${e(entry.title)}</h1>
@@ -336,6 +342,9 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}">Download ${e(option.label)}</a> ·
         <a href="${target}">Feedback for ${e(option.revision)}</a></li>`;
     }).join('')}</ul></section>` : ''}
+    ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
+      <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}">${e(storefrontAction(option))} ↗</a> ·
+      <a href="${releasePath(option.id)}">Feedback for ${e(option.revision)}</a></li>`).join('')}</ul></section>` : ''}
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
@@ -631,7 +640,7 @@ function editorTestPanel(test, path) {
 
 function revisionStatus(revision) {
   if (revision.held) return 'Moderation hold';
-  if (revision.listedDownload) return 'Current release download';
+  if (revision.listedTarget) return 'Current release destination';
   return revision.current ? 'Current public revision' :
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
@@ -857,20 +866,20 @@ function desktopStartupPanel(revision, path, target, platform, canRun) {
 function publishRevisionForm(revision, target, { choices, selected, releaseId }) {
   if (revision.decision !== 'accepted' || revision.held ||
       !(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)) return '';
-  const primary = releasePackageTarget(revision.buildEvidence);
+  const primary = releaseTarget({ evidence: revision.buildEvidence, destination: revision.destination, url: revision.url });
   const options = choices.filter(option => option.id !== revision.id && option.label !== primary?.label);
   const grouping = options.length > 0 || (revision.current && selected.length > 0);
   if (revision.current && !grouping) return '';
   return `<form method="post" action="${target}/publish">
     ${grouping ? `<input type="hidden" name="packageSelection" value="yes">
       <input type="hidden" name="expectedReleaseId" value="${e(releaseId ?? '')}">
-      <details${revision.current ? ' open' : ''}><summary>Additional desktop downloads</summary>
-        ${options.length ? `<fieldset class="scope-actions"><legend>Accepted packages</legend>
+      <details${revision.current ? ' open' : ''}><summary>Additional release destinations</summary>
+        ${options.length ? `<fieldset class="scope-actions"><legend>Accepted downloads and storefronts</legend>
           ${options.map(option => `<label><input type="checkbox" name="package-${e(option.id)}" value="yes"
             ${revision.current && selected.includes(option.id) ? 'checked' : ''}> ${e(option.label)} · ${e(option.revision)}</label>`).join('')}
-        </fieldset>` : '<p>No additional packages are currently available.</p>'}
+        </fieldset>` : '<p>No additional destinations are currently available.</p>'}
       </details>` : ''}
-    <button class="action">${revision.current ? 'Update release downloads' : `Publish ${e(revision.label)}`}</button></form>`;
+    <button class="action">${revision.current ? 'Update release destinations' : `Publish ${e(revision.label)}`}</button></form>`;
 }
 
 function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads) {
@@ -1320,7 +1329,7 @@ function audienceFeedbackRow(base, item) {
     </div></li>`;
 }
 
-export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedDownloads }, missions, conversation,
+export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup } = {}) {
@@ -1331,10 +1340,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   const testedReport = portableResults.find(run => run.id === selectedPortableResult)?.evidence.testedEditor?.id;
   const destination = nativeSelected ? 'download' : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
   const choices = revisions.filter(item => item.decision === 'accepted' && !item.held).flatMap(item => {
-    const target = releasePackageTarget(item.buildEvidence);
+    const target = releaseTarget({ evidence: item.buildEvidence, destination: item.destination, url: item.url });
     return target ? [{ id: item.id, revision: item.label, ...target }] : [];
   });
-  const downloads = { choices, selected: listedDownloads, releaseId: listing?.release_id };
+  const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id };
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
