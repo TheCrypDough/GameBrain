@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
+import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
@@ -33,6 +34,19 @@ export const narrationSchema = `
     version_id TEXT NOT NULL REFERENCES library_version(id)
   ) STRICT;
   PRAGMA user_version = 19;
+`;
+
+export const captionDeliverySchema = `
+  CREATE TABLE content_caption (
+    cut_id TEXT PRIMARY KEY REFERENCES content_cut(id),
+    track TEXT NOT NULL CHECK(json_valid(track))
+  ) STRICT;
+  CREATE TABLE revision_caption (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    track TEXT NOT NULL CHECK(json_valid(track))
+  ) STRICT;
+  ALTER TABLE revision_preview ADD COLUMN hosted INTEGER NOT NULL DEFAULT 0 CHECK(hosted IN (0, 1));
+  PRAGMA user_version = 21;
 `;
 
 const now = () => new Date().toISOString();
@@ -112,6 +126,11 @@ export function createContentStore(db, write, project) {
     `).all(id);
   }
 
+  function captions(id) {
+    const track = db.prepare('SELECT track FROM content_caption WHERE cut_id = ?').get(id);
+    return track ? JSON.parse(track.track) : null;
+  }
+
   return {
     blenderSources(projectId) {
       return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
@@ -158,8 +177,20 @@ export function createContentStore(db, write, project) {
         JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
         ORDER BY a.title, v.created_at DESC
       `).all(projectId);
-      return { cut: selected, clips: clips(id), sources, narration: narration(id),
+      return { cut: selected, clips: clips(id), sources, narration: narration(id), captions: captions(id),
         audioSources: db.prepare(`${narrationSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
+    },
+    setCaptions(projectId, id, fields) {
+      write(() => {
+        cut(projectId, id);
+        if (fields.clear === 'yes') {
+          db.prepare('DELETE FROM content_caption WHERE cut_id = ?').run(id);
+          return;
+        }
+        const track = parseCaptions(fields);
+        db.prepare(`INSERT INTO content_caption VALUES (?, ?) ON CONFLICT(cut_id)
+          DO UPDATE SET track = excluded.track`).run(id, JSON.stringify(track));
+      });
     },
     setNarration(projectId, id, input) {
       write(() => {
@@ -221,14 +252,18 @@ export function createContentStore(db, write, project) {
       const selected = cut(projectId, id);
       const shots = clips(id);
       if (!shots.length) throw new StudioError('Add a clip before drafting a render.', 409);
-      if (shots.reduce((sum, shot) => sum + shot.end_ms - shot.start_ms, 0) > maxDuration) {
+      const duration = shots.reduce((sum, shot) => sum + shot.end_ms - shot.start_ms, 0);
+      if (duration > maxDuration) {
         throw new StudioError('Keep a local cut to 20 minutes or less.');
       }
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
       const voice = narration(id);
       if (voice) bytes.set(voice.version_id, voice.size);
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
-      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots, ...(voice && { narration: voice }) };
+      const track = captions(id);
+      if (track) verifyCaptions(track, duration);
+      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots,
+        ...(voice && { narration: voice }), ...(track && { captions: track }) };
     },
     renders(projectId, cutId) {
       if (cutId) return db.prepare(`${completedRender} AND json_extract(j.input, '$.cutId') = ?

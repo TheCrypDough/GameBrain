@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
+import { captionText, captionTextLimit } from './captions.mjs';
 import { cutFormats } from './content-store.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
@@ -99,6 +100,7 @@ export function catalogPage(entries, { filter = '', search = '', creator = '' } 
 
 export function publicRelease(entry, origin, submitted) {
   const path = releasePath(entry.id);
+  const hosted = entry.hasWebBuild || entry.hasHostedVideo;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(entry.title)}</h1>
       <p><a href="${creatorPath(entry.creator)}">${e(entry.creator)}</a> · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
@@ -106,7 +108,7 @@ export function publicRelease(entry, origin, submitted) {
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
       ${entry.current ? '' : '<p class="muted">This is an earlier release. Find the current release on the creator profile.</p>'}
-      <a class="action" href="${e(entry.url)}"${entry.hasWebBuild ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${entry.hasWebBuild ? '' : ' ↗'}</a>
+      <a class="action" href="${e(entry.url)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
     </section>
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
@@ -310,10 +312,10 @@ function revisionCard(revision, path) {
         ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
         <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
         <button class="quiet">Record review</button></form></details>`}
-    ${!revision.url && !revision.hasWebBuild ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
+    ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
-    ${(revision.url || revision.hasWebBuild) && revision.decision === 'accepted' && !revision.current ?
+    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo) && revision.decision === 'accepted' && !revision.current ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
 }
@@ -341,17 +343,41 @@ export function councilPage(project, source, runs, scope) {
         : '<p class="muted">This version has no council reports yet.</p>'}</section></div>`, 'studio');
 }
 
-export function previewPage(project, revisionId, label, media) {
+function captionTrack(track, path) {
+  return track ? `<track kind="captions" src="${path}" srclang="${e(track.language)}" label="${e(track.label)}" default>` : '';
+}
+
+function captionDownload(track, path) {
+  return track ? `<p><a class="quiet" href="${path}" download="captions.vtt">Download captions</a></p>` : '';
+}
+
+export function watchPage(entry, media, captions) {
+  const path = releasePath(entry.id);
+  return layout(`Watch ${entry.title}`, `
+    <div class="hero"><a class="back" href="${path}">← Release and feedback</a><h1>${e(entry.title)}</h1>
+      <p>${e(entry.creator)} · ${e(entry.revision)}</p></div>
+    <section class="panel"><video class="review-video" aria-label="${e(entry.title)}" controls playsinline preload="metadata">
+      <source src="${path}/watch/media" type="${e(media.type)}">
+      ${captionTrack(captions, `${path}/watch/captions`)}
+      Your browser does not support embedded video.
+    </video><p><a class="quiet" href="${path}/watch/media" download="film.mp4">Download video</a></p>
+    ${captionDownload(captions, `${path}/watch/captions`)}</section>`, 'discovery');
+}
+
+export function previewPage(project, revisionId, label, media, captions) {
   const path = projectPath(project.id);
   const revision = `revision-${e(revisionId)}`;
+  const preview = `${path}/revisions/${e(revisionId)}/preview`;
   return layout(`Preview ${label}`, `
     <div class="hero"><a class="back" href="${path}#${revision}">← ${e(project.title)}</a>
       <h1>Preview ${e(label)}</h1><p>Private Studio preview</p></div>
     <section class="panel">
       <video class="review-video" aria-label="${e(project.title)} ${e(label)}" controls playsinline preload="metadata">
-        <source src="${path}/revisions/${e(revisionId)}/preview/media" type="${e(media.type)}">
+        <source src="${preview}/media" type="${e(media.type)}">
+        ${captionTrack(captions, `${preview}/captions`)}
         Your browser does not support embedded video.
       </video>
+      ${captionDownload(captions, `${preview}/captions`)}
       <details><summary>Preview file details</summary><p>${e(formatBytes.format(media.size))} bytes</p>
         <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
       <a class="quiet" href="${path}#${revision}">Return to revision review</a>
@@ -600,7 +626,11 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       </details>` : ''}
       ${availableRenders.length ? `<label>Finished video render<select name="filmRenderId">
         <option value="">Choose a render</option>${options(Object.fromEntries(availableRenders.map(render => [render.id,
-          `${render.title} · ${cutFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>` : ''}
+          `${render.title} · ${cutFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>
+        <fieldset class="scope-actions"><legend>Optional video hosting</legend>
+          <label><input type="checkbox" name="hostVideo" value="yes"> Host this finished video on Discover after acceptance and publication</label>
+        </fieldset>
+        <p class="muted">For hosted video, choose Watch and leave the destination URL empty.</p>` : ''}
       ${browserBuilds.length ? `<label>Completed browser build<select name="browserBuildId">
         <option value="">Choose a build</option>${options(Object.fromEntries(browserBuilds.map(build => [build.id,
           `${build.title} · Vite ${build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
@@ -729,7 +759,7 @@ function cutClip(clip, index, count, path) {
       ${trimFields(clip)}<button class="quiet">Save trim</button></form></details></li>`;
 }
 
-export function cutPage(project, { cut, clips, sources, audioSources, narration }, renders) {
+export function cutPage(project, { cut, clips, sources, audioSources, narration, captions }, renders) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -758,8 +788,22 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration 
         <button class="quiet">Save narration</button></form>`
         : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
     </section>
+    <section class="panel feedback"><h2>Captions</h2>
+      <form method="post" action="${path}/captions">
+        <label>Track label<input name="label" maxlength="80" value="${e(captions?.label ?? 'English')}" required></label>
+        <label>Language tag<input name="language" maxlength="35" value="${e(captions?.language ?? 'en')}" required></label>
+        ${area('cues', 'Caption cues', captionTextLimit, captions ? captionText(captions.cues) : '')}
+        <p class="muted">Use WebVTT timestamps followed by caption text on the next line. Leave a blank line between cues.</p>
+        <p><code>00:00.000 --&gt; 00:02.500</code></p>
+        <button class="quiet">Save captions</button>
+      </form>
+      ${captions ? `<form method="post" action="${path}/captions"><input type="hidden" name="clear" value="yes">
+        <button class="quiet">Clear caption track</button></form>` : ''}
+    </section>
     ${latest ? `<section class="panel feedback"><h2>Latest verified render</h2>
-      <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview"></video>
+      <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview">
+        ${captionTrack(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}</video>
+      ${captionDownload(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}
       <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
       ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
@@ -1032,6 +1076,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
+      ${edit.captions ? `<details><summary>Review caption track · ${e(edit.captions.label)}</summary>
+        <p class="prose">${e(captionText(edit.captions.cues))}</p>
+        <p>SHA-256 <code class="preview-hash">${e(edit.captions.sha256)}</code></p></details>` : ''}
       <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
     ${edit?.voiceTake ? `<div class="review"><h4>Voice take</h4>
       <p>${e(edit.voiceTake.name)} · ${e(voiceProviders[edit.voiceTake.provider])} · <code>${e(edit.voiceTake.id)}</code> · ${e(edit.voiceTake.model)}</p>

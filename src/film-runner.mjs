@@ -4,6 +4,7 @@ import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { verifyCaptions } from './captions.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -21,7 +22,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   const ffmpeg = args => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout);
 
   async function render(job) {
-    const { title, format, clips, narration } = job.input;
+    const { title, format, clips, narration, captions } = job.input;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -94,10 +95,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
         || Math.abs(result.durationSeconds - expectedDuration / 1000) > 0.08 + clips.length * 0.05) {
         throw new Error('The finished preview failed its picture, audio or duration check.');
       }
+      if (captions) verifyCaptions(captions, Math.round(result.durationSeconds * 1000));
       const preview = await reviewMedia.retainRender(final);
       return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4 with ${narration ? 'the selected narration and ' : ''}stereo audio.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
-          ...(narration && { narration }) } };
+          ...(narration && { narration }), ...(captions && { captions }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

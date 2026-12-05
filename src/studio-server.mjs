@@ -7,6 +7,7 @@ import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaSpecialist } from './browser-qa-plan.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
+import { verifyCaptions, webVtt } from './captions.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -27,7 +28,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -35,16 +36,16 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play|watch(?:/media|/captions)?))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
-const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
+const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
-const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/preview$`);
+const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
@@ -58,11 +59,10 @@ const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(bri
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
-async function formData(request) {
+async function formData(request, limit = 64 * 1024) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new StudioError('Form submissions must be URL-encoded.', 415);
   }
-  const limit = 64 * 1024;
   if (Number(request.headers['content-length']) > limit) throw new StudioError('Form is too large.', 413);
   const chunks = [];
   let size = 0;
@@ -95,9 +95,18 @@ function scopedAssignments(runner, agents, scope) {
 }
 
 function releaseDestination(entry, origin) {
+  if (entry.hasHostedVideo) return `${origin}/releases/${entry.id}/watch`;
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
 }
 
+function serveCaptions(response, method, captions) {
+  if (!captions) throw new StudioError('This version has no caption track.', 404);
+  verifyCaptions(captions);
+  const body = webVtt(captions);
+  response.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Content-Length': Buffer.byteLength(body),
+    'Cross-Origin-Resource-Policy': 'same-origin' });
+  return response.end(method === 'HEAD' ? undefined : body);
+}
 function player(response, settings) {
   const capturePolicy = settings.capture ? "; script-src 'self'; img-src blob:" : '';
   response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'${capturePolicy}`);
@@ -169,6 +178,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (url.origin !== origin) throw new StudioError('Invalid request address.', 400);
       const path = url.pathname;
       const { method } = request;
+      const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
@@ -177,7 +187,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
       const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
-      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && privateMedia)) {
+      const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
+      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia))) {
         throw new StudioError('Method not allowed.', 405);
       }
       if (method === 'POST' && request.headers.origin !== origin) throw new StudioError('Submit this form from GameBrain.', 403);
@@ -217,7 +228,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return await webBuilds.serve(response, screening.build, file, origin, `/screen-assets/${id}/`);
       }
 
-      const release = path.match(releaseRoute);
       if (release) {
         const [, id, operation] = release;
         back = `/releases/${id}`;
@@ -230,6 +240,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
           return player(response, { title: entry.title, label: entry.revision, src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback' });
         }
+        if ((method === 'GET' || (method === 'HEAD' && publicMedia)) && (operation === 'watch' || publicMedia)) {
+          const entry = store.release(id);
+          if (!reviewMedia || !entry.hasHostedVideo) throw new StudioError('This release has no hosted video.', 404);
+          const { media, captions } = store.hostedPreview(entry.project_id, entry.revision_id);
+          if (operation === 'watch/media') return await reviewMedia.serve(request, response, media);
+          if (operation === 'watch/captions') return serveCaptions(response, method, captions);
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+          return page(response, watchPage(entry, media, captions));
+        }
         if (method === 'GET' && operation === 'export') {
           const entry = store.release(id);
           response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -237,7 +256,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(JSON.stringify({
             title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
             publishedAt: entry.created_at, description: entry.description,
-            releaseUrl: origin + back, destination: { type: entry.destination, url: releaseDestination(entry, origin) }
+            releaseUrl: origin + back, destination: { type: entry.destination, url: releaseDestination(entry, origin) },
+            ...(entry.hasHostedVideo && { video: { url: `${origin}${back}/watch/media`, format: 'MP4' } }),
+            ...(entry.hasHostedVideo && entry.caption_language &&
+              { captions: { url: `${origin}${back}/watch/captions`, format: 'WebVTT', language: entry.caption_language } })
           }, null, 2));
         }
         if (method === 'POST' && operation === 'feedback') {
@@ -338,10 +360,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId, mediaRequest] = preview;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
-          const { label, media } = store.revisionPreview(projectId, revisionId);
-          if (mediaRequest) return await reviewMedia.serve(request, response, media);
+          const { label, media, captions } = store.revisionPreview(projectId, revisionId);
+          if (mediaRequest === 'media') return await reviewMedia.serve(request, response, media);
+          if (mediaRequest === 'captions') return serveCaptions(response, method, captions);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'; img-src blob:`);
-          return page(response, previewPage(store.project(projectId), revisionId, label, media));
+          return page(response, previewPage(store.project(projectId), revisionId, label, media, captions));
         }
         const findingCapture = path.match(findingCaptureRoute);
         if (method === 'POST' && findingCapture) {
@@ -430,9 +453,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
         }
         if (renderPreview && reviewMedia && (method === 'GET' || method === 'HEAD')) {
-          const [, projectId, renderId] = renderPreview;
+          const [, projectId, renderId, kind] = renderPreview;
           back = `/studio/projects/${projectId}/content`;
-          return await reviewMedia.serve(request, response, store.content.render(projectId, renderId).preview);
+          const render = store.content.render(projectId, renderId);
+          return kind === 'captions' ? serveCaptions(response, method, render.captions)
+            : await reviewMedia.serve(request, response, render.preview);
         }
         const saveBlender = path.match(blenderLibraryRoute);
         if (method === 'POST' && saveBlender && libraryFiles && reviewMedia) {
@@ -518,6 +543,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && operation === 'narration' && !clipId) {
             content.setNarration(projectId, cutId, await formData(request));
+            return redirect(response, back);
+          }
+          if (method === 'POST' && operation === 'captions' && !clipId) {
+            content.setCaptions(projectId, cutId, await formData(request, 256 * 1024));
             return redirect(response, back);
           }
           if (method === 'POST' && operation === 'clips') {
@@ -784,13 +813,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId ||= editorTest.mission_id;
               }
               const filmRender = fields.filmRenderId ? store.content.render(projectId, fields.filmRenderId) : null;
+              const hostVideo = fields.hostVideo === 'yes';
+              if (hostVideo && !filmRender) throw new StudioError('Choose a finished video render to host on Discover.');
               if (filmRender) {
                 if (!reviewMedia || fields.previewFile?.trim()) throw new StudioError('Select one private video preview.');
                 await reviewMedia.verify(filmRender.preview);
                 fields.missionId ||= filmRender.mission_id;
               }
               const attachRevision = build => {
-                const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest);
+                const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest,
+                  { hostVideo, captionTrack: filmRender?.captions });
                 if (filmRender) return save(filmRender.preview);
                 if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
@@ -804,7 +836,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
-            else if (operation === 'publish') store.publish(projectId, revisionId);
+            else if (operation === 'publish') {
+              const hosted = store.hostedPreview(projectId, revisionId);
+              if (hosted) {
+                if (!reviewMedia) throw new StudioError('The hosted video is unavailable.', 409);
+                await reviewMedia.verify(hosted.media);
+                if (hosted.captions) verifyCaptions(hosted.captions);
+              }
+              store.publish(projectId, revisionId);
+            }
             return redirect(response, back);
           }
         }

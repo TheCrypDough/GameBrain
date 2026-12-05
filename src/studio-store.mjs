@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
+import { captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
+import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
@@ -86,7 +87,9 @@ const schema = `
 const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, p.media,
     p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
-    EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild
+    EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
+    EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
+    (SELECT json_extract(c.track, '$.language') FROM revision_caption c WHERE c.revision_id = v.id) AS caption_language
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
   JOIN project p ON p.id = r.project_id
@@ -153,7 +156,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 20) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 21) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -174,6 +177,7 @@ export function openStudio(filename) {
       if (version <= 17) db.exec(libraryShotSchema);
       if (version <= 18) db.exec('ALTER TABLE library_shot RENAME TO library_render;' + narrationSchema);
       if (version <= 19) db.exec(libraryHandoffSchema);
+      if (version <= 20) db.exec(captionDeliverySchema);
     });
   } catch (error) {
     db.close();
@@ -195,6 +199,15 @@ export function openStudio(filename) {
   function webBuild(revisionId) {
     const row = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
     return row ? JSON.parse(row.build) : null;
+  }
+
+  function captions(revisionId) {
+    const entry = db.prepare('SELECT track FROM revision_caption WHERE revision_id = ?').get(revisionId);
+    return entry ? JSON.parse(entry.track) : null;
+  }
+
+  function hostedVideo(revisionId) {
+    return db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ? AND hosted = 1').get(revisionId);
   }
 
   function projectBrief(projectId, id) {
@@ -236,7 +249,7 @@ export function openStudio(filename) {
         WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
       return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
-        editorTest: test && JSON.parse(test.evidence), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
+        editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
         audienceNotes, findings: workbench.recentForCouncil(revisionId) };
     },
     revisionWebBuild(projectId, revisionId) {
@@ -255,7 +268,12 @@ export function openStudio(filename) {
       const revisionData = revision(projectId, revisionId);
       const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
       if (!media) throw new StudioError('This revision has no private preview.', 404);
-      return { label: revisionData.label, media };
+      return { label: revisionData.label, media, captions: captions(revisionId) };
+    },
+    hostedPreview(projectId, revisionId) {
+      revision(projectId, revisionId);
+      const media = hostedVideo(revisionId);
+      return media && { media, captions: captions(revisionId) };
     },
     close: () => db.close(),
     createProject(input) {
@@ -314,6 +332,7 @@ export function openStudio(filename) {
             t.evidence AS editor_test,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
+            EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
@@ -332,12 +351,20 @@ export function openStudio(filename) {
         `).all(id)
       };
     },
-    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null) {
+    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
+      { hostVideo = false, captionTrack = null } = {}) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
       if (!url && !preview && !hostedBuild) throw new StudioError('Add a destination URL, a video preview, or a web build.');
       if (hostedBuild && (url || input.destination !== 'browser')) {
         throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
+      }
+      if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
+        throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
+      }
+      if (captionTrack) {
+        if (!preview) throw new StudioError('Attach the video with its caption track.');
+        verifyCaptions(captionTrack);
       }
       return write(() => {
         project(projectId);
@@ -357,9 +384,10 @@ export function openStudio(filename) {
           if (db.prepare('SELECT revision_id FROM revision_preview WHERE id = ?').get(preview.id)) {
             throw new StudioError('This preview is already attached to a revision.', 409);
           }
-          db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256) VALUES (?, ?, ?, ?, ?)')
-            .run(id, preview.id, preview.type, preview.size, preview.sha256);
+          db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(id, preview.id, preview.type, preview.size, preview.sha256, Number(hostVideo));
         }
+        if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
         if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
         if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
           .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
@@ -368,7 +396,7 @@ export function openStudio(filename) {
     },
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {
-        if (revision(projectId, revisionId).url || webBuild(revisionId)) {
+        if (revision(projectId, revisionId).url || webBuild(revisionId) || hostedVideo(revisionId)) {
           throw new StudioError('This revision already has a release destination.', 409);
         }
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
@@ -392,7 +420,7 @@ export function openStudio(filename) {
         if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
           throw new StudioError('Record acceptance of this revision before publishing.', 409);
         }
-        if (!url && !webBuild(revisionId)) throw new StudioError('Add a release destination before publishing.', 409);
+        if (!url && !webBuild(revisionId) && !hostedVideo(revisionId)) throw new StudioError('Add a release destination before publishing.', 409);
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
