@@ -262,21 +262,29 @@ test('only independent workspaces can dispatch concurrently and an empty report 
 
   let at = Date.now();
   const calls = [];
+  let plannerFinished = false;
   const runner = {
     async queue({ agentId }) {
       calls.push(agentId);
       return { deliveryId: `delivery-${agentId}`, status: 'queued' };
     },
     async delivery(agent, id) {
+      if (agent === 'planner' && !plannerFinished) return { id, status: 'running' };
       return { id, status: 'completed', answer: agent === 'planner' ? null : 'Evidence.' };
+    },
+    async pending() {
+      return { prompts: [], approvals: [], browserTakeovers: [] };
     }
   };
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   await worker.tick();
+  at += 3000;
+  await worker.tick();
+  at += 3000;
   await worker.tick();
   assert.deepEqual(calls, ['planner', 'other-agent']);
+  plannerFinished = true;
   at += 4000;
-  await worker.tick();
   await worker.tick();
   const task = missions.details(projectId, first).tasks[0];
   assert.equal(task.run_state, 'needs-evidence');

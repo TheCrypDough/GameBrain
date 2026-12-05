@@ -68,8 +68,8 @@ const reviewKey = (missionId, scopeId, steps) => createHash('sha256').update(JSO
   missionId, scopeId, steps.map(({ id, position, specialist, agent_id, action, instructions }) =>
     [id, position, specialist, agent_id, action, instructions])
 ])).digest('hex');
-const findTask = `
-  SELECT t.*, m.project_id, m.goal, m.state AS mission_state, m.scope_id, m.approved_by, s.workspace, s.mode, s.agents, s.actions
+const findTask = job => `
+  SELECT '${job}' AS job, t.*, m.project_id, m.goal, m.state AS mission_state, m.scope_id, m.approved_by, s.workspace, s.mode, s.agents, s.actions
   FROM mission_task t JOIN mission m ON m.id = t.mission_id
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
@@ -224,7 +224,7 @@ export function createMissionStore(db, write, requireProject) {
         if (!result.changes) throw new StudioError('This task does not have an unconfirmed delivery to close.', 409);
       });
     },
-    claim(at) {
+    claim(at, prefer = 'poll') {
       return write(() => {
         // An unacknowledged send is only retryable inside the provider's idempotency window.
         db.prepare(`
@@ -233,13 +233,13 @@ export function createMissionStore(db, write, requireProject) {
           WHERE state = 'sending' AND delivery_id IS NULL AND first_sent_at <= ? AND lease_until <= ?
         `).run(at, at - requestWindow, at);
 
-        const pending = db.prepare(`
-          ${findTask} JOIN mission_run r ON r.task_id = t.id
+        const poll = () => db.prepare(`
+          ${findTask('poll')} JOIN mission_run r ON r.task_id = t.id
           WHERE r.state IN ('queued', 'starting', 'running') AND r.next_at <= ? AND r.lease_until <= ?
           ORDER BY r.next_at, r.task_id LIMIT 1
         `).get(at, at);
-        const next = pending ?? db.prepare(`
-          ${findTask} LEFT JOIN mission_run r ON r.task_id = t.id
+        const send = () => db.prepare(`
+          ${findTask('send')} LEFT JOIN mission_run r ON r.task_id = t.id
           WHERE m.state = 'ready' AND s.active = 1
             AND (r.task_id IS NULL OR (r.state = 'sending' AND r.next_at <= ? AND r.lease_until <= ?))
             AND NOT EXISTS (
@@ -259,6 +259,7 @@ export function createMissionStore(db, write, requireProject) {
             )
           ORDER BY m.ready_at, m.rowid, t.position LIMIT 1
         `).get(at, at, at);
+        const next = prefer === 'send' ? send() ?? poll() : poll() ?? send();
         if (!next) return null;
         const token = randomUUID();
         db.prepare(`
@@ -266,7 +267,7 @@ export function createMissionStore(db, write, requireProject) {
           ON CONFLICT (task_id) DO UPDATE SET lease_token = excluded.lease_token, lease_until = excluded.lease_until
         `).run(next.id, token, at + leaseDuration, at);
         const run = db.prepare('SELECT * FROM mission_run WHERE task_id = ?').get(next.id);
-        return { ...next, token, run, kind: pending ? 'poll' : 'send' };
+        return { ...next, token, run, kind: next.job };
       });
     },
     confirmSend(claim, at) {

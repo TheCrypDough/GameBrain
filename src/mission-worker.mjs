@@ -20,6 +20,7 @@ export async function resolveWorkspace(value) {
 export function createMissionWorker({ missions, runner, clock = Date.now, interval = 3000 }) {
   let working;
   let timer;
+  let prefer = 'poll';
   const delay = 30_000;
 
   function update(claim, outcome) {
@@ -61,8 +62,9 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
   }
 
   async function run() {
-    const claim = missions.claim(clock());
+    const claim = missions.claim(clock(), prefer);
     if (!claim) return false;
+    prefer = claim.kind === 'send' ? 'poll' : 'send';
     try {
       if (claim.kind === 'send') await send(claim);
       else await poll(claim);
