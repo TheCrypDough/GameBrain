@@ -9,6 +9,10 @@ const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'ex
 const pattern = /^(click|tap|press|select|expect text|expect value|expect visible) (.+)$/u;
 const needsValue = new Set(['press', 'select', 'expect text', 'expect value']);
 
+export function browserQaStep(step) {
+  return `${step.operation} ${step.selector}${step.value === undefined ? '' : ` | ${step.value}`}`;
+}
+
 export function browserQaPlan(input) {
   const profile = choice(input.profile, browserQaProfiles, 'browser profile');
   const plan = required(input.plan, 'Playtest steps', browserQaPlanLimit);

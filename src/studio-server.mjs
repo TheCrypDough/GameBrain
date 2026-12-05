@@ -84,9 +84,9 @@ const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/rend
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest))?)?$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -264,7 +264,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
-        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[2];
+        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[3] === 'screenshot';
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
         throw new StudioError('Method not allowed.', 405);
@@ -633,12 +633,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, `${back}/${id}`);
         }
         if (browserQaTarget) {
-          const [, projectId, reportId] = browserQaTarget;
+          const [, projectId, reportId, reportAction] = browserQaTarget;
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench/browser-qa`;
-          if (reportId && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
+          if (reportAction === 'screenshot' && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
             return await workbenchFiles.serve(request, response, store.browserQaJobs.get(projectId, reportId).image);
+          }
+          if (reportAction === 'finding' && method === 'POST') {
+            if (!workbenchFiles) throw new StudioError('Screenshot storage is unavailable on this host.', 409);
+            const report = store.browserQaJobs.get(projectId, reportId);
+            if (report.outcome !== 'failed') throw new StudioError('Choose a failed browser playtest to record a finding.', 409);
+            await workbenchFiles.verify(report.image);
+            const id = store.workbench.addBrowserFinding(projectId, reportId);
+            return redirect(response, `${base}/workbench/${id}`);
           }
           if (!reportId && method === 'GET') {
             const findingId = url.searchParams.get('finding');
@@ -648,6 +656,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const selected = requested ? candidates.find(item => item.id === requested) : candidates[0];
             if (requested && !selected) throw new StudioError('Browser revision not found.', 404);
             const reports = selected ? store.browserQaJobs.list(projectId, selected.id) : [];
+            const reportId = url.searchParams.get('report');
+            if (reportId) {
+              const focused = store.browserQaJobs.get(projectId, reportId);
+              if (focused.revisionId !== selected?.id) throw new StudioError('Browser playtest report not found on this revision.', 404);
+              if (!reports.some(report => report.id === reportId)) reports.unshift(focused);
+            }
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
               configured: runner.browserQaConfigured, scope: store.missions.scope(projectId) }));
@@ -706,7 +720,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && id && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, findingPage(project, workbench.details(projectId, id), store.missions.scope(projectId), departments));
+            const details = workbench.details(projectId, id);
+            const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item) : [];
+            return page(response, findingPage(project, details, store.missions.scope(projectId), departments,
+              { browserRevisions, browserQaConfigured: runner.browserQaConfigured }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -718,6 +735,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && action === 'retest') {
             workbench.retest(projectId, id, await formData(request));
             return redirect(response, `${back}#retests`);
+          }
+          if (method === 'POST' && action === 'browser-retest') {
+            if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+            const { revisionId } = await formData(request);
+            const draft = store.missions.draftBrowserRegression(projectId, id, revisionId);
+            return redirect(response, `${base}/missions/${draft}`);
           }
         }
         if (renderPreview && reviewMedia && (method === 'GET' || method === 'HEAD')) {

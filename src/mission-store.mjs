@@ -431,6 +431,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile), steps }, findingId));
     },
+    draftBrowserRegression(projectId, findingId, revisionId) {
+      return write(() => {
+        const baseline = workbench.baseline(projectId, findingId);
+        if (!baseline) throw new StudioError('Start from a finding saved from a failed browser report.', 409);
+        const recorded = browserQaSnapshot(projectId, baseline.revisionId, null, baseline.profile);
+        if (recorded.manifestSha256 !== baseline.manifestSha256) {
+          throw new StudioError('The baseline report differs from its saved browser build.', 409);
+        }
+        const target = browserQaSnapshot(projectId, revisionId, findingId, baseline.profile);
+        return createBrowserQaDraft(projectId, scope(projectId),
+          { ...target, steps: baseline.steps, baselineReport: baseline.id, baselineRevision: baseline.revisionId }, findingId);
+      });
+    },
     draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId }) {
       return write(() => {
         const current = scope(projectId);

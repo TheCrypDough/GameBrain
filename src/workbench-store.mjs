@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { browserQaStep } from './browser-qa-plan.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const workbenchSchema = `
@@ -31,13 +32,40 @@ export const workbenchSchema = `
 
 export const findingLimits = { title: 90, observed: 1300, expected: 400 };
 export const retestResults = { passed: 'Passed', failed: 'Still reproducible' };
+export const browserRetestResults = { passed: 'Browser QA passed', failed: 'Browser QA failed' };
+export const workbenchBrowserSchema = `
+  CREATE TABLE workbench_browser_finding (
+    finding_id TEXT PRIMARY KEY REFERENCES workbench_finding(id),
+    report_id TEXT NOT NULL UNIQUE REFERENCES local_job(id)
+  ) STRICT;
+  CREATE INDEX workbench_mission_finding ON workbench_mission(finding_id);
+  PRAGMA user_version = 31;
+`;
 const now = () => new Date().toISOString();
 const findingId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const fromFinding = `
   FROM workbench_finding f JOIN revision v ON v.id = f.revision_id
 `;
 
-export function createWorkbenchStore(db, write, project, revision) {
+const retestHistory = `
+  SELECT id, finding_id, revision_id, result, notes, created_at, NULL AS report_id, rowid AS recent
+  FROM workbench_retest
+  UNION ALL
+  SELECT j.id, w.finding_id, json_extract(j.input, '$.browserQa.revisionId'),
+    json_extract(j.result, '$.browserQa.outcome'),
+    printf('%d of %d steps passed.', json_extract(j.result, '$.browserQa.passed'), json_extract(j.result, '$.browserQa.total')),
+    strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'), j.id, r.rowid
+  FROM workbench_mission w JOIN workbench_browser_finding f ON f.finding_id = w.finding_id
+  JOIN mission_task t ON t.mission_id = w.mission_id
+  JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+  JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
+  WHERE json_extract(j.input, '$.browserQa.baselineReport') = f.report_id
+    AND json_extract(j.input, '$.browserQa.revisionId') = json_extract(j.result, '$.browserQa.revisionId')
+    AND json_extract(j.input, '$.browserQa.manifestSha256') = json_extract(j.result, '$.browserQa.manifestSha256')
+    AND json_extract(j.result, '$.browserQa.outcome') IN ('passed', 'failed')
+`;
+
+export function createWorkbenchStore(db, write, project, revision, browserQa) {
   function finding(projectId, id) {
     const row = db.prepare(`SELECT f.*, v.label AS revision_label ${fromFinding}
       WHERE v.project_id = ? AND f.id = ?`).get(projectId, id);
@@ -50,8 +78,39 @@ export function createWorkbenchStore(db, write, project, revision) {
       AND rowid > (SELECT rowid FROM revision WHERE id = ?) ORDER BY rowid DESC`).all(projectId, revisionId);
   }
 
+  function baseline(projectId, id) {
+    finding(projectId, id);
+    const row = db.prepare('SELECT report_id FROM workbench_browser_finding WHERE finding_id = ?').get(id);
+    return row ? browserQa.get(projectId, row.report_id) : null;
+  }
+
   return {
     finding,
+    baseline,
+    addBrowserFinding(projectId, reportId) {
+      return write(() => {
+        const report = browserQa.get(projectId, reportId);
+        if (report.outcome !== 'failed' || !report.image || !report.steps.length) {
+          throw new StudioError('Choose a failed browser report with saved steps and a final frame.', 409);
+        }
+        if (report.finding_id) return report.finding_id;
+        const observedRevision = revision(projectId, report.revisionId);
+        const failedStep = report.firstFailed && browserQaStep(report.firstFailed);
+        const title = ('Browser QA · ' + (report.firstFailed?.selector ?? observedRevision.label)).slice(0, findingLimits.title);
+        const observed = [
+          `The playtest completed ${report.passed} of ${report.total} steps on Chromium ${report.browserVersion}.`,
+          failedStep && 'First unfinished step: ' + failedStep + '.',
+          report.errors?.[0] && 'Browser error: ' + report.errors[0]
+        ].filter(Boolean).join('\n');
+        const id = randomUUID();
+        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, ?, ?)')
+          .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed),
+            failedStep ? 'Complete this step: ' + failedStep : 'Complete every saved step without browser errors.',
+            JSON.stringify(report.image), now());
+        db.prepare('INSERT INTO workbench_browser_finding (finding_id, report_id) VALUES (?, ?)').run(id, report.id);
+        return id;
+      });
+    },
     add(projectId, revisionId, input, image) {
       if (!findingId.test(input.id ?? '')) throw new StudioError('Refresh the finding form before saving.');
       const title = required(input.title, 'Finding title', findingLimits.title);
@@ -77,8 +136,10 @@ export function createWorkbenchStore(db, write, project, revision) {
       const offset = (page - 1) * 25;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid Workbench page.');
       const rows = db.prepare(`
+        WITH retest_history AS (${retestHistory})
         SELECT f.id, f.title, f.revision_id, v.label AS revision_label,
-          (SELECT result FROM workbench_retest WHERE finding_id = f.id ORDER BY rowid DESC LIMIT 1) AS last_result
+          (SELECT CASE WHEN report_id IS NOT NULL THEN 'browser-' || result ELSE result END
+           FROM retest_history WHERE finding_id = f.id ORDER BY created_at DESC, recent DESC LIMIT 1) AS last_result
         ${fromFinding} WHERE v.project_id = ? AND (? = '' OR v.id = ?) ORDER BY f.rowid DESC LIMIT 26 OFFSET ?
       `).all(projectId, revisionId, revisionId, offset);
       const revisions = db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY rowid DESC').all(projectId);
@@ -94,9 +155,10 @@ export function createWorkbenchStore(db, write, project, revision) {
         NOT EXISTS (SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
           WHERE t.mission_id = m.id AND r.state IS NOT 'completed') AS complete
         FROM mission m JOIN workbench_mission w ON w.mission_id = m.id WHERE w.finding_id = ? ORDER BY m.rowid DESC`).all(id);
-      const retests = db.prepare(`SELECT t.*, v.label FROM workbench_retest t JOIN revision v ON v.id = t.revision_id
-        WHERE t.finding_id = ? ORDER BY t.rowid DESC`).all(id);
-      return { item, missions, retests, candidates: laterRevisions(projectId, item.revision_id) };
+      const retests = db.prepare(`WITH retest_history AS (${retestHistory})
+        SELECT t.*, v.label FROM retest_history t JOIN revision v ON v.id = t.revision_id
+        WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
+      return { item, missions, retests, baseline: baseline(projectId, id), candidates: laterRevisions(projectId, item.revision_id) };
     },
     retest(projectId, id, input) {
       return write(() => {

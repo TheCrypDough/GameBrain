@@ -41,6 +41,12 @@ export async function findingForm(request) {
 
 export function createWorkbenchFiles(storageDirectory) {
   const stream = createPrivateStreamer();
+  function snapshot(image) {
+    if (!image || !/^[a-f0-9-]{36}$/u.test(image.id) || !imageTypes.has(image.type)) {
+      throw new StudioError('This finding has no screenshot.', 404);
+    }
+    return { path: join(storageDirectory, image.id), size: image.size, digest: image.sha256, type: image.type };
+  }
   return {
     async save(file, record) {
       if (!file) return record(null);
@@ -64,11 +70,7 @@ export function createWorkbenchFiles(storageDirectory) {
         throw error;
       }
     },
-    async serve(request, response, image) {
-      if (!image || !/^[a-f0-9-]{36}$/u.test(image.id) || !imageTypes.has(image.type)) {
-        throw new StudioError('This finding has no screenshot.', 404);
-      }
-      return stream(request, response, { path: join(storageDirectory, image.id), size: image.size, digest: image.sha256, type: image.type });
-    }
+    serve: (request, response, image) => stream(request, response, snapshot(image)),
+    verify: image => stream.verify(snapshot(image))
   };
 }

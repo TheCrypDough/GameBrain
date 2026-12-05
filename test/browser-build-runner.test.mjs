@@ -185,11 +185,21 @@ async function setup(t, native) {
     const packet = await councilPacket(store.councilSource(project, later.id), 'Check the saved QA result.', { webBuilds });
     assert.equal(packet.qa.browser[0].outcome, 'passed');
     assert.ok(packet.qa.browser[0].verifiedAssertions.some(step => step.value === 'Signal restored.'));
-    const failedMission = await post(path, { ...fields, plan: 'expect value #frequency | 9' });
+    const regression = ['expect value #frequency | 7', 'tap #pulse', 'tap #pulse', 'tap #pulse', 'expect text #status | Signal restored.'];
+    const failedMission = await post(path, { ...fields, plan: regression.join('\n') });
     await run(failedMission);
     const [failed] = store.browserQaJobs.list(project, later.id);
-    assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed.value], ['failed', 0, '9']);
+    assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed.value], ['failed', 0, '7']);
     assert.equal((await send(`${base}/revisions/${later.id}/publish`, {})).status, 409);
+    const captureFailure = path + '/' + failed.id + '/finding';
+    assert.equal((await send(captureFailure, {}, true)).status, 401);
+    assert.equal((await send(captureFailure.replace(project, other), {})).status, 404);
+    assert.equal((await send(path + '/' + report.id + '/finding', {})).status, 409);
+    const originalImage = join(studioState, 'workbench', failed.image.id);
+    const originalFrame = await readFile(originalImage);
+    await writeFile(originalImage, Buffer.alloc(originalFrame.length, 0x20));
+    assert.equal((await send(captureFailure, {})).status, 409);
+    await writeFile(originalImage, originalFrame);
 
     const planningFields = { ...fields, intent: 'plan',
       objective: 'Verify that on a phone selecting channel 7 and tapping Send a pulse three times changes the main signal status to exactly "Signal restored.".' };
@@ -197,12 +207,17 @@ async function setup(t, native) {
     store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id, specialistConsultant.id], actions: ['plan', 'test'] });
     const { chromium } = await import('playwright-core');
     const operator = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
-    let planning;
+    let planning, regressionFinding;
     try {
       const context = await operator.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const [name, value] = cookie.split('=');
       await context.addCookies([{ name, value, url: origin }]);
       const page = await context.newPage();
+      await page.goto(origin + path + '?revision=' + later.id + '&report=' + failed.id);
+      await page.getByRole('button', { name: 'Save as Workbench finding' }).click();
+      await page.getByRole('heading', { name: 'Browser QA · #frequency', exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      regressionFinding = page.url().slice(origin.length);
       await page.goto(origin + path + '?finding=' + finding + '&revision=' + later.id);
       await page.getByLabel('Planning profile').selectOption('phone');
       await page.getByLabel('What should the QA Lead check?', { exact: true }).fill(planningFields.objective);
@@ -213,6 +228,12 @@ async function setup(t, native) {
     } finally {
       await operator.close();
     }
+    const regressionId = regressionFinding.split('/').at(-1);
+    assert.equal(await post(captureFailure, {}), regressionFinding);
+    assert.deepEqual(Buffer.from(await (await send(regressionFinding + '/image')).arrayBuffer()), originalFrame);
+    assert.deepEqual(store.workbench.finding(project, regressionId).image, failed.image);
+    assert.equal(store.workbench.details(project, regressionId).baseline.id, failed.id);
+    assert.equal((await send(path + '?revision=' + baseline + '&report=' + failed.id)).status, 404);
     const planningId = planning.split('/').at(-1);
     const planned = () => store.missions.details(project, planningId);
     assert.equal((await send(`${planning}/tasks/${planned().tasks[0].id}/remove`, {})).status, 409);
@@ -251,6 +272,50 @@ async function setup(t, native) {
     assert.equal(replay.manifestSha256, report.manifestSha256);
     assert.equal(store.missions.details(project, playback.split('/').at(-1)).proposal.mission_id, planningId);
     t.diagnostic(`The ${liveBackend?.model ?? 'fixture'} QA Lead proposed a scenario Chromium passed on the saved phone-width build.`);
+
+    const details = () => store.workbench.details(project, regressionId);
+    assert.deepEqual(details().retests, []);
+    const regressionPath = regressionFinding + '/browser-retest';
+    assert.equal((await send(regressionPath, { revisionId: later.id })).status, 409);
+    assert.equal((await send(regressionPath.replace(project, other), { revisionId: later.id })).status, 404);
+    await post(base + '/revisions', { ...fieldsForRevision, label: 'Same controls before the fix' });
+    const [unfixed] = store.projectDetails(project).revisions;
+    const failingReplay = await post(regressionPath, { revisionId: unfixed.id });
+    assert.equal(await worker.tick(), false);
+    await run(failingReplay, 'yolo');
+    assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[unfixed.id, 'failed']]);
+
+    const revisedHtml = html.replace('<option value="7">', '<option value="7" selected>');
+    assert.notEqual(revisedHtml, html);
+    await writeFile(join(workspace, 'index.html'), revisedHtml);
+    store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserBuildSpecialist.id, browserQaSpecialist.id], actions: ['build', 'test'] });
+    const fixBuild = await run(await draft());
+    assert.equal(fixBuild.run_state, 'completed', fixBuild.answer);
+    await post(base + '/revisions', { ...fieldsForRevision, browserBuildId: fixBuild.delivery_id, label: 'Starts on channel 7' });
+    const [fixed] = store.projectDetails(project).revisions;
+    const fixedReplay = await post(regressionPath, { revisionId: fixed.id });
+    assert.match(await (await send(fixedReplay)).text(), /Original failed browser report/u);
+    assert.equal(await worker.tick(), false);
+    await run(fixedReplay);
+    const [fixedReport] = store.browserQaJobs.list(project, fixed.id);
+    assert.deepEqual(fixedReport.steps, failed.steps);
+    assert.equal(fixedReport.profile, failed.profile);
+    assert.equal(fixedReport.outcome, 'passed', JSON.stringify(fixedReport));
+    assert.notEqual(fixedReport.manifestSha256, failed.manifestSha256);
+    assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[fixed.id, 'passed'], [unfixed.id, 'failed']]);
+    assert.match(await (await send(regressionFinding)).text(), /Original failed browser report[\s\S]*Browser QA passed[\s\S]*Browser QA failed/u);
+    assert.equal(store.workbench.list(project, '', 1).rows.find(row => row.id === regressionId).last_result, 'browser-passed');
+    assert.equal(store.browserQaJobs.get(project, failed.id).outcome, 'failed');
+    assert.equal((await send(base + '/revisions/' + fixed.id + '/publish', {})).status, 409);
+    const reopened = openStudio(join(studioState, 'studio.sqlite'));
+    try {
+      const saved = reopened.workbench.details(project, regressionId);
+      assert.equal(saved.baseline.id, failed.id);
+      assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'failed']);
+    } finally {
+      reopened.close();
+    }
+    t.diagnostic('A failed report became a finding, and the original five-step replay passed on a separately built browser revision.');
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);
