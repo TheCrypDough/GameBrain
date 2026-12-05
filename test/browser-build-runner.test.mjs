@@ -396,6 +396,83 @@ async function setup(t, native) {
       reopened.close();
     }
     t.diagnostic('Published feedback led to QA on a later revision. The staged candidate and the replacement release passed the original five-step replay.');
+
+    const alternateMission = await post(path, { revisionId: later.id, profile: 'desktop', plan: 'expect value #frequency | 5' });
+    await run(alternateMission);
+    const [alternateFailure] = store.browserQaJobs.list(project, later.id);
+    assert.equal(alternateFailure.outcome, 'failed');
+    const alternatePath = await post(path + '/' + alternateFailure.id + '/finding', {});
+    const alternateId = alternatePath.split('/').at(-1);
+    const batchFields = { intent: 'retest-batch', revisionId: fixed.id,
+      scopeId: store.missions.scope(project).id,
+      [`retest-${alternateId}`]: 'yes', [`retest-${regressionId}`]: 'yes' };
+    assert.equal((await send(path, { ...batchFields, batchId: 'unexpected' })).status, 400);
+    assert.equal((await send(path, { ...batchFields, batchId: randomUUID(), revisionId: later.id })).status, 409);
+    assert.equal((await send(path, { ...batchFields, batchId: randomUUID(), scopeId: randomUUID() })).status, 409);
+    assert.equal((await send(path, { ...batchFields, batchId: randomUUID() }, true)).status, 401);
+    assert.equal((await send(path, { ...batchFields, batchId: randomUUID(), [`retest-${finding}`]: 'yes' })).status, 409);
+    assert.equal((await send(path.replace(project, other), {
+      ...batchFields, batchId: randomUUID(), scopeId: store.missions.scope(other).id
+    })).status, 404);
+    const narrow = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    let batch, formId;
+    try {
+      const context = await narrow.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await context.addCookies([{ name, value, url: origin }]);
+      const page = await context.newPage();
+      await page.goto(origin + path + '?revision=' + fixed.id);
+      const form = page.getByRole('heading', { name: 'Retest several findings' }).locator('..').locator('form');
+      await form.getByRole('checkbox', { name: /expect value #frequency.*5/u }).check();
+      await form.getByRole('checkbox', { name: /expect value #frequency.*7/u }).check();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      formId = await form.locator('[name=batchId]').inputValue();
+      await form.getByRole('button', { name: 'Draft browser retests' }).click();
+      await page.waitForURL(/\/missions\/[a-f0-9-]+$/u);
+      batch = new URL(page.url()).pathname;
+    } finally {
+      await narrow.close();
+    }
+    const batchId = batch.split('/').at(-1);
+    assert.equal(await post(path, { ...batchFields, batchId: formId }), batch);
+    assert.equal((await send(path, { ...batchFields, batchId: formId, revisionId: unfixed.id })).status, 409);
+    assert.equal(await worker.tick(), false);
+    assert.equal((await run(batch)).run_state, 'completed');
+    assert.equal(store.missions.details(project, batchId).tasks[0].browser_qa_outcome, 'failed');
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    time += 4000;
+    assert.equal(await worker.tick(), true);
+    assert.deepEqual(store.missions.details(project, batchId).retestOutcomes, { passed: 1, failed: 1, total: 2 });
+    assert.match(await (await send(batch)).text(), /2 of 2 retests reported · 1 passed · 1 failed/u);
+    const batchReports = new Map(store.browserQaJobs.list(project, fixed.id).filter(item => item.mission_id === batchId)
+      .map(item => [item.finding_id, item]));
+    for (const [findingId, source, outcome] of [[alternateId, alternateFailure, 'failed'], [regressionId, failed, 'passed']]) {
+      const result = batchReports.get(findingId);
+      assert.ok(result, 'Each report has a link to its own original finding.');
+      assert.deepEqual(result.steps, source.steps);
+      assert.equal(result.profile, source.profile);
+      assert.equal(result.manifestSha256, fixedReport.manifestSha256);
+      assert.equal(result.outcome, outcome);
+      const findingDetails = store.workbench.details(project, findingId);
+      assert.equal(findingDetails.missions.find(item => item.id === batchId).browser_qa_outcome, outcome);
+      assert.equal(findingDetails.retests.find(item => item.report_id === result.id).result, outcome);
+      assert.equal(findingDetails.baseline.id, source.id);
+    }
+    store.missions.saveScope(project, { workspace, mode: 'yolo', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    const automaticFields = { ...batchFields, batchId: randomUUID(), scopeId: store.missions.scope(project).id };
+    const automatic = await post(path, automaticFields);
+    const automaticId = automatic.split('/').at(-1);
+    assert.equal(store.missions.details(project, automaticId).state, 'ready');
+    assert.equal(await post(path, automaticFields), automatic);
+    for (let check = 0; check < 2; check += 1) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      time += 4000;
+      assert.equal(await worker.tick(), true);
+    }
+    assert.deepEqual(store.missions.details(project, automaticId).retestOutcomes, { passed: 1, failed: 1, total: 2 });
+    t.diagnostic('One approved batch replayed the original desktop and phone failures on the same build and recorded one fail and one pass.');
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);

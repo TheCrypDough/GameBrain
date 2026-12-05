@@ -2,11 +2,12 @@ import { StudioError } from './studio-fields.mjs';
 
 const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
   json_extract(j.input, '$.browserQa.steps') AS steps, json_extract(j.result, '$.browserQa') AS report,
-  COALESCE(f.finding_id, CASE WHEN json_extract(j.input, '$.browserQa.baselineReport') IS NOT NULL THEN w.finding_id END) AS finding_id
+  COALESCE(f.finding_id, baseline.finding_id) AS finding_id
   FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
   LEFT JOIN workbench_browser_finding f ON f.report_id = j.id
-  LEFT JOIN workbench_mission w ON w.mission_id = m.id
+  LEFT JOIN workbench_browser_finding baseline ON baseline.report_id = json_extract(j.input, '$.browserQa.baselineReport')
+    AND baseline.report_id = json_extract(t.input, '$.browserQa.baselineReport')
   WHERE m.project_id = ? AND j.provider = 'browser-qa' AND j.status = 'completed' AND j.action = 'test'
     AND json_extract(j.result, '$.browserQa') IS NOT NULL`;
 const record = ({ report, steps, ...row }) => ({ ...row, ...JSON.parse(report), steps: JSON.parse(steps ?? '[]') });

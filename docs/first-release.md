@@ -375,6 +375,12 @@ A 390-pixel Chrome session saved a failed *Weather Signal* playtest as a Workben
 
 Only replays drafted from the captured report update that finding’s automatic retest history. Manual retests remain available. The tests cover refusal to use a changed screenshot, replay against the baseline or another project, and publication without acceptance. Native Omarchy and physical-phone verification remain open.
 
+### Batch browser retests
+
+Workbench can replay several captured failures against the same later browser revision in one mission. Each task uses the selected finding's original device profile and saved steps, and links its result back even when another check in the batch fails. Studio shows the pass and fail counts, retains the original failures, and keeps release acceptance with the creator.
+
+In Windows Chrome at a 390-pixel viewport, the creator selected two Weather Signal findings. The approved mission replayed the original desktop and phone sequences. The first assertion failed and the second test ran and passed against the same saved build. Both findings displayed their own new report. The test also covers a stale execution scope, duplicate submission, an unrelated project, and Scoped YOLO start. Native Omarchy and a physical phone remain open. [Weather Signal batch regression](../test/browser-build-runner.test.mjs)
+
 ### Staged browser retests
 
 On December 5, 2026, an approved mission took an exact source proposal from a failed *Weather Signal* finding, applied it to the staged Vite copy, and replayed the original five steps in Chrome at the saved phone viewport. The candidate started on channel 7 and restored the signal after three pulses. Studio saved the private candidate revision, screenshot and report in Workbench. The original workspace file kept its bytes, and the original report kept its failed result. A newer workspace file stopped a second draft before replay. The tests also refused cross-project access, a mismatched workspace and publication without acceptance. Native Omarchy and a physical phone remain open. [Browser build and playtest tests](../test/browser-build-runner.test.mjs)

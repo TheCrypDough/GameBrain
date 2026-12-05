@@ -61,12 +61,12 @@ const retestHistory = `
   SELECT id, finding_id, revision_id, result, notes, created_at, NULL AS report_id, rowid AS recent
   FROM workbench_retest
   UNION ALL
-  SELECT j.id, w.finding_id, json_extract(j.input, '$.browserQa.revisionId'),
+  SELECT j.id, f.finding_id, json_extract(j.input, '$.browserQa.revisionId'),
     json_extract(j.result, '$.browserQa.outcome'),
     printf('%d of %d steps passed.', json_extract(j.result, '$.browserQa.passed'), json_extract(j.result, '$.browserQa.total')),
     strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'), j.id, r.rowid
-  FROM workbench_mission w JOIN workbench_browser_finding f ON f.finding_id = w.finding_id
-  JOIN mission_task t ON t.mission_id = w.mission_id
+  FROM workbench_browser_finding f
+  JOIN mission_task t ON json_extract(t.input, '$.browserQa.baselineReport') = f.report_id
   JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
   JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
   WHERE json_extract(j.input, '$.browserQa.baselineReport') = f.report_id
@@ -98,6 +98,14 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
   return {
     finding,
     baseline,
+    browserRetestFindings(projectId, revisionId) {
+      return db.prepare(`
+        SELECT f.id, f.title, f.expected, v.label AS revision_label ${fromFinding}
+        JOIN workbench_browser_finding b ON b.finding_id = f.id
+        JOIN revision target ON target.id = ? AND target.project_id = v.project_id
+        WHERE v.project_id = ? AND v.rowid < target.rowid ORDER BY f.rowid DESC
+      `).all(revisionId, projectId);
+    },
     addFeedbackFinding(projectId, feedbackId, input) {
       return write(() => {
         const source = db.prepare(`
@@ -181,18 +189,25 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     },
     details(projectId, id) {
       const item = finding(projectId, id);
+      const original = baseline(projectId, id);
       const missions = db.prepare(`SELECT m.id, m.title, m.state,
         (SELECT json_extract(j.result, '$.browserQa.outcome') FROM mission_task t JOIN mission_run r ON r.task_id = t.id
-         JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa'
-         WHERE t.mission_id = m.id AND r.state = 'completed' LIMIT 1) AS browser_qa_outcome,
+         JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
+         WHERE t.mission_id = m.id AND r.state = 'completed'
+           AND (json_extract(t.input, '$.browserQa.baselineReport') = ? OR
+             (w.finding_id = ? AND json_extract(t.input, '$.browserQa.baselineReport') IS NULL))
+         ORDER BY t.position LIMIT 1) AS browser_qa_outcome,
         EXISTS (SELECT 1 FROM mission_task t WHERE t.mission_id = m.id) AND
         NOT EXISTS (SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
           WHERE t.mission_id = m.id AND r.state IS NOT 'completed') AS complete
-        FROM mission m JOIN workbench_mission w ON w.mission_id = m.id WHERE w.finding_id = ? ORDER BY m.rowid DESC`).all(id);
+        FROM mission m LEFT JOIN workbench_mission w ON w.mission_id = m.id
+        WHERE m.project_id = ? AND (w.finding_id = ? OR EXISTS (
+          SELECT 1 FROM mission_task t WHERE t.mission_id = m.id AND json_extract(t.input, '$.browserQa.baselineReport') = ?
+        )) ORDER BY m.rowid DESC`).all(original?.id ?? null, id, projectId, id, original?.id ?? null);
       const retests = db.prepare(`WITH retest_history AS (${retestHistory})
         SELECT t.*, v.label FROM retest_history t JOIN revision v ON v.id = t.revision_id
         WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
-      return { item, missions, retests, baseline: baseline(projectId, id), candidates: laterRevisions(projectId, item.revision_id) };
+      return { item, missions, retests, baseline: original, candidates: laterRevisions(projectId, item.revision_id) };
     },
     retest(projectId, id, input) {
       return write(() => {

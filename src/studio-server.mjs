@@ -810,12 +810,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (!reports.some(report => report.id === reportId)) reports.unshift(focused);
             }
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
-              configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas, scope: store.missions.scope(projectId) }));
+              configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas, scope: store.missions.scope(projectId), retestFindings }));
           }
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.intent === 'retest-batch') {
+              const findingIds = Object.entries(fields)
+                .filter(([name, value]) => name.startsWith('retest-') && value === 'yes').map(([name]) => name.slice('retest-'.length));
+              const id = store.missions.draftBrowserRegressionBatch(projectId,
+                { findingIds, revisionId: fields.revisionId, batchId: fields.batchId, scopeId: fields.scopeId });
+              return redirect(response, `${base}/missions/${id}`);
+            }
             if (['plan', 'visual-plan'].includes(fields.intent)) {
               const visual = fields.intent === 'visual-plan';
               const scope = store.missions.scope(projectId);
