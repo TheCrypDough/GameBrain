@@ -51,9 +51,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
-    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId)
+    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId ?? input?.specialistWork?.roleId)
       && !(input?.leadReview?.roundtable && roundtableSeat(input.leadReview.roleId))) {
-      throw new StudioError('Ask for this reply from a specialist conversation in the project team directory.');
+      throw new StudioError('Choose a named Studio specialist for this planning task.');
     }
     if (agentId === councilSpecialist.id && action === 'plan' && !Object.hasOwn(councilSeats, input?.council?.seat)) {
       throw new StudioError('Start review council tasks from a version in the project’s revision queue.');

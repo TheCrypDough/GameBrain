@@ -28,6 +28,10 @@ The agent accountable for coordinating one project's work across department lead
 
 The shared project conversation among the owner, main studio agent, Project Lead, Producer, Creative Director and department heads.
 
+### Project roundtable
+
+A leadership review of an owner post in the Studio group chat. Department heads can nominate specialists from their teams. The Main Studio Agent uses the reports and eligible assignments to propose work for the owner's review.
+
 ### Specialist conversation
 
 A project-specific thread with one roster role. The thread keeps its own questions and replies. The owner can share a completed reply with the Studio group chat.

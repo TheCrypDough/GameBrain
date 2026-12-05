@@ -51,6 +51,8 @@ const members = [...studioLeadership, ...specialistTeams.flatMap(team => [team.l
 const roles = new Map(members.map(member => [member.id, member]));
 if (roles.size !== members.length) throw new Error('The Studio specialist roster contains duplicate role IDs.');
 export const findSpecialist = id => roles.get(id);
+export const specialistNamed = name => members.find(member => member.name === name);
+export const departmentNominees = leadId => specialistTeams.find(team => team.lead.id === leadId)?.specialists ?? [];
 
 export const specialistConsultant = { id: 'gamebrain-ollama-specialist', name: 'Local specialist conversations', actions: ['plan'] };
 export const canConsultSpecialists = scope => Boolean(scope?.actions.includes('plan') && scope.agents.includes(specialistConsultant.id));

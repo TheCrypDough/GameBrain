@@ -674,7 +674,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (operation === 'tasks' && taskAction === 'proposal') {
               const { option } = await formData(request);
-              const draftId = missions.draftProposal(projectId, missionId, taskId, option, task => runner.validateTask?.(task));
+              const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input));
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'remove') missions.removeTask(projectId, missionId, taskId);
@@ -685,8 +685,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (operation === 'tasks') {
               const fields = await formData(request);
-              runner.validateTask?.(fields);
-              missions.addTask(projectId, missionId, fields);
+              missions.addTask(projectId, missionId, fields, (task, input) => runner.validateTask?.(task, input));
             }
             else if (taskId) throw new StudioError('Page not found.', 404);
             else if (operation === 'authorize') {
