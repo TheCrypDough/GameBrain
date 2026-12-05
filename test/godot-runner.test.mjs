@@ -3,8 +3,11 @@ import { once } from 'node:events';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { createGodotRunner, createProductionRunner } from '../src/godot-runner.mjs';
+import { godotJobSchema } from '../src/godot-jobs.mjs';
+import { createGodotRunner } from '../src/godot-runner.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -13,7 +16,7 @@ const fields = { title: 'Weather Signal', media: 'game', creator: 'GameBrain', d
 const goal = { title: 'Check the station', goal: 'Verify the project smoke test.' };
 const testTask = { agentId: 'gamebrain-godot', action: 'test', specialist: 'QA', instructions: 'Run the project smoke test.' };
 
-test('Godot job receipts survive a restart and stale jobs stay interrupted', async t => {
+test('Godot job receipts survive migration and stale jobs stay interrupted', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-godot-jobs-'));
   const filename = join(root, 'studio.sqlite');
   let store = openStudio(filename);
@@ -38,8 +41,20 @@ test('Godot job receipts survive a restart and stale jobs stay interrupted', asy
   assert.equal(jobs.claim(second.id, at), null);
   jobs.renew(first.id, claim.token, at + 30_000);
   store.close();
+  const legacy = new DatabaseSync(filename);
+  try {
+    legacy.exec(godotJobSchema);
+    legacy.exec(`
+      INSERT INTO godot_job SELECT id, task_id, workspace, action, status, token, lease_until,
+        answer, output_directory, manifest_hash, created_at FROM local_job WHERE provider = 'godot';
+      DROP TABLE local_job;
+    `);
+  } finally {
+    legacy.close();
+  }
   store = openStudio(filename);
   jobs = store.godotJobs;
+  assert.deepEqual(jobs.status(second.id, at + 120_000).input, {});
   assert.equal(jobs.status(first.id, at + 120_000).status, 'running');
   assert.equal(jobs.status(first.id, at + 150_000).status, 'interrupted');
   jobs.finish(first.id, claim.token, { status: 'completed', answer: 'Late process result' }, at + 150_001);
