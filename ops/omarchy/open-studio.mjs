@@ -1,9 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
-
-const unit = 'gamebrain.service';
+import { studioUrl, unit } from './desktop-runtime.mjs';
 
 async function launch() {
   const runtime = process.env.XDG_RUNTIME_DIR;
@@ -11,19 +9,12 @@ async function launch() {
 
   const options = { encoding: 'utf8', timeout: 15_000 };
   execFileSync('systemctl', ['--user', 'start', unit], options);
-  const marker = join(runtime, 'gamebrain', 'studio.ready');
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const info = await readFile(marker, 'utf8').catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-      return '';
-    });
-    const ready = /^(\d+) ([1-9]\d{0,4})\n$/u.exec(info);
-    if (ready && Number(ready[2]) <= 65535) {
-      const pid = execFileSync('systemctl', ['--user', 'show', '--property=MainPID', '--value', unit], options).trim();
-      if (pid !== '0' && pid === ready[1]) {
-        execFileSync('xdg-open', [`http://127.0.0.1:${ready[2]}/studio`], { stdio: 'inherit' });
-        return;
-      }
+    const pid = execFileSync('systemctl', ['--user', 'show', '--property=MainPID', '--value', unit], options).trim();
+    const url = await studioUrl(runtime, pid);
+    if (url) {
+      execFileSync('xdg-open', [url], { stdio: 'inherit' });
+      return;
     }
     await setTimeout(200);
   }

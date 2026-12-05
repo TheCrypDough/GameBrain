@@ -28,6 +28,8 @@ Sign in using the key from `~/.config/gamebrain/studio.key` or its location unde
 
 The default state directory is `~/.local/state/gamebrain` or `$XDG_STATE_HOME/gamebrain`. The user service binds to loopback. Use the private HTTPS relay configuration below when you are ready to connect devices on your private network. [systemd state directories](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=)
 
+After opening GameBrain Studio on Omarchy, run `npm run check:omarchy`. It checks the installed stable package, user-service configuration, app entry, key permissions and local sign-in response. The check does not start services or read the access key. Complete the desktop, mission and phone checks in the [native host acceptance issue](https://github.com/TheCrypDough/GameBrain/issues/20).
+
 ### Move an existing Studio to Omarchy
 
 1. Let active missions finish or pause dispatch and settle their deliveries. Stop the old Studio. Copy its **entire** data directory to an owner-controlled directory on Omarchy. A development checkout uses `.gamebrain` by default. Keep a backup of the original directory, and preserve Unix file permissions when copying Linux packages.
