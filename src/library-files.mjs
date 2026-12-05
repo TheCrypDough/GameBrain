@@ -106,10 +106,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!isBrowserAsset(version.filename)) throw new StudioError('Select a supported browser asset.');
       await stage(version, target);
     },
-    async retainBlenderModel(path, inspect) {
+    async retainGlb(path, inspect) {
       const { handle, info } = await regularFile(path);
       try {
-        if (info.size > maxBytes) throw new StudioError('Choose a Blender collection that exports within the 512 MiB Library limit.');
+        if (info.size > maxBytes) throw new StudioError('The GLB exceeds the 512 MiB Library limit.');
         const counts = await inspect(handle, info.size);
         await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
         const snapshot = await retain(handle, info, { id: randomUUID(), filename: 'model.glb' }, saved => saved);

@@ -26,6 +26,7 @@ import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
+import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -423,7 +424,7 @@ function assetVersion(asset, version, projects, pins) {
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
-        'blender-model': 'Source Blender model mission' })[version.source_kind]
+        'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     <dl class="asset-metadata">
@@ -863,6 +864,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
           <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}
       <a href="/studio/library">Browse Library</a>
+      <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
@@ -940,6 +942,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
+        <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -1133,6 +1136,32 @@ function audioCueEvidence(cue) {
   return `${e(audioCueKinds[cue.kind])} · <a href="${assetPath(cue.asset_id)}#version-${e(cue.version_id)}">${e(cue.title)} · ${e(cue.label)}</a>
     <p class="muted">At ${clipSeconds(cue.at_ms)} s · Source ${clipSeconds(cue.start_ms)}–${clipSeconds(cue.end_ms)} s · Level ${cue.level}% ·
       Fades ${clipSeconds(cue.fade_in_ms)} s in / ${clipSeconds(cue.fade_out_ms)} s out</p>`;
+}
+
+export function tripoModelsPage(project, ready, models, scope) {
+  const base = projectPath(project.id);
+  const path = base + '/content/tripo';
+  const enabled = scope?.agents.includes(tripoSpecialist.id) && scope.actions.includes('build');
+  return layout('Generate a 3D model', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Generate a 3D model</h1><p>Use Tripo to make a textured GLB for this project.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>New Tripo request</h2>
+      ${!ready ? '<p>Configure an owner-only Tripo API key file on the Studio host.</p>'
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Tripo specialist</a>.</p>`
+        : `<form method="post" action="${path}">
+          ${input('title', 'Model title', 100)}
+          ${area('prompt', 'Model prompt', tripoPromptLimit)}
+          <label>Target triangle count<select name="faceLimit">${options(tripoFaceLimits, '50000')}</select></label>
+          <p class="muted">Describe the shape, material, style and scale. Tripo H3.5 Preview generates one model with standard PBR textures.</p>
+          <button class="action">Review Tripo mission</button></form>`}
+    </section><section class="panel"><h2>Generated models</h2>
+      ${models.length ? `<ul class="index">${models.map(model => `<li class="project-row" id="model-${e(model.id)}">
+        <div><h3>${e(model.title)}</h3><p class="muted">${formatBytes.format(model.counts.triangles)} triangles ·
+          ${formatBytes.format(model.counts.images)} embedded images · ${e(model.version)}</p></div>
+        <div class="row"><a class="quiet" href="${path}/${e(model.id)}/download">Download GLB</a>
+          <a class="quiet" href="${base}/missions/${e(model.mission_id)}">Build mission</a>
+          <form method="post" action="${path}/${e(model.id)}/library"><button class="quiet">Pin model to Library</button></form></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No generated models yet.</p>'}
+    </section></div>`, 'studio');
 }
 
 export function musicPage(project, ready, cues, scope) {
@@ -1527,7 +1556,9 @@ export function specialistConversationPage(project, role, history, scope) {
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
       <p>${e(role.team)} · ${e(project.title)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
-      ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}</div></div>
+      ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
+      ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
+_IGNORE_
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
@@ -1680,6 +1711,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.musicCue ? `<div class="review"><h4>Music generation</h4>
       <p>Google · <code>${e(edit.musicCue.model)}</code></p><p class="prose">${e(edit.musicCue.prompt)}</p>
       <a href="${project}/content/music">${task.run_state === 'completed' ? 'Listen and pin to Library' : 'Open music requests'}</a></div>` : ''}
+    ${edit?.tripoModel ? `<div class="review"><h4>Tripo model generation</h4>
+      <p><code>${e(edit.tripoModel.version)}</code> · ${e(formatBytes.format(Number(edit.tripoModel.faceLimit)))} target triangles · Standard PBR</p>
+      <p class="prose">${e(edit.tripoModel.prompt)}</p>
+      ${task.tripo_task ? `<p>Task ID <code>${e(task.tripo_task)}</code>
+        ${task.tripo_credits != null ? ` · ${e(task.tripo_credits)} credits used` : ''}</p>` : ''}
+      <a href="${project}/content/tripo">${task.run_state === 'completed' ? 'Download and pin to Library' : 'Open Tripo models'}</a></div>` : ''}
     ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
@@ -1706,7 +1743,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -1730,7 +1767,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -1749,6 +1786,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <section class="panel"><h2>Mission authority</h2>
       ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
       ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
+      ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}
       ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">
@@ -1759,6 +1797,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.musicCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="lyria" required>
               Send this prompt to Google and authorize one billable Lyria request.</label></fieldset>` : ''}
+          ${mission.tripoCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="tripo" required>
+              Send this prompt to Tripo and authorize credits for one model generation.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

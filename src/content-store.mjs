@@ -103,6 +103,9 @@ const completedMusic = `
 const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'blender-model' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
+const completedTripo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'tripo' AND j.status = 'completed'
+    AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
 
 function renderRecord({ result, ...row }) {
   return { ...row, ...JSON.parse(result) };
@@ -206,6 +209,14 @@ export function createContentStore(db, write, project) {
     blenderModel(projectId, jobId) {
       const row = db.prepare(`${completedBlenderModel} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('This Blender model export is unavailable in this project.', 404);
+      return renderRecord(row);
+    },
+    tripoModels(projectId) {
+      return db.prepare(`${completedTripo} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    tripoModel(projectId, jobId) {
+      const row = db.prepare(`${completedTripo} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('This generated model is unavailable in this project.', 404);
       return renderRecord(row);
     },
     voiceTakes(projectId) {

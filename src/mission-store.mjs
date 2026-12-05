@@ -17,11 +17,14 @@ import { sourceSpecialist } from './source-review.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
+import { tripoSpecialist } from './tripo-runner.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
 const requiresMusicCredits = steps => steps.some(task => task.agent_id === musicSpecialist.id && task.input &&
   JSON.parse(task.input).musicCue);
+const requiresTripoCredits = steps => steps.some(task => task.agent_id === tripoSpecialist.id && task.input &&
+  JSON.parse(task.input).tripoModel);
 
 export const missionSchema = `
   CREATE TABLE execution_scope (
@@ -120,10 +123,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa')
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
@@ -150,6 +154,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, tripoSpecialist.id)) {
+      throw new StudioError('Draft a new Tripo mission to change the prompt or face count.', 409);
     }
   }
 
@@ -569,6 +576,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftTripoModel(projectId, tripoModel) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(tripoSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Tripo specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Generate ${tripoModel.title}`, goal: 'Generate a self-contained GLB from the reviewed model brief.' });
+        insertTask(draft, 1, { specialist: tripoSpecialist.name, agentId: tripoSpecialist.id, action: 'build',
+          instructions: 'Submit one approved request to Tripo. Verify and retain the resulting GLB for review.' },
+        { workspace: current.workspace, tripoModel });
+        return draft;
+      });
+    },
     draftTuning(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
@@ -612,6 +632,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
+        tripoCredits: requiresTripoCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
@@ -683,7 +704,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (musicCredits && providerCredits !== 'lyria') {
           throw new StudioError('Approve the Google API charge and prompt transfer for this music cue.', 409);
         }
-        startReady(missionId, current, voiceCredits || musicCredits);
+        const tripoCredits = requiresTripoCredits(steps);
+        if (tripoCredits && providerCredits !== 'tripo') {
+          throw new StudioError('Approve the Tripo credit use and prompt transfer for this model.', 409);
+        }
+        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits);
       });
     },
     setPaused(projectId, missionId, paused) {
