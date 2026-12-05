@@ -64,7 +64,7 @@ async function setup(t, native) {
   });
 
   if (native) {
-    for (const name of ['index.html', 'station.mjs', 'package.json', 'package-lock.json']) {
+    for (const name of ['index.html', 'station.mjs', 'radio.mjs', 'package.json', 'package-lock.json']) {
       await cp(fileURLToPath(new URL(name, viteFixture)), join(workspace, name));
     }
     await runShell('npm ci --ignore-scripts --no-audit --no-fund', { cwd: workspace, timeout: 120_000 });
@@ -174,7 +174,7 @@ async function setup(t, native) {
   const receipt = store.browserBuildJobs.get(project, summary.id);
   assert.match(receipt.build.provenance.sourceSha256, /^[a-f0-9]{64}$/u);
   assert.equal(receipt.build.provenance.version, native ? '8.4.1' : version);
-  assert.equal(receipt.build.provenance.sourceFiles, native ? 4 : 3);
+  assert.equal(receipt.build.provenance.sourceFiles, native ? 5 : 3);
   assert.ok(receipt.build.files.some(file => file.path.startsWith('assets/') && file.path.endsWith('.js')));
   assert.deepEqual(await readdir(scratchRoot), []);
   assert.equal(await readFile(join(workspace, 'index.html'), 'utf8'), html);

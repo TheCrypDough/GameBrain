@@ -64,11 +64,12 @@ export function createOmarchyModel({ model, home = homedir() }) {
       }
       return endpoint.digest;
     },
-    async complete({ digest, messages, structured, specialistWork, format, signal }) {
+    async complete({ digest, messages, structured, specialistWork, format, dialogue, signal }) {
       const endpoint = await connection();
       if (endpoint.digest !== digest) throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
       const result = await localModelRequest({ ...endpoint, path: '/v1/chat/completions', timeout: 150_000, signal, fields: {
-        model, messages, stream: false, max_tokens: structured ? 1100 : specialistWork ? 700 : 384, temperature: structured ? 0 : 0.3,
+        model, messages, stream: false, max_tokens: dialogue ? 130 : structured ? 1100 : specialistWork ? 700 : 384,
+        temperature: dialogue ? 0.2 : structured ? 0 : 0.3,
         ...(format ? { response_format: { type: 'json_schema', json_schema: { name: 'gamebrain_handoff', schema: format } } } : {})
       } });
       if ((await connection()).digest !== digest) throw new Error('The Omarchy model changed during the task. Draft a new mission with the current specialist.');

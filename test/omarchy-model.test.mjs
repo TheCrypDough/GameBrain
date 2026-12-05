@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createNpcPreview } from '../src/npc-preview.mjs';
 import { createOmarchyModel } from '../src/omarchy-model.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -40,7 +41,9 @@ test('Omarchy local recipes serve scoped text handoffs with recorded model prove
     let text = '';
     for await (const chunk of request) text += chunk;
     chats.push(JSON.parse(text));
-    const content = chats.at(-1).response_format ? '{"answer":"structured"}' : 'Draft a tutorial and verify completion.';
+    const chat = chats.at(-1);
+    const content = chat.response_format ? '{"answer":"structured"}' :
+      chat.max_tokens === 130 ? 'The rain has stopped at the relay.' : 'Draft a tutorial and verify completion.';
     response.end(JSON.stringify({ model, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] }));
   }).listen(0, '127.0.0.1');
   await once(service, 'listening');
@@ -126,5 +129,17 @@ test('Omarchy local recipes serve scoped text handoffs with recorded model prove
   assert.equal(structured.complete, true);
   assert.deepEqual(chats[1].response_format, { type: 'json_schema', json_schema: { name: 'gamebrain_handoff', schema } });
   assert.equal(chats[1].max_tokens, 1100);
+
+  const preview = createNpcPreview(backend);
+  const snapshot = { ...(await preview.modelRef()), characters: [{ id: 'keeper', name: 'Mara',
+    persona: 'Weather keeper', canon: 'The rain stopped.', greeting: 'Mara at the radio.', fallback: 'Try the radio later.' }] };
+  const screen = preview.start(snapshot);
+  const line = await preview.reply(screen, 'keeper', { message: 'Is it still raining?', turn: '0' }, () => true, new AbortController().signal);
+  assert.equal(line.source, 'live');
+  assert.equal(line.reply, 'The rain has stopped at the relay.');
+  assert.equal(chats[2].max_tokens, 130);
+  assert.match(chats[2].messages[0].content, /The rain stopped/u);
+  assert.equal(chats[2].response_format, undefined);
+  assert.equal(chats[2].tools, undefined);
   assert.ok(requests.every(request => request.authorized && ['/v1/models', '/v1/chat/completions'].includes(request.route)));
 });
