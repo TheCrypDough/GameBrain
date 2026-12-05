@@ -313,6 +313,12 @@ An approved startup mission verifies the saved revision’s package and launches
 
 Native Windows and Ubuntu WSL test executables cover a matching marker, missing marker, nonzero exit, and timeout. The tests also reject a package altered after approval and verify that the public release excludes the private check. Engine fixtures exercise the Unity headless command and the Unreal Shipping inner executable with its categorized logs. Live Unity and Unreal player runs, interactive gameplay and native Omarchy acceptance remain open. [Startup mission verification](../test/desktop-startup.test.mjs) · [Engine fixture verification](../test/editor-tests.test.mjs)
 
+### Shared desktop startup checks
+
+A saved comparison can draft one mission to assert the same log line on both compatible desktop packages. Studio verifies the exact artifacts on draft and before launch, then runs the baseline and candidate in separate temporary copies. Each side records its own startup outcome and private evidence. A runtime assertion failure on the baseline still allows the candidate to run. Studio’s managed Godot desktop exports use the headless startup arguments from the export smoke check. A logged Godot runtime error fails the assertion even when the player exits with code 0.
+
+The Windows test compiled a native fixture player and used it in a portable baseline and a managed Godot-shaped candidate. Chrome at 390 CSS pixels drafted the mission. The baseline reported the line and exited unsuccessfully, and the candidate reported the same line and passed. The test also rejected a changed candidate package and a draft whose execution scope changed. A live Godot export and native Omarchy acceptance for this comparison remain open. [Comparison startup verification](../test/desktop-startup.test.mjs)
+
 ### Unreal desktop builds
 
 An approved Unreal mission checks the project's editor version and the installed `Build.version` fingerprint, stages selected project folders, and runs Automation Tool to cook and archive a Shipping build. Studio verifies the x86-64 player and cooked package files. On Linux it records the packaged launch script and the native player it references. The same archive can enter private revision review, become a Discover download, or supply an accepted SteamPipe depot. [Epic packaging operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine)

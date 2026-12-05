@@ -208,6 +208,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
+  function addDesktopStartup(missionId, position, current, desktopStartup, extra) {
+    insertTask(missionId, position, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id,
+      action: 'test', instructions: 'Launch a temporary verified copy of the native player.' },
+    { workspace: current.workspace, desktopStartup, desktopStartupScopeId: current.id, ...extra });
+  }
+
+  function comparisonCheckMissions(projectId, comparisonId, metadata) {
+    return db.prepare(`SELECT m.id, m.state
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND json_extract(t.input, ?) = ?
+      ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, `$.${metadata}.comparisonId`, comparisonId);
+  }
+
   function browserRegression(projectId, findingId) {
     const baseline = findingId && workbench.baseline(projectId, findingId);
     if (!baseline) throw new StudioError('Start from a finding saved from a failed browser report.', 409);
@@ -500,11 +513,41 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const missionId = create(projectId, { title: `${plan.run.evidence.engine} packaged startup check`,
           goal: 'Observe the expected startup line and a clean exit from the checked desktop package.' });
-        insertTask(missionId, 1, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id,
-          action: 'test', instructions: 'Launch a temporary verified copy of the native player.' },
-        { workspace: current.workspace, desktopStartup: plan, desktopStartupScopeId: current.id });
+        addDesktopStartup(missionId, 1, current, plan);
         return missionId;
       });
+    },
+    draftComparisonStartup(projectId, comparisonId, { requestId, scopeId, plans }) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the comparison startup form before submitting.');
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(desktopStartupSpecialist.id) || !current.actions.includes('test')) {
+          throw new StudioError('Review the current comparison and allow Test for the desktop startup tester.', 409);
+        }
+        const comparison = comparisons.get(projectId, comparisonId);
+        if (plans.length !== 2 || plans[0].revisionId !== comparison.baseline_id || plans[1].revisionId !== comparison.candidate_id ||
+            plans[0].marker !== plans[1].marker) throw new StudioError('Review the comparison and draft the same assertion for both packages.', 409);
+        const signature = createHash('sha256').update(JSON.stringify([comparisonId, scopeId,
+          plans.map(plan => [plan.revisionId, plan.packageSha256, plan.marker])])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.comparisonStartup.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.comparisonStartup.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Open the comparison again to draft a different startup check.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Check startup for both comparison revisions', goal: comparison.criterion });
+        plans.forEach((plan, index) => addDesktopStartup(id, index + 1, current, plan,
+          { comparisonStartup: { comparisonId, requestId, signature } }));
+        return id;
+      });
+    },
+    comparisonStartupChecks(projectId, comparisonId) {
+      return comparisonCheckMissions(projectId, comparisonId, 'comparisonStartup').map(run => ({ ...run, results: tasks(run.id).map(task => {
+        const { desktopStartup } = JSON.parse(task.input);
+        return { taskId: task.id, state: task.run_state, marker: desktopStartup.marker,
+          outcome: task.desktop_startup && JSON.parse(task.desktop_startup).outcome };
+      }) }));
     },
     draftPortableEngine(projectId, scopeId, portable, validateTask) {
       const actions = Object.keys(portable.commands);
@@ -853,11 +896,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     comparisonPlaytests(projectId, comparisonId) {
-      const runs = db.prepare(`SELECT m.id, m.created_at, m.state
-        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-        WHERE m.project_id = ? AND json_extract(t.input, '$.comparisonQa.comparisonId') = ?
-        ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, comparisonId);
-      return runs.map(run => ({ ...run, results: tasks(run.id).map(task => ({
+      return comparisonCheckMissions(projectId, comparisonId, 'comparisonQa').map(run => ({ ...run, results: tasks(run.id).map(task => ({
         ...JSON.parse(task.input).browserQa, state: task.run_state, outcome: task.browser_qa_outcome, deliveryId: task.delivery_id
       })) }));
     },
@@ -1231,6 +1270,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
         comparisonQa: firstInput?.comparisonQa,
+        comparisonStartup: firstInput?.comparisonStartup,
         browserRepair: repair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
         editorRepair: repair?.kind === 'editor' && { ...repair, status: repairStatus(steps, repair) },
         desktopRepair: repair?.kind === 'desktop' && { ...repair, status: repairStatus(steps, repair) },

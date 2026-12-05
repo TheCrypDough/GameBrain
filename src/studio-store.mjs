@@ -545,7 +545,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence,
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
-            ...(buildEvidence?.kind === 'portable-engine' && { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
+            ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
+              { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
             ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
             ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }) };
         }),

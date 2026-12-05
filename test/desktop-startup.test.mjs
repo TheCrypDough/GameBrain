@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,15 +8,19 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget } from '../src/desktop-startup.mjs';
+import { godotSpecialist } from '../src/godot-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const run = promisify(execFile);
 const windows = desktopStartupPlatform === 'windows';
 const player = windows ? 'relay.exe' : 'relay';
+const godotPlayer = windows ? 'game.exe' : 'game';
 const marker = 'Relay station ready';
 const native = process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
 
@@ -43,12 +48,14 @@ async function testBinary(root) {
       using System.Threading;
       class Relay {
         static int Main(string[] args) {
-          if (args.Length != 1 || args[0] != "--gamebrain-startup-check" ||
+          bool godot = args.Length == 5 && args[0] == "--headless" && args[1] == "--quit-after" && args[2] == "30" && args[3] == "--log-file";
+          if ((!godot && (args.Length != 1 || args[0] != "--gamebrain-startup-check")) ||
               Environment.GetEnvironmentVariable("GAMEBRAIN_FIXTURE_PRIVATE") != null) return 8;
           File.WriteAllText("runtime-write.txt", "isolated");
           string mode = File.ReadAllText("mode.txt");
           if (mode == "sleep") Thread.Sleep(10000);
-          Console.WriteLine("${marker}");
+          if (godot) File.WriteAllText(args[4], "${marker}\\n" + (mode == "godot-error" ? "SCRIPT ERROR: Fixture error\\n" : ""));
+          else Console.WriteLine("${marker}");
           return mode == "crash" ? 5 : 0;
         }
       }`);
@@ -61,7 +68,8 @@ async function testBinary(root) {
       #include <string.h>
       #include <unistd.h>
       int main(int argc, char **argv) {
-        if (argc != 2 || strcmp(argv[1], "--gamebrain-startup-check") || getenv("GAMEBRAIN_FIXTURE_PRIVATE")) return 8;
+        int godot = argc == 6 && !strcmp(argv[1], "--headless") && !strcmp(argv[2], "--quit-after") && !strcmp(argv[3], "30") && !strcmp(argv[4], "--log-file");
+        if ((!godot && (argc != 2 || strcmp(argv[1], "--gamebrain-startup-check"))) || getenv("GAMEBRAIN_FIXTURE_PRIVATE")) return 8;
         FILE *input = fopen("mode.txt", "r");
         char mode[24] = {0};
         if (!input || !fgets(mode, sizeof mode, input)) return 9;
@@ -71,7 +79,13 @@ async function testBinary(root) {
         fputs("isolated", output);
         fclose(output);
         if (!strcmp(mode, "sleep")) sleep(10);
-        puts("${marker}");
+        if (godot) {
+          FILE *log = fopen(argv[5], "w");
+          if (!log) return 11;
+          fputs("${marker}\\n", log);
+          if (!strcmp(mode, "godot-error")) fputs("SCRIPT ERROR: Fixture error\\n", log);
+          fclose(log);
+        } else puts("${marker}");
         return !strcmp(mode, "crash") ? 5 : 0;
       }`);
     await run('/usr/bin/cc', ['-o', binary, source], { timeout: 30_000 });
@@ -129,16 +143,33 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state, timeoutMs: 2500,
     ...(!native && { async execute(file, args, { cwd, env }) {
       assert.equal(env[keyName], undefined);
-      assert.deepEqual(args, ['--gamebrain-startup-check']);
-      assert.equal(file, join(cwd, player));
+      const godot = args[0] === '--headless';
+      assert.deepEqual(godot ? args.slice(0, 4) : args, godot ? ['--headless', '--quit-after', '30', '--log-file'] : ['--gamebrain-startup-check']);
+      assert.equal(file, join(cwd, godot ? godotPlayer : player));
       assert.match(cwd, /desktop-startup-work/u);
       await writeFile(join(cwd, 'runtime-write.txt'), 'isolated');
       const mode = await readFile(join(cwd, 'mode.txt'), 'utf8');
       launched += 1;
+      if (godot) {
+        await writeFile(args[4], marker + '\n' + (mode === 'godot-error' ? 'SCRIPT ERROR: Fixture error\n' : ''));
+        return { code: 0, consoleText: '' };
+      }
       return mode === 'sleep' ? { code: null, reason: 'startup timed out', consoleText: '' }
         : { code: mode === 'crash' ? 5 : 0, consoleText: marker + '\n' };
     } }) });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup });
+  const godot = { ...createLocalWorker({ jobs: store.godotJobs, async perform(job) {
+    const outputDirectory = join(state, 'godot-builds', job.id);
+    await mkdir(outputDirectory, { recursive: true });
+    await writeFile(join(outputDirectory, godotPlayer), binary, { mode: 0o755 });
+    await writeFile(join(outputDirectory, 'mode.txt'), await readFile(modeFile));
+    const manifest = releaseManifestText({ engine: 'godot', version: 'Fixture 4', platform: desktopStartupPlatform, architecture: 'x64',
+      preset: 'Desktop', executable: godotPlayer, smoke: { resource: 'res://smoke.gd', passed: true },
+      boot: { headless: true, frameLimit: 30, marker, passed: true }, artifacts: await exportedFiles(outputDirectory) });
+    await writeFile(join(outputDirectory, releaseManifestName), manifest);
+    return { status: 'completed', outputDirectory, manifestHash: createHash('sha256').update(manifest).digest('hex'),
+      answer: 'Saved the fixture Godot package.' };
+  } }), async ready() { return true; } };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup, godot });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'desktop-startup-fixture-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -225,10 +256,89 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   await post(path + '/publish', {});
   const [release] = store.catalog();
   assert.doesNotMatch(await (await send(`/releases/${release.id}/export`, undefined, false)).text(), /desktopStartup|Relay station ready/u);
+  let baseline;
   for (const [mode, reason] of [['crash', 'player exited unsuccessfully'], ['sleep', 'startup timed out']]) {
     const broken = await buildRevision(mode);
     const draft = await post(broken.path + '/desktop-startup', { expectedLog: marker });
     const task = await approveAndRun(draft);
     assert.equal(JSON.parse(task.desktop_startup).reason, reason);
+    if (mode === 'crash') baseline = broken.revision;
   }
+  const comparisonScope = store.missions.saveScope(project, { ...mixedScope, agentIds: [...mixedScope.agentIds, godotSpecialist.id] });
+  async function buildGodotRevision(mode) {
+    await writeFile(modeFile, mode);
+    const draft = await post(home + '/missions', { title: 'Build Godot fixture', goal: 'Attach its exact exported player.' });
+    await post(draft + '/tasks', { specialist: godotSpecialist.name, agentId: godotSpecialist.id, action: 'build', instructions: 'Build the desktop package.' });
+    const task = await approveAndRun(draft);
+    assert.equal(task.run_state, 'completed', task.answer);
+    await post(home + '/revisions', { label: 'Godot ' + mode, destination: 'external', url: 'https://example.test/fixture',
+      notes: 'Godot desktop revision', nativeBuildId: task.delivery_id });
+    return store.projectDetails(project).revisions.find(item => item.buildEvidence?.jobId === task.delivery_id);
+  }
+  const candidate = await buildGodotRevision('ready');
+  const invalid = await buildGodotRevision('godot-error');
+  const errored = await approveAndRun(await post(`${home}/revisions/${invalid.id}/desktop-startup`, { expectedLog: marker }));
+  assert.equal(JSON.parse(errored.desktop_startup).reason, 'Godot reported a runtime error');
+  const comparison = await post(home + '/comparisons', { id: randomUUID(), baseline: baseline.id, candidate: candidate.id,
+    criterion: 'Report Relay station ready and exit without an error.' });
+  const compareRoute = comparison + '/desktop-startup';
+  const fields = { scopeId: comparisonScope, requestId: randomUUID(), expectedLog: marker };
+  assert.equal((await send(compareRoute, fields, false)).status, 401);
+  assert.equal((await send(compareRoute, { ...fields, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(compareRoute, { ...fields, expectedLog: marker + '\ninvalid' })).status, 400);
+  const candidateRun = store.godotJobs.build(project, candidate.buildEvidence.jobId);
+  const candidateMode = join(candidateRun.output_directory, 'mode.txt');
+  await writeFile(candidateMode, 'changed');
+  try {
+    assert.equal((await send(compareRoute, fields)).status, 409);
+  } finally {
+    await writeFile(candidateMode, 'ready');
+  }
+  let mission;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + comparison);
+      await page.getByText('Draft startup checks for both packages', { exact: true }).click();
+      await page.getByLabel('Expected startup log line').fill(marker);
+      fields.requestId = await page.locator('#comparison-startup [name=requestId]').inputValue();
+      const [submission] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === compareRoute && response.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Draft comparison startup check' }).click()
+      ]);
+      assert.equal(submission.status(), 303);
+      mission = await submission.headerValue('location');
+    } finally { await browser.close(); }
+  } else mission = await post(compareRoute, fields);
+  assert.equal(await post(compareRoute, fields), mission);
+  assert.equal((await send(compareRoute, { ...fields, expectedLog: 'Other line' })).status, 409);
+  assert.equal(await worker.tick(), false);
+  const draft = details(mission);
+  const plans = draft.tasks.map(task => JSON.parse(task.input).desktopStartup);
+  assert.deepEqual(plans.map(plan => plan.revisionId), [baseline.id, candidate.id]);
+  assert.ok(plans.every(plan => plan.marker === marker));
+  assert.ok(draft.tasks.every(task => JSON.parse(task.input).desktopStartupScopeId === comparisonScope));
+  assert.notEqual(plans[0].packageSha256, plans[1].packageSha256);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+  for (let step = 0; step < 4; step++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+  }
+  const report = details(mission).tasks.map(task => JSON.parse(task.desktop_startup));
+  assert.deepEqual(report.map(result => result.outcome), ['failed', 'passed']);
+  assert.deepEqual(report.map(result => result.profile), ['portable', 'godot']);
+  const resultsPage = await (await send(comparison)).text();
+  assert.match(resultsPage, /Baseline · Failed[\s\S]*Candidate · Passed/u);
+  assert.match(resultsPage, /Candidate startup evidence/u);
+  assert.equal((await send(`${home}/revisions/${candidate.id}/publish`, {})).status, 409);
+  const staleComparison = await post(compareRoute, { ...fields, requestId: randomUUID() });
+  store.missions.saveScope(project, mixedScope);
+  const authorization = await send(staleComparison + '/authorize', { mode: 'mission', reviewed: details(staleComparison).reviewKey });
+  assert.equal(authorization.status, 409);
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
 });
