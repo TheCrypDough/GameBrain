@@ -18,8 +18,9 @@ const execute = promisify(execFile);
 const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const ffmpeg = (args, options) => execute(executable, ['-nostdin', '-v', 'error', ...args], { timeout: 15000, ...options });
+const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-test('renders the approved Library timeline through real FFmpeg and attaches immutable private review evidence', async t => {
+test('renders the approved timeline and publishes a verified captioned cut after acceptance', async t => {
   const encoders = await Promise.all([execute(executable, ['-encoders']), execute(probe, ['-version'])])
     .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
   if (!encoders || !/\blibx264\b/u.test(encoders[0].stdout) || !/\blibvpx-vp9\b/u.test(encoders[0].stdout)) {
@@ -69,7 +70,7 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
 
   const login = await send('/studio/sign-in', { fields: { key: accessKey } });
   cookie = login.headers.get('set-cookie').split(';')[0];
-  const fields = { title: 'Launch trailer', media: 'game', creator: 'Fixture', description: 'Two clips with different formats.' };
+  const fields = { title: 'Launch trailer', media: 'film', creator: 'Fixture', description: 'Two clips with different formats.' };
   const project = store.createProject(fields);
   const other = store.createProject(fields);
   const base = `/studio/projects/${project}`;
@@ -93,10 +94,19 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
   await post(`${cut}/clips/${second.id}/up`, {});
   assert.equal((await send(`${cut}/render`, { fields: {} })).status, 409);
   store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
+  const cues = 'WEBVTT\n\n00:00.100 --> 00:00.720\nRed & <hot>\n\n00:01.000 --> 00:01.600\nBlue room';
+  const track = { label: 'English captions', language: 'en', cues };
+  assert.equal((await send(cut.replace(project, other) + '/captions', { fields: track })).status, 404);
+  assert.equal((await send(`${cut}/captions`, { fields: { ...track, cues: '00:01.000 --> 00:00.500\nBackwards' } })).status, 400);
+  await post(`${cut}/captions`, { ...track, cues: '00:00.000 --> 00:02.000\nAfter the cut.' });
+  assert.equal((await send(`${cut}/render`, { fields: {} })).status, 409);
+  await post(`${cut}/captions`, track);
   const missionPath = await post(`${cut}/render`, {});
   const missionId = missionPath.split('/').at(-1);
   const details = store.missions.details(project, missionId);
   assert.match(await (await send(missionPath)).text(), /Render recipe[\s\S]*Red scene[\s\S]*Blue scene/u);
+  assert.match(await (await send(missionPath)).text(), /Review caption track · English captions[\s\S]*Red &amp; &lt;hot&gt;/u);
+  await post(`${cut}/captions`, { label: 'Replacement', language: 'fr', cues: '00:00.100 --> 00:00.720\nPas encore.' });
   await post(`${cut}/clips/${first.id}/up`, {});
   await post(`${cut}/clips/${second.id}/trim`, { start: '0.4', end: '1.4' });
   assert.equal(await worker.tick(), false);
@@ -108,6 +118,7 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
   assert.equal(store.missions.details(project, missionId).complete, true,
     JSON.stringify(store.missions.details(project, missionId).tasks.map(task => [task.run_state, task.answer])));
   const [render] = store.content.renders(project, cutId);
+  assert.equal(render.captions.language, 'en');
   assert.deepEqual([render.width, render.height, render.clipCount], [720, 1280, 2]);
   assert.ok(Math.abs(render.durationSeconds - 1.7) < 0.15);
   assert.deepEqual(await readdir(scratchRoot), []);
@@ -118,6 +129,12 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
     assert.ok(pixel[channel] > 200, `Expected approved clip color at ${time} seconds.`);
   }
   const previewPath = `${base}/content/renders/${render.id}/preview`;
+  const cutCaptions = `${base}/content/renders/${render.id}/captions`;
+  assert.equal((await send(cutCaptions, { authenticated: false })).status, 401);
+  const captionResponse = await send(cutCaptions);
+  assert.match(captionResponse.headers.get('content-type'), /^text\/vtt/u);
+  const expectedVtt = 'WEBVTT\n\n00:00:00.100 --> 00:00:00.720\nRed &amp; &lt;hot&gt;\n\n00:00:01.000 --> 00:00:01.600\nBlue room\n';
+  assert.equal(await captionResponse.text(), expectedVtt);
   assert.match(await (await send(cut)).text(), /Latest verified render/u);
   assert.equal((await send(previewPath, { authenticated: false })).status, 401);
   assert.equal((await send(previewPath, { method: 'HEAD' })).headers.get('content-length'), String(render.preview.size));
@@ -125,7 +142,8 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
   assert.equal(range.status, 206);
   assert.equal(Buffer.from(await range.arrayBuffer()).toString('ascii', 4, 8), 'ftyp');
 
-  const revision = { label: 'First review', destination: 'watch', notes: 'Review the festival cut.', filmRenderId: render.id };
+  const revision = { label: 'First review', destination: 'watch', notes: 'Review the festival cut.', filmRenderId: render.id, hostVideo: 'yes' };
+  assert.equal((await send(`${base}/revisions`, { fields: { ...revision, url: 'https://example.test/video' } })).status, 400);
   assert.equal((await send(`/studio/projects/${other}/revisions`, { fields: revision })).status, 404);
   const bytes = await readFile(renderedFile);
   await writeFile(renderedFile, Buffer.alloc(bytes.length));
@@ -134,10 +152,68 @@ test('renders the approved Library timeline through real FFmpeg and attaches imm
   await post(`${base}/revisions`, revision);
   const [saved] = store.projectDetails(project).revisions;
   assert.equal(saved.mission_id, missionId);
+  assert.equal(saved.hasHostedVideo, 1);
+  const privatePreview = `${base}/revisions/${saved.id}/preview`;
+  assert.match(await (await send(privatePreview)).text(), /kind="captions"[\s\S]*English captions/u);
+  assert.equal(await (await send(`${privatePreview}/captions`)).text(), expectedVtt);
+  assert.equal((await send(`${privatePreview}/captions`, { authenticated: false })).status, 401);
   assert.deepEqual(Buffer.from(await (await send(`${base}/revisions/${saved.id}/preview/media`)).arrayBuffer()), bytes);
   assert.deepEqual(await readdir(storageDirectory), [render.preview.id]);
   assert.equal((await send(`${base}/revisions`, { fields: { ...revision, label: 'Duplicate preview' } })).status, 409);
   assert.equal((await send(`${base}/revisions/${saved.id}/publish`, { fields: {} })).status, 409);
+  assert.equal((await send(`/releases/${saved.id}/watch/media`, { authenticated: false })).status, 404);
+  await post(`${base}/revisions/${saved.id}/review`, { decision: 'accepted', reviewer: 'Screening', evidence: 'Picture, audio and captions reviewed.' });
+  await writeFile(renderedFile, Buffer.alloc(bytes.length));
+  assert.equal((await send(`${base}/revisions/${saved.id}/publish`, { fields: {} })).status, 409);
+  await writeFile(renderedFile, bytes);
+  await post(`${base}/revisions/${saved.id}/publish`, {});
+  const { release_id: releaseId } = store.projectDetails(project).listing;
+  const release = `/releases/${releaseId}`;
+  const watch = `${release}/watch`;
+  assert.match(await (await send('/', { authenticated: false })).text(), /Launch trailer/u);
+  assert.match(await (await send(release, { authenticated: false })).text(), new RegExp(watch, 'u'));
+  assert.match(await (await send(watch, { authenticated: false })).text(), /kind="captions"/u);
+  assert.equal((await send(`${watch}/media`, { authenticated: false, method: 'HEAD' })).headers.get('content-length'), String(bytes.length));
+  const publicRange = await send(`${watch}/media`, { authenticated: false, range: 'bytes=0-11' });
+  assert.equal(publicRange.status, 206);
+  assert.deepEqual(Buffer.from(await publicRange.arrayBuffer()), bytes.subarray(0, 12));
+  assert.equal(await (await send(`${watch}/captions`, { authenticated: false })).text(), expectedVtt);
+  const exported = await (await send(`${release}/export`, { authenticated: false })).json();
+  assert.equal(exported.destination.url, origin + watch);
+  assert.equal(exported.video.url, origin + watch + '/media');
+  assert.equal(exported.captions.url, origin + watch + '/captions');
+  assert.equal(exported.captions.language, 'en');
+  if (testChromium) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.goto(origin + watch);
+      const video = page.locator('video');
+      const cues = await video.evaluate(async player => {
+        await player.play();
+        const track = player.textTracks[0];
+        track.mode = 'showing';
+        const cueElement = player.querySelector('track');
+        if (cueElement.readyState !== 2) {
+          await new Promise((resolve, reject) => {
+            cueElement.addEventListener('load', resolve, { once: true });
+            cueElement.addEventListener('error', reject, { once: true });
+          });
+        }
+        return Array.from(track.cues, cue => [cue.startTime, cue.endTime, cue.getCueAsHTML().textContent]);
+      }, undefined, { timeout: 10000 });
+      assert.deepEqual(cues, [[0.1, 0.72, 'Red & <hot>'], [1, 1.6, 'Blue room']]);
+      await video.evaluate(player => { player.pause(); player.currentTime = 1.2; });
+      await page.waitForFunction(() => document.querySelector('video').textTracks[0].activeCues?.[0]?.text === 'Blue room',
+        undefined, { timeout: 10000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    } finally { await browser.close(); }
+  }
+  await post(`${base}/withdraw`, { releaseId });
+  for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
+    assert.equal((await send(path, { authenticated: false })).status, 404);
+  }
 
   await post(`${cut}/clips/${first.id}/trim`, { start: '0.2', end: '2' });
   const invalidPath = await post(`${cut}/render`, {});

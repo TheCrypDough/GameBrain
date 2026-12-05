@@ -126,6 +126,9 @@ test('private previews preserve the imported revision and never enter the public
     assert.doesNotMatch(body, /\/preview|cut\.mp4|revision_preview/u);
     assert.ok(!body.includes(hash));
   }
+  for (const route of ['/watch', '/watch/media', '/watch/captions']) {
+    assert.equal((await send(release + route)).status, 404);
+  }
   await send('/studio/sign-out', { cookie: phone, fields: {} });
   assert.equal((await send(media, { cookie: phone })).status, 401);
   assert.equal((await send(media, { cookie: desktop, method: 'HEAD' })).status, 200);

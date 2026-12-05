@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { verifyCaptions } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -40,6 +41,11 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     if (!reviewMedia) throw new StudioError('The saved video preview is unavailable for this review.', 409);
     await reviewMedia.verify(media);
     artifacts.push({ kind: 'Private video preview', sha256: media.sha256, bytes: media.size, verifiedNow: true });
+  }
+  if (source.captions) {
+    verifyCaptions(source.captions);
+    artifacts.push({ kind: 'Caption track', sha256: source.captions.sha256, language: source.captions.language,
+      cueCount: source.captions.cues.length, verifiedNow: true });
   }
   if (build) {
     if (!webBuilds) throw new StudioError('The saved web build is unavailable for this review.', 409);
