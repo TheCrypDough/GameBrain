@@ -255,6 +255,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
       <a class="quiet" href="${path}/export">Download release details</a>
+      ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download">Download browser ZIP</a>` : ''}
     </section></div>
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
@@ -689,6 +690,7 @@ function revisionCard(revision, path, canRecordGameplay) {
     ${revision.npcCount ? `<p class="muted">Live characters in private preview · ${e(revision.npcCount)}</p>` : ''}
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
+      <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.buildEvidence?.platform === 'android' && revision.buildEvidence.jobId ?
@@ -720,6 +722,11 @@ function revisionCard(revision, path, canRecordGameplay) {
       `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
+    ${revision.hasWebBuild && revision.decision === 'accepted' && (!revision.held || revision.web_download) ?
+      `<form method="post" action="${target}/web-download">
+        <input type="hidden" name="visibility" value="${revision.web_download ? 'private' : 'public'}">
+        <button class="quiet">${revision.web_download ? 'Remove public browser ZIP' : 'Offer browser ZIP on Discover'}</button>
+      </form>` : ''}
     ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)
       && revision.decision === 'accepted' && !revision.current && !revision.held ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
@@ -819,11 +826,11 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, characters, gameplay }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
-      ${download ? `<a class="quiet" href="${e(download)}}">Download playable film ZIP</a>` : ''}</div>
+      ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, true) : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>

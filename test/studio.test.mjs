@@ -292,6 +292,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
     ALTER TABLE mission DROP COLUMN brief_id;
     DROP TABLE project_brief;
     ALTER TABLE revision DROP COLUMN build_evidence;
+    ALTER TABLE revision DROP COLUMN web_download;
     PRAGMA user_version = 2;
   `);
   legacy.close();

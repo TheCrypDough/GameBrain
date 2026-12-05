@@ -28,7 +28,7 @@ import { createNpcPreview, npcSelection } from './npc-preview.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
-import { assemblePlayableFilm, downloadPlayableFilm } from './playable-film.mjs';
+import { assemblePlayableFilm } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, downloadPortablePackage, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -58,7 +58,7 @@ import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { comparisonIndex, comparisonPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
-import { createWebBuilds } from './web-build.mjs';
+import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
@@ -74,7 +74,7 @@ const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -162,6 +162,8 @@ function releaseDelivery(release, origin) {
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
+    ...(release.hasWebBuild && release.hasWebDownload &&
+      { browserBuild: { url: `${origin}/releases/${release.id}/download`, format: 'ZIP' } }),
     ...(release.hasHostedVideo && release.caption_language &&
       { captions: { url: `${watch}/captions`, format: 'WebVTT', language: release.caption_language } }) };
 }
@@ -427,10 +429,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
           const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision,
-            src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback' });
+            src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback',
+            download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
         if (method === 'GET' && operation === 'download') {
           const entry = store.release(id);
+          if (entry.hasWebBuild && entry.hasWebDownload && webBuilds) {
+            const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
+            return await downloadWebBuild(response, build, webBuilds);
+          }
           if (!entry.hasHostedPackage) throw new StudioError('This release has no hosted package.', 404);
           const evidence = store.revisionBuildEvidence(entry.project_id, entry.revision_id);
           return await downloadPortablePackage(response, store.portableEngines.get(entry.project_id, evidence.jobId), evidence);
@@ -632,13 +639,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId, operation] = studioPlay;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
-          if (operation === 'export') {
-            if (!build.playableFilm) throw new StudioError('This revision has no playable film export.', 404);
-            return await downloadPlayableFilm(response, build, webBuilds);
-          }
+          if (operation === 'export') return await downloadWebBuild(response, build, webBuilds);
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null,
+            back, backLabel: 'Revision review', build, download: path + '/export', playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
         const gameplayTarget = path.match(gameplayRoute);
@@ -1632,6 +1636,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
+            else if (operation === 'web-download') {
+              const { visibility } = await formData(request);
+              if (visibility !== 'public' && visibility !== 'private') throw new StudioError('Choose a browser ZIP visibility.');
+              if (visibility === 'public') {
+                store.publication(projectId, revisionId);
+                const { build } = store.revisionWebBuild(projectId, revisionId);
+                if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
+                await webBuilds.verify(build);
+              }
+              store.setWebDownload(projectId, revisionId, visibility === 'public');
+              return redirect(response, `${back}#revision-${revisionId}`);
+            }
             else if (operation === 'publish') {
               const { evidence, url } = store.publication(projectId, revisionId);
               let appleCheck;
@@ -1652,8 +1668,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 await verifyPortableResult(store.portableEngines.get(projectId, evidence.jobId), evidence);
               }
               const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
-              if (savedWebBuild?.playableFilm) {
-                if (!webBuilds) throw new StudioError('The playable film is unavailable.', 409);
+              if (savedWebBuild) {
+                if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
                 await webBuilds.verify(savedWebBuild);
               }
               const hosted = store.hostedPreview(projectId, revisionId);

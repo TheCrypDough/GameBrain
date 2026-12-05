@@ -100,6 +100,7 @@ const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, p.media,
     p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
+    v.web_download AS hasWebDownload,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
     (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
       AND json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
@@ -177,6 +178,11 @@ const webBuildSchema = `
   PRAGMA user_version = 7;
 `;
 
+const webDownloadSchema = `
+  ALTER TABLE revision ADD COLUMN web_download INTEGER NOT NULL DEFAULT 0 CHECK (web_download IN (0, 1));
+  PRAGMA user_version = 37;
+`;
+
 export const briefLimit = 1800;
 const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -201,7 +207,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 36) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 37) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -238,6 +244,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 33) db.exec(playPublicationSchema);
       if (version <= 34) db.exec(comparisonSchema);
       if (version <= 35) db.exec(gameplayFootageSchema);
+      if (version <= 36) db.exec(webDownloadSchema);
     });
   } catch (error) {
     db.close();
@@ -604,6 +611,15 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.prepare('INSERT INTO review VALUES (?, ?, ?, ?, ?)').run(revisionId,
           choice(input.decision, { accepted: true, changes: true }, 'review decision'),
           required(input.reviewer, 'Reviewer name', 100), required(input.evidence, 'Review evidence', 3000), now());
+      });
+    },
+    setWebDownload(projectId, revisionId, enabled) {
+      write(() => {
+        revision(projectId, revisionId);
+        if (!webBuild(revisionId)) throw new StudioError('This revision has no browser build to offer.', 409);
+        if (enabled) publication(projectId, revisionId);
+        db.prepare('UPDATE revision SET web_download = ? WHERE project_id = ? AND id = ?')
+          .run(Number(enabled), projectId, revisionId);
       });
     },
     publish(projectId, revisionId, { appleCheck, playCheck } = {}) {
