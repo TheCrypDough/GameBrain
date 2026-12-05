@@ -32,7 +32,9 @@ func _ready() -> void:
 	pulse.text = "Send a pulse"
 	pulse.pressed.connect(func() -> void:
 		station.advance()
-		status.text = "Signal restored." if station.signal_restored() else "Signal charge %d / %d" % [station.charge, station.required_pulses])
+		status.text = "Signal restored." if station.signal_restored() else "Signal charge %d / %d" % [station.charge, station.required_pulses]
+		if station.signal_restored():
+			print(status.text))
 	controls.add_child(pulse)
 	status = Label.new()
 	status.name = "SignalStatus"
