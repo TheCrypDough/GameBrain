@@ -401,7 +401,15 @@ One approval or an explicit Scoped YOLO start authorizes local Source Review, Vi
 
 Phone-width Windows Chrome approved a Weather Signal repair. Real Vite and Chromium recorded a failed first candidate on channel 5 and a passing second candidate on channel 7 using the same five checks. The check paused and resumed dispatch, rejected another attempt after the timeout, stopped at a single-attempt limit, and stopped before test when a different source file changed. A passing replacement entered a separate apply draft. This run used fixture source proposals. [Repair and browser build tests](../test/browser-build-runner.test.mjs)
 
-A separate rehearsal used native Codex CLI 0.146.0 and local Ollama Qwen 2.5 7B, model digest prefix `845dbda0ea48`. The model selected the channel 7 option in the staged copy. Vite 8.4.1 built the private candidate, and Chrome passed all five original phone-profile checks in one attempt. The workspace source matched its original bytes, and publishing the candidate still required acceptance. Native-engine loops, live-model multi-attempt behavior, native Omarchy and physical-device acceptance remain open.
+A separate rehearsal used native Codex CLI 0.146.0 and local Ollama Qwen 2.5 7B, model digest prefix `845dbda0ea48`. The model selected the channel 7 option in the staged copy. Vite 8.4.1 built the private candidate, and Chrome passed all five original phone-profile checks in one attempt. The workspace source matched its original bytes, and publishing the candidate still required acceptance. Live-model multi-attempt behavior, native Omarchy and physical-device acceptance remain open.
+
+#### Godot Web repair
+
+The loop can use a GameBrain Godot Web export as the baseline. Each attempt checks the original source digest, editor version and preset, stages a gameplay change, and runs the original Godot smoke script before export. Chromium then tests the exact candidate and records its result against the original finding.
+
+Phone-width Windows Chrome approved a repair on *Weather Signal* using Godot 4.7.2. The fixture proposals changed the required pulse count to five and then four. The first candidate failed the saved check, and the second passed all 14 steps, including playing the canvas until the signal was restored. The test covered a changed preset, edits to smoke or build settings, and a mismatched editor version. [Godot Web repair tests](../test/godot-web.test.mjs) · [Godot 4.7.2 release](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable)
+
+A separate rehearsal used native Codex CLI 0.146.0 and local Qwen 2.5 7B to propose the tuning edit. Godot passed the original project smoke test and exported the candidate, and Chrome passed all 14 original steps. Other Godot targets, other engines, native Omarchy and physical-device acceptance remain open.
 
 ### OpenBot mission handoffs
 

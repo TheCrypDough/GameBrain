@@ -48,7 +48,7 @@ import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
-import { browserRepairFile, canRepairBrowser } from './browser-repair.mjs';
+import { browserRepairBuilder, browserRepairFile, canRepairBrowser, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
@@ -923,6 +923,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench${id ? `/${id}` : ''}`;
           const workbench = store.workbench;
+          const repairBuilder = baseline => {
+            if (!baseline || !runner.sourceReviewConfigured || !runner.browserQaConfigured) return null;
+            const { build } = store.revisionWebBuild(projectId, baseline.revisionId, { optional: true }) ?? {};
+            const provenance = build?.provenance;
+            const builder = browserRepairBuilder(provenance);
+            if (!builder) return null;
+            const available = provenance.tool === 'godot' ? runner.canBuildGodotWeb : runner.browserBuildConfigured;
+            return available ? { ...builder, provenance } : null;
+          };
           if (method === 'GET' && !id) {
             return page(response, workbenchPage(project, workbench.list(projectId, url.searchParams.get('revision') ?? '',
               Number(url.searchParams.get('page') ?? 1))));
@@ -932,8 +941,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = workbench.details(projectId, id);
             const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item) : [];
             const scope = store.missions.scope(projectId);
-            const browserRepair = details.baseline && runner.sourceReviewConfigured && runner.browserBuildConfigured && runner.browserQaConfigured &&
-              canRepairBrowser(scope) && store.revisionWebBuild(projectId, details.baseline.revisionId).build.provenance?.tool === 'vite';
+            const builder = repairBuilder(details.baseline);
+            const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
             return page(response, findingPage(project, details, scope, departments,
               { browserRevisions, browserRepair, browserQaConfigured: runner.browserQaConfigured }));
           }
@@ -957,16 +966,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && action === 'browser-repair') {
             const scope = store.missions.scope(projectId);
             const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
-            if (!runner.sourceReviewConfigured || !runner.browserBuildConfigured || !runner.browserQaConfigured ||
-                !canRepairBrowser(scope) || scope.id !== scopeId) {
-              throw new StudioError('Configure Source Review, Vite and Browser Playtest for the current project scope.', 409);
+            if (!scope || scope.id !== scopeId) throw new StudioError('Reopen the finding under the current project scope.', 409);
+            const builder = repairBuilder(workbench.baseline(projectId, id));
+            if (!canRepairBrowser(scope, builder)) {
+              throw new StudioError('Configure Source Review, the original build worker and Browser Playtest for the current project scope.', 409);
             }
-            workbench.finding(projectId, id);
             const workspace = await resolveWorkspace(scope.workspace);
             if (workspace !== scope.workspace) throw new StudioError('The project workspace has been redirected. Update its scope.', 409);
-            const source = browserRepairFile(required(file, 'Browser source file', 300));
+            const { provenance } = builder;
+            const source = browserRepairFile(required(file, 'Browser source file', 300), provenance);
+            let godotWeb;
+            if (provenance.tool === 'godot') {
+              godotWeb = await draftGodotWeb(workspace, { preset: provenance.preset });
+              validateGodotRepairPlan(provenance, godotWeb);
+            }
             const review = await runner.draftSourceReview(workspace, { paths: source, question, proposeChange: 'yes' });
-            const draft = store.missions.draftBrowserRepair(projectId, { findingId: id, scopeId, review, attempts, minutes, requestId });
+            const draft = store.missions.draftBrowserRepair(projectId, { findingId: id, scopeId, review, attempts, minutes, requestId, godotWeb });
             return redirect(response, `${base}/missions/${draft}`);
           }
         }

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
-import { stageWorkspace } from './staged-workspace.mjs';
+import { sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 
@@ -57,7 +57,7 @@ async function checkPreset(executable, scratch, project, preset) {
   if (!log.split(/\r?\n/u).includes(presetCheckMarker)) throw new Error('Godot did not verify the selected Web export preset.');
 }
 
-export async function buildGodotWeb({ workspace, plan, scratchRoot, studioState, executable, webBuilds }) {
+export async function buildGodotWeb({ workspace, plan, candidate, scratchRoot, studioState, executable, webBuilds }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-web-'));
   try {
@@ -69,15 +69,22 @@ export async function buildGodotWeb({ workspace, plan, scratchRoot, studioState,
     if (digest(presetFile) !== plan.presetHash || digest(settingsFile) !== plan.settingsHash) {
       throw new Error('Godot build settings changed after review. Draft the Web build again.');
     }
+    const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
+    if (candidate?.expectedVersion && (await runGodot(executable, ['--version'], scratch, 30_000)).trim() !== candidate.expectedVersion) {
+      throw new Error('The installed Godot version differs from the browser repair baseline.');
+    }
     await checkPreset(executable, scratch, project, plan.preset);
     await runGodot(executable, ['--headless', '--path', project, '--import'], project, 5 * 60_000);
     const smoke = await runGodotSmoke({ directory: project, entry: plan.script, executable });
+    if (candidate?.expectedVersion && smoke.version !== candidate.expectedVersion) {
+      throw new Error('The Godot version changed during the browser repair.');
+    }
     await mkdir(output);
     await runGodot(executable, ['--headless', '--path', project, '--export-release', plan.preset, join(output, 'index.html')],
       project, 5 * 60_000);
     const provenance = { tool: 'godot', version: smoke.version, preset: plan.preset, sourceFiles: files.length,
-      sourceSha256: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
-      presetSha256: plan.presetHash, smoke: smoke.resource };
+      sourceSha256: sourceFilesDigest(files), presetSha256: plan.presetHash, smoke: smoke.resource,
+      ...(stagedChange && { stagedChange }) };
     return await webBuilds.snapshot(output, build => {
       if (!outputFiles.every(path => build.files.some(file => file.path === path && file.bytes > 0))) {
         throw new Error('Godot did not export the required HTML, loader, WebAssembly and project pack.');

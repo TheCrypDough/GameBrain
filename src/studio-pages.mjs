@@ -1015,7 +1015,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
         <form class="review" method="post" action="${path}/browser-repair">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="scopeId" value="${e(scope.id)}">
-          <p>Source Review, Vite and Browser Playtest will build private candidates from a staged copy and repeat the original failed check. You can review each candidate before publishing.</p>
+          <p>Source Review, ${e(browserRepair.label)} and Browser Playtest will build private candidates from a staged copy and repeat the original failed check. You can review each candidate before publishing.</p>
           ${input('file', 'Browser source file', 300)}
           ${area('question', 'Repair objective', sourceReviewLimits.question, 'Fix the recorded failure while preserving the rest of the experience.')}
           <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
@@ -2159,6 +2159,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
+      ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
       <p>Preset SHA-256 <code class="preview-hash">${e(edit.godotWeb.presetHash)}</code></p>
       <p>Settings SHA-256 <code class="preview-hash">${e(edit.godotWeb.settingsHash)}</code></p></div>` : ''}
