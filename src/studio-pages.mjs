@@ -1,10 +1,14 @@
 import { destinations, mediaTypes } from './studio-store.mjs';
+import { productionActions } from './dispatch-task.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
 const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
 const creatorPath = creator => `/creators?name=${encodeURIComponent(creator)}`;
+const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
+const actionLabels = Object.fromEntries(productionActions.map(action =>
+  [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
 
 function layout(title, content, section = '') {
   return `<!doctype html>
@@ -138,6 +142,7 @@ function revisionCard(revision, path) {
   return `<article class="revision panel">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(state)}</span></header>
     <p class="prose">${e(revision.notes)}</p>
+    ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -150,11 +155,13 @@ function revisionCard(revision, path) {
   </article>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }) {
+export function projectPage({ project, revisions, listing, feedback }, missions = []) {
   const path = projectPath(project.id);
+  const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
+      <p><a class="quiet" href="${path}/missions">Missions</a></p>
       ${listing ? `<div class="row"><a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form></div>` : ''}
@@ -165,12 +172,114 @@ export function projectPage({ project, revisions, listing, feedback }) {
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
+      ${completed.length ? `<label>Completed mission<select name="missionId">
+        <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
+      </select></label>` : ''}
       <button class="action">Add to review queue</button></form>
     </section></div><section class="panel feedback"><h2>Audience feedback</h2>
       ${feedback.length ? `<ul class="index">${feedback.map(item => `<li class="feedback-row">
         <span class="type">${e(item.label)}</span><p class="prose">${e(item.note)}</p></li>`).join('')}</ul>` :
         '<p class="muted">Feedback on published revisions appears here.</p>'}
     </section>`, 'studio');
+}
+
+export function missionIndex(project, missions, scope, discovered = null) {
+  const path = `${projectPath(project.id)}/missions`;
+  return layout(`${project.title} missions`, `
+    <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
+      <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
+    </div>
+    <div class="detail-grid studio-grid"><section><h2>Project missions</h2>
+      ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="project-row"><div>
+        <h3><a href="${path}/${e(mission.id)}">${e(mission.title)}</a></h3>
+        <p class="muted">${mission.tasks && mission.completed === mission.tasks ? 'Completed' : e(mission.state)} ·
+          ${e(mission.completed)} of ${e(mission.tasks)} tasks complete</p></div></li>`).join('')}</ul>`
+        : '<p class="empty">Draft a mission to plan the work and assign specialists.</p>'}
+    </section><section class="panel"><h2>New mission</h2>
+      <form method="post" action="${path}">${input('title', 'Mission title', 120)}
+        ${area('goal', 'Goal and acceptance criteria', 1800)}<button class="action">Create draft</button></form>
+    </section></div>
+    <section class="panel feedback" id="scope"><h2>Execution scope</h2>
+      <p class="muted">Use dedicated OpenBot agents configured with permissions for this workspace.
+        Scoped YOLO starts tasks when their mission is marked ready. Both modes retain any approval OpenBot asks for.</p>
+      <p><a href="${path}?agents=1">Check opted-in OpenBot agents</a></p>
+      ${discovered ? `<p class="notice">${discovered.length
+        ? discovered.map(agent => `${e(agent.name)} (${e(agent.id)})`).join(', ')
+        : 'No opted-in agents are available. Check OpenBot and the Local scripts setting.'}</p>` : ''}
+      <form method="post" action="${path}/scope">
+        <label>Workspace directory<input name="workspace" maxlength="1024" value="${e(scope?.workspace)}" required></label>
+        <label>OpenBot agent IDs <span class="muted">Separated by commas</span>
+          <input name="agents" maxlength="4128" value="${e(scope?.agents.join(', '))}" required></label>
+        <label>Execution mode<select name="mode">${options(modes, scope?.mode ?? 'mission')}</select></label>
+        <fieldset class="scope-actions"><legend>Allowed actions</legend>
+          ${productionActions.map(action => `<label><input type="checkbox" name="allow-${action}" value="yes"
+            ${scope?.actions.includes(action) ? 'checked' : ''}> ${e(actionLabels[action])}</label>`).join('')}
+        </fieldset><button class="quiet">Save execution scope</button>
+      </form>
+    </section>`, 'studio');
+}
+
+const runLabels = {
+  sending: 'Waiting for receipt', queued: 'Queued', starting: 'Starting', running: 'Running', completed: 'Completed',
+  failed: 'Failed', interrupted: 'Interrupted', cancelled: 'Cancelled', uncertain: 'Delivery unconfirmed',
+  'needs-evidence': 'Handoff report missing', 'closed-unconfirmed': 'Unconfirmed delivery closed'
+};
+
+function taskCard(task, mission, path) {
+  return `<li class="panel revision"><header><h3>${e(task.specialist)}</h3>
+      <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
+    <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
+    <p class="prose">${e(task.instructions)}</p>
+    ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
+      Open the agent in OpenBot to review them.</p>` : ''}
+    ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
+    ${task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+    ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">
+      ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
+    ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
+      <button class="quiet">Close after checking OpenBot</button></form>` : ''}
+    ${mission.state === 'draft' ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+  </li>`;
+}
+
+export function missionPage(project, mission, scope, groups) {
+  const index = `${projectPath(project.id)}/missions`;
+  const path = `${index}/${e(mission.id)}`;
+  const getSpecialists = Object.fromEntries(['Creative Director', 'Producer / Coordinator', ...groups.map(group => `${group.lead} specialist`)]
+    .map(role => [role, role]));
+  return layout(mission.title, `
+    <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
+      <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
+      ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
+    </div>
+    <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
+      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
+        : '<p class="empty">Add the first specialist task to this draft.</p>'}
+      ${mission.state === 'draft' ? `<section class="panel feedback"><h2>Add specialist task</h2>
+        <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${options(getSpecialists)}</select></label>
+          ${scope ? `<label>OpenBot agent<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
+            : input('agentId', 'OpenBot agent ID', 128)}
+          <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
+          ${area('instructions', 'Instructions and expected evidence', 2800)}
+          <button class="quiet">Add task</button>
+        </form></section>` : ''}
+    </section>
+    <section class="panel"><h2>Mission authority</h2>
+      ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
+        <p class="muted">${e(scope.workspace)}</p>
+        <form class="review" method="post" action="${path}/authorize">
+          <input type="hidden" name="mode" value="${e(scope.mode)}"><input type="hidden" name="reviewed" value="${e(mission.reviewKey)}">
+          <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
+        </form>`
+        : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}
+      ${mission.stale && !mission.complete ? '<p class="error">The project scope changed. Create a fresh draft to authorize more work.</p>' : ''}
+      ${mission.state !== 'draft' ? `<p class="muted">${mission.approved_by ? 'Approved by the Studio operator.' : 'Marked ready under scoped YOLO.'}</p>` : ''}
+      ${!mission.complete && mission.state !== 'draft' && !mission.stale ? `
+        <form class="review" method="post" action="${path}/${mission.state === 'paused' ? 'resume' : 'pause'}">
+        <button class="quiet">${mission.state === 'paused' ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
+        <p class="muted">Pause holds new tasks. Work already sent to OpenBot remains visible under its delivery status.</p>` : ''}
+      ${mission.complete ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+    </section></div>`, 'studio');
 }
 
 export function errorPage(message, back = '/') {

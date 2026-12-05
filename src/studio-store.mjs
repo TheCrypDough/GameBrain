@@ -1,26 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createMissionStore, missionSchema } from './mission-store.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
+
+export { StudioError } from './studio-fields.mjs';
 
 export const mediaTypes = { game: 'Game', film: 'Film', content: 'Other content' };
 export const destinations = { browser: 'Play in browser', watch: 'Watch', store: 'View storefront', download: 'Download', external: 'Visit release' };
-
-export class StudioError extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function required(value, label, max) {
-  const result = typeof value === 'string' ? value.trim() : '';
-  if (!result || result.length > max) throw new StudioError(`${label} must be 1–${max} characters.`);
-  return result;
-}
-
-function choice(value, values, label) {
-  if (typeof value !== 'string' || !Object.hasOwn(values, value)) throw new StudioError(`Select a valid ${label}.`);
-  return value;
-}
 
 function destinationUrl(value) {
   try {
@@ -116,7 +102,8 @@ export function openStudio(filename) {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
       if (version === 0) db.exec(schema);
-      else if (version !== 1) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version <= 1) db.exec(missionSchema);
+      else if (version !== 2) throw new Error(`Unsupported Studio database version ${version}.`);
     });
   } catch (error) {
     db.close();
@@ -135,7 +122,10 @@ export function openStudio(filename) {
     return value;
   }
 
+  const missions = createMissionStore(db, write, project);
   return {
+    missions,
+    project,
     close: () => db.close(),
     createProject(input) {
       const id = randomUUID();
@@ -154,9 +144,9 @@ export function openStudio(filename) {
       return {
         project: project(id),
         revisions: db.prepare(`
-          SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at,
+          SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
-          FROM revision v LEFT JOIN review w ON w.revision_id = v.id
+          FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
         `).all(id),
         listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
@@ -171,13 +161,15 @@ export function openStudio(filename) {
       const label = required(input.label, 'Revision label', 80);
       return write(() => {
         project(projectId);
+        const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
+        if (mission && !mission.complete) throw new StudioError('Link a completed mission as revision evidence.', 409);
         if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
           throw new StudioError('That revision label already exists in this project.', 409);
         }
         const id = randomUUID();
-        db.prepare('INSERT INTO revision VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, projectId, label,
+        db.prepare('INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, projectId, label,
           choice(input.destination, destinations, 'destination type'), destinationUrl(input.url),
-          required(input.notes, 'Revision notes', 2400), now());
+          required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null);
         return id;
       });
     },

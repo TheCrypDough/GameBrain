@@ -3,8 +3,11 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productionActions } from './dispatch-task.mjs';
+import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
+import { createOpenBotClient } from './openbot.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { catalogPage, errorPage, projectPage, publicRelease, signInPage, studioHome } from './studio-pages.mjs';
+import { catalogPage, errorPage, missionIndex, missionPage, projectPage, publicRelease, signInPage, studioHome } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
@@ -15,6 +18,7 @@ const departments = roster.split('| Department lead |')[1].split('| Specialist |
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions)(?:/(${uuid})/(review|publish))?)?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
 const digest = value => createHash('sha256').update(value).digest();
 
 async function formData(request) {
@@ -44,7 +48,7 @@ function redirect(response, location) {
   response.end();
 }
 
-export function createStudioServer({ store, accessKey }) {
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient() }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -131,11 +135,57 @@ export function createStudioServer({ store, accessKey }) {
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
         }
+        const missionTarget = path.match(missionsRoute);
+        if (missionTarget) {
+          const [, projectId, resource, missionId, operation, taskId, taskAction] = missionTarget;
+          const project = store.project(projectId);
+          const index = `/studio/projects/${projectId}/missions`;
+          const missions = store.missions;
+          back = missionId ? `${index}/${missionId}` : index;
+          if (method === 'GET' && !resource) {
+            let discovered = null;
+            if (url.searchParams.get('agents') === '1') {
+              const agents = await runner.listAgents().catch(() => null);
+              discovered = Array.isArray(agents) ? agents.filter(agent =>
+                typeof agent?.id === 'string' && typeof agent.name === 'string') : [];
+            }
+            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered));
+          }
+          if (method === 'GET' && missionId && !operation) {
+            return page(response, missionPage(project, missions.details(projectId, missionId), missions.scope(projectId), departments));
+          }
+          if (method === 'POST' && !resource) {
+            const id = missions.create(projectId, await formData(request));
+            return redirect(response, `${index}/${id}`);
+          }
+          if (method === 'POST' && resource === 'scope') {
+            const fields = await formData(request);
+            const workspace = await resolveWorkspace(fields.workspace);
+            missions.saveScope(projectId, { workspace, mode: fields.mode, agentIds: (fields.agents ?? '').split(/[\s,]+/u).filter(Boolean),
+              actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes') });
+            return redirect(response, index);
+          }
+          if (method === 'POST' && missionId && operation) {
+            if (operation === 'tasks' && taskAction === 'remove') missions.removeTask(projectId, missionId, taskId);
+            else if (operation === 'tasks' && taskAction === 'close') missions.closeUnconfirmed(projectId, missionId, taskId);
+            else if (operation === 'tasks' && taskAction === 'handoff') {
+              const { report } = await formData(request);
+              missions.resolveHandoff(projectId, missionId, taskId, report);
+            }
+            else if (operation === 'tasks') missions.addTask(projectId, missionId, await formData(request));
+            else if (taskId) throw new StudioError('Page not found.', 404);
+            else if (operation === 'authorize') {
+              const { mode, reviewed } = await formData(request);
+              missions.authorize(projectId, missionId, mode, reviewed);
+            } else missions.setPaused(projectId, missionId, operation === 'pause');
+            return redirect(response, back);
+          }
+        }
         const target = path.match(studioRoute);
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
           back = `/studio/projects/${projectId}`;
-          if (method === 'GET' && !resource) return page(response, projectPage(store.projectDetails(projectId)));
+          if (method === 'GET' && !resource) return page(response, projectPage(store.projectDetails(projectId), store.missions.list(projectId)));
           if (method === 'POST' && resource === 'withdraw' && !revisionId) {
             const { releaseId = '' } = await formData(request);
             store.withdraw(projectId, releaseId);
@@ -169,9 +219,12 @@ async function start() {
   const accessKey = process.env.GAMEBRAIN_STUDIO_KEY ?? randomBytes(24).toString('base64url');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const store = openStudio(join(directory, 'studio.sqlite'));
-  const server = createStudioServer({ store, accessKey });
-  server.once('close', store.close);
+  const runner = createOpenBotClient();
+  const worker = createMissionWorker({ missions: store.missions, runner });
+  const server = createStudioServer({ store, accessKey, runner });
+  server.once('close', () => void worker.stop().catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
+    worker.start();
     console.log(`GameBrain is running at http://127.0.0.1:${server.address().port}`);
     if (!process.env.GAMEBRAIN_STUDIO_KEY) console.log(`Studio access key: ${accessKey}`);
   });
