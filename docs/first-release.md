@@ -34,7 +34,7 @@ On December 5, 2026, contract tests on Windows and Ubuntu under WSL supplied the
 
 GameBrain can send specialist work to a loaded LM Studio text instance over loopback. It records the instance ID and a fingerprint of the reported model and configuration before using it. The connector rejects missing instances, changed configurations, and responses from a different model. Authenticated and structured requests passed contract tests. [LM Studio model list](https://lmstudio.ai/docs/developer/rest/list) · [Adapter verification](../test/lm-studio-model.test.mjs)
 
-Windows used the installed Qwen3 4B Instruct 2507 Q4_K_M model to complete two approved NPC Writer questions through Studio. Both returned the distinct code from their own frozen guide version. The LM Studio run used direct local inference. Live OpenBot transport with LM Studio and native Omarchy acceptance remain open. [Live guide verification](../test/specialist-conversations.test.mjs)
+Windows used the installed Qwen3 4B Instruct 2507 Q4_K_M model to complete two approved NPC Writer questions through Studio. Both returned the distinct code from their own frozen guide version. The guide check used direct local inference. The same model later completed the [embedded OpenBot team rehearsal](#embedded-openbot-specialist-teams). Native Omarchy acceptance remains open. [Live guide verification](../test/specialist-conversations.test.mjs)
 
 ### Private Studio access
 
@@ -466,6 +466,10 @@ On 2026-12-05, GameBrain opened a local Codex App Server over stdio on Windows w
 ### Embedded OpenBot specialist teams
 
 On December 5, 2026, an approved Studio mission ran Producer, Game and Story Designer, and Marketing Specialist through three separate native Codex 0.151.0 turns using the reused OpenBot transport. Ollama 0.17.0 served the installed `qwen2.5:7b` model on Ubuntu under WSL. Each downstream task received the previous specialist's saved report. The Marketing report was available as release copy source, and a separate structured tuning mission produced the requested four-pulse proposal. Studio recorded the model digest and transport and removed the transient Codex sessions. The regression also rejected a substituted report and verified that extra tools or instructions from the app server stayed outside the model packet. Live OpenBot desktop agents and native Omarchy model-manager acceptance remain open. [Source attribution](../third_party/openbot-v0.1.11/README.md) · [Specialist mission verification](../test/openbot-text.test.mjs)
+
+On Windows, Codex CLI 0.146.0 and the installed Qwen3 4B Instruct 2507 model in LM Studio repeated the three approved specialist turns and the four-pulse Godot tuning proposal. The producer and designer reports reached the next specialist. Studio linked the mission to a saved Relay browser export. A 390-pixel Chrome session restored the signal in private review. After local publication, the share kit remained unavailable until the creator approved the Marketing Specialist's exact report. The exported kit then carried that report and revision label, and the player served the reviewed file bytes. The check ran in a temporary loopback Studio. The separate OpenBot desktop agent integration and native Omarchy acceptance remain open. [Live team and release verification](../test/openbot-text.test.mjs)
+
+To repeat the Windows check, set `GAMEBRAIN_TEST_OPENBOT_LM_STUDIO_MODEL` to the loaded instance ID and `GAMEBRAIN_LM_STUDIO_ORIGIN` to its loopback origin. Set `GAMEBRAIN_TEST_CODEX_EXECUTABLE` if the native Codex executable needs an explicit path and `GAMEBRAIN_TEST_CHROMIUM` to run the browser playtest. Run `node --test test/openbot-text.test.mjs`. [LM Studio load command](https://lmstudio.ai/docs/cli/local-models/load)
 
 ### Embedded source review
 
