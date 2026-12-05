@@ -209,6 +209,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    draftScenePlacement(projectId, scopeId, edit, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(godotSpecialist.id) || !current.actions.includes('improve')) {
+          throw new StudioError('Allow Improve for the local Godot worker in the current project scope.', 409);
+        }
+        const input = { workspace: current.workspace, scenePlacement: edit };
+        const task = { specialist: 'Godot scene placement', agentId: godotSpecialist.id, action: 'improve',
+          instructions: 'Move ' + edit.node + ' in ' + edit.file + ' from (' + edit.before.join(', ') + ') to (' + edit.after.join(', ') + ').' };
+        validateTask(task, input);
+        const missionId = create(projectId, { title: 'Move a Godot scene node',
+          goal: 'Apply the reviewed local position to one node and pass the project smoke test.' });
+        insertTask(missionId, 1, task, input);
+        return missionId;
+      });
+    },
     draftAndroidBuild(projectId, { preset }, validateTask) {
       const selected = required(preset ?? 'Android', 'Godot Android export preset', 100);
       if (/[\r\n]/u.test(selected)) throw new StudioError('Enter the preset name on one line.');

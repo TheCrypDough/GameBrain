@@ -35,8 +35,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (action && !entry.specialist.actions.includes(action)) {
       throw new StudioError(`${entry.specialist.name} supports ${entry.specialist.actions.join(' and ')} tasks.`);
     }
-    if (agentId === godotSpecialist.id && action === 'improve' && !input?.tuning) {
-      throw new StudioError('Draft the Godot edit from a completed tuning proposal.');
+    if (agentId === godotSpecialist.id && action === 'improve' && !input?.tuning && !input?.scenePlacement) {
+      throw new StudioError('Draft a scene placement or use a completed tuning proposal for the Godot edit.');
     }
     if (agentId === godotSpecialist.id && action === 'build' && input?.androidBuild && !godot.canBuildAndroid) {
       throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
@@ -71,6 +71,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
 
   return {
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
+    godotConfigured: Boolean(godot),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, sourceReady, browserQaReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
