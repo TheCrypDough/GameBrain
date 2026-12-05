@@ -40,8 +40,9 @@ test('two local backends turn the same approved brief into independent playable 
     for await (const chunk of request) body += chunk;
     requests.push({ path: request.url, input: JSON.parse(body) });
     const output = omarchy ? 'Signal online' : 'Relay warming';
-    const html = '<!doctype html><html><head><title>Relay trial</title></head><body><button id="charge">Charge</button><output></output>' +
-      '<script>document.querySelector("button").onclick=()=>{document.querySelector("output").textContent="' + output + '"};</script></body></html>';
+    const html = '<!doctype html><html><head><title>Relay trial</title></head><body><button id="charge" disabled>Charge</button><output></output>' +
+      '<script>const button=document.querySelector("button");button.onclick=()=>{document.querySelector("output").textContent="' + output +
+      '"};button.disabled=false;</script></body></html>';
     const message = { role: 'assistant', content: JSON.stringify({ html }) };
     response.end(JSON.stringify(omarchy ? { model: recipe, choices: [{ finish_reason: 'stop', message }] }
       : { model: 'baseline:7b', done: true, done_reason: 'stop', message }));

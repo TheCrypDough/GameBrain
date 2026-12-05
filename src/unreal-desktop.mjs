@@ -1,12 +1,12 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
-import { readUnrealProject } from './editor-tests.mjs';
+import { readUnrealProject, unrealSourceFolders } from './editor-tests.mjs';
+export { unrealInvocation } from './unreal-command.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { regularFile } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 export const unrealBuildSpecialist = { id: 'gamebrain-unreal-build', name: 'Unreal desktop build worker', actions: ['build'] };
-const projectFolders = ['Build', 'Config', 'Content', 'Platforms', 'Plugins', 'Shaders', 'Source'];
 
 export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   if (!isAbsolute(configuredEditor)) throw new StudioError('Set the Unreal editor to an absolute file path.', 409);
@@ -16,7 +16,7 @@ export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
     throw new StudioError(error.message, 409);
   });
   const inputs = ['gamebrain-unreal.json', version.descriptor];
-  for (const name of projectFolders) {
+  for (const name of unrealSourceFolders) {
     const folder = await lstat(join(workspace, name)).catch(error => {
       if (error.code !== 'ENOENT') throw error;
       return null;
@@ -35,19 +35,6 @@ export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
       '-platform=' + (windows ? 'Win64' : 'Linux'), '-clientconfig=Shipping', '-unattended', '-nop4', '-utf8output',
       '-build', '-cook', '-stage', '-pak', '-package', '-archive', '-archivedirectory={output}'] }] }
   };
-}
-
-export function unrealInvocation(platform, executable, args, env) {
-  if (platform === 'linux') return { file: executable, args };
-  const systemRoot = env.SystemRoot ?? env.WINDIR;
-  if (!systemRoot || !isAbsolute(systemRoot)) throw new StudioError('Windows could not locate its command interpreter.', 409);
-  if ([executable, ...args].some(value => /[%!^&|<>"\x00-\x1f]/u.test(value))) {
-    throw new StudioError('Use Unreal installation, Studio state, and project names without Windows command characters.', 409);
-  }
-  // cmd removes the outer quote pair. The inner quotes protect each argument passed through RunUAT.bat.
-  const command = '"' + [executable, ...args].map(value => '"' + value + '"').join(' ') + '"';
-  return { file: join(systemRoot, 'System32', 'cmd.exe'), args: ['/d', '/v:off', '/s', '/c', command],
-    windowsVerbatimArguments: true };
 }
 
 async function linuxLaunchScript(output, path) {

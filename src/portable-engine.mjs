@@ -9,6 +9,7 @@ import { ZipFile } from 'yazl';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
+import { nativeArtifactLimits } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
@@ -16,8 +17,8 @@ import { checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, un
 
 const runFile = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
-export const artifactLimit = 8 * 1024 ** 3;
-export const fileLimit = 4096;
+export const artifactLimit = nativeArtifactLimits.bytes;
+export const fileLimit = nativeArtifactLimits.entries;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const toolName = /^[a-z][a-z0-9-]{0,31}$/u;
 const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };

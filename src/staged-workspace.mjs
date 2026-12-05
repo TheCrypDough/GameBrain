@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, opendir, realpath } from 'node:fs/promises';
+import { chmod, mkdir, opendir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { saveSnapshot } from './private-media.mjs';
 import { applySourceChange } from './source-changes.mjs';
@@ -7,15 +7,18 @@ import { regularFile } from './studio-files.mjs';
 
 export const maxStagedBytes = 512 * 1024 * 1024;
 export const maxStagedEntries = 8192;
+const defaultStageLimits = { bytes: maxStagedBytes, entries: maxStagedEntries };
+export const nativeArtifactLimits = { bytes: 8 * 1024 ** 3, entries: 4096, preserveExecutable: true };
+const sizeLabel = bytes => bytes === nativeArtifactLimits.bytes ? '8 GiB' : '512 MiB';
 
 export function sourceFilesDigest(files) {
   return createHash('sha256').update(JSON.stringify(files)).digest('hex');
 }
 
-export async function stageSourceReplacement(directory, files, candidate) {
+export async function stageSourceReplacement(directory, files, candidate, limits = defaultStageLimits) {
   const { change, missionId, taskId, baselineSource, earlierHashes = [] } = candidate;
   if (baselineSource && sourceFilesDigest(files) !== baselineSource) {
-    throw new Error('The workspace no longer matches the browser repair baseline. Build and test the current source before starting another repair.');
+    throw new Error('The workspace no longer matches the repair baseline. Check the current source before starting another repair.');
   }
   if (!change || earlierHashes.includes(change.resultHash)) throw new Error('The repair produced no new source replacement.');
   const file = files.find(entry => entry.path === change.file.path);
@@ -23,13 +26,13 @@ export async function stageSourceReplacement(directory, files, candidate) {
     throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
   }
   const bytes = files.reduce((total, entry) => total + entry.bytes, 0) - file.bytes + change.resultBytes;
-  if (bytes > maxStagedBytes) throw new Error('Keep the browser build source within 512 MiB.');
+  if (bytes > limits.bytes) throw new Error(`Keep the staged project source within ${sizeLabel(limits.bytes)}.`);
   const { data } = await applySourceChange(directory, change);
   Object.assign(file, data.sourceApplied.file);
   return { missionId, taskId, original: change.file, file };
 }
 
-export async function stageWorkspace(workspace, staged, studioState, omit) {
+export async function stageWorkspace(workspace, staged, studioState, omit, limits = defaultStageLimits) {
   if (workspace === studioState) throw new Error('Keep the Studio data directory separate from the root of this build workspace.');
   const files = [];
   let entries = 0;
@@ -42,7 +45,7 @@ export async function stageWorkspace(workspace, staged, studioState, omit) {
     for await (const entry of await opendir(source)) {
       const path = join(source, entry.name);
       if (path === studioState || omit(entry.name, relative)) continue;
-      if (++entries > maxStagedEntries) throw new Error('Keep the build workspace within 8192 source entries.');
+      if (++entries > limits.entries) throw new Error(`Keep the build workspace within ${limits.entries} source entries.`);
       const parts = [...relative, entry.name];
       if (entry.isDirectory()) {
         await copy(parts);
@@ -51,9 +54,13 @@ export async function stageWorkspace(workspace, staged, studioState, omit) {
       if (!entry.isFile()) throw new Error(`Use a regular project source file at ${parts.join('/')}.`);
       const { handle, info } = await regularFile(path);
       try {
-        if (bytes + info.size > maxStagedBytes) throw new Error('Keep the build source within 512 MiB.');
-        const saved = await saveSnapshot(handle, info, join(target, entry.name));
-        files.push({ path: parts.join('/'), bytes: saved.size, sha256: saved.sha256 });
+        if (bytes + info.size > limits.bytes) throw new Error(`Keep the build source within ${sizeLabel(limits.bytes)}.`);
+        const destination = join(target, entry.name);
+        const saved = await saveSnapshot(handle, info, destination);
+        const mode = limits.preserveExecutable ? info.mode & 0o111 : 0;
+        if (mode) await chmod(destination, 0o600 | mode);
+        files.push({ path: parts.join('/'), bytes: saved.size, sha256: saved.sha256,
+          ...(limits.preserveExecutable && { executable: mode !== 0 }) });
         bytes += saved.size;
       } finally {
         await handle.close();
