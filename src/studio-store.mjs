@@ -9,6 +9,7 @@ import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
+import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -97,7 +98,7 @@ const schema = `
 `;
 
 const readRelease = `
-  SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, p.media,
+  SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, cp.id AS creator_id, p.media,
     p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
@@ -112,8 +113,10 @@ const readRelease = `
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
   JOIN project p ON p.id = r.project_id
+  JOIN creator_profile cp ON cp.name = p.creator
   JOIN revision v ON v.id = r.revision_id
 `;
+const catalogReleases = `${readRelease} WHERE r.id = l.release_id AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL`;
 
 const buildEvidenceSchema = `
   ALTER TABLE revision ADD COLUMN build_evidence TEXT CHECK (json_valid(build_evidence) OR build_evidence IS NULL);
@@ -214,7 +217,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 38) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 39) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -253,6 +256,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 35) db.exec(gameplayFootageSchema);
       if (version <= 36) db.exec(webDownloadSchema);
       if (version <= 37) db.exec(feedbackDetailSchema);
+      if (version <= 38) {
+        db.exec(creatorSchema);
+        for (const { creator } of db.prepare('SELECT DISTINCT creator FROM project').all()) ensureCreatorProfile(db, creator);
+      }
     });
   } catch (error) {
     db.close();
@@ -338,9 +345,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       now(), revisionId);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
   }
+  const creators = createCreatorStore(db, write, `${catalogReleases} AND cp.id = profile.id`);
   return {
     missions,
     publication,
+    creators,
     audience: createAudienceStore(db, write, project, release),
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
@@ -450,10 +459,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     close: () => db.close(),
     createProject(input) {
       const id = randomUUID();
-      db.prepare('INSERT INTO project VALUES (?, ?, ?, ?, ?, ?)').run(id,
-        required(input.title, 'Title', 120), choice(input.media, mediaTypes, 'format'),
-        required(input.creator, 'Creator name', 100), required(input.description, 'Description', 1600), now());
-      return id;
+      const credit = required(input.creator, 'Creator name', 100);
+      return write(() => {
+        db.prepare('INSERT INTO project VALUES (?, ?, ?, ?, ?, ?)').run(id,
+          required(input.title, 'Title', 120), choice(input.media, mediaTypes, 'format'),
+          credit, required(input.description, 'Description', 1600), now());
+        ensureCreatorProfile(db, credit);
+        return id;
+      });
     },
     projects() {
       return db.prepare(`
@@ -498,8 +511,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return { page, recent: posts.slice(0, conversationPageSize).reverse(), hasOlder: posts.length > conversationPageSize };
     },
     projectDetails(id) {
+      const saved = project(id);
       return {
-        project: project(id),
+        project: saved,
+        creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             t.evidence AS editor_test,
@@ -676,15 +691,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.prepare('UPDATE release SET withdrawn_at = ? WHERE project_id = ? AND withdrawn_at IS NULL').run(now(), projectId);
       });
     },
-    catalog({ filter = '', search = '', creator = '', sort = 'newest' } = {}) {
-      return db.prepare(`${readRelease}
-        WHERE r.id = l.release_id AND ${activeHold('v.id')} IS NULL AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
+    catalog({ filter = '', search = '', creator = '', sort = 'newest', following = '' } = {}) {
+      return db.prepare(`${catalogReleases}
+        AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
+        AND (? = '' OR EXISTS(SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id))
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
           WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
           WHEN 'votes' THEN (SELECT count(*) FROM community_vote c WHERE c.project_id = p.id) ELSE 0 END DESC,
           r.created_at DESC, r.rowid DESC LIMIT 100
-      `).all(filter, filter, creator, creator, search, search, sort);
+      `).all(filter, filter, creator, creator, following, following, search, search, sort);
     },
     release,
     addFeedback(releaseId, feedback) {
