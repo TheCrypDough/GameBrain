@@ -68,17 +68,19 @@ function releaseRow(entry) {
     <a class="open" href="${releasePath(entry.id)}" aria-label="View ${e(entry.title)}">View release <span aria-hidden="true">↗</span></a></li>`;
 }
 
-export function catalogPage(entries, { filter = '', search = '', creator = '' } = {}) {
+export function catalogPage(entries, { filter = '', search = '', creator = '', sort = 'newest' } = {}) {
   const title = creator || 'Discover';
   const action = creator ? '/creators' : '/';
-  const links = Object.entries({ '': 'All releases', game: 'Games', film: 'Films', content: 'Other content' }).map(([key, label]) => {
+  function catalogLink(type, order) {
     const params = new URLSearchParams();
-    if (key) params.set('type', key);
+    if (type) params.set('type', type);
     if (creator) params.set('name', creator);
     if (search) params.set('q', search);
-    const suffix = params.size ? `?${params}` : '';
-    return `<a href="${action}${e(suffix)}"${filter === key ? ' aria-current="page"' : ''}>${label}</a>`;
-  }).join('');
+    if (order === 'opened') params.set('sort', order);
+    return action + (params.size ? `?${params}` : '');
+  }
+  const links = Object.entries({ '': 'All releases', game: 'Games', film: 'Films', content: 'Other content' }).map(([key, label]) =>
+    `<a href="${e(catalogLink(key, sort))}"${filter === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   return layout(title, `
     <div class="hero"><h1>${e(title)}</h1>
       <p>${creator ? 'Published work' : 'Find games to play, films to watch, and new work from independent creators.'}</p>
@@ -90,15 +92,20 @@ export function catalogPage(entries, { filter = '', search = '', creator = '' } 
           <input id="catalog-search" name="q" type="search" placeholder="Search releases" maxlength="120" value="${e(search)}">
           ${filter ? `<input type="hidden" name="type" value="${e(filter)}">` : ''}
           ${creator ? `<input type="hidden" name="name" value="${e(creator)}">` : ''}
+          ${sort === 'opened' ? '<input type="hidden" name="sort" value="opened">' : ''}
           <button class="quiet">Search</button>
         </form></div>
+      <nav class="tabs" aria-label="Release order">
+        <a href="${e(catalogLink(filter, 'newest'))}"${sort === 'newest' ? ' aria-current="page"' : ''}>Newest</a>
+        <a href="${e(catalogLink(filter, 'opened'))}"${sort === 'opened' ? ' aria-current="page"' : ''}>Most opened this week</a>
+      </nav>
       ${entries.length ? `<ul class="index">${entries.map(releaseRow).join('')}</ul>` : `
         <div class="empty"><h2>${search ? 'No matching releases' : 'No releases here yet'}</h2>
         <p>${search ? 'Try a different search or format.' : 'Published games, films and other work appear here.'}</p></div>`}
     </section>`, 'discovery');
 }
 
-export function publicRelease(entry, origin, submitted) {
+export function publicRelease(entry, origin, submitted, campaign) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo;
   return layout(entry.title, `
@@ -108,7 +115,7 @@ export function publicRelease(entry, origin, submitted) {
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
       ${entry.current ? '' : '<p class="muted">This is an earlier release. Find the current release on the creator profile.</p>'}
-      <a class="action" href="${e(entry.url)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
+      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
     </section>
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
@@ -117,8 +124,9 @@ export function publicRelease(entry, origin, submitted) {
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
-      <form action="${path}/feedback" method="post">${area('note', 'What did you notice?', 1600)}<button class="action">Send feedback</button></form>
-    </section>`, 'discovery');
+      <form action="${path}/feedback" method="post">${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
+        ${area('note', 'What did you notice?', 1600)}<button class="action">Send feedback</button></form>
+    </section><script src="/release-activity.js" defer></script>`, 'discovery');
 }
 
 export function signInPage(message = '') {
@@ -857,7 +865,8 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   return layout(`${project.title} Marketing`, `
-    <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1></div>
+    <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
+      <a class="quiet" href="${path}/audience">Audience activity</a></div>
     <div class="detail-grid studio-grid">
       <section class="panel"><h2>Campaign brief</h2>
         <form method="post" action="${path}/brief">
@@ -895,6 +904,36 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     </section>
     <section class="feedback"><h2>Release copy</h2>
       ${assets.length ? assets.map(asset => marketingAsset(asset, path, link)).join('') : '<p>No release copy saved yet.</p>'}
+    </section>`, 'studio');
+}
+
+export function audiencePage({ project, releases, links }, origin) {
+  const base = `${projectPath(project.id)}/marketing`;
+  const available = releases.filter(release => !release.withdrawn_at);
+  const counts = ({ visits, opens }) =>
+    `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
+  return layout('Audience activity', `
+    <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Audience activity</h1>
+      <p>Counts include one reported visit and one destination click per browser, per release, each UTC day.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
+      ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
+        <h3>${release.withdrawn_at ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
+        <p>${counts(release)} · ${formatBytes.format(release.notes)} feedback notes</p>
+        ${release.withdrawn_at ? '<p class="muted">Withdrawn</p>' : ''}</div></li>`).join('')}</ul>`
+        : '<p>Publish a revision to start measuring release activity.</p>'}</section>
+    <section class="panel"><h2>Create campaign link</h2>
+      ${available.length ? `<form method="post" action="${base}/audience">
+        <label>Published release<select name="releaseId">${options(Object.fromEntries(available.map(item => [item.id, item.label])))}</select></label>
+        ${input('label', 'Campaign link name', 80)}<button class="quiet">Create link</button></form>` : '<p>Campaign links are available for published releases.</p>'}</section></div>
+    <section class="panel feedback"><h2>Campaign links</h2>
+      ${links.length ? `<ul class="index">${links.map(link => {
+        const release = releases.find(item => item.id === link.release_id);
+        return `<li class="project-row" id="campaign-${e(link.id)}"><div><h3>${e(link.label)}</h3>
+          <p>${e(release.label)} · ${counts(link)}</p>
+          ${release.withdrawn_at ? '<p class="muted">Withdrawn</p>'
+            : `<label>Campaign URL<input readonly value="${e(origin + releasePath(link.release_id) + '?campaign=' + link.id)}"></label>`}
+        </div></li>`;
+      }).join('')}</ul>` : '<p>Create a link for a specific channel or outreach effort.</p>'}
     </section>`, 'studio');
 }
 

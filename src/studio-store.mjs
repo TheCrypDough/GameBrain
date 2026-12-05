@@ -4,6 +4,7 @@ import { captionDeliverySchema, contentSchema, createContentStore, narrationSche
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
+import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -156,7 +157,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 22) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 23) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -179,6 +180,7 @@ export function openStudio(filename) {
       if (version <= 19) db.exec(libraryHandoffSchema);
       if (version <= 20) db.exec(captionDeliverySchema);
       if (version <= 21) db.exec(pressMediaSchema);
+      if (version <= 22) db.exec(audienceSchema);
     });
   } catch (error) {
     db.close();
@@ -189,6 +191,12 @@ export function openStudio(filename) {
     const value = db.prepare('SELECT * FROM project WHERE id = ?').get(id);
     if (!value) throw new StudioError('Project not found.', 404);
     return value;
+  }
+
+  function release(id) {
+    const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL`).get(id);
+    if (!entry) throw new StudioError('This release is unavailable.', 404);
+    return entry;
   }
 
   function revision(projectId, revisionId) {
@@ -223,6 +231,7 @@ export function openStudio(filename) {
   const browserQa = createBrowserQaStore(db);
   return {
     missions,
+    audience: createAudienceStore(db, write, project, release),
     workbench,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
@@ -443,18 +452,16 @@ export function openStudio(filename) {
         db.prepare('UPDATE release SET withdrawn_at = ? WHERE project_id = ? AND withdrawn_at IS NULL').run(now(), projectId);
       });
     },
-    catalog({ filter = '', search = '', creator = '' } = {}) {
+    catalog({ filter = '', search = '', creator = '', sort = 'newest' } = {}) {
       return db.prepare(`${readRelease}
         WHERE r.id = l.release_id AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
-        ORDER BY r.created_at DESC, r.rowid DESC LIMIT 100
-      `).all(filter, filter, creator, creator, search, search);
+        ORDER BY CASE WHEN ? = 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
+          WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days')) ELSE 0 END DESC,
+          r.created_at DESC, r.rowid DESC LIMIT 100
+      `).all(filter, filter, creator, creator, search, search, sort);
     },
-    release(id) {
-      const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL`).get(id);
-      if (!entry) throw new StudioError('This release is unavailable.', 404);
-      return entry;
-    },
+    release,
     addFeedback(releaseId, note) {
       const result = db.prepare(`
         INSERT INTO feedback SELECT ?, r.id, ?, ? FROM release r

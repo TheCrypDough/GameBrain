@@ -29,15 +29,16 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
+const releaseActivityScript = await readFile(new URL('./release-activity.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|export|play|watch(?:/media|/captions)?))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -58,6 +59,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
+const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -216,11 +218,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
       }
+      if (method === 'GET' && path === '/release-activity.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(releaseActivityScript);
+      }
       if (method === 'GET' && (path === '/' || path === '/creators')) {
         const filters = {
           filter: (url.searchParams.get('type') ?? '').slice(0, 20),
           search: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
-          creator: path === '/creators' ? (url.searchParams.get('name') ?? '').slice(0, 100) : ''
+          creator: path === '/creators' ? (url.searchParams.get('name') ?? '').slice(0, 100) : '',
+          sort: url.searchParams.get('sort') === 'opened' ? 'opened' : 'newest'
         };
         if (path === '/creators' && !filters.creator) throw new StudioError('Creator not found.', 404);
         return page(response, catalogPage(store.catalog(filters), filters));
@@ -248,7 +255,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         back = `/releases/${id}`;
         if (method === 'GET' && !operation) {
           const entry = store.release(id);
-          return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin, url.searchParams.get('feedback') === 'sent'));
+          const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'`);
+          return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin, url.searchParams.get('feedback') === 'sent', campaign));
         }
         if (method === 'GET' && operation === 'play') {
           const entry = store.release(id);
@@ -274,10 +283,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             releaseUrl: origin + back, ...releaseDelivery(entry, origin)
           }, null, 2));
         }
+        if (method === 'POST' && operation === 'activity') {
+          store.audience.record(id, await formData(request, 1024));
+          return response.writeHead(204).end();
+        }
         if (method === 'POST' && operation === 'feedback') {
-          const { note } = await formData(request);
+          const { note, campaign } = await formData(request);
           store.addFeedback(id, note);
-          return redirect(response, `${back}?feedback=sent`);
+          const source = store.audience.campaign(id, campaign);
+          return redirect(response, `${back}?${new URLSearchParams({ feedback: 'sent', ...(source && { campaign: source }) })}`);
         }
       }
 
@@ -572,6 +586,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (method === 'POST' && path === '/studio/projects') {
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
+        }
+        const audienceTarget = path.match(audienceRoute);
+        if (audienceTarget) {
+          const [, projectId] = audienceTarget;
+          back = path;
+          if (method === 'GET') return page(response, audiencePage(store.audience.projectReport(projectId), origin));
+          const id = store.audience.createCampaign(projectId, await formData(request));
+          return redirect(response, `${back}#campaign-${id}`);
         }
         const pressMedia = path.match(pressMediaRoute);
         if (method === 'POST' && pressMedia) {
