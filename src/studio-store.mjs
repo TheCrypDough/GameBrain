@@ -10,6 +10,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
+import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -99,7 +100,7 @@ const schema = `
 
 const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, cp.id AS creator_id, p.media,
-    p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
+    p.description, v.label AS revision, v.destination, v.url, v.release_details, l.release_id = r.id AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
@@ -217,7 +218,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 39) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 40) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -260,6 +261,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.exec(creatorSchema);
         for (const { creator } of db.prepare('SELECT DISTINCT creator FROM project').all()) ensureCreatorProfile(db, creator);
       }
+      if (version <= 39) db.exec(releaseDetailsSchema);
     });
   } catch (error) {
     db.close();
@@ -276,7 +278,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL
       AND ${activeHold('v.id')} IS NULL`).get(id);
     if (!entry) throw new StudioError('This release is unavailable.', 404);
-    return entry;
+    return withReleaseDetails(entry);
   }
 
   function revision(projectId, revisionId) {
@@ -528,13 +530,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
+            EXISTS(SELECT 1 FROM release r WHERE r.revision_id = v.id) AS published,
             ${activeHold('v.id')} IS NOT NULL AS held,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
         `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => ({
-          ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
+          ...withReleaseDetails(revision), buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
           editorTest: editor_test === null ? null : JSON.parse(editor_test),
           ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
           ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) })
@@ -627,6 +630,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           .run(choice(input.destination, destinations, 'destination type'), url, revisionId);
       });
     },
+    saveReleaseDetails(projectId, revisionId, input) {
+      const details = parseReleaseDetails(input);
+      write(() => {
+        revision(projectId, revisionId);
+        if (db.prepare('SELECT 1 FROM release WHERE revision_id = ?').get(revisionId)) {
+          throw new StudioError('Release details are locked after publication. Add a new revision to publish updated details.', 409);
+        }
+        db.prepare('UPDATE revision SET release_details = ? WHERE id = ?').run(details, revisionId);
+      });
+    },
     review(projectId, revisionId, input) {
       write(() => {
         revision(projectId, revisionId);
@@ -691,16 +704,19 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.prepare('UPDATE release SET withdrawn_at = ? WHERE project_id = ? AND withdrawn_at IS NULL').run(now(), projectId);
       });
     },
-    catalog({ filter = '', search = '', creator = '', sort = 'newest', following = '' } = {}) {
+    catalog({ filter = '', search = '', creator = '', sort = 'newest', following = '', genre = '', platform = '' } = {}) {
       return db.prepare(`${catalogReleases}
         AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
         AND (? = '' OR EXISTS(SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id))
+        AND (? = '' OR json_extract(v.release_details, '$.genre') = ?)
+        AND (? = '' OR EXISTS(SELECT 1 FROM json_each(v.release_details, '$.platforms') WHERE value = ?))
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
           WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
           WHEN 'votes' THEN (SELECT count(*) FROM community_vote c WHERE c.project_id = p.id) ELSE 0 END DESC,
           r.created_at DESC, r.rowid DESC LIMIT 100
-      `).all(filter, filter, creator, creator, following, following, search, search, sort);
+      `).all(filter, filter, creator, creator, following, following, genre, genre, platform, platform, search, search, sort)
+        .map(withReleaseDetails);
     },
     release,
     addFeedback(releaseId, feedback) {

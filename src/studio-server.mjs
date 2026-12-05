@@ -47,6 +47,7 @@ import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
+import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
@@ -77,7 +78,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download|release-details))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -165,6 +166,7 @@ function releaseDelivery(release, origin) {
   return { destination: { type: release.destination, url: releaseDestination(release, origin),
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
+    ...(release.releaseDetails && { releaseDetails: release.releaseDetails }),
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
     ...(release.hasWebBuild && release.hasWebDownload &&
       { browserBuild: { url: `${origin}/releases/${release.id}/download`, format: 'ZIP' } }),
@@ -392,11 +394,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const creatorId = creatorTarget?.[1] ?? credit?.id;
         const profile = creatorId ? store.creators.publicProfile(creatorId) : null;
         const sort = url.searchParams.get('sort');
+        const genre = url.searchParams.get('genre');
+        const platform = url.searchParams.get('platform');
         const filters = {
           filter: (url.searchParams.get('type') ?? '').slice(0, 20),
           search: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
           creator: profile?.name ?? '',
           following: following ? viewer.id : '',
+          genre: Object.hasOwn(releaseGenres, genre) ? genre : '',
+          platform: Object.hasOwn(releasePlatforms, platform) ? platform : '',
           sort: ['opened', 'votes'].includes(sort) ? sort : 'newest'
         };
         return page(response, catalogPage(store.catalog(filters), { ...filters, origin, profile, viewer,
@@ -483,7 +489,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
-          return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision,
+          return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
             src: `${publicPlayer?.origin ?? ''}/play-assets/${id}/`, frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
             download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
@@ -1725,6 +1731,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
+            else if (operation === 'release-details') {
+              back += `#revision-${revisionId}`;
+              store.saveReleaseDetails(projectId, revisionId, await formData(request));
+            }
             else if (operation === 'web-download') {
               const { visibility } = await formData(request);
               if (visibility !== 'public' && visibility !== 'private') throw new StudioError('Choose a browser ZIP visibility.');

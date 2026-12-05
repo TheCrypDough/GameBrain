@@ -104,6 +104,10 @@ A specific playable or testable version of a project.
 
 A public page about a released work. It gives people a way to reach that experience and discover who made it.
 
+### Release details
+
+The creator's public description of a revision's genre, supported platforms, controls or viewing instructions, accessibility, AI use, credits and usage rights. These details describe the published revision, so a later release can have different details.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.
