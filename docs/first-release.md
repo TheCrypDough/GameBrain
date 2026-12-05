@@ -66,6 +66,12 @@ An approved Seedance 2.5 generation records its API request ID and resumes polli
 
 The connector test used provider fixtures and real FFmpeg. It recovered from an interrupted polling lease and a temporary API failure with a single submission, imported a second request with status and media reads, and rejected an unexpected media origin. The imported file became a reviewed cut and a local watch release. A 390-pixel Chrome session played both the private shot and the released cut. Live provider credentials, the account's media origin and native Omarchy desktop acceptance remain open.
 
+### Google Flow media import
+
+The Studio form accepts MP4, JPEG and WAV downloads and pairs a Takeout metadata file with its matching filename. It stores the original bytes as private Library versions, pins the pair to the selected project and reuses the same versions on an exact retry. The connector accepts downloaded media and metadata. Flow scene and timeline import and live Flow generation remain open. [Google Takeout format](https://support.google.com/labs/answer/17571126)
+
+A 390-pixel Chrome session submitted a fixture MP4 with matching metadata, opened the pinned Library version and played it. Native FFmpeg decoded all three fixture formats and rendered an approved cut from the imported video and sound. Tests verified exact private downloads across a Studio reopen, rejected malformed or mismatched inputs, and checked cleanup of rejected files. A real account export and native Omarchy desktop acceptance remain open. [Flow import test](../test/google-flow.test.mjs)
+
 ### Voice takes and narration
 
 On December 5, 2026, native eSpeak NG 1.51 and FFmpeg on Ubuntu under WSL rendered an approved script into a checked private MP3. Windows and Linux tests sent an ElevenLabs-shaped request to a fixture and verified that Scoped YOLO still required separate approval before any request. The returned MP3 was decoded and checked before Studio offered playback. Both paths checked project isolation, byte-range access, and an idempotent Library pin of the same bytes. The tests cleared the timeline selection after drafting, then decoded the finished revision to confirm the approved take remained audible in the cut. Live ElevenLabs generation and native Omarchy desktop acceptance remain open. [eSpeak NG options](https://github.com/espeak-ng/espeak-ng/blob/master/src/espeak-ng.1.ronn) · [ElevenLabs speech API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)

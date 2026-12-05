@@ -11,7 +11,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
-import { createLibraryStore, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
+import { createLibraryStore, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -165,7 +165,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 29) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 30) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -195,6 +195,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 26) db.exec(playableFilmSchema);
       if (version <= 27) db.exec(npcPreviewSchema);
       if (version <= 28) db.exec(audioCueSchema);
+      if (version <= 29) db.exec(libraryFlowSchema);
     });
   } catch (error) {
     db.close();
