@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -50,6 +50,17 @@ export const libraryHandoffSchema = `
   PRAGMA user_version = 20;
 `;
 
+export const libraryFlowSchema = `
+  CREATE TABLE library_flow (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    media_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    metadata_version TEXT UNIQUE REFERENCES library_version(id),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 30;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -60,6 +71,11 @@ const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
 const pinnedAssets = `SELECT v.id AS version_id, a.id AS asset_id, a.title, v.label, v.filename, v.size, v.sha256, v.credit, v.rights
   FROM project_library_version p JOIN library_version v ON v.id = p.version_id
   JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?`;
+
+const flowSources = `SELECT v.*, a.title, m.asset_id AS metadata_asset, m.id AS metadata_version
+  FROM library_flow f JOIN library_version v ON v.id = f.media_version
+  JOIN library_asset a ON a.id = v.asset_id LEFT JOIN library_version m ON m.id = f.metadata_version
+  WHERE f.project_id = ?`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -155,11 +171,13 @@ export function createLibraryStore(db, write, project) {
           json_extract(j.input, '$.blenderModel.source.asset_id') AS blender_source_asset,
           json_extract(j.input, '$.blenderModel.source.version_id') AS blender_source_version,
           json_extract(j.input, '$.blenderModel.source.title') AS blender_source_title,
-          json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label
+          json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label,
+          flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
           LEFT JOIN mission_task t ON t.id = COALESCE(h.task_id, j.task_id) LEFT JOIN mission m ON m.id = t.mission_id
+          LEFT JOIN library_flow f ON f.media_version = v.id LEFT JOIN library_version flow_metadata ON flow_metadata.id = f.metadata_version
           WHERE v.asset_id = ? ORDER BY v.rowid DESC`).all(id),
         projects: db.prepare(`
           SELECT p.id, p.title, r.version_id FROM project_library_version r
@@ -181,6 +199,31 @@ export function createLibraryStore(db, write, project) {
     },
     save(assetId, input, snapshot) {
       return write(() => saveVersion(assetId, input, snapshot));
+    },
+    flowImports(projectId) {
+      return db.prepare(`${flowSources} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    saveFlowImport(projectId, input, media, metadata) {
+      return write(() => {
+        project(projectId);
+        const title = required(input.title, 'Asset title', 120);
+        const fields = { title, credit: input.credit, rights: input.rights, tool: 'Google Flow' };
+        const fingerprint = createHash('sha256').update(JSON.stringify([
+          title, ...provenance(fields), media.filename, media.sha256, metadata?.sha256 ?? null
+        ])).digest('hex');
+        const previous = db.prepare(`${flowSources} AND f.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          if (previous.metadata_version) pinVersion(projectId, previous.metadata_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const saved = saveVersion(null, { ...fields, label: 'Flow media' }, media);
+        const paired = metadata ? saveVersion(null, { title: title.slice(0, 105) + ' metadata', label: 'Flow metadata', tool: fields.tool }, metadata) : null;
+        pinVersion(projectId, saved.versionId);
+        if (paired) pinVersion(projectId, paired.versionId);
+        db.prepare('INSERT INTO library_flow VALUES (?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, paired?.versionId ?? null);
+        return saved;
+      });
     },
     savedRender,
     savedHandoff,

@@ -134,6 +134,26 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
+    async retainFlowFiles(media, metadata, save) {
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const snapshots = [];
+      let retained = false;
+      try {
+        for (const file of metadata ? [media, metadata] : [media]) {
+          const { handle, info } = await regularFile(file.path);
+          try {
+            snapshots.push(await retain(handle, info, { id: randomUUID(), filename: file.filename }, saved => saved));
+          } finally {
+            await handle.close();
+          }
+        }
+        const result = save(...snapshots);
+        retained = result.versionId === snapshots[0].id;
+        return result;
+      } finally {
+        if (!retained) await Promise.all(snapshots.map(snapshot => unlink(join(storageDirectory, snapshot.id))));
+      }
+    },
     async retainRender(handle, info, media, save, filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : 'voice-take.mp3') {
       if (!snapshotId.test(media.id) || !['video/mp4', 'audio/mpeg'].includes(media.type) || classify(filename).preview !== media.type) {
         throw new StudioError('Select a finished MP4 or MP3.');

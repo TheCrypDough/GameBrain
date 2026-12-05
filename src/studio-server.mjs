@@ -44,8 +44,9 @@ import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-run
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
+import { createFlowIntake } from './google-flow.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
-import { higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { flowMediaPage, higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -77,6 +78,7 @@ const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
 const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?:/([a-f0-9]{64})/(download|library))?$`);
 const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfield(?:/([a-f0-9]{64})/(preview|library))?$`);
+const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
@@ -199,7 +201,7 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles, flow }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -903,6 +905,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             null, null, build, null, { filmDraftVersion: draft.version }));
           return redirect(response, '/studio/projects/' + projectId + '/revisions/' + revisionId + '/play');
         }
+        const flowTarget = path.match(googleFlowRoute);
+        if (flowTarget) {
+          const [, projectId] = flowTarget;
+          const project = store.project(projectId);
+          back = path;
+          if (method === 'GET') {
+            return page(response, flowMediaPage(project, Boolean(libraryFiles && await flow?.ready()), store.library.flowImports(projectId)));
+          }
+          if (method === 'POST') {
+            if (!flow || !libraryFiles) throw new StudioError('Flow imports are unavailable on this host.', 409);
+            const saved = await flow.receive(request, (input, media, metadata) => libraryFiles.retainFlowFiles(media, metadata,
+              (snapshot, sidecar) => store.library.saveFlowImport(projectId, input, snapshot, sidecar)));
+            return redirect(response, path + '#flow-' + saved.versionId);
+          }
+        }
         const contentTarget = path.match(contentRoute);
         if (contentTarget) {
           const [, projectId, resource, cutId, operation, clipId, action] = contentTarget;
@@ -1433,6 +1450,7 @@ async function start() {
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
+  const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
     jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
   }) : undefined;
@@ -1465,7 +1483,7 @@ async function start() {
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidBundles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+    workbenchFiles, npcPreview, androidBundles, flow, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {

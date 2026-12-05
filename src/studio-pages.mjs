@@ -432,6 +432,8 @@ function assetVersion(asset, version, projects, pins) {
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
       ${version.tool ? `<dt>Source tool</dt><dd>${e(version.tool)}</dd>` : ''}
+      ${version.flow_metadata_asset ? `<dt>Flow metadata</dt>
+        <dd><a href="${assetPath(version.flow_metadata_asset)}#version-${e(version.flow_metadata_version)}">View paired metadata</a></dd>` : ''}
       ${version.source ? `<dt>Source</dt><dd><a href="${e(version.source)}" rel="noreferrer" target="_blank">Open source ↗</a></dd>` : ''}
       <dt>File size</dt><dd>${e(formatBytes.format(version.size))} bytes</dd>
       <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
@@ -945,6 +947,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
+        <a class="quiet" href="${path}/content/flow">Google Flow media</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -1163,6 +1166,31 @@ export function tripoModelsPage(project, ready, models, scope) {
           <a class="quiet" href="${base}/missions/${e(model.mission_id)}">Build mission</a>
           <form method="post" action="${path}/${e(model.id)}/library"><button class="quiet">Pin model to Library</button></form></div>
       </li>`).join('')}</ul>` : '<p class="empty">No generated models yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function flowMediaPage(project, ready, imports) {
+  const base = projectPath(project.id);
+  return layout('Google Flow media', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Google Flow media</h1>
+    <p>Bring downloaded Flow footage, stills and audio into ${e(project.title)}.</p>
+    <a class="quiet" href="https://labs.google/fx/tools/flow" rel="noreferrer" target="_blank">Open Google Flow ↗</a></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Import into Library</h2>
+      ${ready ? `<form method="post" enctype="multipart/form-data" action="${base}/content/flow">
+        ${input('title', 'Asset title', 120)}
+        <label>Flow media<input type="file" name="media" accept=".mp4,.jpg,.jpeg,.wav" required></label>
+        <label>Takeout metadata (optional)<input type="file" name="metadata" accept=".json"></label>
+        <p class="muted">Choose an MP4, JPEG or WAV up to 128 MiB. If you used Takeout, select the matching <code>_metadata.json</code> file up to 256 KiB.</p>
+        <label>Credit (optional)<input name="credit" maxlength="200"></label>
+        <label>Usage rights (optional)<input name="rights" maxlength="400"></label>
+        <button class="action">Import and pin</button>
+      </form>` : '<p>Install FFmpeg on the Studio host to import Flow media.</p>'}
+    </section><section><h2>Imported media</h2>
+      ${imports.length ? `<ul class="index">${imports.map(item => `<li class="project-row" id="flow-${e(item.id)}">
+        <div><h3><a href="${assetPath(item.asset_id)}#version-${e(item.id)}">${e(item.title)}</a></h3><p class="muted">${e(item.filename)}</p></div>
+        ${item.metadata_asset ? `<a href="${assetPath(item.metadata_asset)}#version-${e(item.metadata_version)}">Flow metadata</a>` : ''}
+      </li>`).join('')}</ul>` : '<p class="empty">No Flow media imported yet.</p>'}
+      <p><a href="${base}/content">Open cuts in Content Studio</a></p>
     </section></div>`, 'studio');
 }
 
