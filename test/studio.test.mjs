@@ -274,6 +274,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
     DROP TABLE workbench_finding;
     DROP TABLE revision_council;
     DROP TABLE revision_comparison;
+    DROP TABLE library_gameplay;
     DROP TABLE specialist_message;
     DROP TABLE mission_proposal_draft;
     DROP TABLE content_clip;

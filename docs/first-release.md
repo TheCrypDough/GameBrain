@@ -307,7 +307,13 @@ On December 5, 2026, Windows Chrome played both private *Tide Gate* builds side 
 
 An approved render mission can combine two saved revision previews or selected Library video versions into a labeled private MP4. Studio records the exact variants, sources, trim and audio selection. The output can be downloaded directly, pinned to Library for Content Studio, or separately approved for a published revision's press kit.
 
-On December 5, 2026, native FFmpeg rendered a 1280 × 720 side-by-side comparison with baseline audio and a muted 720 × 1280 stacked comparison from two pinned videos. Tests decoded both layouts to check the source positions and visible labels, verified the selected audio, and rejected a source changed after drafting. Chrome at 390 CSS pixels played the saved vertical MP4. The same bytes passed through Library and the approved press kit. Live gameplay recording from browser builds and native Omarchy desktop acceptance remain open. [Render and press-kit checks](../test/content.test.mjs) · [FFmpeg video filters](https://ffmpeg.org/ffmpeg-filters.html#Video-Filters)
+On December 5, 2026, native FFmpeg rendered a 1280 × 720 side-by-side comparison with baseline audio and a muted 720 × 1280 stacked comparison from two pinned videos. Tests decoded both layouts to check the source positions and visible labels, verified the selected audio, and rejected a source changed after drafting. Chrome at 390 CSS pixels played the saved vertical MP4. The same bytes passed through Library and the approved press kit. Native Omarchy desktop acceptance remains open. [Render and press-kit checks](../test/content.test.mjs) · [FFmpeg video filters](https://ffmpeg.org/ffmpeg-filters.html#Video-Filters)
+
+### Gameplay footage
+
+The private browser player records the current tab through Chromium Region Capture and crops to the game before recording. The footage page also accepts an uploaded MP4 or WebM for a saved revision. Studio verifies and normalizes the clip to private MP4, records its source revision and pins the result to Library.
+
+On December 5, 2026, a local Windows Chrome test used real tab capture and changed the relay's state while recording. Native FFmpeg decoded the cropped game's colors before and after the action. At 390 CSS pixels a separate browser session uploaded an MP4 for a native revision and retained its audio. The recording and uploaded clip then supplied both sides of an approved comparison render. Tests cover sign-in, origin checks, project isolation, malformed and overlong clips, duplicate uploads and temporary file cleanup. Physical phone and native Omarchy desktop capture remain open. [Gameplay footage tests](../test/gameplay-footage.test.mjs) · [Chrome Region Capture](https://developer.chrome.com/docs/web-platform/region-capture)
 
 ### Local model prototype trials
 

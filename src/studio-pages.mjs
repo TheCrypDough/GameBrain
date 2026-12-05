@@ -24,6 +24,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
+import { gameplayLimits } from './gameplay-footage.mjs';
 import { modelTrialProviders } from './model-trial.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
@@ -439,6 +440,8 @@ function assetVersion(asset, version, projects, pins) {
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
+    ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
+      · ${version.gameplay_duration.toFixed(2)} s</p>` : ''}
     <dl class="asset-metadata">
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
@@ -678,7 +681,7 @@ function browserAssetEvidence(assets) {
     <br>SHA-256 <code class="preview-hash">${e(asset.sha256)}</code></li>`).join('')}</ul>`;
 }
 
-function revisionCard(revision, path) {
+function revisionCard(revision, path, canRecordGameplay) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -695,6 +698,7 @@ function revisionCard(revision, path) {
     ${revision.buildEvidence?.kind === 'portable-engine' && revision.buildEvidence.artifacts.length ?
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
+    ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
@@ -786,11 +790,39 @@ export function previewPage(project, revisionId, label, media, captions) {
     </section>${findingCaptureForm(project.id, revisionId, 'video')}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, characters }) {
+function gameplayTools(path, recording = false) {
+  const bytesMiB = gameplayLimits.bytes / (1024 * 1024);
+  return `<section class="panel gameplay-tools" data-gameplay-footage="${e(path)}"
+    data-byte-limit="${gameplayLimits.bytes}" data-recording-seconds="${gameplayLimits.recordingSeconds}">
+    <h2>Gameplay footage</h2>
+    <div class="row">${recording ? `<button class="quiet" type="button" data-record hidden>Record gameplay</button>
+      <button class="quiet" type="button" data-stop hidden>Stop recording</button><a href="${e(path)}">Saved footage</a>` : ''}
+      <label>Upload a clip<input type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-describedby="gameplay-limits"></label>
+      <button class="action" type="button" data-save disabled>Save to Library</button></div>
+    <p class="muted" id="gameplay-limits">MP4 or WebM up to ${gameplayLimits.seconds} seconds and ${bytesMiB} MiB.</p>
+    <p role="status"></p><video class="footage-preview" aria-label="Selected footage" controls playsinline preload="metadata" hidden></video>
+    <script type="module" src="/gameplay.js"></script>
+  </section>`;
+}
+
+export function gameplayPage(project, revision, clips, configured) {
+  const base = projectPath(project.id);
+  const path = `${base}/revisions/${e(revision.id)}/gameplay`;
+  return layout('Gameplay footage', `
+    <div class="hero"><a class="back" href="${base}#revision-${e(revision.id)}">← ${e(project.title)}</a>
+      <h1>Gameplay footage</h1><p>${e(revision.label)}</p></div>
+    ${configured ? gameplayTools(path) : '<p class="panel">Enable the local FFmpeg worker to save gameplay footage.</p>'}
+    ${clips.length ? `<section class="panel"><h2>Recent footage</h2><ul class="index">${clips.map(clip => `<li>
+      <a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a>
+      <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
+}
+
+export function playPage({ title, label, src, back, backLabel, build, capture, download, characters, gameplay }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${download ? `<a class="quiet" href="${e(download)}}">Download playable film ZIP</a>` : ''}</div>
+    ${gameplay ? gameplayTools(gameplay, true) : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
@@ -1020,7 +1052,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured } = {}) {
+    modelTrialConfigured, gameplayConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1048,7 +1080,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
-      ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
+      ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild))).join('')
+        : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
         <form method="post" action="${path}/web-import" enctype="multipart/form-data">

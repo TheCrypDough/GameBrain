@@ -52,15 +52,17 @@ import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
+import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, flowMediaPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
+const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const releaseActivityScript = await readFile(new URL('./release-activity.js', import.meta.url), 'utf8');
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
@@ -92,6 +94,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
+const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest))?)?$`);
@@ -172,7 +175,9 @@ function serveCaptions(response, method, captions) {
 }
 function player(response, settings) {
   const capturePolicy = settings.capture ? "; script-src 'self'; img-src blob:" : '';
-  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'${capturePolicy}`);
+  const gameplayPolicy = settings.gameplay ? "; connect-src 'self'; media-src blob:" : '';
+  if (settings.gameplay) response.setHeader('Permissions-Policy', 'display-capture=(self)');
+  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'${capturePolicy}${gameplayPolicy}`);
   response.setHeader('Referrer-Policy', settings.capture ? 'same-origin' : 'no-referrer');
   return page(response, playPage(settings));
 }
@@ -216,7 +221,7 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -314,6 +319,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
+      }
+      if (method === 'GET' && path === '/gameplay.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(gameplayScript);
       }
       if (method === 'GET' && path === '/release-activity.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -629,7 +638,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null,
-            capture: { projectId, revisionId } });
+            capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
+        }
+        const gameplayTarget = path.match(gameplayRoute);
+        if (gameplayTarget) {
+          const [, projectId, revisionId] = gameplayTarget;
+          const project = store.project(projectId);
+          const revision = store.revision(projectId, revisionId);
+          back = `/studio/projects/${projectId}#revision-${revisionId}`;
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'; media-src blob:`);
+            return page(response, gameplayPage(project, revision, store.library.gameplayFootage(projectId, revisionId), Boolean(gameplay)));
+          }
+          const reply = (result, status) => {
+            response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+            return response.end(JSON.stringify(result));
+          };
+          try {
+            if (!gameplay) throw new StudioError('Gameplay footage intake is unavailable on this host.', 409);
+            const saved = await gameplay(request, (snapshot, evidence) => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving footage.', 401);
+              return store.library.saveGameplayFootage(projectId, revisionId, snapshot, evidence);
+            });
+            return reply({ url: `/studio/library/assets/${saved.assetId}#version-${saved.versionId}` }, 201);
+          } catch (error) {
+            if (!(error instanceof StudioError)) throw error;
+            if (!request.complete) request.resume();
+            return reply({ error: error.message }, error.status);
+          }
         }
         const comparisonTarget = path.match(comparisonRoute);
         if (comparisonTarget) {
@@ -1452,7 +1488,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
               roundtableConfigured: canConveneLeads(store.missions.scope(projectId), true),
-              modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2
+              modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
+              gameplayConfigured: Boolean(gameplay)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -1677,6 +1714,9 @@ async function start() {
     ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
+  const gameplay = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createGameplayIntake({
+    scratchRoot: join(directory, 'gameplay-work'), libraryFiles
+  }) : undefined;
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
     jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
   }) : undefined;
@@ -1716,7 +1756,7 @@ async function start() {
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow,
+    workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
