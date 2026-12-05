@@ -1,0 +1,86 @@
+import { productionActions } from './dispatch-task.mjs';
+import { required } from './studio-fields.mjs';
+
+export const leadReviewSchema = `
+  CREATE TABLE mission_proposal_draft (
+    source_task_id TEXT NOT NULL REFERENCES mission_task(id),
+    option_index INTEGER NOT NULL CHECK(option_index IN (0, 1)),
+    mission_id TEXT NOT NULL UNIQUE REFERENCES mission(id),
+    PRIMARY KEY(source_task_id, option_index)
+  ) STRICT;
+  PRAGMA user_version = 14;
+`;
+
+export const leadReviewTeam = [
+  { id: 'gamebrain-ollama-producer', name: 'Producer',
+    instructions: 'Recommend a practical next milestone. Identify prerequisites, risks and the evidence that would show it worked.' },
+  { id: 'gamebrain-ollama-creative-director', name: 'Creative Director',
+    instructions: 'Protect the creative direction in the brief. Identify two distinct approaches and explain the tradeoff in the finished work.' },
+  { id: 'gamebrain-ollama-studio-lead', name: 'Main Studio Agent',
+    instructions: 'Use the owner brief and both lead reports to propose two meaningfully different next missions. Give each option a testable goal and ordered tasks using the available assignments.' }
+];
+export const creativeDirector = leadReviewTeam[1];
+export const studioLead = leadReviewTeam[2];
+
+export function canConveneLeads(scope) {
+  return scope?.actions.includes('plan') && leadReviewTeam.every(role => scope.agents.includes(role.id));
+}
+
+export function reviewAssignments(agents, scope, validateTask) {
+  const assignments = new Map();
+  for (const agent of agents) {
+    if (!scope.agents.includes(agent?.id) || typeof agent.name !== 'string' || assignments.has(agent.id)) continue;
+    const actions = productionActions.filter(action => scope.actions.includes(action)
+      && (!Array.isArray(agent.actions) || agent.actions.includes(action))
+      && validateTask({ agentId: agent.id, action }));
+    if (actions.length) assignments.set(agent.id, { number: assignments.size + 1, agentId: agent.id,
+      name: agent.name.trim().slice(0, 80) || agent.id.slice(0, 80), actions });
+  }
+  return [...assignments.values()];
+}
+
+const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
+const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
+const list = (items, minItems, maxItems) => ({ type: 'array', minItems, maxItems, items });
+
+export function leadProposalFormat(assignments) {
+  return object({
+    recommendation: { type: 'integer', enum: [1, 2] },
+    rationale: text(320),
+    options: list(object({
+      title: text(100), goal: text(380), tradeoff: text(300),
+      tasks: list(object({ assignment: { type: 'integer', enum: assignments.map(item => item.number) },
+        action: { type: 'string', enum: [...new Set(assignments.flatMap(item => item.actions))] },
+        instructions: text(320) }), 1, 3)
+    }), 2, 2)
+  });
+}
+
+export function leadProposal(assignments, answer) {
+  try {
+    const result = JSON.parse(answer);
+    if (![1, 2].includes(result.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
+    const options = result.options.map(option => {
+      if (!Array.isArray(option.tasks) || !option.tasks.length || option.tasks.length > 3) throw new Error();
+      return {
+        title: required(option.title, 'Proposed title', 100), goal: required(option.goal, 'Proposed goal', 380),
+        tradeoff: required(option.tradeoff, 'Tradeoff', 300),
+        tasks: option.tasks.map(task => {
+          const assignment = assignments.find(item => item.number === task.assignment && item.actions.includes(task.action));
+          if (!assignment) throw new Error();
+          return { specialist: assignment.name, agentId: assignment.agentId, action: task.action,
+            instructions: required(task.instructions, 'Proposed task instructions', 320) };
+        })
+      };
+    });
+    if (options[0].title.toLowerCase() === options[1].title.toLowerCase()) throw new Error();
+    const rationale = required(result.rationale, 'Recommendation', 320);
+    const recommended = options[result.recommendation - 1];
+    const alternative = options.find(option => option !== recommended);
+    return { status: 'completed',
+      answer: `I recommend ${recommended.title}. ${rationale}\n\nAlso considered ${alternative.title}.`,
+      data: { leadProposal: { recommendation: result.recommendation, rationale, options } } };
+  } catch {
+    throw new Error('The Main Studio Agent did not return two valid mission options with eligible assignments. Start a new lead review to try again.');
+  }
+}

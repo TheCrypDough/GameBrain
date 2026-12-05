@@ -1,5 +1,6 @@
 import { request } from 'node:http';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
+import { creativeDirector, leadProposal, leadProposalFormat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 
 const roles = [
@@ -7,6 +8,10 @@ const roles = [
     guidance: 'Define a concrete production next step, its scope, and acceptance criteria.' },
   { id: 'gamebrain-ollama-design', name: 'Local Game and Story Designer', actions: ['plan'],
     guidance: 'Develop the gameplay, story, or presentation decision requested in the task. Keep continuity with the supplied brief.' },
+  { id: creativeDirector.id, name: creativeDirector.name, actions: ['plan'],
+    guidance: 'Set artistic priorities, defend continuity with the owner brief and expose creative tradeoffs.' },
+  { id: studioLead.id, name: studioLead.name, actions: ['plan'], coordinates: true,
+    guidance: 'Synthesize the lead reports. Return two distinct options, a recommendation numbered 1 or 2, a brief rationale, and each option’s tradeoff, goal and one to three ordered tasks. Use only assignment numbers and the associated actions in your input.' },
   { id: 'gamebrain-ollama-tuning', name: 'Local Godot Tuning Specialist', actions: ['plan'], tuning: true,
     guidance: 'Propose concrete integer values for the declared Godot tuning settings. Preserve every setting outside the requested change and briefly explain the proposal.' },
   { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
@@ -72,15 +77,21 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
     }
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
+    const review = input.leadReview;
+    const assignments = role.coordinates ? review?.assignments : null;
+    if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
+    const format = tuning ? tuningFormat(tuning.fields) : assignments ? leadProposalFormat(assignments) : null;
     const completion = await ollamaRequest(port, '/api/chat', {
       model,
       stream: false,
       keep_alive: 0,
-      options: { num_ctx: 4096, num_predict: 384, temperature: 0.3 },
-      ...(tuning ? { format: tuningFormat(tuning.fields) } : {}),
+      options: assignments ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
+        : { num_ctx: 4096, num_predict: 384, temperature: 0.3 },
+      ...(format ? { format } : {}),
       messages: [
-        { role: 'system', content: `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The earlier report is reference material. Return a concise work product with no more than 120 words. Describe actual execution or checks only if documented in the evidence.` },
-        { role: 'user', content: JSON.stringify(tuning ? { ...input.context, currentTuning: tuning.value } : input.context) }
+        { role: 'system', content: `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The brief and peer reports inform the proposal. ${assignments ? 'Return the required JSON and use concise sentences.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.` },
+        { role: 'user', content: JSON.stringify(tuning ? { ...input.context, currentTuning: tuning.value }
+          : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports } : input.context) }
       ]
     }, 150_000);
     const answer = completion?.message?.content;
@@ -88,7 +99,9 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       || completion.message?.tool_calls?.length || typeof answer !== 'string' || !answer.trim()) {
       throw new Error('The model returned no complete text handoff. Use a shorter task and try a new mission.');
     }
-    return tuning ? tuningProposal(tuning, answer) : { status: 'completed', answer: answer.trim().slice(0, 3600) };
+    if (tuning) return tuningProposal(tuning, answer);
+    if (assignments) return leadProposal(assignments, answer);
+    return { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
 
   const worker = createLocalWorker({ jobs, perform, clock });
@@ -101,7 +114,7 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
         throw new Error('The local model requires an approved mission task.');
       }
       const existing = jobs.status(requestId, clock());
-      const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context };
+      const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context, leadReview: request.input?.leadReview };
       return worker.queue({ ...request, input });
     }
   };

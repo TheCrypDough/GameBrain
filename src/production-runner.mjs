@@ -1,6 +1,7 @@
 import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
+import { studioLead } from './lead-review.mjs';
 import { ollamaSpecialists } from './ollama-runner.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -25,6 +26,9 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' && (!input?.cutId || !input.clips?.length)) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
+    }
+    if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
+      throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
     return entry.runner;
   }
