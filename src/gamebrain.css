@@ -74,6 +74,15 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }
 .prose { white-space: pre-wrap; }
 .artifact-list li, .revision details code { overflow-wrap: anywhere; }
+#canvas { margin-bottom: 24px; }
+.canvas-team, .conversation-composer { margin-top: 14px; }
+.conversation-posts, .canvas-missions { list-style: none; padding: 0; margin: 13px 0; }
+.conversation-posts { max-height: min(66vh, 700px); overflow-y: auto; overflow-wrap: anywhere; }
+.conversation-posts li, .canvas-missions li { border-top: 1px solid var(--rule); padding: 11px 0; }
+.conversation-posts time { color: var(--muted); font: .78rem var(--mono); }
+.conversation-posts li:target { border-color: var(--accent); }
+.conversation-posts p, .canvas-missions p { margin: 5px 0; }
+.canvas-side p { overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 .notice { padding: 9px 12px; border-left: 2px solid var(--accent); color: var(--accent); }

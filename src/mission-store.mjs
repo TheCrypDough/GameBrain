@@ -74,7 +74,7 @@ const findTask = job => `
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
 
-export function createMissionStore(db, write, requireProject) {
+export function createMissionStore(db, write, requireProject, projectBrief) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -131,10 +131,11 @@ export function createMissionStore(db, write, requireProject) {
     },
     create(projectId, input) {
       requireProject(projectId);
+      const brief = input.briefId ? projectBrief(projectId, input.briefId) : null;
       const id = randomUUID();
       db.prepare(`
-        INSERT INTO mission (id, project_id, title, goal, state, created_at) VALUES (?, ?, ?, ?, 'draft', ?)
-      `).run(id, projectId, required(input.title, 'Mission title', 120), required(input.goal, 'Goal and acceptance criteria', 1800), now());
+        INSERT INTO mission (id, project_id, title, goal, state, created_at, brief_id) VALUES (?, ?, ?, ?, 'draft', ?, ?)
+      `).run(id, projectId, required(input.title, 'Mission title', 120), required(input.goal, 'Goal and acceptance criteria', 1800), now(), brief?.id ?? null);
       return id;
     },
     list(projectId) {
@@ -151,6 +152,7 @@ export function createMissionStore(db, write, requireProject) {
       const steps = tasks(missionId);
       const active = scope(projectId);
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+        brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },

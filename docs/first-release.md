@@ -6,6 +6,8 @@ GameBrain has one public discovery site for games, films and other content. A re
 
 ## Studio and integrations
 
+On 2026-12-05, an owner brief entered in the desktop browser became a mission draft, and the original post remained visible on the draft. The project's Canvas also displayed the draft at 375 pixels without horizontal overflow. The automated Studio suite passed on Windows and in the official x86-64 Arch Linux container with Node.js 24.22.3. The suite covers SQLite, mission forms, authorization and fixture handoffs. A native Omarchy 4.6 desktop run and live engine and provider integration remain to be verified. [Omarchy development tools](https://omarchy.org/manual/development-tools/)
+
 | Surface | Required evidence | Current evidence |
 | --- | --- | --- |
 | Unreal | Connect to an identified project and supported editor version. Make a scoped scene or gameplay change, run a test, produce a package and capture proof. | Read-only detection of `.uproject` and its association field verified with a fixture. Live editor, package and capture pending. [Epic build operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine) |

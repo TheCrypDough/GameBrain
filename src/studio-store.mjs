@@ -85,6 +85,21 @@ const buildEvidenceSchema = `
   PRAGMA user_version = 3;
 `;
 
+const canvasSchema = `
+  CREATE TABLE project_brief (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX project_brief_timeline ON project_brief(project_id, created_at);
+  ALTER TABLE mission ADD COLUMN brief_id TEXT REFERENCES project_brief(id);
+  PRAGMA user_version = 4;
+`;
+
+export const briefLimit = 1800;
+const conversationPageSize = 30;
+const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
 export function openStudio(filename) {
@@ -106,10 +121,11 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 3) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 4) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
+      if (version <= 3) db.exec(canvasSchema);
     });
   } catch (error) {
     db.close();
@@ -128,10 +144,17 @@ export function openStudio(filename) {
     return value;
   }
 
-  const missions = createMissionStore(db, write, project);
+  function projectBrief(projectId, id) {
+    const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
+    if (!brief) throw new StudioError('Brief not found in this project.', 404);
+    return brief;
+  }
+
+  const missions = createMissionStore(db, write, project, projectBrief);
   return {
     missions,
     project,
+    projectBrief,
     close: () => db.close(),
     createProject(input) {
       const id = randomUUID();
@@ -145,6 +168,37 @@ export function openStudio(filename) {
         SELECT p.*, l.release_id FROM project p LEFT JOIN listing l ON l.project_id = p.id
         ORDER BY created_at DESC, p.id
       `).all();
+    },
+    postBrief(projectId, { id, brief }) {
+      const body = required(brief, 'Project brief', briefLimit);
+      if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
+      return write(() => {
+        project(projectId);
+        const result = db.prepare(`
+          INSERT INTO project_brief VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
+        `).run(id, projectId, body, now());
+        if (!result.changes && projectBrief(projectId, id).body !== body) {
+          throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
+        }
+        return id;
+      });
+    },
+    conversation(projectId, page = 1) {
+      const offset = (page - 1) * conversationPageSize;
+      if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) {
+        throw new StudioError('Choose a valid conversation page.');
+      }
+      const posts = db.prepare(`
+        SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title
+        FROM project_brief WHERE project_id = ?
+        UNION ALL
+        SELECT t.id, r.answer, strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'),
+          'handoff', t.specialist, m.id, m.title
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
+        WHERE m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
+        ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+      `).all(projectId, projectId, conversationPageSize + 1, offset);
+      return { page, recent: posts.slice(0, conversationPageSize).reverse(), hasOlder: posts.length > conversationPageSize };
     },
     projectDetails(id) {
       return {

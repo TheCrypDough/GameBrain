@@ -18,7 +18,11 @@ The studio, evidence and release workflow should be usable with projects from an
 
 Run `npm start` from the repo with Node.js 24 or later. Open the printed local address and select **Studio**. Paste the access key printed in the terminal to open the single-operator workspace. Set `GAMEBRAIN_STUDIO_KEY` to a secret of 20–256 characters to supply your own key. Project data is saved in `.gamebrain/studio.sqlite`. Set `GAMEBRAIN_DATA_DIR` to use a different folder.
 
+On Omarchy, use the native Linux Node.js runtime and the same launch command. You can also start Studio directly with `node src/studio-server.mjs`. Use an absolute `GAMEBRAIN_DATA_DIR` outside the checkout if you want to retain the SQLite database across checkouts. Omarchy 4.6 is the target for desktop and host acceptance. Build and rendering jobs use the toolchain available on the worker assigned to the mission. [Omarchy development tools](https://omarchy.org/manual/development-tools/)
+
 Create a project, add an identified revision with a destination URL, record its review, and use **Publish** to add the accepted revision to Discover. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.
+
+Open a project to work on its **Canvas**. Post a brief or direction in the project conversation, then choose **Draft a mission from this brief** to carry it into the goal and acceptance criteria. The original post stays linked to the draft. Authorize missions through the existing execution controls. Completed handoff reports appear in the conversation alongside the owner’s posts, and Canvas shows the current mission progress and latest revision.
 
 Open **Missions** in a project to set its execution scope and create a draft. Use **Check opted-in OpenBot agents** to find IDs. Configure dedicated agents with workspace-limited permissions in OpenBot before adding those IDs to the scope. Queue an approved mission in **Mission approval** mode or mark it ready with **Scoped YOLO**. Tasks run in order and pass a completed specialist's report to the next task. Different missions can run concurrently with distinct agents and separate workspace directories.
 

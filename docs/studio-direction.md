@@ -18,7 +18,7 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 
 ## Where the studio runs and releases
 
-- The founder's Windows workstation is the intended first studio host. A phone and primary laptop should be able to resume the same project over the network, with another laptop available as a future client or worker. A hosted studio remains a supported direction alongside the personal host. Verify private mobile use, cross-device state and build-host capabilities before changing network exposure.
+- Native Omarchy is the intended home for the entire GameBrain platform. Design for a Linux Studio host running project state, agent orchestration, the library, previews and supported editors and render tools. Use Omarchy 4.6 as the target for the next host acceptance run. A phone and laptop should be able to resume the same project over a private network, with other computers available as clients or build workers. Windows remains a supported development and build environment, and a hosted studio remains a supported direction. [Omarchy 4.6](https://omarchy.org/news/2026/12/omarchy-4-6/)
 - GameBrain has one discovery site for games, films and other releases, with platform-specific play, watch, store or download destinations. Creators can export and share their work to people, social channels and distribution platforms.
 - Marketing is a department from day one. Its agents work on audience research, positioning, campaign plans, trailers and Shorts, social and store materials, launch execution within scope, audience feedback, performance and iteration. The founder's ambition of a billion views or sales sets the scale of the vision. Track actual results against the project's goals.
 

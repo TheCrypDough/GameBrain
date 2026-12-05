@@ -15,10 +15,10 @@ const roster = await readFile(new URL('../docs/specialist-roster.md', import.met
 const departments = roster.split('| Department lead |')[1].split('| Specialist |')[0].split('\n')
   .filter(line => line.startsWith('| ') && !line.startsWith('| ---'))
   .map(line => line.split('|').slice(1, 3).map(value => value.trim()))
-  .map(([lead, specialists]) => ({ lead, specialists }));
+  .map(([lead, specialists]) => ({ lead, specialists, roles: specialists.replace(/\.$/u, '').split(', ') }));
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions)(?:/(${uuid})/(review|publish))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation)(?:/(${uuid})/(review|publish))?)?$`);
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -150,7 +150,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               discovered = Array.isArray(agents) ? agents.filter(agent =>
                 typeof agent?.id === 'string' && typeof agent.name === 'string') : [];
             }
-            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered));
+            const briefId = url.searchParams.get('brief');
+            const brief = briefId ? store.projectBrief(projectId, briefId) : null;
+            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief));
           }
           if (method === 'GET' && missionId && !operation) {
             return page(response, missionPage(project, missions.details(projectId, missionId), missions.scope(projectId), departments));
@@ -186,7 +188,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
           back = `/studio/projects/${projectId}`;
-          if (method === 'GET' && !resource) return page(response, projectPage(store.projectDetails(projectId), store.missions.list(projectId)));
+          if (method === 'GET' && !resource) {
+            const details = store.projectDetails(projectId);
+            const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
+            return page(response, projectPage(details, store.missions.list(projectId), conversation, departments));
+          }
+          if (method === 'POST' && resource === 'conversation' && !revisionId) {
+            const id = store.postBrief(projectId, await formData(request));
+            return redirect(response, `${back}#brief-${id}`);
+          }
           if (method === 'POST' && resource === 'withdraw' && !revisionId) {
             const { releaseId = '' } = await formData(request);
             store.withdraw(projectId, releaseId);
