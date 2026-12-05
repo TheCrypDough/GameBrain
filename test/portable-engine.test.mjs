@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { appendFile, cp, mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, realpath, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createPortableEngineRunner, readPortableTools } from '../src/portable-engine.mjs';
+import { createPortableEngineRunner, readPortableTools, verifyPortableResult } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createSteamInstallCheck } from '../src/steam-install.mjs';
+import { managedJobOutput } from '../src/studio-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -22,7 +23,8 @@ const marker = 'Signal Garden: the relay route passed.';
 async function exercise(t, live) {
   const temp = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-portable-test-')));
   const workspace = join(temp, 'project');
-  const outputRoot = join(temp, 'packages');
+  const state = join(temp, 'original-studio');
+  const outputRoot = join(state, 'portable-packages');
   const probe = { tool: 'node', args: ['--version'], line: process.version };
   const engine = live ? 'LÖVE' : 'Fixture engine';
   const artifactPath = live ? 'signal-garden.love' : 'fixture.bin';
@@ -45,14 +47,15 @@ async function exercise(t, live) {
   }
   const tools = readPortableTools(JSON.stringify(live ? { love, python } : { node: process.execPath }));
   assert.throws(() => readPortableTools('{"engine":"not-an-absolute-path"}'), /absolute executable paths/u);
-  const store = openStudio(':memory:');
+  await mkdir(state);
+  let store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
   let clock = Date.now();
   const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, tools, clock: () => clock });
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'portable-engine-fixture-local-key';
   const steamapps = join(temp, 'steamapps');
-  const server = createStudioServer({ store, runner, accessKey: key, steamInstall: createSteamInstallCheck({ steamapps }) });
+  let server = createStudioServer({ store, runner, accessKey: key, steamInstall: createSteamInstallCheck({ steamapps }) });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -64,7 +67,7 @@ async function exercise(t, live) {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const origin = 'http://127.0.0.1:' + server.address().port;
+  let origin = 'http://127.0.0.1:' + server.address().port;
   let cookie;
   const send = (path, fields, auth = true) => fetch(origin + path, { redirect: 'manual',
     headers: { Origin: origin, ...(auth && cookie && { Cookie: cookie }) }, ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
@@ -150,7 +153,7 @@ async function exercise(t, live) {
   assert.equal(checked.evidence.inputs.count, live ? 3 : 2);
   assert.deepEqual(build.evidence.artifacts.map(file => file.path), [artifactPath]);
   assert.equal(await readdir(outputRoot).then(files => files.length), 1);
-  const artifact = join(build.output_directory, artifactPath);
+  let artifact = join(build.output_directory, artifactPath);
   const bytes = await readFile(artifact);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), build.evidence.artifacts[0].sha256);
   if (live) assert.equal(bytes.readUInt32LE(0), 0x04034b50);
@@ -211,6 +214,25 @@ async function exercise(t, live) {
   const published = await send(publicUrl, undefined, false);
   assert.equal(published.status, 200);
   assert.deepEqual(Buffer.from(await published.arrayBuffer()), archiveBytes);
+  if (!live) {
+    await browser?.close();
+    browser = undefined;
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    const relocated = join(temp, 'relocated-studio');
+    await rename(state, relocated);
+    store = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
+    server = createStudioServer({ store, accessKey: key });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = 'http://127.0.0.1:' + server.address().port;
+    assert.equal((await send(ownerPackage)).status, 401);
+    cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+    assert.deepEqual(store.portableEngines.get(project, build.id).evidence, build.evidence);
+    assert.deepEqual(Buffer.from(await (await send(ownerPackage)).arrayBuffer()), archiveBytes);
+    assert.deepEqual(Buffer.from(await (await send(publicUrl, undefined, false)).arrayBuffer()), archiveBytes);
+    artifact = join(relocated, 'portable-packages', build.id, 'build', artifactPath);
+  }
   await appendFile(artifact, 'changed after publication');
   assert.equal((await send(publicUrl, undefined, false)).status, 409);
   await writeFile(artifact, bytes);
@@ -219,6 +241,31 @@ async function exercise(t, live) {
 }
 
 test('a portable pipeline ties framework commands and immutable packages to reviewed releases', { timeout: 90_000 }, t => exercise(t, false));
+
+test('a Windows package saved under an old state path can be verified from the Linux state directory', {
+  skip: process.platform !== 'linux' && 'Checks Windows package metadata on a Linux filesystem.'
+}, async t => {
+  const state = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-restored-package-')));
+  t.after(() => rm(state, { recursive: true, force: true }));
+  const id = 'c'.repeat(64);
+  const output = join(state, 'portable-packages', id, 'build');
+  const path = join(output, 'player.exe');
+  const bytes = Buffer.from('fixture Windows player');
+  await mkdir(output, { recursive: true });
+  await writeFile(path, bytes);
+  await chmod(path, 0o755);
+  const evidence = { platform: 'windows', artifacts: [{ path: 'player.exe', bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'), executable: false }] };
+  const job = { id, evidence, output_directory: ['C:', 'Studio Backup', 'portable-packages', id, 'build'].join('\\') };
+  const restored = managedJobOutput(job, state, 'portable-packages', 'build');
+  assert.equal(restored.output_directory, output);
+  await verifyPortableResult(restored);
+  const linuxEvidence = { ...evidence, platform: 'linux' };
+  await assert.rejects(verifyPortableResult({ ...restored, evidence: linuxEvidence }), /Restore the reviewed package/u);
+  await appendFile(path, 'changed');
+  await assert.rejects(verifyPortableResult(restored), /Restore the reviewed package/u);
+});
+
 test('native LÖVE and Python build a reviewed package through the engine-neutral workflow', {
   skip: (!love || !python) && 'Set GAMEBRAIN_TEST_LOVE and GAMEBRAIN_TEST_PYTHON to native executable paths.', timeout: 90_000
 }, t => exercise(t, true));

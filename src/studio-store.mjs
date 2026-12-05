@@ -161,7 +161,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export function openStudio(filename, { spotlightClock = Date.now } = {}) {
+export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA busy_timeout = 3000');
 
@@ -290,7 +290,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
-    godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
+    godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db, stateDirectory) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
@@ -307,8 +307,8 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     content,
     playableFilms,
     npcCards,
-    portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db) },
-    editorTests: createEditorTestStore(db),
+    portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db, stateDirectory) },
+    editorTests: createEditorTestStore(db, stateDirectory),
     library,
     marketing: createMarketingStore(db, write, project, revision),
     project,
