@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { verifyCaptions } from './captions.mjs';
+import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -16,10 +17,10 @@ export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFm
 
 export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
-  const run = (binary, args, deadline) => execute(binary, args, {
-    timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true
+  const run = (binary, args, deadline, options) => execute(binary, args, {
+    timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true, ...options
   });
-  const ffmpeg = args => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout);
+  const ffmpeg = (args, options) => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout, options);
 
   async function mixAudio(joined, final, scratch, narration, cues) {
     const inputs = ['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined];
@@ -71,6 +72,9 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   }
 
   async function render(job) {
+    if (job.input.comparisonVideo) {
+      return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
+    }
     const { title, format, clips, narration, audioCues = [], captions } = job.input;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
@@ -142,13 +146,19 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     }
   }
 
+  async function ready() {
+    const [encoders] = await Promise.all([
+      run(executable, ['-encoders'], 5000), run(probe, ['-version'], 5000)
+    ]);
+    return /\blibx264\b/u.test(encoders.stdout) && /\baac\b/u.test(encoders.stdout);
+  }
+
   return {
     ...createLocalWorker({ jobs, perform: render }),
-    async ready() {
-      const [encoders] = await Promise.all([
-        run(executable, ['-encoders'], 5000), run(probe, ['-version'], 5000)
-      ]);
-      return /\blibx264\b/u.test(encoders.stdout) && /\baac\b/u.test(encoders.stdout);
+    ready,
+    async comparisonReady() {
+      const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);
+      return available && ['drawtext', 'hstack', 'vstack'].every(filter => stdout.includes(' ' + filter + ' '));
     }
   };
 }

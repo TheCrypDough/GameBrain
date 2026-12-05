@@ -67,6 +67,7 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .comparison-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 18px 0; }
 .comparison-version .web-player { height: clamp(300px, 45vh, 440px); }
 .comparison-version .row, .comparison-verdict form { margin-top: 12px; }
+.comparison-export .review-video { margin: 12px 0; }
 .panel { background: var(--panel); border: 1px solid var(--rule); padding: clamp(16px, 3.3vw, 27px); min-width: 0; }
 .panel + .panel, .feedback, #organization { margin-top: 18px; }
 .spotlight-feature { margin-bottom: 18px; }

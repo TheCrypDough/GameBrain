@@ -639,11 +639,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Render for the local FFmpeg worker in this project’s mission scope.', 409);
         }
         const draft = create(projectId, { title: `Render ${recipe.title}`,
-          goal: recipe.audioCues?.length ? 'Mix the selected clips and pinned audio sources into a verified private MP4.'
+          goal: recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
+            : recipe.audioCues?.length ? 'Mix the selected clips and pinned audio sources into a verified private MP4.'
             : recipe.narration ? 'Assemble the selected clips and pinned narration into a verified private MP4.'
             : 'Assemble the selected video clips into a verified private MP4 preview.' });
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
-          instructions: 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
+          instructions: recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
+            : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace });
         return draft;
       });
