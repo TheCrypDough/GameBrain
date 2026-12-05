@@ -3,7 +3,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
-import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -21,7 +21,7 @@ import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, coun
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
-import { findingLimits, retestResults } from './workbench-store.mjs';
+import { browserRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -685,7 +685,8 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
         </select></label><button class="quiet">Filter</button></form>` : ''}
       ${rows.length ? `<ul class="index">${rows.map(row => `<li class="device-row"><div>
         <a href="${path}/${e(row.id)}">${e(row.title)}</a><p class="muted">${e(row.revision_label)}</p></div>
-        <span class="type">${e(retestResults[row.last_result] ?? 'Awaiting retest')}</span></li>`).join('')}</ul>`
+        <span class="type">${e(row.last_result?.startsWith('browser-') ? browserRetestResults[row.last_result.slice(8)]
+          : retestResults[row.last_result] ?? 'Awaiting retest')}</span></li>`).join('')}</ul>`
         : '<p class="muted">No findings on these revisions.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Workbench pages">
         ${page > 1 ? `<a href="${pageUrl(page - 1)}">Newer findings</a>` : ''}
@@ -697,7 +698,13 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
     </div></div>`, 'studio');
 }
 
-export function findingPage(project, { item, missions, retests, candidates }, scope, groups) {
+function browserReportLink(base, revisionId, reportId) {
+  const query = new URLSearchParams({ revision: revisionId, report: reportId });
+  return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
+}
+
+export function findingPage(project, { item, missions, retests, candidates, baseline }, scope, groups,
+  { browserRevisions, browserQaConfigured }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -708,6 +715,7 @@ export function findingPage(project, { item, missions, retests, candidates }, sc
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
       <div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
+      ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
       <div class="review"><h2>Follow-up missions</h2>
         ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
           <a href="${base}/missions/${e(mission.id)}">${e(mission.title)}</a>
@@ -724,20 +732,23 @@ export function findingPage(project, { item, missions, retests, candidates }, sc
         : `<p><a href="${base}/missions?agents=1#scope">Configure mission scope</a></p>`}
     </section></div>
     <section class="panel feedback" id="retests"><h2>Retests</h2>
+      ${baseline && browserQaConfigured && browserRevisions.length
+        && scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') ? `
+        <form method="post" action="${path}/browser-retest">
+          <label>Browser revision<select name="revisionId">${options(Object.fromEntries(browserRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
+          <p>Replay the original steps using ${e(browserQaProfiles[baseline.profile])}.</p>
+          <button class="action">Draft browser retest</button></form>` : ''}
       ${candidates.length ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
-        <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p></div>
-        <span class="type">${e(retestResults[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
+        <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
+        ${retest.report_id ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>` : ''}</div>
+        <span class="type">${e((retest.report_id ? browserRetestResults : retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
       ${candidates.length ? `<form method="post" action="${path}/retest">
         <label>Retested revision<select name="revisionId">${options(Object.fromEntries(candidates.map(candidate => [candidate.id, candidate.label])))}</select></label>
         <label>Result<select name="result">${options(retestResults, 'failed')}</select></label>
         ${area('notes', 'Retest observations', 1400)}<button class="quiet">Record retest</button></form>`
         : `<p><a href="${base}#revisions">Add a later revision</a> before recording a retest.</p>`}
     </section>`, 'studio');
-}
-
-function browserQaStep(step) {
-  return `${step.operation} ${step.selector}${step.value === undefined ? '' : ` | ${step.value}`}`;
 }
 
 export function browserQaPage(project, { candidates, selected, finding, reports, configured, scope }) {
@@ -752,12 +763,15 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
     ${selected ? `<div class="detail-grid studio-grid"><section class="panel"><h2>Saved revision</h2>
       <form method="get" action="${path}">${findingField}<label>Revision<select name="revision">${options(Object.fromEntries(candidates.map(item => [item.id, item.label])), selected.id)}</select></label>
       <button class="quiet">Open revision checks</button></form>
-      ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision">
+      ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
         <h4>QA ${e(report.outcome)} · ${report.passed} of ${report.total} steps</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
         <details><summary>Final frame</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
-        <a href="${base}/missions/${e(report.mission_id)}">Open mission</a></li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
+        <div class="row"><a href="${base}/missions/${e(report.mission_id)}">Open mission</a>
+          ${report.finding_id ? `<a href="${base}/workbench/${e(report.finding_id)}">Open finding</a>` : report.outcome === 'failed' ?
+            `<form method="post" action="${path}/${e(report.id)}/finding"><button class="quiet">Save as Workbench finding</button></form>` : ''}</div>
+      </li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
       ${canPlan ? `<form method="post" action="${path}">
         <input type="hidden" name="intent" value="plan"><input type="hidden" name="revisionId" value="${e(selected.id)}">
@@ -1767,6 +1781,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       <p>Build SHA-256 <code class="preview-hash">${e(edit.browserQa.manifestSha256)}</code></p>
+      ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
       ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
