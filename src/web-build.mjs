@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, opendir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, opendir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 import { byteRange, saveSnapshot } from './private-media.mjs';
+import { receiveWebUpload, zipWebFiles } from './web-upload.mjs';
 
 const limit = 512 * 1024 * 1024;
 const maxEntries = 2048;
@@ -22,6 +23,8 @@ const types = new Map(Object.entries({
 }));
 const buildId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const segment = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$/u;
+const validSegment = part => segment.test(part) && !part.endsWith('.');
+const validZipSegment = part => validSegment(part) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(part);
 const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 
 export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
@@ -90,6 +93,7 @@ function assetPolicy(origin, prefix) {
 export function createWebBuilds({ sourceDirectory, storageDirectory }) {
   if (sourceDirectory !== undefined && !isAbsolute(sourceDirectory)) throw new Error('Set GAMEBRAIN_WEB_SOURCE_DIR to an absolute path.');
   const verified = new Map();
+  let uploading = false;
 
   async function verifyAsset(handle, info, asset, key) {
     if (info.size !== asset.bytes) throw new StudioError('The saved web build file changed.', 409);
@@ -143,7 +147,7 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
       let bytes = 0;
       await populate(storage, async (path, copy) => {
         const parts = path.split('/');
-        if (parts.length > 24 || !parts.every(part => segment.test(part) && !part.endsWith('.')) || !mime(path)) {
+        if (parts.length > 24 || !parts.every(validSegment) || !mime(path)) {
           throw new StudioError('Unsupported web build file ' + path + '.');
         }
         const copied = await copy(join(target, ...parts), limit - bytes);
@@ -178,6 +182,48 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     });
   }
 
+  async function upload(request, save) {
+    if (uploading) throw new StudioError('Another browser export is uploading. Try again after it finishes.', 409);
+    uploading = true;
+    let scratch;
+    try {
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      scratch = await mkdtemp(join(storageDirectory, '.upload-'));
+      const { path, extension, fields } = await receiveWebUpload(request, scratch, limit);
+      return await retain(build => save(fields, build), async (_storage, add) => {
+        if (extension === '.html') {
+          await add(topPage, (output, available) => copyFile(path, output, available));
+          return;
+        }
+        const validArchivePath = parts => parts.length <= 25 && parts.join('/').length <= 1024 && parts.every(validZipSegment);
+        for await (const file of zipWebFiles(path, maxEntries, validArchivePath)) {
+          await add(file.path, async (output, available) => {
+            if (file.size > available) throw new StudioError('Web builds can contain up to 512 MiB of files.', 413);
+            await mkdir(dirname(output), { recursive: true, mode: 0o700 });
+            const sink = await open(output, 'wx', 0o600);
+            const hash = createHash('sha256');
+            async function* chunks() {
+              for await (const chunk of file.chunks()) {
+                hash.update(chunk);
+                yield chunk;
+              }
+            }
+            try {
+              await sink.writeFile(chunks());
+              await sink.sync();
+            } finally {
+              await sink.close();
+            }
+            return { bytes: file.size, sha256: hash.digest('hex') };
+          });
+        }
+      });
+    } finally {
+      try { if (scratch) await rm(scratch, { recursive: true, force: true }); }
+      finally { uploading = false; }
+    }
+  }
+
   return {
     canImport: sourceDirectory !== undefined,
     async verify(build) {
@@ -188,6 +234,7 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
       }
     },
     async attach(value, save) { return snapshot(await sourceFolder(value), save); },
+    upload,
     snapshot,
     async assemble(entries, save) {
       if (entries.length > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
