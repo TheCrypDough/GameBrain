@@ -6,7 +6,8 @@ import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
-import { sourceReviewLimits } from './source-review.mjs';
+import { sourceReviewLimits } from './source-files.mjs';
+import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
 import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
@@ -459,6 +460,8 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
         <p class="muted">Select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
         ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
+        <fieldset class="scope-actions"><legend>Optional follow-up</legend>
+          <label><input type="checkbox" name="proposeChange" value="yes"> Propose one edit to the selected file</label></fieldset>
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
@@ -907,9 +910,21 @@ function councilEvidence(packet) {
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul></details>`;
 }
 
-function taskCard(task, mission, path) {
+function sourceReplacement(change) {
+  return `<div class="review"><h4>Exact source replacement</h4>
+    <p><code>${e(change.file.path)}</code> · Line ${e(change.line)}</p>
+    <details><summary>File digests</summary><p>Current <code class="preview-hash">${e(change.file.sha256)}</code></p>
+      <p>Proposed <code class="preview-hash">${e(change.resultHash)}</code></p></details>
+    <h5>Original</h5><pre class="source-snippet"><code>${e(change.before)}</code></pre>
+    <h5>Replacement</h5>${change.after ? `<pre class="source-snippet"><code>${e(change.after)}</code></pre>` : '<p>Remove the original text.</p>'}
+    <p class="prose">Suggested playtest · ${e(change.check)}</p></div>`;
+}
+
+function taskCard(task, mission, path, scope) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
+  const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
+  const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
   return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
@@ -929,7 +944,13 @@ function taskCard(task, mission, path) {
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
       <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
         <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
-      <p>Codex will read these exact file versions through the local model and return a report.</p></div>` : ''}
+      <p>${edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
+        : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
+    ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
+      ${allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
+        : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
+    ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
+      <p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -976,7 +997,7 @@ export function missionPage(project, mission, scope, groups) {
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
-      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
+      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>

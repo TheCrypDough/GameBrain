@@ -7,15 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { openCodexStdio } from '../src/openbot-source/codex-stdio.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const fakeModel = 'editor-fixture:7b';
 const source = 'func next_channel(current: int) -> int:\n\treturn (current + 1) % 4\n';
+const browserSource = 'export const nextChannel = current => (current + 1) % 4;\n';
 const secret = 'UNSELECTED_SOURCE_FIXTURE';
 const sourceHash = createHash('sha256').update(source).digest('hex');
 const nativeModel = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
@@ -43,8 +46,13 @@ const appServer = `
       assert.equal(params.threadId, threadId);
       assert.equal(params.input.length, 1);
       const review = JSON.parse(params.input[0].text);
-      assert.equal(review.question, 'What happens after channel three?');
-      assert.deepEqual(review.files, [{ path: 'scenes/controls.gd', source: ${JSON.stringify(source)} }]);
+      if (review.proposeChange) {
+        assert.match(review.question, /five channels/);
+        assert.deepEqual(review.files, [{ path: 'scenes/controls.mjs', source: ${JSON.stringify(browserSource)} }]);
+      } else {
+        assert.equal(review.question, 'What happens after channel three?');
+        assert.deepEqual(review.files, [{ path: 'scenes/controls.gd', source: ${JSON.stringify(source)} }]);
+      }
       assert.equal(review.finding.title, 'The channel wraps');
       assert.ok(!line.includes('${secret}'));
       const request = { model, tools: [{ type: 'function', name: 'sample_tool' }],
@@ -64,7 +72,10 @@ const appServer = `
       if (scenario === 'tool') {
         send({ method: 'item/started', params: { threadId, turnId, item: { type: 'commandExecution' } } });
       }
-      send({ method: 'item/completed', params: { threadId, turnId, item: { type: 'agentMessage', text: 'Channel 3 wraps to 0. Verify with a later build.' } } });
+      const text = review.proposeChange ? JSON.stringify({ summary: 'Cycle through five channels.', before: '% 4',
+        after: scenario === 'invalid-syntax' ? '% )' : '% 5', check: 'Confirm channel 4 wraps to 0.' })
+        : 'Channel 3 wraps to 0. Verify with a later build.';
+      send({ method: 'item/completed', params: { threadId, turnId, item: { type: 'agentMessage', text } } });
       send({ method: 'turn/completed', params: { threadId, turn: { id: scenario === 'mismatch' ? 'other-turn' : turnId, status: 'completed' } } });
     } else assert.fail('Unexpected request');
   }
@@ -74,6 +85,7 @@ async function exercise(t, live) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-source-review-')));
   const workspace = join(root, 'project');
   const scene = join(workspace, 'scenes', 'controls.gd');
+  const browserFile = join(workspace, 'scenes', 'controls.mjs');
   const outside = join(root, 'outside');
   const scratchRoot = join(root, 'review-work');
   const model = live ? nativeModel : fakeModel;
@@ -101,7 +113,7 @@ async function exercise(t, live) {
         assert.deepEqual(packet.tools ?? [], []);
         assert.equal(packet.input.length, 1);
         const content = JSON.stringify(packet.input);
-        assert.ok(content.includes('scenes/controls.gd') && content.includes('(current + 1) % 4'));
+        assert.ok(/scenes\/controls\.(gd|mjs)/u.test(content) && content.includes('(current + 1) % 4'));
         assert.ok(!content.includes(secret));
       }
       if (!live) {
@@ -152,6 +164,7 @@ async function exercise(t, live) {
   await mkdir(join(workspace, 'scenes'), { recursive: true });
   await mkdir(outside);
   await writeFile(scene, source);
+  await writeFile(browserFile, browserSource);
   await writeFile(join(workspace, 'unselected.md'), secret);
   await writeFile(join(outside, 'private.md'), secret);
   await symlink(outside, join(workspace, 'external'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -183,8 +196,8 @@ async function exercise(t, live) {
 
   let at = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
-  async function draft() {
-    const response = await send(path, input);
+  async function draft(fields = input) {
+    const response = await send(path, fields);
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }
@@ -214,19 +227,77 @@ async function exercise(t, live) {
   assert.equal(store.workbench.details(project, finding).missions[0].complete, 1);
   assert.ok(store.conversation(project).recent.some(post => post.author === sourceSpecialist.name && post.body === finished.answer));
   assert.equal(forwarded.length, 1, 'Exactly one approved data packet reached Ollama.');
+
+  const requestEdit = { ...input, paths: 'scenes/controls.mjs', proposeChange: 'yes',
+    question: 'Use five channels. Replace exactly `% 4` with `% 5` in controls.mjs. Return that one replacement.' };
+  assert.equal((await send(path, { ...requestEdit, paths: 'scenes/controls.mjs\nscenes/controls.gd' })).status, 400);
+  const proposed = await draft(requestEdit);
+  const proposeTask = await dispatch(proposed);
+  assert.equal(proposeTask.run_state, 'completed', proposeTask.answer);
+  const change = JSON.parse(proposeTask.source_change);
+  assert.equal(change.file.path, 'scenes/controls.mjs');
+  assert.ok(change.before.includes('% 4'));
+  assert.ok(change.after.includes('% 5'));
+  assert.equal(browserSource.replace(change.before, change.after), browserSource.replace('% 4', '% 5'));
+  assert.equal(await readFile(browserFile, 'utf8'), browserSource);
+  const applyEndpoint = `${proposed}/tasks/${proposeTask.id}/source-change`;
+  assert.equal((await send(applyEndpoint, {})).status, 409);
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [sourceSpecialist.id], actions: ['plan', 'improve'] });
+  async function draftApplication(endpoint) {
+    const response = await send(endpoint, {});
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const apply = await draftApplication(applyEndpoint);
+  assert.equal(await draftApplication(applyEndpoint), apply);
+  assert.match(await (await send(apply)).text(), /Exact source replacement[\s\S]*% 4[\s\S]*% 5/u);
+  assert.equal(await worker.tick(), false);
+  assert.equal(await readFile(browserFile, 'utf8'), browserSource);
+  const applied = await dispatch(apply);
+  assert.equal(applied.run_state, 'completed', applied.answer);
+  assert.match(applied.answer, /JavaScript syntax passed/u);
+  const changedSource = await readFile(browserFile, 'utf8');
+  assert.equal(changedSource, browserSource.replace('% 4', '% 5'));
+  assert.equal(createHash('sha256').update(changedSource).digest('hex'), change.resultHash);
+  const modifiedModule = await import(pathToFileURL(browserFile));
+  assert.deepEqual([modifiedModule.nextChannel(3), modifiedModule.nextChannel(4)], [4, 0]);
+  assert.equal(forwarded.length, 2, 'Applying an approved proposal needs no other model call.');
+  assert.equal(store.workbench.details(project, finding).missions[0].complete, 1);
+  assert.deepEqual(await readdir(join(workspace, 'scenes')), ['controls.gd', 'controls.mjs']);
   if (live) {
     return;
   }
 
+  await writeFile(browserFile, browserSource);
+  scenario = 'invalid-syntax';
+  const invalidProposal = await draft(requestEdit);
+  const invalidTask = await dispatch(invalidProposal);
+  assert.equal(invalidTask.run_state, 'completed');
+  const invalid = await dispatch(await draftApplication(`${invalidProposal}/tasks/${invalidTask.id}/source-change`));
+  assert.equal(invalid.run_state, 'failed');
+  assert.match(invalid.answer, /did not pass the syntax check/u);
+  assert.equal(await readFile(browserFile, 'utf8'), browserSource);
+  assert.deepEqual(await readdir(join(workspace, 'scenes')), ['controls.gd', 'controls.mjs']);
+
+  const stale = await draftApplication(applyEndpoint);
+  const thirdParty = `${browserSource}\n// New work from the editor.\n`;
+  await writeFile(browserFile, thirdParty);
+  const staleEdit = await dispatch(stale);
+  assert.equal(staleEdit.run_state, 'failed');
+  assert.match(staleEdit.answer, /source file changed after the proposal/u);
+  assert.equal(await readFile(browserFile, 'utf8'), thirdParty);
+  assert.equal(launches, 3);
+  scenario = 'success';
+
   const changed = await draft();
   await writeFile(scene, source.replace('% 4', '% 5'));
   assert.match((await dispatch(changed)).answer, /project files changed/u);
-  assert.equal(launches, 1);
+  assert.equal(launches, 3);
   await writeFile(scene, source);
   const staleModel = await draft();
   digest = 'b'.repeat(64);
   assert.match((await dispatch(staleModel)).answer, /local model changed/u);
-  assert.equal(launches, 1);
+  assert.equal(launches, 3);
   for (const mode of ['tool', 'mismatch']) {
     scenario = mode;
     const failed = await dispatch(await draft());
@@ -237,9 +308,20 @@ async function exercise(t, live) {
   const upstream = await dispatch(await draft());
   assert.equal(upstream.run_state, 'failed');
   assert.match(upstream.answer, /no completed source review/u);
-  assert.equal(launches, 4);
+  assert.equal(launches, 6);
   assert.deepEqual(await readdir(scratchRoot), []);
 }
+
+test('exact replacements reject ambiguous source and preserve UTF-8 BOM and Windows line endings', () => {
+  const ans = JSON.stringify({ summary: 'Expand the channel set.', before: 'wrap(4)\nreset()', after: 'wrap(5)\nreset()', check: 'Change channel.' });
+  const text = '\uFEFFsetup()\r\nwrap(4)\r\nreset()\r\n';
+  const expected = text.replace('wrap(4)', 'wrap(5)');
+  const proposal = sourceChangeProposal({ source: text, file: { path: 'controls.mjs' } }, ans).data.sourceChange;
+  assert.equal(proposal.line, 2);
+  assert.equal(proposal.after, 'wrap(5)\r\nreset()');
+  assert.equal(proposal.resultHash, createHash('sha256').update(expected).digest('hex'));
+  assert.throws(() => sourceChangeProposal({ source: text.repeat(2), file: { path: 'controls.mjs' } }, ans), /match exactly once/u);
+});
 
 test('linked source review runs a correlated, tool-free OpenBot transport turn', t => exercise(t, false));
 test('native Codex App Server reviews puzzle source through installed local Ollama',

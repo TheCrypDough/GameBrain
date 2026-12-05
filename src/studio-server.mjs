@@ -49,7 +49,7 @@ const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${u
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -626,6 +626,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && missionId && operation) {
             if (operation === 'tasks' && taskAction === 'tuning') {
               const draftId = missions.draftTuning(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'source-change') {
+              const draftId = missions.draftSourceChange(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'proposal') {

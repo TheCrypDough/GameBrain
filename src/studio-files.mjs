@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
-import { isAbsolute, relative, sep } from 'node:path';
+import { lstat, open, rename, rm } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { StudioError } from './studio-fields.mjs';
 
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -31,5 +32,25 @@ export async function* readChunks(handle, start, end) {
     if (!bytesRead) throw new StudioError('The file changed while reading.', 409);
     yield buffer.subarray(0, bytesRead);
     offset += bytesRead;
+  }
+}
+
+export async function replaceProjectFile(path, bytes, mode, confirm, verify) {
+  const temporary = join(dirname(path), `.gamebrain-${randomUUID()}${verify ? extname(path) : '.tmp'}`);
+  const handle = await open(temporary, 'wx', mode);
+  try {
+    try {
+      await handle.writeFile(bytes);
+      if (process.platform !== 'win32') await handle.chmod(mode);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const evidence = await verify?.(temporary);
+    await confirm();
+    await rename(temporary, path);
+    return evidence;
+  } finally {
+    await rm(temporary, { force: true });
   }
 }
