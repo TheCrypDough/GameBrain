@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
+    "start": "node src/studio-server.mjs",
     "test": "node --test",
     "inspect-project": "node src/inspect-project.mjs",
     "test:godot": "node src/godot-smoke.mjs",

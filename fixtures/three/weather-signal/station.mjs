@@ -59,14 +59,22 @@ try {
   console.warn(error);
 }
 
-function update() {
-  status.textContent = charge === 3 ? 'Signal restored.' : `Signal charge ${charge} / 3`;
+function update(message) {
+  status.textContent = message ?? (charge === 3 ? 'Signal restored.' : `Signal charge ${charge} / 3`);
   showCharge(charge);
 }
 
+frequency.addEventListener('change', () => {
+  const ready = Number(frequency.value) === 7;
+  status.textContent = ready
+    ? `Channel 7 locked. Signal charge ${charge} / 3.`
+    : `Channel ${frequency.value} has no carrier. Tune to channel 7.`;
+});
+
 document.querySelector('#pulse').addEventListener('click', () => {
-  charge = Number(frequency.value) === 7 ? Math.min(charge + 1, 3) : 0;
-  update();
+  const ready = Number(frequency.value) === 7;
+  charge = ready ? Math.min(charge + 1, 3) : 0;
+  update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');
 });
 document.querySelector('#reset').addEventListener('click', () => {
   frequency.value = '3';
