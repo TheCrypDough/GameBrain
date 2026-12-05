@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
-import { inspectDesktopLauncher } from './godot-release.mjs';
+import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
+import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { fileParts, verifyPortableResult } from './portable-engine.mjs';
+import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -19,7 +20,12 @@ export const desktopStartupSpecialist = { id: 'gamebrain-desktop-qa', name: 'Loc
 export const desktopStartupMarkerLimit = 240;
 
 export function desktopStartupTarget(evidence, platform) {
-  if (!platform || evidence?.kind !== 'portable-engine' || evidence.platform !== platform || evidence.action !== 'build') return null;
+  if (!platform || evidence?.platform !== platform) return null;
+  if (!evidence.kind && evidence.engine === 'godot' && evidence.jobId && evidence.boot?.headless && evidence.boot.passed &&
+      evidence.architecture && evidence.artifacts?.some(file => file.path === evidence.executable && file.bytes > 0)) {
+    return { path: evidence.executable, architecture: evidence.architecture, profile: 'godot' };
+  }
+  if (evidence.kind !== 'portable-engine' || evidence.action !== 'build') return null;
   const unreal = evidence.unrealDesktop;
   const unity = evidence.unityDesktop;
   const profile = unreal ? 'unreal' : unity ? 'unity' : 'portable';
@@ -32,9 +38,20 @@ export function desktopStartupTarget(evidence, platform) {
 }
 
 function profileArguments(profile, log) {
+  if (profile === 'godot') return godotDesktopBootArguments(log);
   if (profile === 'unity') return ['-batchmode', '-nographics', '-logFile', log, '--gamebrain-startup-check'];
   if (profile === 'unreal') return ['-nullrhi', '-nosound', '-unattended', '-stdout', `-abslog=${log}`, '-GameBrainStartupCheck'];
   return ['--gamebrain-startup-check'];
+}
+
+async function verifyStartupPackage(run, evidence = run.evidence, directory = run.output_directory) {
+  if (evidence.kind === 'portable-engine') return verifyPortableResult({ ...run, output_directory: directory }, evidence);
+  if (evidence.jobId !== run.id || !/^[a-f0-9]{64}$/u.test(run.manifest_hash)) {
+    throw new StudioError('Choose the completed Godot export used by this revision.', 409);
+  }
+  const { checkedAt, ...actual } = await verifyRevisionBuild(directory, run.manifest_hash);
+  const { checkedAt: reviewedAt, jobId, ...reviewed } = evidence;
+  if (!isDeepStrictEqual(actual, reviewed)) throw new StudioError('The Godot package no longer matches the reviewed revision.', 409);
 }
 
 function isolatedEnvironment(profile) {
@@ -129,8 +146,9 @@ export async function draftDesktopStartup({ run, evidence, revisionId, expectedL
   if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a native player for this host.', 409);
   const marker = required(expectedLog, 'Expected startup log line', desktopStartupMarkerLimit);
   if (/[\u0000-\u001f\u007f]/u.test(marker)) throw new StudioError('Enter one expected startup log line.');
-  await verifyPortableResult(run, evidence);
-  return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence }, revisionId, marker, target,
+  await verifyStartupPackage(run, evidence);
+  return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence ?? evidence,
+    ...(run.manifest_hash && { manifest_hash: run.manifest_hash }) }, revisionId, marker, target,
     packageSha256: createHash('sha256').update(JSON.stringify(evidence.artifacts)).digest('hex') };
 }
 
@@ -141,7 +159,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
     if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
     const { run, revisionId, marker, target, packageSha256 } = plan;
     const { evidence } = run;
-    await verifyPortableResult(run);
+    await verifyStartupPackage(run);
     const state = await realpath(studioState);
     const work = join(state, 'desktop-startup-work');
     await mkdir(work, { recursive: true, mode: 0o700 });
@@ -149,7 +167,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
     try {
       const staged = join(scratch, 'package');
       await stageWorkspace(await realpath(run.output_directory), staged, state, () => false, nativeArtifactLimits);
-      await verifyPortableResult({ ...run, output_directory: staged }, evidence);
+      await verifyStartupPackage(run, evidence, staged);
       if (evidence.platform === 'linux' && evidence.networkBuild?.storagePlatform === 'win32') {
         for (const file of evidence.artifacts.filter(file => file.executable)) {
           await chmod(join(staged, ...fileParts(file.path)), 0o700);
@@ -168,6 +186,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
       const text = stripVTControlCharacters([fileOutput.text, runtime.consoleText].filter(Boolean).join('\n'));
       const observed = sawMarker(text, marker, target.profile);
       const reason = runtime.reason ?? fileOutput.reason ?? (runtime.code !== 0 ? 'player exited unsuccessfully' :
+        target.profile === 'godot' && godotDesktopHasError(text) ? 'Godot reported a runtime error' :
         !observed ? 'expected line was absent' : null);
       const result = { revisionId, buildId: run.id, launcher: target.path, profile: target.profile, packageSha256, marker,
         outcome: reason ? 'failed' : 'passed', observed, exitCode: runtime.code, reason, log: text.trim().slice(-2000) };

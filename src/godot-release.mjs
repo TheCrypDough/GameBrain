@@ -66,11 +66,14 @@ export function inspectDesktopLauncher(platform, executable) {
   return targets.get(platform).architecture(executable);
 }
 
+export const godotDesktopBootArguments = log => ['--headless', '--quit-after', String(frames), '--log-file', log];
+export const godotDesktopHasError = text => godotError.test(text);
+
 async function checkPackagedBoot(binary, output, marker) {
   const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-godot-boot-'));
   try {
     const log = join(scratch, 'boot.log');
-    const started = await runFile(binary, ['--headless', '--quit-after', String(frames), '--log-file', log], {
+    const started = await runFile(binary, godotDesktopBootArguments(log), {
       cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes
     }).catch(error => {
       if (!Number.isInteger(error.code) || error.killed) throw error;
@@ -84,7 +87,7 @@ async function checkPackagedBoot(binary, output, marker) {
     if (info && (!info.isFile() || info.size > maxLogBytes)) throw new Error('Godot did not produce a usable packaged startup log.');
     const text = info ? await readFile(log, 'utf8') : [started.stderr, started.stdout].filter(Boolean).join('\n');
     return { text, ready: text.split(/\r?\n/u).includes(marker),
-      errors: exitedWithError || [started.stderr, started.stdout, text].some(value => godotError.test(value)) };
+      errors: exitedWithError || [started.stderr, started.stdout, text].some(godotDesktopHasError) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

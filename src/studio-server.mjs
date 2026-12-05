@@ -91,7 +91,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -232,6 +232,15 @@ function httpsOrigin(value, setting, example) {
   const url = URL.parse(value);
   if (url?.protocol === 'https:' && [url.origin, `${url.origin}/`].includes(value)) return url;
   throw new Error(`Set ${setting} to an HTTPS origin without a path, such as ${example}.`);
+}
+
+function desktopStartupPlan(store, projectId, revisionId, expectedLog) {
+  const evidence = store.revisionBuildEvidence(projectId, revisionId);
+  if (!evidence?.jobId) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
+  const run = evidence.kind === 'portable-engine' ? store.portableEngines.get(projectId, evidence.jobId)
+    : !evidence.kind && evidence.engine === 'godot' ? store.godotJobs.build(projectId, evidence.jobId) : null;
+  if (!run) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
+  return draftDesktopStartup({ run, evidence, revisionId, expectedLog });
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
@@ -773,6 +782,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const mission = store.missions.draftComparisonPlaytest(projectId, id, { ...plan, requestId: fields.requestId, scopeId: fields.scopeId });
               return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
             }
+            if (operation === 'desktop-startup') {
+              const current = store.missions.scope(projectId);
+              if (!runner.desktopStartupPlatform || !current?.agents.includes(desktopStartupSpecialist.id) ||
+                  !current.actions.includes('test') || current.id !== fields.scopeId) {
+                throw new StudioError('Review the current comparison and allow Test for the desktop startup tester.', 409);
+              }
+              const saved = store.comparisons.get(projectId, id);
+              const plans = await Promise.all([saved.baseline_id, saved.candidate_id].map(revisionId =>
+                desktopStartupPlan(store, projectId, revisionId, fields.expectedLog)));
+              const mission = store.missions.draftComparisonStartup(projectId, id, { requestId: fields.requestId, scopeId: fields.scopeId, plans });
+              return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+            }
             if (operation === 'render') {
               const scope = store.missions.scope(projectId);
               if (!scope?.agents.includes(ffmpegSpecialist.id) || !scope.actions.includes('render')) {
@@ -804,7 +825,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
             canPin: Boolean(reviewMedia && libraryFiles),
-            playtest: { configured: runner.browserQaConfigured, scope, runs: store.missions.comparisonPlaytests(projectId, id) }
+            playtest: { configured: runner.browserQaConfigured, scope, runs: store.missions.comparisonPlaytests(projectId, id) },
+            startup: { platform: runner.desktopStartupPlatform, scope, runs: store.missions.comparisonStartupChecks(projectId, id) }
           }));
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {
@@ -1862,13 +1884,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (!runner.desktopStartupPlatform || !scope?.agents.includes(desktopStartupSpecialist.id) || !scope.actions.includes('test')) {
                 throw new StudioError('Allow Test for the local desktop startup tester in this project.', 409);
               }
-              const evidence = store.revisionBuildEvidence(projectId, revisionId);
-              if (evidence?.kind !== 'portable-engine' || !evidence.jobId) {
-                throw new StudioError('Choose a revision with a verified portable desktop package.', 409);
-              }
-              const run = store.portableEngines.get(projectId, evidence.jobId);
               const { expectedLog } = await formData(request);
-              const plan = await draftDesktopStartup({ run, evidence, revisionId, expectedLog });
+              const plan = await desktopStartupPlan(store, projectId, revisionId, expectedLog);
               const mission = store.missions.draftDesktopStartup(projectId, scope.id, plan);
               return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
             }

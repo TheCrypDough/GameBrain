@@ -9,7 +9,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
-import { desktopStartupMarkerLimit, desktopStartupTarget } from './desktop-startup.mjs';
+import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -756,6 +756,32 @@ function comparisonPlaytests(base, path, { configured, scope, runs }) {
   </section>`;
 }
 
+function comparisonStartupChecks(base, path, [baseline, candidate], { platform, scope, runs }) {
+  const eligible = [baseline, candidate].every(variant => desktopStartupTarget(variant.nativeBuild, platform));
+  if (!eligible && !runs.length) return '';
+  const scoped = scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test');
+  return `<section class="panel" id="comparison-startup"><h2>Shared desktop startup check</h2>
+    ${runs.length ? `<ul class="index">${runs.map(run => {
+      const mission = `${base}/missions/${e(run.id)}`;
+      return `<li><a href="${mission}">${run.state === 'draft' ? 'Review startup mission' : 'Open startup mission'}</a>
+        <p>Expected line <code class="preview-hash">${e(run.results[0]?.marker)}</code></p>
+        <ul>${run.results.map((result, index) => {
+          const role = index === 0 ? 'Baseline' : 'Candidate';
+          const outcome = result.state === 'completed' && result.outcome;
+          return `<li>${role} · ${e(outcome ? (outcome === 'passed' ? 'Passed' : 'Failed') : runLabels[result.state] ?? 'Waiting to start')}
+            <a href="${mission}#task-${e(result.taskId)}">${role} startup evidence</a></li>`;
+        }).join('')}</ul></li>`;
+    }).join('')}</ul>` : ''}
+    ${!eligible ? '' : scoped ? `<details><summary>Draft startup checks for both packages</summary>
+      <form method="post" action="${path}/desktop-startup">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <p>Both reviewed players must report this line and exit cleanly.</p>
+        ${input('expectedLog', 'Expected startup log line', desktopStartupMarkerLimit)}
+        <button class="action">Draft comparison startup check</button>
+      </form></details>` : `<p><a href="${base}/missions?agents=1#scope">Allow Test for the local desktop startup tester</a>.</p>`}
+    </section>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -766,6 +792,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline')}${comparisonVariant(base, candidate, 'Candidate')}</div>
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
+    ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
     <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
       ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p><p class="prose">${e(saved.observations)}</p>
         <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
@@ -2521,6 +2548,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
+      ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
