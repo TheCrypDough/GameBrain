@@ -1,0 +1,190 @@
+import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify, stripVTControlCharacters } from 'node:util';
+import { inspectDesktopLauncher } from './godot-release.mjs';
+import { createLocalWorker } from './local-worker.mjs';
+import { fileParts, verifyPortableResult } from './portable-engine.mjs';
+import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
+import { readChunks, regularFile } from './studio-files.mjs';
+import { required, StudioError } from './studio-fields.mjs';
+
+const runFile = promisify(execFile);
+const maxLogBytes = 4 * 1024 * 1024;
+const timeout = 30_000;
+export const desktopStartupPlatform = { win32: 'windows', linux: 'linux' }[process.platform];
+export const desktopStartupSpecialist = { id: 'gamebrain-desktop-qa', name: 'Local desktop startup tester', actions: ['test'] };
+export const desktopStartupMarkerLimit = 240;
+
+export function desktopStartupTarget(evidence, platform) {
+  if (!platform || evidence?.kind !== 'portable-engine' || evidence.platform !== platform || evidence.action !== 'build') return null;
+  const unreal = evidence.unrealDesktop;
+  const unity = evidence.unityDesktop;
+  const profile = unreal ? 'unreal' : unity ? 'unity' : 'portable';
+  const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
+  const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
+  const file = evidence.artifacts?.find(item => item.path === path);
+  if (!file?.bytes || !architecture || (platform === 'linux' && !file.executable) ||
+      (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) return null;
+  return { path, architecture, profile };
+}
+
+function profileArguments(profile, log) {
+  if (profile === 'unity') return ['-batchmode', '-nographics', '-logFile', log, '--gamebrain-startup-check'];
+  if (profile === 'unreal') return ['-nullrhi', '-nosound', '-unattended', '-stdout', `-abslog=${log}`, '-GameBrainStartupCheck'];
+  return ['--gamebrain-startup-check'];
+}
+
+function isolatedEnvironment(profile) {
+  const env = {};
+  for (const key of ['PATH', 'Path', 'SystemRoot', 'WINDIR', 'SystemDrive', 'LANG', 'LC_ALL']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  return { ...env, APPDATA: profile, LOCALAPPDATA: profile, XDG_CONFIG_HOME: profile, XDG_CACHE_HOME: profile,
+    XDG_DATA_HOME: profile, XDG_STATE_HOME: profile, TMPDIR: profile, TEMP: profile, TMP: profile };
+}
+
+async function launchPlayer(file, args, { cwd, env, timeoutMs }) {
+  const linux = process.platform === 'linux';
+  const child = spawn(file, args, { cwd, env, detached: linux, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const stdout = [];
+  const stderr = [];
+  let bytes = 0;
+  let reason;
+  let stopping;
+  const stop = (cause) => {
+    reason ??= cause;
+    if (stopping || child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+    stopping = (async () => {
+      if (linux) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+      } else {
+        const system = env.SystemRoot ?? env.WINDIR;
+        try {
+          if (system && isAbsolute(system)) await runFile(join(system, 'System32', 'taskkill.exe'),
+            ['/PID', String(child.pid), '/T', '/F'], { timeout: 5000, windowsHide: true, env });
+        } finally {
+          if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+        }
+      }
+    })().catch(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
+  };
+  const capture = chunks => chunk => {
+    bytes += chunk.length;
+    if (bytes > maxLogBytes) stop('output limit reached');
+    else chunks.push(chunk);
+  };
+  child.stdout.on('data', capture(stdout));
+  child.stderr.on('data', capture(stderr));
+  const closed = new Promise(resolve => child.once('close', resolve));
+  const timer = setTimeout(() => stop('startup timed out'), timeoutMs);
+  try {
+    const result = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    if (linux && child.pid) {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
+    await Promise.race([closed, delay(250, undefined, { ref: false })]);
+    await stopping;
+    const consoleText = [stdout, stderr].map(chunks => Buffer.concat(chunks).toString('utf8')).filter(Boolean).join('\n');
+    return { ...result, reason, consoleText };
+  } finally {
+    clearTimeout(timer);
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+}
+
+async function playerLog(path) {
+  let file;
+  try {
+    file = await regularFile(path);
+    if (file.info.size > maxLogBytes) return { text: '', reason: 'output limit reached' };
+    const chunks = [];
+    for await (const bytes of readChunks(file.handle, 0, file.info.size - 1)) chunks.push(bytes);
+    return { text: Buffer.concat(chunks).toString('utf8') };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { text: '' };
+    throw error;
+  } finally {
+    await file?.handle.close();
+  }
+}
+
+function sawMarker(text, marker, profile) {
+  return text.split(/\r?\n/u).some(line => {
+    if (line === marker) return true;
+    if (profile !== 'unreal') return false;
+    const payload = /^(?:\[[^\]\r\n]+\]\s*)*Log\w+:\s*(?:(?:Display|Log|Verbose|VeryVerbose|Warning|Error):\s*)?(.*)$/u.exec(line)?.[1];
+    return payload === marker;
+  });
+}
+
+export async function draftDesktopStartup({ run, evidence, revisionId, expectedLog }) {
+  const target = desktopStartupTarget(evidence, desktopStartupPlatform);
+  if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a native player for this host.', 409);
+  const marker = required(expectedLog, 'Expected startup log line', desktopStartupMarkerLimit);
+  if (/[\u0000-\u001f\u007f]/u.test(marker)) throw new StudioError('Enter one expected startup log line.');
+  await verifyPortableResult(run, evidence);
+  return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence }, revisionId, marker, target,
+    packageSha256: createHash('sha256').update(JSON.stringify(evidence.artifacts)).digest('hex') };
+}
+
+export function createDesktopStartupRunner({ jobs, studioState, execute = launchPlayer, timeoutMs = timeout } = {}) {
+  if (!desktopStartupPlatform) return undefined;
+  return { ...createLocalWorker({ jobs, async perform(job) {
+    const plan = job.input.desktopStartup;
+    if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
+    const { run, revisionId, marker, target, packageSha256 } = plan;
+    const { evidence } = run;
+    await verifyPortableResult(run);
+    const state = await realpath(studioState);
+    const work = join(state, 'desktop-startup-work');
+    await mkdir(work, { recursive: true, mode: 0o700 });
+    const scratch = await mkdtemp(join(await realpath(work), 'startup-'));
+    try {
+      const staged = join(scratch, 'package');
+      await stageWorkspace(await realpath(run.output_directory), staged, state, () => false, nativeArtifactLimits);
+      await verifyPortableResult({ ...run, output_directory: staged }, evidence);
+      if (evidence.platform === 'linux' && evidence.networkBuild?.storagePlatform === 'win32') {
+        for (const file of evidence.artifacts.filter(file => file.executable)) {
+          await chmod(join(staged, ...fileParts(file.path)), 0o700);
+        }
+      }
+      const player = join(staged, ...fileParts(target.path));
+      if (await inspectDesktopLauncher(evidence.platform, player) !== target.architecture) throw new Error('The staged player architecture changed.');
+      const log = join(scratch, 'player.log');
+      const profile = join(scratch, 'profile');
+      await mkdir(profile, { mode: 0o700 });
+      const cwd = target.profile === 'unreal' ? dirname(join(staged, ...fileParts(evidence.desktopLauncher.path))) : dirname(player);
+      const runtime = await execute(player, profileArguments(target.profile, log), {
+        cwd, env: isolatedEnvironment(profile), timeoutMs
+      });
+      const fileOutput = await playerLog(log);
+      const text = stripVTControlCharacters([fileOutput.text, runtime.consoleText].filter(Boolean).join('\n'));
+      const observed = sawMarker(text, marker, target.profile);
+      const reason = runtime.reason ?? fileOutput.reason ?? (runtime.code !== 0 ? 'player exited unsuccessfully' :
+        !observed ? 'expected line was absent' : null);
+      const result = { revisionId, buildId: run.id, launcher: target.path, profile: target.profile, packageSha256, marker,
+        outcome: reason ? 'failed' : 'passed', observed, exitCode: runtime.code, reason, log: text.trim().slice(-2000) };
+      return { status: 'completed', answer: reason ? `Desktop startup check failed. ${reason}.`
+        : 'The packaged player reported the expected line and exited cleanly.', data: { desktopStartup: result } };
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  } }), platform: desktopStartupPlatform };
+}
+
+export function listDesktopStartupChecks(db, projectId, revisionId) {
+  return db.prepare(`SELECT m.id AS mission_id, json_extract(j.result, '$.desktopStartup') AS result
+    FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+    JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+    WHERE m.project_id = ? AND j.provider = 'desktop-startup' AND j.status = 'completed'
+      AND json_extract(j.result, '$.desktopStartup.revisionId') = ?
+    ORDER BY j.created_at DESC, j.rowid DESC LIMIT 5`).all(projectId, revisionId)
+    .map(row => ({ missionId: row.mission_id, ...JSON.parse(row.result) }));
+}

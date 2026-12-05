@@ -301,6 +301,12 @@ Studio can draft an authorized desktop build from a passing staged editor check.
 
 Windows and Ubuntu under WSL used engine fixtures to package the four-pulse candidate in both engines while preserving the three-pulse workspace. The checks rejected a changed report, a changed Unreal dependency and an attempted report substitution. They verified the packaged candidate and the download after review and publication. At 390 CSS pixels, Chrome drafted the tested Unreal build. Live licensed-editor packaging, packaged gameplay and native Omarchy acceptance remain open. [Verification test](../test/editor-tests.test.mjs)
 
+### Packaged desktop startup checks
+
+An approved startup mission verifies the saved revision’s package and launches a temporary copy on the matching desktop host. A passing check requires the expected startup log line and a clean exit. The private revision records the package fingerprint, launcher, outcome and short log excerpt for review.
+
+Native Windows and Ubuntu WSL test executables cover a matching marker, missing marker, nonzero exit, and timeout. The tests also reject a package altered after approval and verify that the public release excludes the private check. Engine fixtures exercise the Unity headless command and the Unreal Shipping inner executable with its categorized logs. Live Unity and Unreal player runs, interactive gameplay and native Omarchy acceptance remain open. [Startup mission verification](../test/desktop-startup.test.mjs) · [Engine fixture verification](../test/editor-tests.test.mjs)
+
 ### Unreal desktop builds
 
 An approved Unreal mission checks the project's editor version and the installed `Build.version` fingerprint, stages selected project folders, and runs Automation Tool to cook and archive a Shipping build. Studio verifies the x86-64 player and cooked package files. On Linux it records the packaged launch script and the native player it references. The same archive can enter private revision review, become a Discover download, or supply an accepted SteamPipe depot. [Epic packaging operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine)

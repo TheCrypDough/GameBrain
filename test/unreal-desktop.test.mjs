@@ -70,6 +70,9 @@ test('an Unreal Shipping package links a verified build mission to revision revi
       binary.write('PE\\0\\0', 64);
       binary.writeUInt16LE(mode === 'wrong-arch' ? 0xaa64 : 0x8664, 68);
       await writeFile(join(folder, 'Relay.exe'), binary);
+      const inner = join(folder, 'Relay', 'Binaries', 'Win64', 'Relay-Win64-Shipping.exe');
+      await mkdir(dirname(inner), { recursive: true });
+      await writeFile(inner, binary);
     } else {
       binary.writeUInt32BE(0x7f454c46);
       binary[4] = 2;
@@ -167,6 +170,8 @@ test('an Unreal Shipping package links a verified build mission to revision revi
   const launcher = windows ? 'Windows/Relay.exe' : 'Linux/Relay.sh';
   assert.equal(result.evidence.desktopLauncher.path, launcher);
   assert.equal(result.evidence.desktopLauncher.architecture, 'x64');
+  assert.equal(result.evidence.desktopLauncher.binary, windows ? 'Windows/Relay/Binaries/Win64/Relay-Win64-Shipping.exe'
+    : 'Linux/Relay/Binaries/Linux/Relay-Linux-Shipping');
   assert.deepEqual(await readdir(join(outputRoot, result.id)), ['build']);
   await post(base + '/revisions', { label: 'Unreal desktop', destination: 'download', hostedPackage: 'yes',
     portableResultId: result.id, notes: 'Review the exact archive.' });

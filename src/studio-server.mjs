@@ -13,6 +13,7 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
+import { createDesktopStartupRunner, desktopStartupSpecialist, draftDesktopStartup } from './desktop-startup.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -80,7 +81,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download|release-details))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -1695,6 +1696,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
+            const scope = store.missions.scope(projectId);
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidBundle: androidBundles?.canImport,
@@ -1705,10 +1707,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
-              leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
-              roundtableConfigured: canConveneLeads(store.missions.scope(projectId), true),
+              leadReviewConfigured: canConveneLeads(scope),
+              roundtableConfigured: canConveneLeads(scope, true),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
-              gameplayConfigured: Boolean(gameplay)
+              gameplayConfigured: Boolean(gameplay),
+              desktopStartupPlatform: runner.desktopStartupPlatform,
+              canRunDesktopStartup: scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test')
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -1835,6 +1839,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
                 await webBuilds.attach(fields.webBuildFolder, attachRevision);
               } else await attachRevision(null);
+            }
+            else if (operation === 'desktop-startup') {
+              back += `#revision-${revisionId}`;
+              const scope = store.missions.scope(projectId);
+              if (!runner.desktopStartupPlatform || !scope?.agents.includes(desktopStartupSpecialist.id) || !scope.actions.includes('test')) {
+                throw new StudioError('Allow Test for the local desktop startup tester in this project.', 409);
+              }
+              const evidence = store.revisionBuildEvidence(projectId, revisionId);
+              if (evidence?.kind !== 'portable-engine' || !evidence.jobId) {
+                throw new StudioError('Choose a revision with a verified portable desktop package.', 409);
+              }
+              const run = store.portableEngines.get(projectId, evidence.jobId);
+              const { expectedLog } = await formData(request);
+              const plan = await draftDesktopStartup({ run, evidence, revisionId, expectedLog });
+              const mission = store.missions.draftDesktopStartup(projectId, scope.id, plan);
+              return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
             }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
@@ -2015,7 +2035,8 @@ async function start() {
   const workerConfig = process.env.GAMEBRAIN_BUILD_WORKERS;
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
     outputRoot: join(directory, 'portable-packages') }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory });
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup,
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,

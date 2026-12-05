@@ -13,6 +13,7 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
+import { desktopStartupSpecialist } from './desktop-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
@@ -160,6 +161,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         COALESCE(json_extract(j.result, '$.godotPackage'), json_extract(j.result, '$.godotDesktop')) AS desktop_check,
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
         json_extract(j.result, '$.editorCheck') AS editor_check,
+        json_extract(j.result, '$.desktopStartup') AS desktop_startup,
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -170,7 +172,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
-        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal')
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal', 'desktop-startup')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
@@ -240,6 +242,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.portable.testedEditor') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft another build from the passing editor check to change this mission.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.desktopStartup') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new desktop startup check to change its package or assertion.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
@@ -482,6 +487,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           { workspace: current.workspace, modelTrial: modelTrialInput(ref, brief.body) });
         }
         return id;
+      });
+    },
+    draftDesktopStartup(projectId, scopeId, plan) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(desktopStartupSpecialist.id) || !current.actions.includes('test')) {
+          throw new StudioError('Allow Test for the desktop startup tester in this project.', 409);
+        }
+        const missionId = create(projectId, { title: `${plan.run.evidence.engine} packaged startup check`,
+          goal: 'Observe the expected startup line and a clean exit from the checked desktop package.' });
+        insertTask(missionId, 1, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id,
+          action: 'test', instructions: 'Launch a temporary verified copy of the native player.' },
+        { workspace: current.workspace, desktopStartup: plan, desktopStartupScopeId: current.id });
+        return missionId;
       });
     },
     draftPortableEngine(projectId, scopeId, portable, validateTask) {
@@ -1158,6 +1177,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),
         testedEditorBuild: steps.some(task => task.input && JSON.parse(task.input).portable?.testedEditor),
+        desktopStartup: steps.some(task => task.input && JSON.parse(task.input).desktopStartup),
         godotPackage: steps.some(task => {
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
@@ -1237,6 +1257,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.editorScopeId && input.editorScopeId !== current.id) {
             throw new StudioError('Draft another editor check under the current scope.', 409);
+          }
+          if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
+            throw new StudioError('Draft another desktop startup check under the current scope.', 409);
           }
           if (input?.repair && input.repair.scopeId !== current.id) {
             throw new StudioError('The execution scope changed. Draft a new repair for this scope.', 409);

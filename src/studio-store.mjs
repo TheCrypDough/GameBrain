@@ -17,6 +17,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
+import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
 import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
@@ -379,6 +380,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     playableFilms,
     npcCards,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db, stateDirectory) },
+    desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
     networkBuildJobs: createLocalJobStore(db, write, 'network-build', { retryExpired: true }),
     editorTests: createEditorTestStore(db, stateDirectory),
     library,
@@ -538,12 +540,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => ({
-          ...withReleaseDetails(revision), buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
-          editorTest: editor_test === null ? null : JSON.parse(editor_test),
-          ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
-          ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) })
-        })),
+        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => {
+          const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
+          return { ...withReleaseDetails(revision), buildEvidence,
+            editorTest: editor_test === null ? null : JSON.parse(editor_test),
+            ...(buildEvidence?.kind === 'portable-engine' && { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
+            ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
+            ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }) };
+        }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
         feedback: db.prepare(`
