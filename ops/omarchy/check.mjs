@@ -21,7 +21,19 @@ async function installedUnit(config, path, uid) {
   return resolved.length === 2 && resolved[0] === resolved[1];
 }
 
-async function check() {
+async function probe(url, options) {
+  return fetch(url, { ...options, redirect: 'manual', signal: AbortSignal.timeout(3000) })
+    .then(async response => {
+      await response.body?.cancel();
+      return { status: response.status, location: response.headers.get('location') };
+    }).catch(() => null);
+}
+
+function redirectsToSignIn(response) {
+  return response?.status === 303 && response.location === '/studio/sign-in';
+}
+
+async function check(privateOrigin) {
   let passed = true;
   function report(ok, name, detail) {
     console.log(`${ok ? 'PASS' : 'FAIL'} ${name} — ${detail}`);
@@ -73,22 +85,41 @@ async function check() {
   report(active, 'Studio user service', active ? 'Active from this user’s systemd configuration.' :
     'Open GameBrain Studio or check journalctl --user -u gamebrain.service -n 50.');
   const url = active ? await studioUrl(process.env.XDG_RUNTIME_DIR, properties.get('MainPID')).catch(() => null) : null;
-  const signIn = url ? await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) })
-    .then(async response => {
-      await response.body?.cancel();
-      return response.status === 303 && response.headers.get('location') === '/studio/sign-in';
-    }).catch(() => false) : false;
+  const signIn = url && redirectsToSignIn(await probe(url));
   report(signIn, 'Local sign-in', signIn ? 'Running on loopback at the service’s recorded port.' :
     'The active service must expose the private Studio sign-in.');
+  if (privateOrigin && process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+    report(false, 'Private HTTPS sign-in', 'Unset NODE_TLS_REJECT_UNAUTHORIZED to check the relay’s certificate.');
+  } else if (privateOrigin) {
+    const landing = await probe(new URL('/studio', privateOrigin));
+    const privateSignIn = redirectsToSignIn(landing);
+    report(privateSignIn, 'Private HTTPS sign-in', privateSignIn
+      ? 'Trusted TLS and anonymous access redirects to Studio sign-in.'
+      : landing ? `Expected a redirect to Studio sign-in (received HTTP ${landing.status}).`
+        : 'Check the relay address, network access and trusted TLS certificate.');
+    if (privateSignIn) {
+      const projects = new URL('/studio/projects', privateOrigin);
+      const sameOrigin = await probe(projects, { method: 'POST', headers: { Origin: privateOrigin } });
+      const foreignOrigin = await probe(projects, { method: 'POST', headers: { Origin: 'null' } });
+      const preservesOrigin = sameOrigin?.status === 401 && foreignOrigin?.status === 403;
+      report(preservesOrigin, 'Private HTTPS forms', preservesOrigin
+        ? 'The relay preserves the Studio host and browser origin. Writes require sign-in.'
+        : `Preserve the original Host and Origin headers. Expected 401 and 403, received ${sameOrigin?.status ?? 'no response'} and ${foreignOrigin?.status ?? 'no response'}.`);
+    }
+  }
   return passed;
 }
 
-if (process.argv.length !== 2) {
-  console.error('Usage: npm run check:omarchy');
+const args = process.argv.slice(2);
+const address = args.length === 2 && args[0] === '--private-origin' ? URL.parse(args[1]) : null;
+const privateOrigin = address?.protocol === 'https:' && [address.origin, `${address.origin}/`].includes(args[1])
+  ? address.origin : undefined;
+if (args.length && !privateOrigin) {
+  console.error('Usage: npm run check:omarchy -- [--private-origin https://studio.example.com]');
   process.exitCode = 1;
 } else {
   try {
-    if (await check()) console.log('Host checks passed. Verify the desktop launch, a real mission and a second device in the native acceptance issue.');
+    if (await check(privateOrigin)) console.log('Host checks passed. Verify the desktop launch, a real mission and a second device in the native acceptance issue.');
     else process.exitCode = 1;
   } catch {
     console.error('GameBrain could not complete the host checks.');

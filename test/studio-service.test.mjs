@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, request as upstreamRequest } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { desktopId, unit } from '../ops/omarchy/desktop-runtime.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
 
 test('Studio starts with a private key file and restores service-managed project state', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-service-test-'));
@@ -110,9 +113,9 @@ test('Omarchy host check verifies the installed user service and rejects a stale
   t.after(() => new Promise(resolve => server.close(resolve)));
   const port = server.address().port;
   await writeFile(marker, `42 ${port}\n`);
-  async function run(overrides = {}) {
+  async function run(overrides = {}, args = []) {
     const path = fileURLToPath(new URL('../ops/omarchy/check.mjs', import.meta.url));
-    const result = await new Promise(resolve => execFile(process.execPath, [path],
+    const result = await new Promise(resolve => execFile(process.execPath, [path, ...args],
       { env: { ...env, ...overrides }, timeout: 15_000 },
       (error, stdout, stderr) => resolve({ status: error?.code ?? 0, stdout, stderr })));
     assert.doesNotMatch(result.stdout + result.stderr, /fixture-omarchy-host-check-key/u);
@@ -124,6 +127,67 @@ test('Omarchy host check verifies the installed user service and rejects a stale
   const compatibility = await run({ PACKAGE_VERSION: '4.5.0-1' });
   assert.equal(compatibility.status, 0);
   assert.match(compatibility.stdout, /4\.5\.0.*compatibility/u);
+
+  await t.test('private HTTPS probe detects a relay rewriting Host or Origin', {
+    skip: spawnSync('openssl', ['version'], { stdio: 'ignore', timeout: 3000 }).status !== 0
+  }, async relayTest => {
+    const cert = join(root, 'relay.pem');
+    const tlsKey = join(root, 'relay-key.pem');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-noenc', '-days', '1', '-subj',
+      '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', tlsKey, '-out', cert],
+    { stdio: 'ignore', timeout: 10_000 });
+    const store = openStudio(':memory:');
+    let mobileStudio;
+    let rewrite;
+    const relay = createHttpsServer({ key: await readFile(tlsKey), cert: await readFile(cert) }, (request, response) => {
+      const headers = { ...request.headers };
+      const address = mobileStudio.address();
+      if (rewrite === 'host') headers.host = `127.0.0.1:${address.port}`;
+      if (rewrite === 'origin') headers.origin = `https://127.0.0.1:${relay.address().port}`;
+      const backend = upstreamRequest({ host: '127.0.0.1', port: address.port, path: request.url,
+        method: request.method, headers }, upstream => {
+        response.writeHead(upstream.statusCode, upstream.headers);
+        upstream.pipe(response);
+      });
+      backend.on('error', () => response.writeHead(502).end());
+      request.pipe(backend);
+    });
+    relayTest.after(async () => {
+      await new Promise(resolve => relay.close(resolve));
+      if (mobileStudio) await new Promise(resolve => mobileStudio.close(resolve));
+      store.close();
+    });
+    await new Promise(resolve => relay.listen(0, '127.0.0.1', resolve));
+    const origin = `https://127.0.0.1:${relay.address().port}`;
+    mobileStudio = createStudioServer({ store, accessKey: key, privateOrigin: origin });
+    await new Promise(resolve => mobileStudio.listen(0, '127.0.0.1', resolve));
+    const trust = { NODE_EXTRA_CA_CERTS: cert, NODE_TLS_REJECT_UNAUTHORIZED: '1' };
+    const args = ['--private-origin', origin];
+
+    const correct = await run(trust, args);
+    assert.equal(correct.status, 0);
+    assert.match(correct.stdout, /PASS Private HTTPS sign-in[\s\S]*PASS Private HTTPS forms/u);
+    const untrusted = await run({ NODE_EXTRA_CA_CERTS: '', NODE_TLS_REJECT_UNAUTHORIZED: '1' }, args);
+    assert.equal(untrusted.status, 1);
+    assert.match(untrusted.stdout, /FAIL Private HTTPS sign-in.*trusted TLS certificate/u);
+    const disabled = await run({ ...trust, NODE_TLS_REJECT_UNAUTHORIZED: '0' }, args);
+    assert.equal(disabled.status, 1);
+    assert.match(disabled.stdout, /FAIL Private HTTPS sign-in.*Unset NODE_TLS_REJECT_UNAUTHORIZED/u);
+
+    rewrite = 'host';
+    const wrongHost = await run(trust, args);
+    assert.equal(wrongHost.status, 1);
+    assert.match(wrongHost.stdout, /PASS Private HTTPS sign-in[\s\S]*FAIL Private HTTPS forms.*received 403 and 403/u);
+
+    rewrite = 'origin';
+    const wrongOrigin = await run(trust, args);
+    assert.equal(wrongOrigin.status, 1);
+    assert.match(wrongOrigin.stdout, /FAIL Private HTTPS forms.*received 401 and 401/u);
+
+    const wrongUrl = await run(trust, ['--private-origin', `${origin}/studio`]);
+    assert.equal(wrongUrl.status, 1);
+    assert.match(wrongUrl.stderr, /Usage: npm run check:omarchy/u);
+  });
 
   const rehearsal = await run({ ISOLATION: 'wsl', PACKAGE_VERSION: '5.0.0-1' });
   assert.equal(rehearsal.status, 1);
