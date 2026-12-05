@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './radio.mjs';
 
 const beaconPath = 'gamebrain-assets/beacon.glb';
 const suppliedAssets = JSON.parse(import.meta.env.VITE_GAMEBRAIN_ASSETS ?? '[]');

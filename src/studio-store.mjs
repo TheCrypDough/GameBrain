@@ -20,6 +20,7 @@ import { activeHold, createModerationStore, moderationSchema } from './moderatio
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
+import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -164,7 +165,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 27) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 28) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -192,6 +193,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 24) db.exec(moderationSchema);
       if (version <= 25) db.exec(spotlightSchema);
       if (version <= 26) db.exec(playableFilmSchema);
+      if (version <= 27) db.exec(npcPreviewSchema);
     });
   } catch (error) {
     db.close();
@@ -243,6 +245,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   const browserQa = createBrowserQaStore(db);
   const content = createContentStore(db, write, project);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
+  const npcCards = createNpcStore(db, write, project);
   return {
     missions,
     audience: createAudienceStore(db, write, project, release),
@@ -263,6 +266,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
     content,
     playableFilms,
+    npcCards,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db) },
     editorTests: createEditorTestStore(db),
     library,
@@ -380,6 +384,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
             t.evidence AS editor_test,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
+            (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             ${activeHold('v.id')} IS NOT NULL AS held,
@@ -402,12 +407,15 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       };
     },
     addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
-      { hostVideo = false, captionTrack = null, filmDraftVersion } = {}) {
+      { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters } = {}) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
       if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
       if (hostedBuild && (url || input.destination !== 'browser')) {
         throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
+      }
+      if (liveCharacters && (!hostedBuild || !liveCharacters.selected.length)) {
+        throw new StudioError('Attach a browser build to use live characters in its private preview.');
       }
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
@@ -444,6 +452,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
         }
         if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
         if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
+        if (liveCharacters) npcCards.attach(projectId, id, liveCharacters);
         if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
           .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
         return id;

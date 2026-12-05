@@ -17,6 +17,12 @@
     :focus-visible { outline:3px solid #9dfab7; outline-offset:4px; }
     #status { margin:1.1rem 0 0; color:#d6efdf; }
     #renderer-status { padding:1rem; z-index:1; }
+    .radio { margin:1.5rem 0 0; padding:1rem 0 0; border-top:1px solid #647c70; }
+    .radio summary { cursor:pointer; }
+    .radio label { display:block; }
+    .radio input { width:100%; min-height:2.75rem; margin:.25rem 0 .65rem; padding:.45rem .7rem;
+      color:inherit; background:#293d32; border:1px solid #97b3a4; font:inherit; }
+    .radio ol { max-height:13rem; overflow:auto; padding-inline-start:1.5rem; overflow-wrap:anywhere; }
     @media(max-width:44rem) { main { grid-template-columns:1fr; } #scene { min-height:260px; } }
   </style>
   <main>
@@ -35,6 +41,16 @@
         <button id="reset" type="button">Reset station</button>
       </div>
       <p id="status" role="status">Signal charge 0 / 3</p>
+      <details class="radio" id="radio">
+        <summary>Station radio</summary>
+        <p id="radio-status" role="status">Recorded message from the relay keeper. Tune to channel 7 and send three pulses.</p>
+        <div id="radio-controls" role="group" aria-label="Radio message" hidden>
+          <label for="radio-message">Message to the keeper</label>
+          <input id="radio-message" type="text" maxlength="480" required autocomplete="off">
+          <button id="radio-send" type="button">Send radio message</button>
+        </div>
+        <ol id="radio-dialogue" aria-live="polite"></ol>
+      </details>
     </section>
   </main>
   <script type="module" src="/station.mjs"></script>

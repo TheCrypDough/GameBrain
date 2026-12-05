@@ -22,6 +22,7 @@ import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
+import { createNpcPreview, npcSelection } from './npc-preview.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
@@ -38,7 +39,7 @@ import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs'
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -57,6 +58,7 @@ const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
+const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
@@ -76,6 +78,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
+const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
@@ -148,6 +151,12 @@ function player(response, settings) {
   return page(response, playPage(settings));
 }
 
+function npcJson(response, body, status = 200) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+  return response.end(JSON.stringify(body));
+}
+
 async function downloadShareKit(response, store, projectId, releaseId, origin, format, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
@@ -180,7 +189,8 @@ function studioOrigin(value) {
   throw new Error('Set GAMEBRAIN_PRIVATE_ORIGIN to an HTTPS origin without a path, such as https://studio.example.com.');
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds, libraryFiles, workbenchFiles }) {
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
+  libraryFiles, workbenchFiles, npcPreview }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -189,6 +199,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const sessions = createStudioSessions();
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
+  function activeScreening(id, origin) {
+    const entry = screenings.get(id);
+    if (entry?.origin === origin && entry.until > Date.now() && sessions.list().some(session => session.id === entry.sessionId)) return entry;
+  }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
   async function pinRender(projectId, renderId, media, provenance) {
@@ -232,13 +246,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const studioPlay = path.match(studioPlayRoute);
       const publicAssets = path.match(publicAssetsRoute);
       const privateAssets = path.match(privateAssetsRoute);
+      const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
         throw new StudioError('Method not allowed.', 405);
       }
-      if (method === 'POST' && request.headers.origin !== origin) throw new StudioError('Submit this form from GameBrain.', 403);
+      if (method === 'POST' && request.headers.origin !== origin
+          && !(npcDialogue && (request.headers.origin === 'null' || request.headers.origin === undefined))) {
+        throw new StudioError('Submit this form from GameBrain.', 403);
+      }
 
       if (method === 'GET' && path === '/gamebrain.css') {
         response.setHeader('Content-Type', 'text/css; charset=utf-8');
@@ -295,10 +313,37 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
         return await webBuilds.serve(request, response, build, file, origin, `/play-assets/${id}/`);
       }
+      if (npcDialogue) {
+        if (request.headers.origin && request.headers.origin !== 'null' && request.headers.origin !== origin) {
+          return npcJson(response, { error: 'Open live dialogue from Studio.' }, 403);
+        }
+        const [, id, character] = npcDialogue;
+        const screening = activeScreening(id, origin);
+        if (!screening?.npc || !npcPreview) return npcJson(response, { error: 'Live dialogue is unavailable in this preview.' }, 404);
+        if (method === 'GET' && !character) return npcJson(response, { characters: npcPreview.list(screening.npc) });
+        if (method !== 'POST' || !character) return npcJson(response, { error: 'Choose a character to speak to.' }, 405);
+        const disconnect = new AbortController();
+        const closed = () => { if (!response.writableFinished) disconnect.abort(); };
+        response.once('close', closed);
+        try {
+          const input = await formData(request, 4096);
+          const result = await npcPreview.reply(screening.npc, character, input,
+            () => activeScreening(id, origin) === screening, disconnect.signal);
+          if (!response.destroyed) return npcJson(response, result);
+        } catch (error) {
+          if (!response.destroyed) {
+            if (error instanceof StudioError) return npcJson(response, { error: error.message }, error.status);
+            return npcJson(response, { error: 'Live dialogue is unavailable.' }, 503);
+          }
+        } finally {
+          response.off('close', closed);
+        }
+        return;
+      }
       if (['GET', 'HEAD'].includes(method) && privateAssets && webBuilds) {
         const [, id, file] = privateAssets;
-        const screening = screenings.get(id);
-        if (screening?.origin !== origin || screening.until <= Date.now() || !sessions.list().some(session => session.id === screening.sessionId)) {
+        const screening = activeScreening(id, origin);
+        if (!screening) {
           throw new StudioError('Open a new preview from the revision in Studio.', 404);
         }
         if (screening.build.playableFilm) screening.until = Date.now() + 60 * 60 * 1000;
@@ -527,19 +572,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await downloadPlayableFilm(response, build, webBuilds);
           }
           const now = Date.now();
+          const characters = store.npcCards.revision(revisionId);
           for (const [id, screening] of screenings) {
             if (screening.until <= now) screenings.delete(id);
           }
-          const existing = [...screenings].find(([, screening]) => screening.sessionId === session.id && screening.build.id === build.id);
+          const existing = !characters && [...screenings].find(([, screening]) =>
+            screening.sessionId === session.id && screening.build.id === build.id && !screening.npc);
           let id = existing?.[0];
           if (!id) {
             if (screenings.size >= 128) screenings.delete(screenings.keys().next().value);
             id = randomBytes(16).toString('base64url');
           }
           const minutes = build.playableFilm ? 60 : 15;
-          screenings.set(id, { build, origin, sessionId: session.id, until: now + minutes * 60 * 1000 });
+          screenings.set(id, { build, origin, sessionId: session.id, until: now + minutes * 60 * 1000,
+            npc: characters && npcPreview?.start(characters) });
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, src: `/screen-assets/${id}/`,
-            back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null,
+            back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null, characters,
             capture: { projectId, revisionId } });
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {
@@ -896,6 +944,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
+        const charactersTarget = path.match(charactersRoute);
+        if (charactersTarget) {
+          const [, projectId, character] = charactersTarget;
+          back = '/studio/projects/' + projectId + '/characters';
+          if (method === 'GET' && !character) {
+            return page(response, charactersPage(store.project(projectId), store.npcCards.list(projectId), Boolean(npcPreview)));
+          }
+          if (method === 'POST') {
+            store.npcCards.save(projectId, await formData(request, 16 * 1024), character);
+            return redirect(response, back);
+          }
+        }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
           const [, projectId, roleId, messageId] = teamTarget;
@@ -1091,6 +1151,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               portableResults: store.portableEngines.list(projectId),
+              npcCards: npcPreview ? store.npcCards.list(projectId) : [],
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
@@ -1114,6 +1175,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
+              const selectedCharacters = npcSelection(fields);
+              if (selectedCharacters.length && (!npcPreview || !(fields.browserBuildId || fields.webBuildFolder?.trim()))) {
+                throw new StudioError('Enable live characters and select a browser build to preview them.', 409);
+              }
+              const liveCharacters = selectedCharacters.length ? { selected: selectedCharacters, modelRef: await npcPreview.modelRef() } : null;
               const browserBuild = fields.browserBuildId ? store.browserBuildJobs.get(projectId, fields.browserBuildId) : null;
               if (browserBuild) {
                 if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
@@ -1159,7 +1225,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const attachRevision = build => {
                 const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest,
-                  { hostVideo, captionTrack: filmRender?.captions });
+                  { hostVideo, captionTrack: filmRender?.captions, liveCharacters });
                 if (filmRender) return save(filmRender.preview);
                 if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
@@ -1232,6 +1298,8 @@ async function start() {
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
   const modelBackend = omarchyModel ? createOmarchyModel({ model: omarchyModel })
     : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  if (process.env.GAMEBRAIN_LIVE_NPCS === '1' && !modelBackend) throw new Error('Configure a local text model for live characters.');
+  const npcPreview = process.env.GAMEBRAIN_LIVE_NPCS === '1' ? createNpcPreview(modelBackend) : undefined;
   const localText = modelBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference,
     backend: localTransport === 'codex' ? createOpenBotTextBackend({ backend: modelBackend, scratchRoot: join(directory, 'codex-work') }) : modelBackend });
   const outputRoot = join(directory, 'editor-tests');
@@ -1267,7 +1335,8 @@ async function start() {
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
     voice, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
-  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
+    workbenchFiles, npcPreview, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {

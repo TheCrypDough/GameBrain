@@ -520,6 +520,7 @@ function revisionCard(revision, path) {
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
     <p class="prose">${e(revision.notes)}</p>
+    ${revision.npcCount ? `<p class="muted">Live characters in private preview · ${e(revision.npcCount)}</p>` : ''}
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
@@ -617,13 +618,16 @@ export function previewPage(project, revisionId, label, media, captions) {
     </section>${findingCaptureForm(project.id, revisionId, 'video')}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, characters }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${download ? `<a class="quiet" href="${e(download)}}">Download playable film ZIP</a>` : ''}</div>
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
+    ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
+      <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>
+      <p class="muted">Local model ${e(characters.model)} · <code>${e(characters.digest.slice(0, 12))}</code></p></section>` : ''}
     ${build ? `<section class="panel feedback"><h2>Web build files</h2>
       <p>${e(formatBytes.format(build.bytes))} bytes in ${e(build.files.length)} files.</p>
       <details><summary>View SHA-256 hashes</summary><ul class="artifact-list">${build.files.map(file =>
@@ -823,7 +827,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], portableResults = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
+    editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -872,6 +876,12 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
         <p id="web-build-help">Use the folder path relative to the configured source directory. Choose Play in browser and leave Destination URL empty.</p>
+      </details>` : ''}
+      ${npcCards.length && (canImportWeb || browserBuilds.length) ? `<details><summary>Live characters in the private preview</summary>
+        <fieldset class="scope-actions"><legend>Character versions</legend>
+          ${npcCards.map(card => `<label><input type="checkbox" name="npc-${e(card.id)}" value="${e(card.version)}">
+            ${e(card.name)} · v${e(card.version)}</label>`).join('')}
+        </fieldset><p class="muted">Choose up to eight cards and attach a browser build. The revision keeps these versions for its private preview.</p>
       </details>` : ''}
       <details><summary>Attach local build evidence</summary>
         ${godotBuilds.length ? `<label>Completed Godot build<select name="nativeBuildId">
@@ -1377,6 +1387,30 @@ const runLabels = {
   'needs-evidence': 'Handoff report missing', 'closed-unconfirmed': 'Unconfirmed delivery closed'
 };
 
+export function charactersPage(project, cards, available) {
+  const base = projectPath(project.id);
+  const path = base + '/characters';
+  const editor = card => `<form method="post" action="${path}${card ? '/' + e(card.id) : ''}">
+    <input type="hidden" name="version" value="${card?.version ?? 0}">
+    ${card ? '' : `<label>Character ID<input name="id" maxlength="32" pattern="[a-z](?:[a-z0-9]|-){0,31}" placeholder="relay-keeper" required></label>`}
+    <label>Character name<input name="name" maxlength="80" required value="${e(card?.name)}"></label>
+    ${area('persona', 'Persona and voice', 960, card?.persona)}
+    ${area('canon', 'Facts the character knows', 1500, card?.canon)}
+    <label>Greeting<input name="greeting" maxlength="420" required value="${e(card?.greeting)}"></label>
+    <label>Fallback line<input name="fallback" maxlength="420" required value="${e(card?.fallback)}"></label>
+    <button class="action">${card ? 'Save character' : 'Create character'}</button></form>`;
+  return layout('Live characters', `<div class="hero"><a class="back" href="${base}/team">← Team</a><h1>Live characters</h1>
+    <p>Define who the character is, what they know, and what they say when the local model is unavailable.</p>
+    ${available ? `<a class="quiet" href="${base}#revisions">Choose characters for a revision</a>` :
+      '<p class="muted">Enable a local text model and live dialogue on the Studio host to playtest these cards.</p>'}</div>
+    <div class="detail-grid studio-grid">
+      <section><h2>Project characters</h2>
+        ${cards.length ? cards.map(card => `<details class="panel"><summary>${e(card.name)} · v${card.version} · <code>${e(card.id)}</code></summary>
+          ${editor(card)}</details>`).join('') : '<p class="empty">No saved characters.</p>'}
+      </section><section class="panel"><h2>New character</h2>${editor(null)}</section>
+    </div>`, 'studio');
+}
+
 export function specialistDirectory(project, query, enabled) {
   const base = projectPath(project.id);
   const path = `${base}/team`;
@@ -1388,7 +1422,7 @@ export function specialistDirectory(project, query, enabled) {
   const teams = specialistTeams.map(team => ({ ...team, specialists: team.specialists.filter(matches) }))
     .filter(team => matches(team.lead) || team.specialists.length);
   return layout('Studio team', `<div class="hero"><a class="back" href="${base}#conversation">← Project conversation</a>
-    <h1>Studio team</h1><p>${e(project.title)}</p>
+    <h1>Studio team</h1><p>${e(project.title)}</p><a class="quiet" href="${base}/characters">Live characters</a>
     <form class="search" method="get" action="${path}">
       <label>Find a specialist or department<input name="q" type="search" maxlength="120" value="${e(query)}"></label>
       <button class="quiet">Search</button>${query ? `<a href="${path}">Clear</a>` : ''}</form>
