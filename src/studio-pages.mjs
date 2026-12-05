@@ -1413,7 +1413,8 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     if (!builds.length) return '';
     return `<fieldset class="panel"><legend>${name} depot</legend>
       <label>Accepted ${name} revision<select name="${platform}Revision"><option value="">Skip ${name}</option>
-        ${builds.map(({ id, label, evidence }) => `<option value="${e(id)}">${e(label)} · ${e(evidence.architecture)} ·
+        ${builds.map(({ id, label, evidence }) => `<option value="${e(id)}">${e(label)} · ${e(evidence.engine)} ·
+          ${e(evidence.unityDesktop?.architecture ?? evidence.desktopLauncher?.architecture ?? evidence.architecture)} ·
           ${evidence.jobId ? 'mission export' : 'folder required'}</option>`).join('')}</select></label>
       <label>${name} depot ID<input name="${platform}Depot" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10"></label>
       ${builds.some(revision => !revision.evidence.jobId) ? `<label>Original ${name} build folder (for revisions without a mission export)
@@ -1783,6 +1784,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
+      ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
       <details><summary>Declared source paths</summary><ul class="artifact-list">
         ${edit.portable.inputPaths.map(name => `<li><code>${e(name)}</code></li>`).join('')}</ul></details>
       <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].map(command => `<li>

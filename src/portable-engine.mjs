@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { ZipFile } from 'yazl';
+import { inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -105,7 +106,16 @@ function selectedPlan(settings, platform, actions) {
     if (!Array.isArray(steps) || !steps.length || steps.length > 8) throw new StudioError('Configure one to eight ' + action + ' commands.');
     return [action, steps.map((item, index) => step(item, action === 'test' && index === steps.length - 1))];
   }));
-  return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands };
+  let desktopLauncher;
+  if (commands.build && profile.desktopLauncher !== undefined) {
+    if (!['windows', 'linux'].includes(platform)) throw new StudioError('Declare a desktop launcher on a Windows or Linux build profile.');
+    desktopLauncher = fileParts(profile.desktopLauncher).join('/');
+    if (platform === 'windows' && !desktopLauncher.toLowerCase().endsWith('.exe')) {
+      throw new StudioError('Use the path to a Windows .exe for the desktop launcher.');
+    }
+  }
+  return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands,
+    ...(desktopLauncher && { desktopLauncher }) };
 }
 
 async function fileRecord(path, name, available = artifactLimit) {
@@ -212,7 +222,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
-      version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }) };
+      version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
+      ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }) };
   }
   async function draft(workspace, actions) {
     const settings = await readPipeline(workspace);
@@ -279,8 +290,19 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
         await rm(project, { recursive: true, force: true });
         await rm(log, { force: true });
       }
+      let desktopLauncher;
+      if (job.action === 'build' && approved.desktopLauncher) {
+        const path = approved.desktopLauncher;
+        const file = artifacts.find(artifact => artifact.path === path);
+        if (!file?.bytes || (platform === 'linux' && !file.executable)) {
+          throw new Error('The declared desktop launcher is missing or lacks execute permission.');
+        }
+        const architecture = await inspectDesktopLauncher(platform, join(output, ...fileParts(path))).catch(() => null);
+        if (!architecture) throw new Error('The declared desktop launcher must be a valid native executable for the build platform.');
+        desktopLauncher = { path, architecture };
+      }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
-        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts,
+        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
       if (artifacts.length) {
@@ -295,7 +317,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
         'Declared source files checked: ' + approved.inputs.count,
         ...checks.map(check => check.line ? check.tool + ' reported ' + check.line : check.tool + ' exited successfully.'),
         ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : []),
-        ...(approved.unityDesktop ? ['Verified the x86-64 player, Unity engine library and game data in the staged build.'] : [])
+        ...(approved.unityDesktop ? ['Verified the x86-64 player, Unity engine library and game data in the staged build.'] : []),
+        ...(desktopLauncher ? ['Verified ' + desktopLauncher.architecture + ' desktop launcher: ' + desktopLauncher.path] : [])
       ].join('\n');
       return { status: 'completed', answer, outputDirectory, data: { portableEngine: evidence } };
     } finally {

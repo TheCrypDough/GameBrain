@@ -190,7 +190,33 @@ test('Unity desktop missions produce a checked revision package from the approve
   const route = base + '/revisions/' + revision.id;
   assert.equal((await send(route + '/package', undefined, false)).status, 401);
   assert.equal((await send(route + '/publish', {})).status, 409);
+  const steam = base + '/marketing/steam';
+  const steamInput = { appId: '3000', [platform + 'Revision']: revision.id, [platform + 'Depot']: '3001' };
+  assert.equal((await send(steam, steamInput)).status, 409);
   await post(route + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Checked the exact build.' });
+  let preview;
+  if (browser) {
+    const page = browser.contexts()[0].pages()[0];
+    await page.goto(origin + steam);
+    const label = windows ? 'Windows' : 'Linux';
+    await page.getByLabel('Accepted ' + label + ' revision').selectOption(revision.id);
+    await page.getByLabel('Steam app ID').fill('3000');
+    await page.getByLabel(label + ' depot ID').fill('3001');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), page.getByRole('button', { name: 'Download preview kit' }).click()
+    ]);
+    assert.equal(download.suggestedFilename(), 'gamebrain-steampipe-3000.zip');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    preview = await readFile(await download.path());
+  } else {
+    const kit = await send(steam, steamInput);
+    assert.equal(kit.status, 200, kit.ok ? undefined : await kit.text());
+    preview = Buffer.from(await kit.arrayBuffer());
+  }
+  assert.ok(preview.includes(Buffer.from('content/' + platform + '/' + launcher)));
+  assert.ok(preview.includes(Buffer.from('content/' + platform + '/Game_Data/scene')));
+  assert.ok(!preview.includes(Buffer.from('DontShip')));
+  assert.equal(store.catalog().length, 0);
   await post(route + '/publish');
   const [release] = store.catalog();
   const packageResponse = await send('/releases/' + release.id + '/download', undefined, false);
