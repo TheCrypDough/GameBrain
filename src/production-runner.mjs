@@ -40,6 +40,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     }
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
+    if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }

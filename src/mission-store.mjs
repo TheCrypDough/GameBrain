@@ -101,7 +101,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' WHEN 'codex-local' THEN 'Codex / Ollama' ELSE 'Ollama' END AS model_provider,
-        json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace,
+        json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source')
@@ -224,10 +224,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const item = findingId ? workbench.finding(projectId, findingId) : null;
         const finding = item && { title: item.title, revision: item.revision_label, observed: item.observed, expected: item.expected };
         const id = create(projectId, { title: item ? `Source review · ${item.title}` : 'Review project source', goal: review.question });
-        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan',
-          instructions: 'Read the selected project files and report the observed behavior and a concrete check for a later build.' },
+        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.proposeChange
+          ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
+          : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' },
         { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) } });
         if (item) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, item.id);
+        return id;
+      });
+    },
+    draftSourceChange(projectId, missionId, taskId) {
+      return write(() => {
+        mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
+        if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
+        const current = scope(projectId);
+        if (!current || current.workspace !== step.proposal_workspace || !current.agents.includes(sourceSpecialist.id) ||
+          !current.actions.includes('improve')) {
+          throw new StudioError('Allow Improve for the Project Source Review Specialist in the proposal’s workspace.', 409);
+        }
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ? AND t.action = 'improve'
+            AND json_extract(t.input, '$.sourceTask') = ? ORDER BY m.rowid DESC LIMIT 1`).get(projectId, sourceSpecialist.id, taskId);
+        if (existing) return existing.id;
+        const sourceChange = JSON.parse(step.source_change);
+        const id = create(projectId, { title: 'Apply source change', goal: sourceChange.summary });
+        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
+          instructions: 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
+        { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId });
+        const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+        if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
         return id;
       });
     },

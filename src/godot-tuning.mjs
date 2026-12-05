@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { open, realpath, rename, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, regularFile } from './studio-files.mjs';
+import { inside, regularFile, replaceProjectFile } from './studio-files.mjs';
 
 const configFile = 'gamebrain-godot.json';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -89,18 +89,6 @@ export function tuningProposal(current, output) {
   } } };
 }
 
-async function replace(path, bytes, mode, confirm) {
-  const temporary = join(dirname(path), `.gamebrain-tuning-${randomUUID()}.tmp`);
-  const handle = await open(temporary, 'wx', mode);
-  try {
-    try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
-    await confirm();
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-}
-
 export async function applyGodotTuning(workspace, proposal, verify) {
   async function confirm(hash) {
     const current = await readGodotTuning(workspace);
@@ -113,13 +101,13 @@ export async function applyGodotTuning(workspace, proposal, verify) {
   checkValues(current.fields, proposal.after);
   const updated = Buffer.from(`${JSON.stringify(Object.fromEntries(Object.keys(current.value).map(name => [name, proposal.after[name]])), null, 2)}\n`);
   const updatedHash = sha256(updated);
-  await replace(current.path, updated, current.mode, () => confirm(proposal.baseHash));
+  await replaceProjectFile(current.path, updated, current.mode, () => confirm(proposal.baseHash));
   let result;
   try {
     result = await verify();
   } catch (error) {
     const detail = String(error.stderr?.trim() || error.message).slice(0, 2000);
-    try { await replace(current.path, current.bytes, current.mode, () => confirm(updatedHash)); } catch {
+    try { await replaceProjectFile(current.path, current.bytes, current.mode, () => confirm(updatedHash)); } catch {
       throw new Error(`The Godot smoke test failed and automatic restoration could not complete. Review ${current.file}.\n${detail}`);
     }
     throw new Error(`The Godot smoke test failed. Studio restored the original tuning.\n${detail}`);
