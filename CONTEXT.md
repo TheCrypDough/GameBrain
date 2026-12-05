@@ -116,6 +116,10 @@ A public identity that connects a creator's work and links.
 
 A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
 
+### Workbench finding
+
+A private record of a problem observed on a specific saved revision. It records the expected behavior and can link to the original report, follow-up missions and later retests.
+
 ### Browser repair loop
 
 A scoped Workbench mission that uses a failed browser playtest to guide a series of private candidate builds. Each attempt replays the original test, and its result guides the next attempt or ends the loop.
@@ -123,6 +127,10 @@ A scoped Workbench mission that uses a failed browser playtest to guide a series
 ### Packaged desktop check
 
 A check of an exported desktop game against its startup marker and a recorded expected log line. A failed check can guide a repair mission. A passing package can enter revision review.
+
+### Desktop startup retest
+
+A mission that replays the exact startup assertion from a Workbench finding on a later compatible desktop revision. Its result adds evidence alongside the original failure.
 
 ### Packaged Android check
 

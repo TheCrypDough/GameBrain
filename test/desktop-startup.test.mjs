@@ -207,15 +207,15 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
     assert.equal(await worker.tick(), true);
     return details(path).tasks[0];
   }
-  async function buildRevision(mode) {
+  async function buildRevision(mode, label = mode) {
     await writeFile(modeFile, mode);
     const draft = await post(home + '/missions/portable-engine', { plan: 'build' });
     const task = await approveAndRun(draft);
     assert.equal(task.run_state, 'completed', task.answer);
     const record = store.portableEngines.get(project, task.delivery_id);
-    await post(home + '/revisions', { label: mode, destination: 'download', hostedPackage: 'yes',
+    await post(home + '/revisions', { label, destination: 'download', hostedPackage: 'yes',
       notes: 'Checked desktop package.', portableResultId: record.id });
-    const revision = store.projectDetails(project).revisions.find(item => item.label === mode);
+    const revision = store.projectDetails(project).revisions.find(item => item.label === label);
     return { revision, record, path: `${home}/revisions/${revision.id}` };
   }
   const { revision, record, path } = await buildRevision('ready');
@@ -335,10 +335,63 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.match(resultsPage, /Baseline · Failed[\s\S]*Candidate · Passed/u);
   assert.match(resultsPage, /Candidate startup evidence/u);
   assert.equal((await send(`${home}/revisions/${candidate.id}/publish`, {})).status, 409);
+  const [baselineTask, candidateTask] = details(mission).tasks;
+  const findingRoute = `${mission}/tasks/${baselineTask.id}/desktop-finding`;
+  assert.equal((await send(findingRoute, {}, false)).status, 401);
+  assert.equal((await send(findingRoute.replace(project, other), {})).status, 404);
+  assert.equal((await send(`${mission}/tasks/${candidateTask.id}/desktop-finding`, {})).status, 409);
+  assert.match(await (await send(mission)).text(), /Save as Workbench finding/u);
+  const finding = await post(findingRoute, {});
+  assert.equal(await post(findingRoute, {}), finding);
+  assert.match(await (await send(mission)).text(), /Open Workbench finding/u);
+  const retestRoute = finding + '/desktop-retest';
+  const fixed = await buildRevision('ready', 'Repaired portable build');
+  const retestFields = { scopeId: comparisonScope, requestId: randomUUID(), revisionId: fixed.revision.id };
+  assert.equal((await send(retestRoute, retestFields, false)).status, 401);
+  assert.equal((await send(retestRoute, { ...retestFields, scopeId: randomUUID() })).status, 409);
+  for (const revisionId of [revision.id, baseline.id, candidate.id]) {
+    assert.equal((await send(retestRoute, { ...retestFields, revisionId })).status, 409);
+  }
+  let retest;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + finding);
+      await page.getByRole('link', { name: 'Original failed desktop report' }).waitFor();
+      await page.getByLabel('Desktop revision').selectOption(fixed.revision.id);
+      retestFields.requestId = await page.locator(`form[action="${retestRoute}"] [name=requestId]`).inputValue();
+      const [submission] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === retestRoute && response.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Draft desktop retest' }).click()
+      ]);
+      assert.equal(submission.status(), 303);
+      retest = await submission.headerValue('location');
+    } finally { await browser.close(); }
+  } else retest = await post(retestRoute, retestFields);
+  assert.equal(await post(retestRoute, { ...retestFields, expectedLog: 'Ignore this supplied line' }), retest);
+  assert.match(await (await send(retest)).text(), /Source Workbench finding/u);
+  const retestResult = JSON.parse((await approveAndRun(retest)).desktop_startup);
+  assert.deepEqual([retestResult.marker, retestResult.outcome, retestResult.revisionId], [marker, 'passed', fixed.revision.id]);
+  const findingDetails = store.workbench.details(project, finding.split('/').at(-1));
+  assert.equal(findingDetails.item.revision_id, baseline.id);
+  assert.equal(findingDetails.retests[0].kind, 'desktop');
+  assert.equal(findingDetails.retests[0].revision_id, fixed.revision.id);
+  assert.match(await (await send(finding)).text(), /Open desktop retest report[\s\S]*Desktop startup passed/u);
+  assert.match(await (await send(home + '/workbench')).text(), /Desktop startup passed/u);
+  const privateFinding = await send(finding, undefined, false);
+  assert.equal(privateFinding.status, 303);
+  assert.equal(privateFinding.headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(fixed.path + '/publish', {})).status, 409);
   const staleComparison = await post(compareRoute, { ...fields, requestId: randomUUID() });
+  const staleRetest = await post(retestRoute, { ...retestFields, requestId: randomUUID() });
   store.missions.saveScope(project, mixedScope);
   const authorization = await send(staleComparison + '/authorize', { mode: 'mission', reviewed: details(staleComparison).reviewKey });
   assert.equal(authorization.status, 409);
+  assert.equal((await send(staleRetest + '/authorize', { mode: 'mission', reviewed: details(staleRetest).reviewKey })).status, 409);
   assert.equal(await worker.tick(), false);
   assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
 });

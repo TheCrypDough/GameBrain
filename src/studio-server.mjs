@@ -106,14 +106,14 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|desktop-retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -975,8 +975,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const builder = repairBuilder(details.baseline);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
+            const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, browserRepair, browserQaConfigured: runner.browserQaConfigured }));
+              { browserRevisions, browserRepair, browserQaConfigured: runner.browserQaConfigured, desktopRevisions }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -993,6 +994,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const { revisionId } = await formData(request);
             const draft = store.missions.draftBrowserRegression(projectId, id, revisionId);
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'desktop-retest') {
+            const { revisionId, scopeId, requestId } = await formData(request);
+            const scope = store.missions.scope(projectId);
+            if (!scope || scope.id !== scopeId || !scope.agents.includes(desktopStartupSpecialist.id) || !scope.actions.includes('test')) {
+              throw new StudioError('Reopen the finding and allow Test for the desktop startup tester.', 409);
+            }
+            const baseline = workbench.desktopBaseline(projectId, id);
+            if (!revisionId || !workbench.desktopRetestRevisions(projectId, baseline, runner.desktopStartupPlatform, revisionId).length) {
+              throw new StudioError('Select a later compatible desktop revision to replay the original startup assertion.', 409);
+            }
+            const plan = await desktopStartupPlan(store, projectId, revisionId, baseline.marker);
+            const draft = store.missions.draftDesktopStartup(projectId, scopeId, plan, { findingId: id, requestId });
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'browser-repair') {
@@ -1620,6 +1635,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
+            if (operation === 'tasks' && taskAction === 'desktop-finding') {
+              const finding = store.workbench.addDesktopFinding(projectId, missionId, taskId);
+              return redirect(response, `/studio/projects/${projectId}/workbench/${finding}`);
+            }
             if (operation === 'tasks' && taskAction === 'tuning') {
               const draftId = missions.draftTuning(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
