@@ -82,7 +82,7 @@ export const additionalLocalProviderSchema = `
 
 const lease = 120_000;
 
-export function createLocalJobStore(db, write, provider) {
+export function createLocalJobStore(db, write, provider, { resumePending = false } = {}) {
   function read(id) {
     const job = db.prepare('SELECT * FROM local_job WHERE id = ? AND provider = ?').get(id, provider);
     return job ? { ...job, input: JSON.parse(job.input) } : null;
@@ -105,9 +105,10 @@ export function createLocalJobStore(db, write, provider) {
     },
     status(id, at) {
       db.prepare(`
-        UPDATE local_job SET status = 'interrupted', token = NULL, answer = ?
+        UPDATE local_job SET status = CASE WHEN ? AND result IS NOT NULL THEN 'queued' ELSE 'interrupted' END,
+          token = NULL, answer = ?
         WHERE id = ? AND provider = ? AND status = 'running' AND lease_until <= ?
-      `).run('The local worker stopped before recording a result. Review the task before approving a replacement.', id, provider, at);
+      `).run(Number(resumePending), 'The local worker stopped before recording a result. Review the task before approving a replacement.', id, provider, at);
       return read(id);
     },
     claim(id, at) {

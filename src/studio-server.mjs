@@ -42,8 +42,9 @@ import { required } from './studio-fields.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
+import { createTripoRunner } from './tripo-runner.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
-import { musicPage } from './studio-pages.mjs';
+import { musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -73,6 +74,7 @@ const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
+const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?:/([a-f0-9]{64})/(download|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
@@ -243,6 +245,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const androidBundle = path.match(androidBundleRoute);
       const portablePackage = path.match(portablePackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
+      const tripoModelsTarget = path.match(tripoModelsRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
@@ -255,6 +258,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+        || tripoModelsTarget?.[3] === 'download'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
@@ -804,6 +808,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = store.library.saveRender(projectId, model.id, model.snapshot,
               { title: model.title, label: 'GLB export', tool: `Blender ${model.blender.version}`, credit, rights, source }, model.snapshot);
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+          }
+        }
+        if (tripoModelsTarget) {
+          const [, projectId, modelId, operation] = tripoModelsTarget;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/tripo';
+          if (method === 'GET' && !operation) {
+            return page(response, tripoModelsPage(store.project(projectId), await runner.tripoReady?.() ?? false,
+              store.content.tripoModels(projectId), store.missions.scope(projectId)));
+          }
+          if (!libraryFiles) throw new StudioError('Model storage is unavailable on this host.', 409);
+          if (method === 'POST' && !operation) {
+            if (!runner.draftTripo) throw new StudioError('Tripo generation is unavailable on this host.', 409);
+            store.project(projectId);
+            const draft = store.missions.draftTripoModel(projectId, await runner.draftTripo(await formData(request)));
+            return redirect(response, base + '/missions/' + draft);
+          }
+          if (operation === 'download' && (method === 'GET' || method === 'HEAD')) {
+            const model = store.content.tripoModel(projectId, modelId);
+            return await libraryFiles.serve(request, response, model.snapshot, false);
+          }
+          if (method === 'POST' && operation === 'library') {
+            const model = store.content.tripoModel(projectId, modelId);
+            await libraryFiles.verify(model.snapshot);
+            const saved = store.library.saveRender(projectId, model.id, model.snapshot,
+              { title: model.title, label: 'Tripo GLB', tool: 'Tripo ' + model.version }, model.snapshot);
+            return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
           }
         }
         const blenderTarget = path.match(blenderShotsRoute);
@@ -1386,6 +1417,8 @@ async function start() {
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
   const music = process.env.GAMEBRAIN_LYRIA_KEY_FILE ? createLyriaRunner({ jobs: store.musicJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, keyFile: process.env.GAMEBRAIN_LYRIA_KEY_FILE }) : undefined;
+  const tripo = process.env.GAMEBRAIN_TRIPO_KEY_FILE ? createTripoRunner({ jobs: store.tripoJobs, scratchRoot: join(directory, 'render-work'),
+    libraryFiles, keyFile: process.env.GAMEBRAIN_TRIPO_KEY_FILE }) : undefined;
   const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
@@ -1397,7 +1430,7 @@ async function start() {
   const portableEngine = process.env.GAMEBRAIN_PORTABLE_TOOLS ? createPortableEngineRunner({ jobs: store.portableEngines,
     outputRoot: join(directory, 'portable-packages'), tools: readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS) }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
-    voice, music, sourceReview, browserBuild, browserQa, portableEngine });
+    voice, music, tripo, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidBundles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });

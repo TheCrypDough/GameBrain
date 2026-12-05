@@ -263,6 +263,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     blenderModelJobs: createLocalJobStore(db, write, 'blender-model'),
     voiceJobs: createLocalJobStore(db, write, 'voice'),
     musicJobs: createLocalJobStore(db, write, 'lyria'),
+    tripoJobs: createLocalJobStore(db, write, 'tripo', { resumePending: true }),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
