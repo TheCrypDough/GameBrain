@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner, readPortableTools } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -50,7 +51,8 @@ async function exercise(t, live) {
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'portable-engine-fixture-local-key';
-  const server = createStudioServer({ store, runner, accessKey: key });
+  const steamapps = join(temp, 'steamapps');
+  const server = createStudioServer({ store, runner, accessKey: key, steamInstall: createSteamInstallCheck({ steamapps }) });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -182,6 +184,21 @@ async function exercise(t, live) {
   assert.equal((await send(target + '/publish', {})).status, 409);
   await post(target + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the exact package.' });
   assert.match(await (await send(base)).text(), /Publish First release/u);
+  const install = join(steamapps, 'common', 'Signal Garden');
+  await mkdir(install, { recursive: true });
+  const installedArtifact = join(install, artifactPath);
+  await writeFile(installedArtifact, bytes);
+  await writeFile(join(steamapps, 'appmanifest_2000.acf'), '"AppState" { "appid" "2000" "buildid" "2007" "StateFlags" "4" ' +
+    '"installdir" "Signal Garden" "InstalledDepots" { "2001" { "manifest" "7833456789000000123" } } }');
+  await post(base + '/marketing/steam/install', { revisionId: revision.id, appId: '2000', depotId: '2001', buildId: '2007', branch: 'default' });
+  const [steamCheck] = store.steamInstalls.list(project);
+  assert.deepEqual([steamCheck.revision_id, steamCheck.platform, steamCheck.branch, steamCheck.files],
+    [revision.id, revision.buildEvidence.platform, 'public', 1]);
+  if (live) {
+    const runInstalled = await execute(love, [installedArtifact, '--verify'], { timeout: 15000, windowsHide: true });
+    assert.ok(runInstalled.stdout.split(/\r?\n/u).includes(marker));
+    t.diagnostic('LÖVE launched the portable output after Studio verified its installed file against the accepted revision.');
+  }
   await appendFile(artifact, 'unreviewed modification');
   assert.equal((await send(ownerPackage)).status, 409);
   assert.equal((await send(target + '/publish', {})).status, 409);

@@ -79,7 +79,7 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(revision.label, 'First cut');
     assert.equal(revision.mission_id, null);
     assert.equal(migrated.prepare('SELECT revision_id FROM release WHERE id = ?').get('legacy-release').revision_id, 'legacy-revision');
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 32);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 33);
   } finally {
     migrated.close();
   }

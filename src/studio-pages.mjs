@@ -12,6 +12,7 @@ import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
+import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
@@ -1403,8 +1404,9 @@ function pressAsset(asset, path) {
   </article>`;
 }
 
-export function steamKitPage(project, revisions) {
-  const path = `${projectPath(project.id)}/marketing`;
+export function steamKitPage(project, revisions, { canCheckInstall, candidates, checks }) {
+  const base = projectPath(project.id);
+  const path = `${base}/marketing`;
   const fields = Object.entries(steamPlatforms).map(([platform, name]) => {
     const builds = revisions.filter(revision => revision.platform === platform);
     if (!builds.length) return '';
@@ -1426,6 +1428,27 @@ export function steamKitPage(project, revisions) {
         ${fields}<button class="action">Download preview kit</button></form>` :
       `<p><a href="${projectPath(project.id)}#revisions">Accept a verified Windows or Linux revision</a> to prepare a depot.</p>`}
       <p class="muted">GameBrain prepares the ZIP locally. The scripts enable SteamPipe preview mode for your review in Steamworks.</p>
+    </section>
+    <section class="panel feedback" id="install-checks"><h2>Check a Steam installation</h2>
+      ${!canCheckInstall ? '<p>Set the Steam library folder on the Studio host to enable install checks.</p>'
+        : !candidates.length ? `<p><a href="${base}#revisions">Accept a recorded desktop build revision</a> to check its installed files.</p>`
+        : `<form method="post" action="${path}/steam/install">
+          <label>Accepted desktop revision<select name="revisionId">${options(Object.fromEntries(candidates.map(revision =>
+            [revision.id, revision.label + ' · ' + steamInstallPlatforms[revision.platform]])))}</select></label>
+          <label>Installed Steam app ID<input name="appId" inputmode="numeric" maxlength="10" required></label>
+          <label>Expected Steam build ID<input name="buildId" inputmode="numeric" maxlength="10" required></label>
+          <label>Installed depot ID<input name="depotId" inputmode="numeric" maxlength="10" required></label>
+          <label>Expected depot manifest ID (optional)<input name="expectedManifest" inputmode="numeric" maxlength="20"></label>
+          <label>Expected Steam branch<input name="branch" value="public" maxlength="80" required></label>
+          <p>Install the selected branch in Steam first. Studio reads its local manifest and compares the files recorded on the accepted revision.</p>
+          <button class="action">Verify installed build</button>
+        </form>`}
+      ${checks.length ? `<h3>Recorded install checks</h3><ul class="index">${checks.map(check => `<li class="panel">
+        <h4><a href="${base}#revision-${e(check.revision_id)}">${e(check.label)}</a></h4>
+        <p>${e(steamInstallPlatforms[check.platform])} · ${e(check.files)} reviewed files matched · <time datetime="${e(check.checked_at)}">${e(check.checked_at.slice(0, 10))}</time></p>
+        <p>App <code>${e(check.app_id)}</code> · Build <code>${e(check.build_id)}</code> · Branch <code>${e(check.branch)}</code></p>
+        <p>Depot <code>${e(check.depot_id)}</code> · Manifest <code>${e(check.depot_manifest)}</code></p>
+      </li>`).join('')}</ul>` : ''}
     </section>`);
 }
 

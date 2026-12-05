@@ -93,7 +93,7 @@ On December 5, 2026, an authenticated Studio rehearsal on Ubuntu under WSL took 
 ## Release destinations
 
 - **Browser player.** Validate the export and run it on a separate player origin. Pin feedback, reports and analytics to the public build. Prove update and withdrawal behavior.
-- **Steam.** Studio prepares SteamPipe preview kits from accepted Windows and Linux Godot builds. A live SteamCMD preview, test-branch install and Steamworks release still need owner access. A store URL can represent a title published outside GameBrain. [SteamPipe kit evidence](#steampipe-preview-kits)
+- **Steam.** Studio prepares SteamPipe preview kits from accepted Windows and Linux Godot builds. It can compare a desktop installation with the reviewed files and record the locally observed app, branch, build and depot. A live SteamCMD session, an install from a real test branch and Steamworks release remain open. [SteamPipe kit evidence](#steampipe-preview-kits) · [Install checks](#steam-install-checks)
 - **iOS.** Studio can record a processed App Store Connect build and check the exact public TestFlight or App Store destination when the creator publishes to GameBrain. A live Apple account, signed device build and on-device verification remain open. [iOS release evidence](#ios-release-evidence)
 - **Android.** A Godot mission can build a signed debug APK and verify emulator startup. Studio also verifies a signed Android App Bundle from any engine against its expected package and upload certificate, then retains the exact bytes for private revision review. Physical-device qualification, engine-specific release exports and an authorized Google Play internal test remain open. [Android build evidence](#godot-android-build-and-emulator-check) · [Android upload bundle evidence](#signed-android-upload-bundles)
 - **Other stores, consoles and direct distribution.** Accept creator-owned official destinations and record release metadata. Add packaging or publishing connectors by platform and qualify each with the appropriate access. Track what is playable, requires installation, or links to another service.
@@ -106,6 +106,12 @@ Demonstrate an approved or scoped automatic mission, at least two specialist han
 ### SteamPipe preview kits
 
 On December 5, 2026, Studio reviewed genuine Windows and Linux x86-64 Godot 4.7.2 exports of Weather Signal. A signed-in Chrome session at 375 pixels downloaded one ZIP with both depots. The extracted game files matched all four recorded SHA-256 hashes. The Windows package booted on Windows and the Linux package booted under Linux in WSL with the archived launcher permissions. The Studio tests reject pending or unrelated revisions, invalid depot IDs and changes to reviewed files. SteamCMD preview validation with a Steamworks app and installation from a Steam test branch remain open. [SteamPipe preview builds](https://partner.steamgames.com/doc/sdk/uploading)
+
+### Steam install checks
+
+Studio compares a local Steam install manifest and the installed copies of reviewed files with an accepted desktop revision. It records the app, branch, build, depot and exact manifest ID with the checked file count. A 390-pixel Chrome session recorded a check against files extracted from a SteamPipe kit. Tests reject a different branch or build, an unfinished update, altered files and paths outside the configured library. [SteamPipe and install tests](../test/marketing.test.mjs)
+
+Native LÖVE 11.5 and Python under Ubuntu WSL produced the reviewed *Signal Garden* package. Studio matched the packaged file in a staged Steam library with a fixture manifest. LÖVE ran the scripted relay check from that copy and passed. A live Steamworks download, Steam client playtest and native Omarchy verification remain open. [Portable build tests](../test/portable-engine.test.mjs) · [LÖVE 11.5 release](https://github.com/love2d/love/releases/tag/11.5)
 
 ### Portable engine pipelines
 

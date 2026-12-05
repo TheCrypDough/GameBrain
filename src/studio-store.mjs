@@ -22,6 +22,7 @@ import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
+import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -179,7 +180,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 32) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 33) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -212,6 +213,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 29) db.exec(libraryFlowSchema);
       if (version <= 30) db.exec(workbenchBrowserSchema);
       if (version <= 31) db.exec(applePublicationSchema);
+      if (version <= 32) db.exec(steamInstallSchema);
     });
   } catch (error) {
     db.close();
@@ -283,6 +285,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     missions,
     publication,
     audience: createAudienceStore(db, write, project, release),
+    steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
