@@ -1,0 +1,51 @@
+# GameBrain
+
+GameBrain covers production and distribution for games, films and other content, and the public experience of finding and responding to that work.
+
+## Studio
+
+### Studio
+
+The private production workspace for a creator or team.
+
+### Project
+
+One game, film or other creative work in production, with its own design decisions, work and revision history.
+
+### Game Design Document (GDD)
+
+The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work.
+
+### Specialist
+
+An intelligence accountable for work in a specific craft, such as narrative, level design, or quality assurance. A specialist can use several tools and can give evidence-based advice about choices within its remit.
+
+### Tool
+
+A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.
+
+### Engine integration
+
+A connection that gives GameBrain a defined set of capabilities for a specific engine and supported versions.
+
+## Release and discovery
+
+### Revision
+
+A specific state of a project's creative output that can be tested or reviewed.
+
+### Build
+
+A specific playable or testable version of a project.
+
+### Listing
+
+A public page about a released work. It gives people a way to reach that experience and discover who made it.
+
+### Creator profile
+
+A public identity that connects a creator's work and links.
+
+### Playtest feedback
+
+A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
