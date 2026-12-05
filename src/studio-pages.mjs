@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
+import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { cutFormats } from './content-store.mjs';
@@ -494,6 +495,13 @@ function revisionStatus(revision) {
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
 
+function browserAssetEvidence(assets) {
+  return `<ul class="artifact-list">${assets.map(asset => `<li><code>${e(asset.path)}</code> ·
+    <a href="${assetPath(asset.asset_id)}#version-${e(asset.version_id)}">${e(asset.title)} · ${e(asset.label)}</a>
+    ${asset.credit ? `<br>Credit ${e(asset.credit)}` : ''}${asset.rights ? `<br>Usage rights ${e(asset.rights)}` : ''}
+    <br>SHA-256 <code class="preview-hash">${e(asset.sha256)}</code></li>`).join('')}</ul>`;
+}
+
 function revisionCard(revision, path) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
@@ -510,7 +518,8 @@ function revisionCard(revision, path) {
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.browserBuild ? `<details><summary>Vite ${e(revision.browserBuild.version)} build evidence</summary>
       <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
-      <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p></details>` : ''}
+      <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
+      ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -1184,6 +1193,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
+      ${scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build') ? `<a class="quiet" href="${path}/browser-assets">Build with Library assets</a>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Project missions</h2>
       ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="project-row"><div>
@@ -1219,6 +1229,28 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
             ${scope?.actions.includes(action) ? 'checked' : ''}> ${e(actionLabels[action])}</label>`).join('')}
         </fieldset><button class="quiet">Save execution scope</button>
       </form>
+    </section>`, 'studio');
+}
+
+export function browserAssetsPage(project, assets, scope) {
+  const base = `${projectPath(project.id)}/missions`;
+  const enabled = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
+  const choices = options(Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`])));
+  const row = index => `<fieldset><legend>Library asset</legend>
+    <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${choices}</select></label>
+    <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" placeholder="models/beacon.glb" required></label>
+    ${index === 0 ? '' : '<button class="quiet" type="button" data-remove-asset>Remove this asset</button>'}</fieldset>`;
+  return layout('Browser build assets', `<div class="hero"><a class="back" href="${base}">← Missions</a><h1>Browser build assets</h1>
+    <p>Use exact Library versions in the browser build for ${e(project.title)}.</p></div>
+    <section class="panel feedback">
+      ${!enabled ? `<p><a href="${base}?agents=1#scope">Allow Build for the Vite Browser Build Specialist</a>.</p>`
+        : !assets.length ? '<p><a href="/studio/library">Pin a supported model, image, audio, video, or font from Library.</a></p>'
+          : `<form method="post" action="${base}/browser-assets">
+            <p>Use the path your game expects. The files become part of the build and can be downloaded after publication.</p>
+            <div data-asset-rows>${row(0)}</div>
+            <template data-asset-template>${row('new')}</template>
+            <div class="row"><button class="quiet" type="button" data-add-asset hidden>Add another asset</button>
+              <button class="action">Draft browser build</button></div></form><script src="/browser-asset-form.js" defer></script>`}
     </section>`, 'studio');
 }
 
@@ -1375,6 +1407,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
       <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
+    ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
+      ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${task.browser_build && mission.complete ? `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.browserQa ? `<div class="review"><h4>Browser playtest steps</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>

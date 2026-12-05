@@ -3,6 +3,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
+import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
@@ -294,6 +295,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId });
         const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
+        return id;
+      });
+    },
+    draftBrowserAssetBuild(projectId, fields) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(browserBuildSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Vite Browser Build Specialist in this project’s mission scope.', 409);
+        }
+        const assets = browserAssetSelection(fields, versionId => library.browserAsset(projectId, versionId));
+        const id = create(projectId, { title: 'Build for browser with Library assets',
+          goal: 'Stage the selected Library versions and verify that the browser export contains their exact bytes.' });
+        insertTask(id, 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id, action: 'build',
+          instructions: 'Verify the asset pins, place the selected files at their approved paths in the isolated build copy, and save the checked Vite export.' },
+        { workspace: current.workspace, browserAssets: { projectId, assets } });
         return id;
       });
     },

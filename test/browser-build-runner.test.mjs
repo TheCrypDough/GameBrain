@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { browserAssetPath, browserAssetSelection } from '../src/browser-assets.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -222,4 +223,16 @@ test('browser playtest plans require an assertion and keep browser actions scope
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'click canvas' }), /at least one expected result/u);
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'tap canvas\nexpect visible #status' }), /step 1/u);
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'expect text div >> text=example | Ready' }), /step 1/u);
+});
+
+test('browser asset bindings keep media under portable paths and reject collisions or executable files', () => {
+  const fixture = { filename: 'beacon.GLB', version_id: randomUUID() };
+  assert.equal(browserAssetPath('models/Beacon.glb', fixture.filename), 'gamebrain-assets/models/Beacon.glb');
+  for (const path of ['../beacon.glb', 'models/../beacon.glb', '/beacon.glb', 'C:/beacon.glb', 'CON.glb', 'beacon.glb.', 'beacon.js']) {
+    assert.throws(() => browserAssetPath(path, fixture.filename), /relative asset path/u);
+  }
+  assert.throws(() => browserAssetPath('payload.js', 'source.js'), /relative asset path/u);
+  const fields = { 'asset-0': fixture.version_id, 'asset-3': fixture.version_id, 'path-0': 'One.glb', 'path-3': 'one.glb' };
+  assert.throws(() => browserAssetSelection(fields, () => fixture), /distinct browser path/u);
+  assert.throws(() => browserAssetSelection({ 'path-0': 'One.glb' }, () => fixture), /Pinned asset version/u);
 });

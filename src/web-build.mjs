@@ -80,7 +80,8 @@ function assetPolicy(origin, prefix) {
     `script-src ${source} 'unsafe-inline' 'wasm-unsafe-eval'`,
     `style-src ${source} 'unsafe-inline'`,
     `img-src ${source} data: blob:`, `media-src ${source} blob:`, `font-src ${source} data:`,
-    `connect-src ${source}`, `worker-src ${source} blob:`,
+    // GLTFLoader uses blob fetches to decode images embedded in a model.
+    `connect-src ${source} blob:`, `worker-src ${source} blob:`,
     "base-uri 'none'", "form-action 'none'", `frame-ancestors ${origin}`
   ].join('; ');
 }

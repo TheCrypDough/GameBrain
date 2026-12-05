@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, opendir, realpath, rm, stat, symlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { saveSnapshot } from './private-media.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
@@ -94,7 +95,35 @@ async function stageToolchain(workspace, staged) {
   return { cli, version };
 }
 
-export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBuilds }) {
+async function stageLibraryAssets(input, staged, files, libraryFiles, loadAsset) {
+  if (!input) return [];
+  if (!libraryFiles || !loadAsset) throw new Error('Library asset staging is unavailable on this host.');
+  let bytes = files.reduce((total, file) => total + file.bytes, 0);
+  const workspaceFiles = new Set(files.map(file => file.path.toLowerCase()));
+  for (const approved of input.assets) {
+    const version = loadAsset(input.projectId, approved.version_id);
+    if (version.sha256 !== approved.sha256 || version.size !== approved.size) throw new Error('An approved browser asset changed.');
+    const path = browserAssetPath(approved.path.slice(browserAssetDirectory.length + 1), version.filename);
+    if (path !== approved.path) throw new Error('The approved browser asset path changed.');
+    bytes += approved.size;
+    if (bytes > maxProjectBytes || files.length >= maxProjectEntries) throw new Error('Keep the build source with Library assets within 512 MiB and 8192 files.');
+    if (workspaceFiles.has(`public/${path}`.toLowerCase())) {
+      throw new Error(`The workspace already contains public/${path}. Choose an unused browser asset path.`);
+    }
+    const target = join(staged, 'public', ...path.split('/'));
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    try { await libraryFiles.stageBrowserAsset(version, target); }
+    catch (error) {
+      if (error.code === 'EEXIST') throw new Error(`The workspace already contains public/${path}. Choose an unused browser asset path.`);
+      throw error;
+    }
+    files.push({ path: `public/${path}`, bytes: version.size, sha256: version.sha256 });
+  }
+  files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return input.assets;
+}
+
+export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBuilds, libraryFiles, loadAsset }) {
   async function perform(job) {
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(await realpath(scratchRoot), 'vite-'));
@@ -106,18 +135,29 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
       }
+      const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
       const { cli, version } = await stageToolchain(job.workspace, source);
       try {
         await execute(process.execPath, [cli, 'build', '--base', './', '--outDir', output], { cwd: source,
-          env: { ...process.env, NODE_OPTIONS: '' }, timeout: 240_000, maxBuffer: 1024 * 1024, windowsHide: true });
+          env: { ...process.env, NODE_OPTIONS: '', VITE_GAMEBRAIN_ASSETS: JSON.stringify(assets.map(asset => asset.path)) },
+          timeout: 240_000, maxBuffer: 1024 * 1024, windowsHide: true });
       } catch (error) {
         const detail = String(error.stderr?.trim() || error.message).slice(0, 2500);
         throw new Error(`Vite did not produce a browser build.\n${detail}`);
       }
       const provenance = { tool: 'vite', version, node: process.versions.node, sourceFiles: files.length,
         sourceSha256: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
-        ...(job.input.browserSource && { from: job.input.browserSource }) };
-      const browserBuild = await webBuilds.snapshot(output, async build => ({ ...build, provenance }));
+        ...(job.input.browserSource && { from: job.input.browserSource }), ...(assets.length && { libraryAssets: assets }) };
+      const browserBuild = await webBuilds.snapshot(output, build => {
+        const bundled = new Map(build.files.map(file => [file.path, file]));
+        for (const asset of assets) {
+          const file = bundled.get(asset.path);
+          if (file?.sha256 !== asset.sha256 || file.bytes !== asset.size) {
+            throw new Error(`Vite did not include the exact Library bytes at ${asset.path}. Use the default public directory and preserve the bound files.`);
+          }
+        }
+        return { ...build, provenance };
+      });
       return { status: 'completed', data: { browserBuild }, answer: `Vite ${version} produced a saved browser build with ${browserBuild.files.length} checked files.\n` +
         `Source SHA-256 ${provenance.sourceSha256}. Select this build when adding a private revision.` };
     } finally {

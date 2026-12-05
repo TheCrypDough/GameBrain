@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
+import { isBrowserAsset } from './browser-assets.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -99,6 +100,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     },
     async stageBlender(version, target) {
       if (extname(version.filename).toLowerCase() !== '.blend') throw new StudioError('Select a pinned .blend file.');
+      await stage(version, target);
+    },
+    async stageBrowserAsset(version, target) {
+      if (!isBrowserAsset(version.filename)) throw new StudioError('Select a supported browser asset.');
       await stage(version, target);
     },
     async retainBlenderModel(path, inspect) {
