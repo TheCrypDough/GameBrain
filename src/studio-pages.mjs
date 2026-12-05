@@ -6,6 +6,7 @@ const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escape
 const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
 const creatorPath = creator => `/creators?name=${encodeURIComponent(creator)}`;
+const formatBytes = new Intl.NumberFormat('en');
 const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
 const actionLabels = Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
@@ -109,7 +110,7 @@ export function signInPage(message = '') {
 
 function organization(groups) {
   return `<section class="panel" id="organization"><h2>Studio organization</h2>
-    <p class="muted">Creative Director and Producer coordinate across department leads.</p>
+    <p class="muted">The main studio agent coordinates with the Project Lead, Producer, Creative Director and department heads.</p>
     <div class="departments">${groups.map(({ lead, specialists }) =>
       `<details><summary>${e(lead)}</summary><p>${e(specialists)}</p></details>`).join('')}</div></section>`;
 }
@@ -135,6 +136,17 @@ export function studioHome(projects, groups) {
     ${organization(groups)}`, 'studio');
 }
 
+function buildEvidencePanel(build) {
+  return `<details><summary>Build files matched the manifest</summary>
+    <p>Godot ${e(build.version)} · Windows ${e(build.architecture)} · ${e(build.preset)}</p>
+    <p>Files checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time>.</p>
+    <p>The export reported a passing smoke test (<code>${e(build.smoke.resource)}</code>) and a headless startup (${e(build.boot.frameLimit)}-frame limit).</p>
+    <p>Startup marker <code>${e(build.boot.marker)}</code></p>
+    <ul class="artifact-list">${build.artifacts.map(file => `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>
+      SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>
+  </details>`;
+}
+
 function revisionCard(revision, path) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   const state = revision.current ? 'Current public revision' :
@@ -144,6 +156,7 @@ function revisionCard(revision, path) {
     <p class="prose">${e(revision.notes)}</p>
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>
+    ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
       <details><summary>Record review</summary><form method="post" action="${target}/review">
@@ -172,6 +185,10 @@ export function projectPage({ project, revisions, listing, feedback }, missions 
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
+      <details><summary>Attach local build evidence</summary>
+        <label>Godot Windows build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
+        <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>
+      </details>
       ${completed.length ? `<label>Completed mission<select name="missionId">
         <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
       </select></label>` : ''}

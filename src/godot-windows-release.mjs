@@ -1,12 +1,11 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
+import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
 
 const runFile = promisify(execFile);
 const maxLogBytes = 4 * 1024 * 1024;
@@ -35,24 +34,6 @@ async function windowsArchitecture(executable) {
   } finally {
     await binary.close();
   }
-}
-
-async function exportedFiles(output) {
-  const entries = await readdir(output, { recursive: true, withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    if (entry.isDirectory()) continue;
-    if (!entry.isFile()) throw new Error('The export contains an entry that is not a regular file.');
-    const file = join(entry.parentPath, entry.name);
-    const hash = createHash('sha256');
-    let bytes = 0;
-    for await (const chunk of createReadStream(file)) {
-      hash.update(chunk);
-      bytes += chunk.length;
-    }
-    files.push({ path: relative(output, file).split(sep).join('/'), bytes, sha256: hash.digest('hex') });
-  }
-  return files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
 }
 
 async function checkPackagedBoot(binary, output, marker) {
@@ -104,7 +85,7 @@ export async function buildGodotWindowsRelease({ directory, entry, outputDirecto
     boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true },
     executable: launcher, artifacts: await exportedFiles(output)
   };
-  await writeFile(join(output, 'gamebrain-release.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });
+  await writeFile(join(output, releaseManifestName), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });
   return manifest;
 }
 

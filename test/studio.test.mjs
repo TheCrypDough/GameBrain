@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { releaseManifestName } from '../src/release-artifacts.mjs';
 
 const project = {
   title: 'Quiet Beacon', media: 'game', creator: 'Foxtail Studio', description: 'Find and restore a missing signal.'
@@ -83,7 +86,9 @@ test('normal HTTP routes keep studio actions gated and export only the published
   const signIn = await post('/studio/sign-in', { key: loginKey });
   cookie = signIn.headers.get('set-cookie').split(';')[0];
   assert.equal(signIn.status, 303);
-  assert.match(await (await get('/studio', true)).text(), /Release &amp; Marketing/);
+  const studioHome = await (await get('/studio', true)).text();
+  assert.match(studioHome, /Release &amp; Distribution/);
+  assert.match(studioHome, /Marketing &amp; Audience/);
   assert.equal((await post('/studio/projects', project, { origin: 'https://example.com' })).status, 403);
 
   const created = await post('/studio/projects', { ...project, title: '<Quiet & Beacon>' });
@@ -120,4 +125,85 @@ test('normal HTTP routes keep studio actions gated and export only the published
   assert.equal((await get(publicUrl)).status, 404);
   assert.equal((await post('/studio/sign-out')).status, 303);
   assert.equal((await get('/studio', true)).headers.get('location'), '/studio/sign-in');
+});
+
+test('a Windows build attaches private, byte-checked evidence to a Studio revision', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gamebrain-build-review-'));
+  const filename = join(dir, 'studio.sqlite');
+  let store = openStudio(filename);
+  const projectId = store.createProject(project);
+  store.addRevision(projectId, first);
+  store.close();
+  const legacy = new DatabaseSync(filename);
+  legacy.exec('ALTER TABLE revision DROP COLUMN build_evidence; PRAGMA user_version = 2');
+  legacy.close();
+  store = openStudio(filename);
+  assert.equal(store.projectDetails(projectId).revisions[0].buildEvidence, null);
+
+  const folder = join(dir, 'build');
+  await mkdir(folder);
+  const executable = Buffer.from('fixture Windows launcher');
+  const pack = Buffer.from('original game data');
+  const artifact = (path, data) => ({ path, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') });
+  const report = {
+    engine: 'godot', version: '4.7.2.stable.official.ed1daf0bf', platform: 'windows', architecture: 'x64', preset: 'Windows Desktop',
+    smoke: { resource: 'res://smoke.gd', passed: true }, boot: { headless: true, frameLimit: 30, marker: '<station ready>', passed: true },
+    executable: 'game.exe', artifacts: [artifact('game.exe', executable), artifact('game.pck', pack)]
+  };
+  await Promise.all([
+    writeFile(join(folder, releaseManifestName), JSON.stringify(report)),
+    writeFile(join(folder, 'game.exe'), executable),
+    writeFile(join(folder, 'game.pck'), 'modified game data')
+  ]);
+
+  const server = createStudioServer({ store, accessKey: loginKey });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(dir, { recursive: true });
+  });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const path = `/studio/projects/${projectId}`;
+  let cookie = '';
+  const post = (route, fields) => fetch(origin + route, {
+    method: 'POST', redirect: 'manual', headers: { Origin: origin, Cookie: cookie }, body: new URLSearchParams(fields)
+  });
+  const candidate = { ...first, label: 'Windows 0.2', destination: 'download', buildDirectory: folder };
+  assert.equal((await post(`${path}/revisions`, candidate)).status, 401);
+  const signIn = await post('/studio/sign-in', { key: loginKey });
+  cookie = signIn.headers.get('set-cookie').split(';')[0];
+  const rejected = await post(`${path}/revisions`, candidate);
+  assert.equal(rejected.status, 409);
+  assert.match(await rejected.text(), /build files differ from the release manifest/);
+  assert.equal(store.projectDetails(projectId).revisions.length, 1);
+
+  await writeFile(join(folder, 'game.pck'), pack);
+  await writeFile(join(folder, 'unexpected.dll'), 'extra file');
+  assert.equal((await post(`${path}/revisions`, candidate)).status, 409);
+  await rm(join(folder, 'unexpected.dll'));
+  assert.equal((await post(`${path}/revisions`, candidate)).status, 303);
+  const revision = store.projectDetails(projectId).revisions.find(item => item.label === candidate.label);
+  const stored = openStudio(filename);
+  try {
+    assert.deepEqual(stored.projectDetails(projectId).revisions.find(item => item.id === revision.id).buildEvidence.artifacts, report.artifacts);
+  } finally {
+    stored.close();
+  }
+  const privatePage = await (await fetch(origin + path, { headers: { Cookie: cookie } })).text();
+  assert.match(privatePage, /Build files matched the manifest/);
+  assert.match(privatePage, /&lt;station ready&gt;/);
+  assert.ok(privatePage.includes(report.artifacts[1].sha256));
+  assert.ok(!privatePage.includes(folder));
+  const revisionPath = `${path}/revisions/${revision.id}`;
+  assert.equal((await post(`${revisionPath}/publish`)).status, 409);
+  assert.equal((await post(`${revisionPath}/review`, approval)).status, 303);
+  assert.equal((await post(`${revisionPath}/publish`)).status, 303);
+  const releasePath = `/releases/${store.catalog()[0].id}`;
+  for (const route of [releasePath, `${releasePath}/export`]) {
+    const text = await (await fetch(origin + route)).text();
+    assert.ok(!text.includes(report.artifacts[1].sha256));
+    assert.ok(!text.includes(report.version));
+  }
 });

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOpenBotClient } from './openbot.mjs';
+import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { catalogPage, errorPage, missionIndex, missionPage, projectPage, publicRelease, signInPage, studioHome } from './studio-pages.mjs';
 
@@ -192,7 +193,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, back);
           }
           if (method === 'POST' && resource === 'revisions') {
-            if (!revisionId) store.addRevision(projectId, await formData(request));
+            if (!revisionId) {
+              const fields = await formData(request);
+              const evidence = fields.buildDirectory?.trim() ? await verifyRevisionBuild(fields.buildDirectory) : null;
+              store.addRevision(projectId, fields, evidence);
+            }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'publish') store.publish(projectId, revisionId);
             return redirect(response, back);

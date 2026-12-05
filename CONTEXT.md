@@ -20,6 +20,22 @@ The project's living record of the intended player experience. It describes the 
 
 An intelligence accountable for work in a specific craft, such as narrative, level design, or quality assurance. A specialist can use several tools and can give evidence-based advice about choices within its remit.
 
+### Project Lead
+
+The agent accountable for coordinating one project's work across department leads and explaining its status to the owner and Producer.
+
+### Studio group chat
+
+The shared project conversation among the owner, main studio agent, Project Lead, Producer, Creative Director and department heads.
+
+### Canvas
+
+The project workspace where the brief, references, proposed work, current preview and review evidence can be seen together.
+
+### Library
+
+The studio's collection of reusable skills, tools, assets, references, past work and project decisions.
+
 ### Tool
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.
