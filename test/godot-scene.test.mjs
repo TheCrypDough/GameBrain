@@ -47,7 +47,8 @@ async function fixture(t) {
   const scene = join(workspace, 'relay.tscn');
   await Promise.all([
     writeFile(scene, original),
-    writeFile(join(workspace, 'project.godot'), 'config_version=5\n[application]\nconfig/name="Relay Layout"\n'),
+    writeFile(join(workspace, 'project.godot'),
+      'config_version=5\n[application]\nconfig/name="Relay Layout"\n[debug]\nfile_logging/enable_file_logging.pc=false\n'),
     writeFile(join(workspace, 'gamebrain-godot.json'), '{"smokeScript":"smoke.gd"}\n'),
     writeFile(join(workspace, 'smoke.gd'), smoke)
   ]);
