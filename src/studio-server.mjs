@@ -28,7 +28,7 @@ import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs'
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { assetPage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
-import { createVoiceRunner, voiceProviders } from './voice-runner.mjs';
+import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -140,6 +140,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const trustedAddress = studioOrigin(privateOrigin);
   const sessions = createStudioSessions();
   const screenings = new Map();
+  const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
   async function pinRender(projectId, renderId, media, provenance) {
     const existing = store.library.savedRender(renderId, media);
@@ -450,11 +451,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !renderId) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, voiceTakesPage(store.project(projectId), await runner.voiceOptions?.() ?? [],
-              store.content.voiceTakes(projectId), store.missions.scope(projectId)));
+              store.content.voiceTakes(projectId), store.missions.scope(projectId),
+              libraryFiles ? store.library.references(projectId) : []));
           }
           if (method === 'POST' && !renderId) {
             if (!runner.draftVoice || !reviewMedia) throw new StudioError('Voice rendering is unavailable on this host.', 409);
-            const draft = store.missions.draftVoiceTake(projectId, await runner.draftVoice(await formData(request)));
+            const fields = await formData(request);
+            let scriptSource;
+            if (fields.referenceId) {
+              if (fields.script?.trim()) throw new StudioError('Choose a Library script or enter text for this take.');
+              if (!loadLibraryScript) throw new StudioError('Library scripts are unavailable on this host.', 409);
+              scriptSource = store.library.referenceIdentity(projectId, fields.referenceId);
+              fields.script = await loadLibraryScript(scriptSource);
+              if (fields.script.length > voiceScriptLimit) {
+                throw new StudioError(`Use a Library script with at most ${voiceScriptLimit} characters.`);
+              }
+            }
+            const draft = store.missions.draftVoiceTake(projectId, await runner.draftVoice(fields, scriptSource));
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
@@ -844,7 +857,7 @@ async function start() {
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
-    reviewMedia, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
+    reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
   const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
