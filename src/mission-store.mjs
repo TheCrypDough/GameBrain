@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
+import { browserQaSpecialist } from './browser-qa-plan.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
@@ -104,9 +106,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' WHEN 'codex-local' THEN 'Codex / Ollama' ELSE 'Ollama' END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
+        json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite')
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa')
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -126,6 +129,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, sourceSpecialist.id)) {
       throw new StudioError('Draft a new source review to change the selected files or question.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, browserQaSpecialist.id)) {
+      throw new StudioError('Draft a new browser playtest to change the saved steps.', 409);
     }
   }
 
@@ -279,6 +285,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         { workspace: current.workspace, browserSource: { missionId, taskId, file: JSON.parse(step.applied_source) } });
         const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
+        return id;
+      });
+    },
+    draftBrowserQa(projectId, { revisionId, findingId, profile, steps }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(browserQaSpecialist.id) || !current.actions.includes('test')) {
+          throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
+        }
+        const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+          WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+        if (!selected) throw new StudioError('Choose a saved browser revision from this project.', 404);
+        if (findingId) {
+          const finding = workbench.finding(projectId, findingId);
+          const original = db.prepare('SELECT rowid AS position FROM revision WHERE id = ?').get(finding.revision_id);
+          if (selected.position <= original.position) throw new StudioError('Select a later browser revision for this finding.', 409);
+        }
+        const build = JSON.parse(selected.build);
+        const id = create(projectId, { title: `Playtest ${selected.label}`, goal: 'Run the reviewed checks against this saved browser revision.' });
+        insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Play the exact saved build and record the result and final frame.' }, { workspace: current.workspace,
+          browserQa: { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile, steps } });
+        if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
         return id;
       });
     },
@@ -440,6 +469,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
+        browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),

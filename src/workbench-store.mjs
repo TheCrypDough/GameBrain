@@ -87,6 +87,9 @@ export function createWorkbenchStore(db, write, project, revision) {
     details(projectId, id) {
       const item = finding(projectId, id);
       const missions = db.prepare(`SELECT m.id, m.title, m.state,
+        (SELECT json_extract(j.result, '$.browserQa.outcome') FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+         JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa'
+         WHERE t.mission_id = m.id AND r.state = 'completed' LIMIT 1) AS browser_qa_outcome,
         EXISTS (SELECT 1 FROM mission_task t WHERE t.mission_id = m.id) AND
         NOT EXISTS (SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
           WHERE t.mission_id = m.id AND r.state IS NOT 'completed') AS complete

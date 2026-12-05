@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
+import { browserQaPlan, browserQaSpecialist } from './browser-qa-plan.mjs';
+import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -25,7 +27,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, blenderShotsPage, browserQaPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -48,6 +50,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest))?)?$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build))?)?))?$`);
@@ -167,11 +170,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const { method } = request;
       const preview = path.match(previewRoute);
       const workbenchTarget = path.match(workbenchRoute);
+      const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
-      const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview';
+      const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && privateMedia)) {
         throw new StudioError('Method not allowed.', 405);
       }
@@ -347,6 +351,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (image && !workbenchFiles) throw new StudioError('Screenshot storage is unavailable on this host.', 409);
           const id = image ? await workbenchFiles.save(image, save) : save(null);
           return redirect(response, `${back}/${id}`);
+        }
+        if (browserQaTarget) {
+          const [, projectId, reportId] = browserQaTarget;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}`;
+          back = `${base}/workbench/browser-qa`;
+          if (reportId && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
+            return await workbenchFiles.serve(request, response, store.browserQaJobs.get(projectId, reportId).image);
+          }
+          if (!reportId && method === 'GET') {
+            const findingId = url.searchParams.get('finding');
+            const finding = findingId ? store.workbench.finding(projectId, findingId) : null;
+            const candidates = store.browserQaRevisions(projectId, finding);
+            const requested = url.searchParams.get('revision');
+            const selected = requested ? candidates.find(item => item.id === requested) : candidates[0];
+            if (requested && !selected) throw new StudioError('Browser revision not found.', 404);
+            const reports = selected ? store.browserQaJobs.list(projectId, selected.id) : [];
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, browserQaPage(project, { candidates, selected, finding, reports,
+              configured: runner.browserQaConfigured, scope: store.missions.scope(projectId) }));
+          }
+          if (!reportId && method === 'POST') {
+            if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+            const fields = await formData(request);
+            const plan = browserQaPlan(fields);
+            const id = store.missions.draftBrowserQa(projectId, { ...plan, revisionId: fields.revisionId, findingId: fields.findingId });
+            return redirect(response, `${base}/missions/${id}`);
+          }
         }
         const sourceReviewTarget = path.match(sourceReviewRoute);
         if (sourceReviewTarget) {
@@ -796,7 +828,9 @@ async function start() {
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const browserBuild = process.env.GAMEBRAIN_LOCAL_VITE === '1' ? createBrowserBuildRunner({ jobs: store.browserBuildJobs,
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild });
+  const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
+    executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild, browserQa });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
