@@ -12,7 +12,7 @@ import { StudioError } from './studio-fields.mjs';
 export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux' });
 const streamFile = createPrivateStreamer();
 
-function steamId(value, label) {
+export function steamId(value, label) {
   if (!/^[1-9]\d{0,9}$/u.test(value ?? '') || Number(value) > 0xffffffff) {
     throw new StudioError(`Enter a valid ${label} from Steamworks.`);
   }
@@ -42,7 +42,7 @@ function reviewedEvidence({ checkedAt, jobId, ...evidence }) {
   return evidence;
 }
 
-function assertPortablePaths(files) {
+export function assertPortablePaths(files) {
   const seen = new Map();
   for (const { path } of files) {
     const parts = path.split('/');

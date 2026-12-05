@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -11,6 +11,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { downloadPressKit } from '../src/press-kit.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
+import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -66,7 +67,8 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   const directory = await mkdtemp(join(tmpdir(), 'gamebrain-steam-test-'));
   const store = openStudio(':memory:');
   const key = 'steam-preview-fixture-key';
-  const server = createStudioServer({ store, accessKey: key });
+  const steamapps = join(directory, 'steamapps');
+  const server = createStudioServer({ store, accessKey: key, steamInstall: createSteamInstallCheck({ steamapps }) });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -114,6 +116,7 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   const form = await (await send(steam)).text();
   assert.match(form, /Windows accepted candidate/u);
   assert.match(form, /Linux accepted candidate/u);
+  assert.match(form, /Accepted desktop revision/u);
   assert.doesNotMatch(form, /Foreign desktop/u);
   for (const invalid of [{ appId: '4294967296' }, { windowsDepot: '0' }, { linuxDepot: '1001' }, { windowsFolder: '' }]) {
     assert.equal((await send(steam, { ...request, ...invalid })).status, 400);
@@ -143,6 +146,95 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
       assert.equal(mode & 0o111, depot.platform === 'linux' && file.path === depot.executable ? 0o111 : 0);
     }
   }
+  assert.equal(store.catalog().length, 0);
+
+  const installed = join(steamapps, 'common', 'Quiet Beacon');
+  await mkdir(join(installed, 'data'), { recursive: true });
+  const [linuxDepot] = manifest.depots.filter(depot => depot.platform === 'linux');
+  for (const file of linuxDepot.files) {
+    const { bytes, mode } = entries.get(linuxDepot.content + '/' + file.path);
+    await writeFile(join(installed, ...file.path.split('/')), bytes, { mode: mode & 0o777 });
+  }
+  const stateFile = join(steamapps, 'appmanifest_1000.acf');
+  const depotManifest = '18446744073709551614';
+  const state = `"AppState" {
+    "appid" "1000"
+    "buildid" "1007"
+    "StateFlags" "4"
+    "installdir" "Quiet Beacon"
+    "TargetBuildID" "0"
+    "LastOwner" "fixture-owner"
+    "InstalledDepots" { "1002" { "manifest" "${depotManifest}" "size" "133" } }
+    "UserConfig" { "language" "english" "BetaKey" "qa-preview" }
+    "MountedConfig" { "BetaKey" "qa-preview" }
+  }`;
+  const check = { revisionId: linuxRevision, appId: '1000', depotId: '1002', buildId: '1007', branch: 'qa-preview', expectedManifest: depotManifest };
+  const checkPath = steam + '/install';
+  await writeFile(stateFile, state);
+  assert.equal((await send(checkPath, check, false)).status, 401);
+  assert.equal((await send(checkPath, { ...check, revisionId: foreign })).status, 409);
+  assert.equal((await send(checkPath, { ...check, branch: 'public' })).status, 409);
+  assert.equal((await send(checkPath, { ...check, buildId: '1008' })).status, 409);
+  assert.equal((await send(checkPath, { ...check, expectedManifest: '18446744073709551615' })).status, 409);
+  assert.equal((await send(checkPath, { ...check, expectedManifest: '18446744073709551616' })).status, 400);
+  for (const invalid of [state.replace('"StateFlags" "4"', '"StateFlags" "2"'),
+    state.replace('"installdir" "Quiet Beacon"', '"installdir" "../outside"'), state.replace('"buildid" "1007"', '"buildid" "1007" "BuildID" "1008"'),
+    state.replace('"TargetBuildID" "0"', '"TargetBuildID" "1009"')]) {
+    await writeFile(stateFile, invalid);
+    assert.equal((await send(checkPath, check)).status, 409);
+  }
+  await writeFile(stateFile, state);
+
+  const installedAsset = join(installed, 'data', 'chapter one.pck');
+  await writeFile(installedAsset, 'win64');
+  assert.equal((await send(checkPath, check)).status, 409);
+  await writeFile(installedAsset, 'linux');
+  if (process.platform === 'linux') {
+    const outside = join(directory, 'outside.pck');
+    await writeFile(outside, 'linux');
+    await rm(installedAsset);
+    await symlink(outside, installedAsset);
+    assert.equal((await send(checkPath, check)).status, 409);
+    await rm(installedAsset);
+    await writeFile(installedAsset, 'linux');
+    const launcher = join(installed, 'game');
+    await chmod(launcher, 0o644);
+    assert.equal((await send(checkPath, check)).status, 409);
+    await chmod(launcher, 0o755);
+  }
+  assert.deepEqual(store.steamInstalls.list(projectId), []);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await context.addCookies([{ name, value, url: origin }]);
+      const page = await context.newPage();
+      await page.goto(origin + steam);
+      await page.getByLabel('Accepted desktop revision').selectOption(linuxRevision);
+      await page.getByLabel('Installed Steam app ID').fill(check.appId);
+      await page.getByLabel('Expected Steam build ID').fill(check.buildId);
+      await page.getByLabel('Installed depot ID').fill(check.depotId);
+      await page.getByLabel('Expected depot manifest ID (optional)').fill(depotManifest);
+      await page.getByLabel('Expected Steam branch').fill(check.branch);
+      await page.getByRole('button', { name: 'Verify installed build', exact: true }).click();
+      await page.getByText('2 reviewed files matched', { exact: false }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    } finally { await browser.close(); }
+  }
+  const verified = await send(checkPath, check);
+  assert.equal(verified.status, 303, await verified.text());
+  assert.equal(verified.headers.get('location'), steam + '#install-checks');
+  assert.equal((await send(checkPath, check)).status, 303);
+  const checks = store.steamInstalls.list(projectId);
+  assert.equal(checks.length, 1);
+  assert.deepEqual([checks[0].revision_id, checks[0].build_id, checks[0].depot_manifest, checks[0].branch, checks[0].files],
+    [linuxRevision, '1007', depotManifest, 'qa-preview', 2]);
+  const receipt = await (await send(steam)).text();
+  assert.match(receipt, /2 reviewed files matched[\s\S]*18446744073709551614/u);
+  assert.doesNotMatch(receipt, /fixture-owner|appmanifest_1000/u);
+  assert.deepEqual(store.steamInstalls.list(otherProject), []);
   assert.equal(store.catalog().length, 0);
 
   const linuxFile = join(linuxFolder, 'data', 'chapter one.pck');

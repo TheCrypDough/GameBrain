@@ -34,6 +34,7 @@ import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
+import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
@@ -95,7 +96,7 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
-const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam$`);
+const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -203,7 +204,7 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, flow }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, steamInstall, flow }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1033,10 +1034,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const steamTarget = path.match(steamKitRoute);
         if (steamTarget && (method === 'GET' || method === 'POST')) {
-          const [, projectId] = steamTarget;
-          back = path;
+          const [, projectId, operation] = steamTarget;
+          back = `/studio/projects/${projectId}/marketing/steam`;
           const project = store.project(projectId);
-          if (method === 'GET') return page(response, steamKitPage(project, store.steamRevisions(projectId)));
+          if (operation === 'install') {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            if (!steamInstall) throw new StudioError('Configure a Steam library folder on the Studio host.', 409);
+            const selection = steamInstallSelection(await formData(request));
+            const revision = store.steamInstalls.candidate(projectId, selection.revisionId);
+            const check = await steamInstall(selection, revision);
+            store.steamInstalls.save(projectId, revision.id, check);
+            return redirect(response, back + '#install-checks');
+          }
+          if (method === 'GET') return page(response, steamKitPage(project, store.steamRevisions(projectId), {
+            canCheckInstall: Boolean(steamInstall),
+            candidates: steamInstall ? store.steamInstalls.candidates(projectId) : [],
+            checks: store.steamInstalls.list(projectId)
+          }));
           const { appId, depots } = steamKitInput(await formData(request));
           const revisions = store.steamRevisions(projectId);
           const prepared = [];
@@ -1508,6 +1522,8 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId, GAMEBRAIN_APP_STORE_KEY_FILE: appleKey } = process.env;
   const appleDistribution = issuerId || keyId || appleKey ? createAppleDistribution({ issuerId, keyId, keyFile: appleKey }) : undefined;
+  const steamInstall = process.env.GAMEBRAIN_STEAMAPPS_DIR
+    ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
@@ -1542,7 +1558,7 @@ async function start() {
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidBundles, appleDistribution, flow, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+    workbenchFiles, npcPreview, androidBundles, appleDistribution, steamInstall, flow, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
