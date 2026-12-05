@@ -5,6 +5,7 @@ import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { audienceSchema, createAudienceStore } from './audience-store.mjs';
+import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -157,7 +158,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 23) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 24) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -181,6 +182,7 @@ export function openStudio(filename) {
       if (version <= 20) db.exec(captionDeliverySchema);
       if (version <= 21) db.exec(pressMediaSchema);
       if (version <= 22) db.exec(audienceSchema);
+      if (version <= 23) db.exec(communitySchema);
     });
   } catch (error) {
     db.close();
@@ -232,6 +234,7 @@ export function openStudio(filename) {
   return {
     missions,
     audience: createAudienceStore(db, write, project, release),
+    community: createCommunityStore(db, write, release),
     workbench,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
@@ -456,8 +459,9 @@ export function openStudio(filename) {
       return db.prepare(`${readRelease}
         WHERE r.id = l.release_id AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
-        ORDER BY CASE WHEN ? = 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
-          WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days')) ELSE 0 END DESC,
+        ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
+          WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
+          WHEN 'votes' THEN (SELECT count(*) FROM community_vote c WHERE c.project_id = p.id) ELSE 0 END DESC,
           r.created_at DESC, r.rowid DESC LIMIT 100
       `).all(filter, filter, creator, creator, search, search, sort);
     },

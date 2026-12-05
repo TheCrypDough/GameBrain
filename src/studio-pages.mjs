@@ -37,6 +37,7 @@ function layout(title, content, section = '') {
   <body><a class="skip" href="#content">Skip to content</a><header class="site-header"><div class="shell header-inner">
   <a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GameBrain</a>
   <nav aria-label="Main navigation"><a href="/"${section === 'discovery' ? ' aria-current="page"' : ''}>Discover</a>
+  <a href="/community"${section === 'community' ? ' aria-current="page"' : ''}>Community</a>
   <a href="/studio"${section === 'studio' ? ' aria-current="page"' : ''}>Studio</a></nav>
   </div></header><main id="content" class="shell" tabindex="-1">${content}</main></body></html>`;
 }
@@ -76,7 +77,7 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
     if (type) params.set('type', type);
     if (creator) params.set('name', creator);
     if (search) params.set('q', search);
-    if (order === 'opened') params.set('sort', order);
+    if (order !== 'newest') params.set('sort', order);
     return action + (params.size ? `?${params}` : '');
   }
   const links = Object.entries({ '': 'All releases', game: 'Games', film: 'Films', content: 'Other content' }).map(([key, label]) =>
@@ -92,12 +93,13 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
           <input id="catalog-search" name="q" type="search" placeholder="Search releases" maxlength="120" value="${e(search)}">
           ${filter ? `<input type="hidden" name="type" value="${e(filter)}">` : ''}
           ${creator ? `<input type="hidden" name="name" value="${e(creator)}">` : ''}
-          ${sort === 'opened' ? '<input type="hidden" name="sort" value="opened">' : ''}
+          ${sort !== 'newest' ? `<input type="hidden" name="sort" value="${e(sort)}">` : ''}
           <button class="quiet">Search</button>
         </form></div>
       <nav class="tabs" aria-label="Release order">
         <a href="${e(catalogLink(filter, 'newest'))}"${sort === 'newest' ? ' aria-current="page"' : ''}>Newest</a>
         <a href="${e(catalogLink(filter, 'opened'))}"${sort === 'opened' ? ' aria-current="page"' : ''}>Most opened this week</a>
+        <a href="${e(catalogLink(filter, 'votes'))}"${sort === 'votes' ? ' aria-current="page"' : ''}>Most upvoted</a>
       </nav>
       ${entries.length ? `<ul class="index">${entries.map(releaseRow).join('')}</ul>` : `
         <div class="empty"><h2>${search ? 'No matching releases' : 'No releases here yet'}</h2>
@@ -105,9 +107,10 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
     </section>`, 'discovery');
 }
 
-export function publicRelease(entry, origin, submitted, campaign) {
+export function publicRelease(entry, origin, submitted, campaign, { viewer, vote }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo;
+  const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(entry.title)}</h1>
       <p><a href="${creatorPath(entry.creator)}">${e(entry.creator)}</a> · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
@@ -116,6 +119,11 @@ export function publicRelease(entry, origin, submitted, campaign) {
       <p class="prose">${e(entry.description)}</p>
       ${entry.current ? '' : '<p class="muted">This is an earlier release. Find the current release on the creator profile.</p>'}
       <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
+      <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
+      ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
+        ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
+        <button class="quiet">${vote.selected ? 'Remove upvote' : 'Upvote project'}</button></form>`
+        : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to upvote</a>`}</div>
     </section>
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
@@ -127,6 +135,24 @@ export function publicRelease(entry, origin, submitted, campaign) {
       <form action="${path}/feedback" method="post">${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
         ${area('note', 'What did you notice?', 1600)}<button class="action">Send feedback</button></form>
     </section><script src="/release-activity.js" defer></script>`, 'discovery');
+}
+
+export function communityPage(viewer, returnTo) {
+  const form = (action, label, autocomplete) => `<form method="post" action="/community/${action}">
+    <input type="hidden" name="returnTo" value="${e(returnTo)}">
+    <label>Community handle<input name="handle" maxlength="32" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" minlength="15" maxlength="256" autocomplete="${autocomplete}" required></label>
+    <button class="action">${label}</button></form>`;
+  return layout('Community', `<div class="hero"><a class="back" href="${e(returnTo || '/')}">← ${returnTo ? 'Release' : 'Discover'}</a>
+    <h1>Community</h1></div>
+    ${viewer ? `<section class="panel"><h2>${e(viewer.handle)}</h2>
+      ${returnTo ? `<p><a href="${e(returnTo)}">Return to the release</a></p>` : ''}
+      <form method="post" action="/community/sign-out"><button class="quiet">Sign out of Community</button></form></section>`
+    : `<div class="detail-grid studio-grid">
+      <section class="panel"><h2>Sign in</h2>${form('sign-in', 'Sign in to Community', 'current-password')}</section>
+      <section class="panel"><h2>Create account</h2>
+        <p>Choose a handle and a password of at least 15 characters to vote on projects.</p>
+        ${form('join', 'Create community account', 'new-password')}</section></div>`}`, 'community');
 }
 
 export function signInPage(message = '') {
