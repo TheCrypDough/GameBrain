@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { iosDestination } from './apple-distribution.mjs';
 import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
@@ -98,6 +99,9 @@ const readRelease = `
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
     (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
       AND json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
+    CASE WHEN json_extract(v.build_evidence, '$.kind') = 'apple-distribution'
+      THEN json_extract(v.build_evidence, '$.channel') END AS ios_channel,
+    (SELECT c.checked_at FROM release_apple_check c WHERE c.release_id = r.id) AS ios_checked_at,
     (SELECT json_extract(c.track, '$.language') FROM revision_caption c WHERE c.revision_id = v.id) AS caption_language
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
@@ -108,6 +112,16 @@ const readRelease = `
 const buildEvidenceSchema = `
   ALTER TABLE revision ADD COLUMN build_evidence TEXT CHECK (json_valid(build_evidence) OR build_evidence IS NULL);
   PRAGMA user_version = 3;
+`;
+
+const applePublicationSchema = `
+  CREATE TABLE release_apple_check (
+    release_id TEXT PRIMARY KEY REFERENCES release(id),
+    checked_at TEXT NOT NULL,
+    distribution_id TEXT NOT NULL,
+    distribution_state TEXT NOT NULL
+  ) STRICT;
+  PRAGMA user_version = 32;
 `;
 
 const canvasSchema = `
@@ -165,7 +179,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 31) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 32) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -197,6 +211,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 28) db.exec(audioCueSchema);
       if (version <= 29) db.exec(libraryFlowSchema);
       if (version <= 30) db.exec(workbenchBrowserSchema);
+      if (version <= 31) db.exec(applePublicationSchema);
     });
   } catch (error) {
     db.close();
@@ -236,6 +251,21 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     return db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ? AND hosted = 1').get(revisionId);
   }
 
+  function publication(projectId, revisionId) {
+    const saved = revision(projectId, revisionId);
+    if (db.prepare(`SELECT ${activeHold('?')} AS id`).get(revisionId).id) {
+      throw new StudioError('Restore this revision in Moderation before publishing.', 409);
+    }
+    if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
+      throw new StudioError('Record acceptance of this revision before publishing.', 409);
+    }
+    const evidence = saved.build_evidence && JSON.parse(saved.build_evidence);
+    if (!saved.url && !webBuild(revisionId) && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
+      throw new StudioError('Add a release destination before publishing.', 409);
+    }
+    return { url: saved.url, evidence };
+  }
+
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -251,6 +281,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   const npcCards = createNpcStore(db, write, project);
   return {
     missions,
+    publication,
     audience: createAudienceStore(db, write, project, release),
     community: createCommunityStore(db, write, release),
     moderation: createModerationStore(db, write, release),
@@ -388,6 +419,8 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             t.evidence AS editor_test,
+            (SELECT c.checked_at FROM release r JOIN release_apple_check c ON c.release_id = r.id
+             WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS ios_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
@@ -426,6 +459,11 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (buildEvidence?.kind === 'android-bundle' && (input.destination !== 'store' || hostedBuild || hostVideo)) {
         throw new StudioError('Choose View storefront for a private Android App Bundle.');
       }
+      const ios = buildEvidence?.kind === 'apple-distribution' ? buildEvidence : null;
+      if (ios && (input.destination !== 'store' || hostedBuild || hostVideo)) {
+        throw new StudioError('Choose View storefront for App Store Connect build evidence.');
+      }
+      const destination = url && (ios ? iosDestination(url, ios.channel, ios.appId) : destinationUrl(url));
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
@@ -450,7 +488,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
           INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(id, projectId, label,
-          choice(input.destination, destinations, 'destination type'), url ? destinationUrl(url) : '',
+          choice(input.destination, destinations, 'destination type'), destination,
           required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
         if (preview) {
           if (db.prepare('SELECT revision_id FROM revision_preview WHERE id = ?').get(preview.id)) {
@@ -477,8 +515,11 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
         if (evidence?.kind === 'android-bundle' && input.destination !== 'store') {
           throw new StudioError('Choose View storefront for a private Android App Bundle.');
         }
+        const ios = evidence?.kind === 'apple-distribution' ? evidence : null;
+        if (ios && input.destination !== 'store') throw new StudioError('Choose View storefront for App Store Connect build evidence.');
+        const url = ios ? iosDestination(input.url, ios.channel, ios.appId) : destinationUrl(input.url);
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
-          .run(choice(input.destination, destinations, 'destination type'), destinationUrl(input.url), revisionId);
+          .run(choice(input.destination, destinations, 'destination type'), url, revisionId);
       });
     },
     review(projectId, revisionId, input) {
@@ -492,17 +533,14 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
           required(input.reviewer, 'Reviewer name', 100), required(input.evidence, 'Review evidence', 3000), now());
       });
     },
-    publish(projectId, revisionId) {
+    publish(projectId, revisionId, { appleCheck } = {}) {
       return write(() => {
-        const { url, build_evidence: evidence } = revision(projectId, revisionId);
-        if (db.prepare(`SELECT ${activeHold('?')} AS id`).get(revisionId).id) {
-          throw new StudioError('Restore this revision in Moderation before publishing.', 409);
-        }
-        if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
-          throw new StudioError('Record acceptance of this revision before publishing.', 409);
-        }
-        if (!url && !webBuild(revisionId) && !hostedVideo(revisionId) && !JSON.parse(evidence)?.hostedPackage) {
-          throw new StudioError('Add a release destination before publishing.', 409);
+        const { url, evidence } = publication(projectId, revisionId);
+        const appleRelease = evidence?.kind === 'apple-distribution';
+        if (appleRelease && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
+            appleCheck.appId !== evidence.appId || appleCheck.buildId !== evidence.buildId || !appleCheck.distributionId ||
+            !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)))) {
+          throw new StudioError('Recheck the reviewed iOS build with App Store Connect before publishing.', 409);
         }
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
@@ -511,6 +549,10 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
 
         const id = randomUUID();
         db.prepare('INSERT INTO release (id, project_id, revision_id, created_at) VALUES (?, ?, ?, ?)').run(id, projectId, revisionId, now());
+        if (appleRelease) {
+          db.prepare('INSERT INTO release_apple_check VALUES (?, ?, ?, ?)')
+            .run(id, appleCheck.checkedAt, appleCheck.distributionId, appleCheck.state);
+        }
         db.prepare(`
           INSERT INTO listing VALUES (?, ?) ON CONFLICT (project_id) DO UPDATE SET release_id = excluded.release_id
         `).run(projectId, id);
