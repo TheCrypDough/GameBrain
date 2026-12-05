@@ -736,6 +736,26 @@ function comparisonVideoExport(base, path, [baseline, candidate], { configured, 
     }).join('')}</ul>` : ''}</section>`;
 }
 
+function comparisonPlaytests(base, path, { configured, scope, runs }) {
+  const scoped = scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test');
+  return `<section class="panel" id="comparison-playtests"><h2>Shared browser playtest</h2>
+    ${runs.length ? `<ul class="index">${runs.map(run => `<li>
+      <a href="${base}/missions/${e(run.id)}">${run.state === 'draft' ? 'Review playtest mission' : 'Open playtest mission'}</a>
+      <p>${e(browserQaProfiles[run.results[0]?.profile])}</p><ul>${run.results.map((result, index) => {
+        const role = index === 0 ? 'Baseline' : 'Candidate';
+        const outcome = result.state === 'completed' && result.outcome;
+        return `<li>${role} · ${e(result.revisionLabel)} · ${e(outcome ? browserRetestResults[result.outcome] : runLabels[result.state] ?? 'Waiting to start')}
+          ${outcome ? `<a href="${browserReportLink(base, result.revisionId, result.deliveryId)}">${role} report</a>` : ''}</li>`;
+      }).join('')}</ul></li>`).join('')}</ul>` : ''}
+    ${configured ? scoped ? `<details><summary>Draft the same checks for both revisions</summary>
+      <form method="post" action="${path}/playtest">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        ${browserQaStepFields()}
+        <button class="action">Draft comparison playtest</button>
+      </form></details>` : `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>` : ''}
+  </section>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -744,6 +764,8 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
     <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline')}${comparisonVariant(base, candidate, 'Candidate')}</div>
+    ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
+      ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
       ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p><p class="prose">${e(saved.observations)}</p>
         <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
@@ -1075,6 +1097,19 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
+function browserQaStepFields() {
+  return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
+    ${area('plan', 'Playtest steps', browserQaPlanLimit)}
+    <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
+      Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.</p>
+    <details><summary>More steps</summary>
+      <p>Use <code>click</code>, <code>press</code>, <code>select</code>, <code>expect text</code> or <code>expect value</code>.
+        Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
+      <p>Send input to a canvas with <code>tap #canvas | 20,32</code> or <code>press #canvas | Enter</code>.
+        Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.
+        Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>`;
+}
+
 export function browserQaPage(project, { candidates, selected, finding, reports, configured, canvasConfigured, scope, retestFindings = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -1116,14 +1151,7 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>`
         : `<form method="post" action="${path}"><input type="hidden" name="revisionId" value="${e(selected.id)}">
           ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
-          <label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
-          ${area('plan', 'Playtest steps', browserQaPlanLimit)}
-          <p class="muted">Use one step per line. For HTML controls use a CSS selector. Start with <code>click</code>, <code>tap</code> on the phone profile,
-            <code>press</code>, <code>select</code>, <code>expect text</code>, <code>expect value</code> or <code>expect visible</code>.
-            Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
-          <details><summary>Canvas checks</summary><p>Send input to the canvas with <code>tap #canvas | 20,32</code> or <code>press #canvas | Enter</code>.
-            Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.</p>
-            <p>Use <code>expect log | Signal restored.</code> to match a game console message after the previous input, or during startup.</p></details>
+          ${browserQaStepFields()}
           <button class="action">Review playtest mission</button></form>`}
     </section></div>
     ${configured && scoped && retestFindings.length > 1 ? `<section class="panel feedback"><h2>Retest several findings</h2>
@@ -2492,6 +2520,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
+      ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>

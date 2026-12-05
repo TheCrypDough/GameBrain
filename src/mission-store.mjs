@@ -113,7 +113,7 @@ const findTask = job => `
 const repairExpired = `t.action = 'plan' AND json_extract(t.input, '$.repair.attempt') > 1
   AND unixepoch(m.ready_at, 'subsec') * 1000 + json_extract(t.input, '$.repair.minutes') * 60000 <= ?`;
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -825,6 +825,42 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile), steps }, findingId));
     },
+    draftComparisonPlaytest(projectId, comparisonId, { requestId, scopeId, profile, steps }) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the comparison playtest form before submitting.');
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(browserQaSpecialist.id) || !current.actions.includes('test')) {
+          throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
+        }
+        if (current.id !== scopeId) throw new StudioError('The execution scope changed. Reopen the comparison to review the playtest.', 409);
+        const comparison = comparisons.get(projectId, comparisonId);
+        const signature = createHash('sha256').update(JSON.stringify([comparisonId, scopeId, profile, steps])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.comparisonQa.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.comparisonQa.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Open the comparison again to draft a different playtest.', 409);
+          return existing.id;
+        }
+        const revisions = [comparison.baseline_id, comparison.candidate_id];
+        const plans = revisions.map(revisionId => ({ ...browserQaSnapshot(projectId, revisionId, null, profile), steps }));
+        const id = create(projectId, { title: 'Playtest both comparison revisions', goal: comparison.criterion });
+        plans.forEach((browserQa, index) => insertTask(id, index + 1, {
+          specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Run the shared steps and keep this saved revision’s outcome and final frame.'
+        }, { workspace: current.workspace, browserQa, comparisonQa: { comparisonId, scopeId, requestId, signature } }));
+        return id;
+      });
+    },
+    comparisonPlaytests(projectId, comparisonId) {
+      const runs = db.prepare(`SELECT m.id, m.created_at, m.state
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND json_extract(t.input, '$.comparisonQa.comparisonId') = ?
+        ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, comparisonId);
+      return runs.map(run => ({ ...run, results: tasks(run.id).map(task => ({
+        ...JSON.parse(task.input).browserQa, state: task.run_state, outcome: task.browser_qa_outcome, deliveryId: task.delivery_id
+      })) }));
+    },
     draftBrowserRegression(projectId, findingId, revisionId) {
       return write(() => {
         const replay = browserRegression(projectId, findingId);
@@ -1194,6 +1230,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
+        comparisonQa: firstInput?.comparisonQa,
         browserRepair: repair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
         editorRepair: repair?.kind === 'editor' && { ...repair, status: repairStatus(steps, repair) },
         desktopRepair: repair?.kind === 'desktop' && { ...repair, status: repairStatus(steps, repair) },
@@ -1264,6 +1301,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
+          }
+          if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
+            throw new StudioError('Draft another comparison playtest under the current scope.', 409);
           }
           if (input?.repair && input.repair.scopeId !== current.id) {
             throw new StudioError('The execution scope changed. Draft a new repair for this scope.', 409);

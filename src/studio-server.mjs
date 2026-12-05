@@ -91,7 +91,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|render|renders/([a-f0-9]{64})/library))?)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -767,6 +767,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             const fields = await formData(request);
             if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (operation === 'playtest') {
+              if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+              const plan = browserQaPlan(fields);
+              const mission = store.missions.draftComparisonPlaytest(projectId, id, { ...plan, requestId: fields.requestId, scopeId: fields.scopeId });
+              return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+            }
             if (operation === 'render') {
               const scope = store.missions.scope(projectId);
               if (!scope?.agents.includes(ffmpegSpecialist.id) || !scope.actions.includes('render')) {
@@ -797,7 +803,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, comparisonPage(project, saved, variants, {
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
-            canPin: Boolean(reviewMedia && libraryFiles)
+            canPin: Boolean(reviewMedia && libraryFiles),
+            playtest: { configured: runner.browserQaConfigured, scope, runs: store.missions.comparisonPlaytests(projectId, id) }
           }));
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {

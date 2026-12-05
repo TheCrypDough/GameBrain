@@ -7,8 +7,17 @@ export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
 const visualOperations = ['click', 'tap', 'press', 'expect pixel', 'expect log'];
-const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect pixel) (.+)$/u;
+const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect hidden|expect pixel) (.+)$/u;
 const needsValue = new Set(['press', 'select', 'expect text', 'expect value', 'expect pixel']);
+const visibilityChecks = ['expect visible', 'expect hidden'];
+
+export function browserQaAccessibleTarget(selector) {
+  const role = /^role=(button|link|checkbox|radio|slider|combobox|tab|menuitem|textbox)\[name="([^"\\]+)"\]$/u.exec(selector);
+  if (role && role[2].trim()) return { role: role[1], name: role[2] };
+  const text = /^text="([^"\\]+)"$/u.exec(selector);
+  if (text && text[1].trim()) return { text: text[1] };
+  return null;
+}
 
 export function browserQaPixel(value) {
   const parts = /^(\d{1,4}),(\d{1,4}),#([a-f0-9]{6})(?:,(\d{1,2}))?$/iu.exec(value ?? '');
@@ -36,7 +45,12 @@ export function browserQaPlan(input) {
     const selector = (separator ? spec.slice(0, separator.index) : spec)?.trim();
     const value = separator ? spec.slice(separator.index + separator[0].length).trim() : undefined;
     const cursor = ['click', 'tap'].includes(operation);
+    const accessible = /^(role|text)=/u.test(selector ?? '');
+    const target = accessible && browserQaAccessibleTarget(selector);
+    const validAccessible = target && (visibilityChecks.includes(operation) ||
+      (target.role && (cursor || ['press', 'select'].includes(operation))));
     if (!selector || selector.length > 160 || /[\u0000-\u001f\u007f]|>>/u.test(selector) ||
+      (accessible && !validAccessible) ||
       (needsValue.has(operation) && (!value || value.length > 200)) ||
       (operation === 'expect pixel' && !browserQaPixel(value)) ||
       (!needsValue.has(operation) && value !== undefined && !(cursor && /^\d{1,4},\d{1,4}$/u.test(value))) ||

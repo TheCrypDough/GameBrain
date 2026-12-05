@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { browserQaSpecialist, browserQaStep } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from '../src/model-trial.mjs';
 import { createOmarchyModel } from '../src/omarchy-model.mjs';
@@ -13,6 +15,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 async function fixtureBackends(t, workspace) {
   const recipe = 'candidate-recipe';
@@ -74,12 +77,16 @@ async function exercise(t, liveBackends) {
   const backends = liveBackends ?? fixture.backends;
   store = openStudio(':memory:');
   const webBuilds = createWebBuilds({ storageDirectory: join(workspace, 'builds') });
+  const workbenchFiles = createWorkbenchFiles(join(workspace, 'workbench'));
+  const executable = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const browserQa = executable && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable,
+    getRevision: (projectId, revisionId) => store.revisionWebBuild(projectId, revisionId) });
   let clock = Date.now();
   const trial = createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends, clock: () => clock });
-  runner = createProductionRunner({ openBot: { listAgents: async () => [] }, modelTrial: trial });
+  runner = createProductionRunner({ openBot: { listAgents: async () => [] }, modelTrial: trial, browserQa });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const accessKey = 'studio-test-model-trial-access';
-  studio = createStudioServer({ store, runner, webBuilds, accessKey }).listen(0, '127.0.0.1');
+  studio = createStudioServer({ store, runner, webBuilds, workbenchFiles, accessKey }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   const origin = 'http://127.0.0.1:' + studio.address().port;
   let cookie = '';
@@ -157,57 +164,87 @@ async function exercise(t, liveBackends) {
   const comparison = await post(base + '/comparisons', { id: randomUUID(), baseline: older.id, candidate: newer.id,
     criterion });
   assert.equal((await send(base + '/revisions/' + newer.id + '/publish', {})).status, 409);
-  const checks = [];
-  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+  let reports;
+  if (browserQa) {
+    const charge = 'tap role=button[name="Charge"]';
+    const restored = 'expect visible text="Signal restored"';
+    const hidden = 'expect hidden text="Signal restored"';
+    const pulse = ['expect visible text="Signal offline"', charge, hidden, charge, hidden, charge, restored];
+    const plan = (liveBackends ? [...pulse, 'tap role=button[name="Restart"]', ...pulse] : [charge, 'expect visible text="Signal online"']).join('\n');
+    const playtestPath = comparison + '/playtest';
+    assert.equal((await send(playtestPath, { profile: 'phone', plan, requestId: randomUUID() })).status, 409);
+    const scopeId = store.missions.saveScope(project, { workspace, mode: 'mission',
+      agentIds: [modelTrialSpecialist.id, browserQaSpecialist.id], actions: ['build', 'test'] });
+    const valid = { scopeId, requestId: randomUUID(), profile: 'phone', plan };
+    assert.equal((await send(playtestPath, { ...valid, scopeId: randomUUID() })).status, 409);
+    const other = store.createProject({ title: 'Other game', media: 'game', creator: 'Studio', description: 'A separate project.' });
+    const otherScopeId = store.missions.saveScope(other, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    assert.equal((await send(playtestPath.replace(project, other), { ...valid, scopeId: otherScopeId })).status, 404);
+    assert.equal((await send(playtestPath, { ...valid, plan: 'expect visible role=button[name="Charge"] >> iframe' })).status, 400);
+    assert.equal((await fetch(origin + playtestPath, { method: 'POST', body: new URLSearchParams(valid),
+      headers: { Origin: origin }, redirect: 'manual' })).status, 401);
     const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true });
+    let playtestMission;
+    let submittedId;
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       page.setDefaultTimeout(8000);
       await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
       await page.goto(origin + comparison);
-      const results = liveBackends ? ['Signal restored', 'Signal restored'] : ['Relay warming', 'Signal online'];
-      for (const [index, result] of results.entries()) {
-        const game = page.frameLocator('iframe').nth(index);
-        const charge = game.getByRole('button', { name: 'Charge', exact: true });
-        const restored = game.getByText(result, { exact: true });
-        if (liveBackends) {
-          const offline = game.getByText('Signal offline', { exact: true });
-          async function countPulses() {
-            for (let presses = 1; presses <= 4; presses++) {
-              if (!await charge.isEnabled()) break;
-              await charge.tap();
-              if (await restored.isVisible()) return presses;
-            }
-            return null;
-          }
-          await offline.waitFor();
-          const first = await countPulses();
-          await game.getByRole('button', { name: 'Restart', exact: true }).tap();
-          await offline.waitFor();
-          const restarted = await countPulses();
-          checks.push({ first, restarted, passes: first === 3 && restarted === 3 });
-        } else {
-          await charge.click();
-          await restored.waitFor();
-        }
-      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByText('Draft the same checks for both revisions', { exact: true }).click();
+      const form = page.locator('#comparison-playtests form');
+      await form.getByLabel('Browser profile').selectOption('phone');
+      await form.getByLabel('Playtest steps').fill(plan);
+      submittedId = await form.locator('input[name=requestId]').inputValue();
+      await form.getByRole('button', { name: 'Draft comparison playtest' }).click();
+      await page.getByRole('link', { name: 'Source comparison' }).waitFor();
+      playtestMission = new URL(page.url()).pathname;
     } finally { await browser.close(); }
+    assert.equal(await post(playtestPath, { ...valid, requestId: submittedId }), playtestMission);
+    assert.equal((await send(playtestPath, { ...valid, requestId: submittedId, plan: 'expect visible text="Signal offline"' })).status, 409);
+    const playtestId = playtestMission.split('/').at(-1);
+    const draftPlaytest = store.missions.details(project, playtestId);
+    const checks = draftPlaytest.tasks.map(task => JSON.parse(task.input).browserQa);
+    assert.deepEqual(checks.map(check => check.revisionId), [older.id, newer.id]);
+    assert.ok(checks.every(check => check.profile === 'phone' && check.steps.map(browserQaStep).join('\n') === plan));
+    assert.equal((await send(`${playtestMission}/tasks/${draftPlaytest.tasks[0].id}/remove`, {})).status, 409);
+    assert.equal(await worker.tick(), false);
+    await post(playtestMission + '/authorize', { mode: 'mission', reviewed: draftPlaytest.reviewKey });
+    await stages(4);
+    const completed = store.missions.details(project, playtestId).tasks;
+    assert.deepEqual(completed.map(task => task.run_state), ['completed', 'completed'], completed.map(task => task.answer).join('\n'));
+    reports = completed.map(task => store.browserQaJobs.get(project, task.delivery_id));
+    assert.deepEqual(reports.map(report => report.manifestSha256), [fingerprint(older), fingerprint(newer)]);
+    const resultsPage = await (await send(comparison)).text();
+    assert.match(resultsPage, /Baseline report/u);
+    assert.match(resultsPage, /Candidate report/u);
+    assert.ok(!store.comparisons.get(project, comparison.split('/').at(-1)).verdict);
+    if (fixture) assert.deepEqual(reports.map(report => report.outcome), ['failed', 'passed']);
+    for (const report of reports.filter(item => item.outcome === 'failed')) {
+      const finding = await post(`${base}/workbench/browser-qa/${report.id}/finding`, {});
+      assert.match(finding, /\/workbench\//u);
+    }
+    const stalePlaytest = await post(playtestPath, { ...valid, requestId: randomUUID() });
+    store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [modelTrialSpecialist.id, browserQaSpecialist.id], actions: ['build', 'test', 'plan'] });
+    const staleReview = store.missions.details(project, stalePlaytest.split('/').at(-1)).reviewKey;
+    assert.equal((await send(stalePlaytest + '/authorize', { mode: 'mission', reviewed: staleReview })).status, 409);
   }
   if (liveBackends) {
-    const [first, second] = checks;
-    const describeRun = count => count === null ? 'did not show Signal restored within four presses' : `showed Signal restored after ${count} presses`;
-    const describe = (name, check) => `${name} ${describeRun(check.first)} on the first run and ${describeRun(check.restarted)} after Restart.`;
+    const [first, second] = reports;
+    const describe = (name, report) => `${name} passed ${report.passed} of ${report.total} checks.`;
     const observations = [describe(baseline.model, first), describe(candidate.model, second)].join(' ');
     t.diagnostic(observations);
-    assert.ok(first.passes || second.passes, 'Neither revision passed the exact three-press criterion.');
-    const verdict = first.passes && second.passes ? 'equivalent' : first.passes ? 'baseline' : 'candidate';
+    const firstPass = first.outcome === 'passed';
+    const secondPass = second.outcome === 'passed';
+    assert.ok(firstPass || secondPass, 'Neither revision passed the exact three-press criterion.');
+    const verdict = firstPass && secondPass ? 'equivalent' : firstPass ? 'baseline' : 'candidate';
     await post(comparison, { verdict, observations });
     const saved = store.comparisons.get(project, comparison.split('/').at(-1));
     assert.equal(saved.verdict, verdict);
     assert.equal(saved.observations, observations);
-    const winner = second.passes ? newer : older;
+    const winner = secondPass ? newer : older;
     const reviewPath = `${base}/revisions/${winner.id}`;
     await post(reviewPath + '/review', { decision: 'accepted', reviewer: 'Trial reviewer', evidence: observations });
     await post(reviewPath + '/publish', {});

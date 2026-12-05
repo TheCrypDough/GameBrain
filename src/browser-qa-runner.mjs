@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createLocalWorker } from './local-worker.mjs';
-import { browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
+import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const profiles = {
@@ -56,7 +56,9 @@ async function servePlaytest(webBuilds, build) {
 }
 
 async function runStep(frame, step) {
-  const locator = frame.locator(`css=${step.selector}`);
+  const target = browserQaAccessibleTarget(step.selector);
+  const locator = target?.role ? frame.getByRole(target.role, { name: target.name, exact: true })
+    : target?.text ? frame.getByText(target.text, { exact: true }) : frame.locator(`css=${step.selector}`);
   const options = { timeout };
   switch (step.operation) {
     case 'click':
@@ -68,6 +70,7 @@ async function runStep(frame, step) {
     case 'press': await locator.press(step.value, options); break;
     case 'select': await locator.selectOption(step.value, options); break;
     case 'expect visible': await locator.waitFor({ ...options, state: 'visible' }); break;
+    case 'expect hidden': await locator.waitFor({ ...options, state: 'hidden' }); break;
     default:
       await (await frame.waitForFunction(({ operation, selector, value }) => {
         const matches = document.querySelectorAll(selector);
