@@ -1,0 +1,32 @@
+const releaseAction = document.querySelector('[data-release-activity]');
+if (releaseAction && globalThis.crypto?.randomUUID) {
+  const endpoint = releaseAction.dataset.releaseActivity;
+  const campaign = releaseAction.dataset.campaign;
+  const storageKey = 'gamebrain-release-activity';
+  function record(kind) {
+    let browser;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const saved = localStorage.getItem(storageKey);
+      if (saved?.startsWith(day + ':')) browser = saved.slice(day.length + 1);
+      else {
+        browser = crypto.randomUUID();
+        localStorage.setItem(storageKey, day + ':' + browser);
+      }
+    } catch { return; }
+    const body = new URLSearchParams({ kind, browser, campaign });
+    void fetch(endpoint, { method: 'POST', body, keepalive: true, credentials: 'omit' }).catch(() => {});
+  }
+  function recordVisit() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', recordVisit);
+    record('visit');
+  }
+  document.addEventListener('visibilitychange', recordVisit);
+  recordVisit();
+  for (const type of ['click', 'auxclick']) {
+    releaseAction.addEventListener(type, event => {
+      if (event.isTrusted && [0, 1].includes(event.button)) record('open');
+    });
+  }
+}
