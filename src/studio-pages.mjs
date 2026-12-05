@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
@@ -7,6 +8,7 @@ const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": 
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
 const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
+const assetPath = id => `/studio/library/assets/${encodeURIComponent(id)}`;
 const creatorPath = creator => `/creators?name=${encodeURIComponent(creator)}`;
 const formatBytes = new Intl.NumberFormat('en');
 const formatPostTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -128,7 +130,7 @@ function organization(groups) {
 export function studioHome(projects, groups) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
-      <div class="row"><a class="quiet" href="/studio/sessions">Signed-in devices</a>
+      <div class="row"><a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
     <div class="detail-grid studio-grid">
@@ -145,6 +147,85 @@ export function studioHome(projects, groups) {
         <button class="action">Create project</button></form>
       </section></div>
     ${organization(groups)}`, 'studio');
+}
+
+function libraryForm(path, hasTitle) {
+  return `<form method="post" action="${path}">
+    ${hasTitle ? input('title', 'Asset title', 120) : ''}${input('label', 'Version label', 80)}
+    <label>Source file<input name="file" maxlength="2048" required></label>
+    <p class="muted">Enter a path relative to the Library source folder.</p>
+    <details><summary>Source and usage rights</summary>
+      <label>Credit<input name="credit" maxlength="200"></label>
+      <label>Usage rights<input name="rights" maxlength="400"></label>
+      <label>Source tool<input name="tool" maxlength="100"></label>
+      <label>Source URL<input name="source" type="url" maxlength="2048"></label>
+    </details><button class="action">${hasTitle ? 'Import asset' : 'Import new version'}</button>
+  </form>`;
+}
+
+export function libraryPage({ assets, hasNext }, { search, kind, index, canImport }) {
+  const pageLink = number => `/studio/library?${new URLSearchParams({ q: search, kind, page: number })}`;
+  return layout('Library', `
+    <div class="hero"><a class="back" href="/studio">← Studio</a><h1>Library</h1>
+      <p>Keep asset history, source credits and the versions used in each project.</p></div>
+    <div class="detail-grid studio-grid">
+      <section aria-label="Assets"><form class="search library-search" method="get" action="/studio/library" role="search">
+        <label class="sr-only" for="asset-search">Search assets</label>
+        <input name="q" id="asset-search" type="search" maxlength="120" value="${e(search)}" placeholder="Search assets">
+        <label class="sr-only" for="asset-kind">Asset type</label>
+        <select name="kind" id="asset-kind">${options({ '': 'All asset types', ...assetKinds }, kind)}</select>
+        <button class="quiet">Search</button>
+      </form>
+      ${assets.length ? `<ul class="index">${assets.map(asset => `<li class="project-row"><div>
+        <h3><a href="${assetPath(asset.id)}">${e(asset.title)}</a></h3>
+        <p class="muted">${e(assetKinds[asset.kind])} · ${e(asset.label)} · ${e(asset.filename)}</p></div></li>`).join('')}</ul>` :
+        `<p class="empty">${search || kind || index > 1 ? 'No matching assets.' : 'Your imported assets will appear here.'}</p>`}
+      ${index > 1 || hasNext ? `<nav class="row" aria-label="Library pages">
+        ${index > 1 ? `<a href="${e(pageLink(index - 1))}">Previous page</a>` : ''}
+        ${hasNext ? `<a href="${e(pageLink(index + 1))}">Next page</a>` : ''}</nav>` : ''}
+      </section>
+      ${canImport ? `<section class="panel"><h2>Import an asset</h2>${libraryForm('/studio/library/assets', true)}</section>` : ''}
+    </div>`, 'studio');
+}
+
+function assetPreview(asset, version, path) {
+  if (version.preview?.startsWith('image/')) return `<img class="library-preview" src="${path}/preview" alt="${e(asset.title)} · ${e(version.label)}" loading="lazy" decoding="async">`;
+  if (version.preview?.startsWith('audio/')) return `<audio class="library-audio" controls preload="none" src="${path}/preview"></audio>`;
+  if (version.preview?.startsWith('video/')) return `<video class="review-video" controls playsinline preload="metadata" src="${path}/preview"></video>`;
+  return '';
+}
+
+function assetVersion(asset, version, projects, pins) {
+  const path = `${assetPath(asset.id)}/versions/${e(version.id)}`;
+  const linked = pins.filter(pin => pin.version_id === version.id);
+  const choices = projects.filter(project => !linked.some(pin => pin.id === project.id));
+  return `<article id="version-${e(version.id)}" class="panel revision">
+    <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
+    ${assetPreview(asset, version, path)}
+    <p><a class="quiet" href="${path}/download">Download this version</a></p>
+    <dl class="asset-metadata">
+      ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
+      ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
+      ${version.tool ? `<dt>Source tool</dt><dd>${e(version.tool)}</dd>` : ''}
+      ${version.source ? `<dt>Source</dt><dd><a href="${e(version.source)}" rel="noreferrer" target="_blank">Open source ↗</a></dd>` : ''}
+      <dt>File size</dt><dd>${e(formatBytes.format(version.size))} bytes</dd>
+      <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
+    </dl>
+    ${linked.length ? `<p>Used in ${linked.map(pin => `<a href="${projectPath(pin.id)}#project-assets">${e(pin.title)}</a>`).join(', ')}</p>` : ''}
+    ${choices.length ? `<form method="post" action="${path}/pin">
+      <label>Project<select name="projectId">${options(Object.fromEntries(choices.map(project => [project.id, project.title])))}</select></label>
+      <button class="quiet">Pin this version</button>
+    </form>` : ''}</article>`;
+}
+
+export function assetPage({ asset, versions, projects: pins }, projects, canImport) {
+  const path = assetPath(asset.id);
+  return layout(asset.title, `
+    <div class="hero"><a class="back" href="/studio/library">← Library</a><h1>${e(asset.title)}</h1>
+      <p>${e(assetKinds[asset.kind])}</p></div>
+    <div class="detail-grid studio-grid"><section><h2>Versions</h2>
+      ${versions.map(version => assetVersion(asset, version, projects, pins)).join('')}
+    </section>${canImport ? `<section class="panel"><h2>Add a version</h2>${libraryForm(`${path}/versions`, false)}</section>` : ''}</div>`, 'studio');
 }
 
 function sessionTime(value) {
@@ -285,18 +366,26 @@ function projectCanvas(path, conversation, groups, missions, revision) {
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups,
-  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [] } = {}) {
+  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [] } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      <div class="row"><a class="quiet" href="${path}/marketing">Marketing</a>
+      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/marketing">Marketing</a>
       ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, groups, missions, revisions[0])}
+    <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
+      ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
+        <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
+        <p class="muted">${e(item.label)} · ${e(item.filename)}</p></div>
+        <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
+          <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}
+      <a href="/studio/library">Browse Library</a>
+    </section>
     <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { createEditorTestStore } from './editor-test-store.mjs';
+import { createLibraryStore, librarySchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
@@ -145,7 +146,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 11) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 12) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -157,6 +158,7 @@ export function openStudio(filename) {
       if (version <= 8) db.exec(localJobSchema);
       if (version <= 9) db.exec(localResultSchema);
       if (version <= 10) db.exec(editorTestSchema);
+      if (version <= 11) db.exec(librarySchema);
     });
   } catch (error) {
     db.close();
@@ -194,6 +196,7 @@ export function openStudio(filename) {
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
     editorTests: createEditorTestStore(db),
+    library: createLibraryStore(db, write, project),
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,

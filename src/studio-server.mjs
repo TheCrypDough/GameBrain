@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
+import { assetKinds, createLibraryFiles } from './library-files.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaRunner } from './ollama-runner.mjs';
@@ -15,7 +16,7 @@ import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { catalogPage, errorPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { assetPage, catalogPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
@@ -26,7 +27,8 @@ const departments = roster.split('| Department lead |')[1].split('| Specialist |
   .map(([lead, specialists]) => ({ lead, specialists, roles: specialists.replace(/\.$/u, '').split(', ') }));
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play))?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation)(?:/(${uuid})/(review|publish|destination))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
+const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
@@ -100,7 +102,7 @@ function studioOrigin(value) {
   throw new Error('Set GAMEBRAIN_PRIVATE_ORIGIN to an HTTPS origin without a path, such as https://studio.example.com.');
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds }) {
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds, libraryFiles }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -125,7 +127,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const path = url.pathname;
       const { method } = request;
       const preview = path.match(previewRoute);
-      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && preview?.[3])) {
+      const assetTarget = path.match(libraryAssetRoute);
+      const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
+      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (preview?.[3] || assetMedia))) {
         throw new StudioError('Method not allowed.', 405);
       }
       if (method === 'POST' && request.headers.origin !== origin) throw new StudioError('Submit this form from GameBrain.', 403);
@@ -203,7 +207,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (path === '/studio' || path.startsWith('/studio/')) {
         const session = sessions.find(origin, request.headers.cookie);
         if (!session) {
-          if (method === 'GET' && !preview?.[3]) return redirect(response, '/studio/sign-in');
+          if (method === 'GET' && !preview?.[3] && !assetMedia) return redirect(response, '/studio/sign-in');
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
@@ -221,6 +225,44 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        if (path === '/studio/library' && method === 'GET') {
+          const search = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
+          const type = url.searchParams.get('kind');
+          const kind = Object.hasOwn(assetKinds, type) ? type : '';
+          const index = Number(url.searchParams.get('page') ?? 1);
+          return page(response, libraryPage(store.library.list({ search, kind, page: index }), {
+            search, kind, index, canImport: libraryFiles?.canImport
+          }));
+        }
+        if (path === '/studio/library/assets' && method === 'POST') {
+          back = '/studio/library';
+          const fields = await formData(request);
+          if (!libraryFiles) throw new StudioError('Library import is unavailable on this host.');
+          const saved = await libraryFiles.attach(fields.file, snapshot => store.library.save(null, fields, snapshot));
+          return redirect(response, `${back}/assets/${saved.assetId}#version-${saved.versionId}`);
+        }
+        if (assetTarget) {
+          const [, assetId, resource, versionId, action] = assetTarget;
+          back = `/studio/library/assets/${assetId}`;
+          if (method === 'GET' && !resource) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'; media-src 'self'`);
+            return page(response, assetPage(store.library.details(assetId), store.projects(), libraryFiles?.canImport));
+          }
+          if ((method === 'GET' || method === 'HEAD') && assetMedia && libraryFiles) {
+            return await libraryFiles.serve(request, response, store.library.version(assetId, versionId), action === 'preview');
+          }
+          if (method === 'POST' && resource === 'versions' && !versionId) {
+            if (!libraryFiles) throw new StudioError('Library import is unavailable on this host.');
+            const fields = await formData(request);
+            const saved = await libraryFiles.attach(fields.file, snapshot => store.library.save(assetId, fields, snapshot));
+            return redirect(response, `${back}#version-${saved.versionId}`);
+          }
+          if (method === 'POST' && action === 'pin') {
+            const { projectId = '' } = await formData(request);
+            store.library.pin(projectId, assetId, versionId);
+            return redirect(response, `${back}#version-${versionId}`);
+          }
+        }
         const studioPlay = path.match(studioPlayRoute);
         if (method === 'GET' && studioPlay && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
@@ -349,7 +391,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
-              godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId)
+              godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
+              libraryAssets: store.library.projectAssets(projectId)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -360,6 +403,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { releaseId = '' } = await formData(request);
             store.withdraw(projectId, releaseId);
             return redirect(response, back);
+          }
+          if (method === 'POST' && resource === 'assets' && !revisionId) {
+            const { versionId = '' } = await formData(request);
+            store.library.unpin(projectId, versionId);
+            return redirect(response, `${back}#project-assets`);
           }
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
@@ -431,7 +479,8 @@ async function start() {
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
-  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+  const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
+  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
