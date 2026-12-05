@@ -19,5 +19,8 @@
   },
   "optionalDependencies": {
     "playwright-core": "1.65.2"
+  },
+  "dependencies": {
+    "yazl": "3.3.1"
   }
 }

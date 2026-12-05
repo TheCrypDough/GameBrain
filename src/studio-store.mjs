@@ -12,7 +12,7 @@ import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
-import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
+import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -156,7 +156,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 21) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 22) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -178,6 +178,7 @@ export function openStudio(filename) {
       if (version <= 18) db.exec('ALTER TABLE library_shot RENAME TO library_render;' + narrationSchema);
       if (version <= 19) db.exec(libraryHandoffSchema);
       if (version <= 20) db.exec(captionDeliverySchema);
+      if (version <= 21) db.exec(pressMediaSchema);
     });
   } catch (error) {
     db.close();

@@ -20,6 +20,7 @@ import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaRunner } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
 import { createOpenBotClient } from './openbot.mjs';
+import { downloadPressKit } from './press-kit.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
@@ -56,6 +57,7 @@ const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
+const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -99,6 +101,14 @@ function releaseDestination(entry, origin) {
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
 }
 
+function releaseDelivery(release, origin) {
+  const watch = `${origin}/releases/${release.id}/watch`;
+  return { destination: { type: release.destination, url: releaseDestination(release, origin) },
+    ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
+    ...(release.hasHostedVideo && release.caption_language &&
+      { captions: { url: `${watch}/captions`, format: 'WebVTT', language: release.caption_language } }) };
+}
+
 function serveCaptions(response, method, captions) {
   if (!captions) throw new StudioError('This version has no caption track.', 404);
   verifyCaptions(captions);
@@ -114,24 +124,29 @@ function player(response, settings) {
   return page(response, playPage(settings));
 }
 
-function downloadShareKit(response, store, projectId, releaseId, origin, json) {
+async function downloadShareKit(response, store, projectId, releaseId, origin, format, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
   const copy = store.marketing.approvedCopy(projectId, release.revision_id);
-  if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
-  const { title, creator, media, revision, destination } = release;
-  const url = releaseDestination(release, origin);
+  const { title, creator, media, revision } = release;
   const releaseUrl = `${origin}/releases/${releaseId}`;
-  response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${json ? 'json' : 'txt'}"`);
-  if (json) {
+  const delivery = releaseDelivery(release, origin);
+  const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
+    ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
+  ].join('\n') + '\n';
+  if (format === 'zip') {
+    const mediaVersions = store.marketing.approvedMedia(projectId, release.revision_id);
+    if (!mediaVersions.length && !copy.length) throw new StudioError('This release has no approved press assets or marketing copy.', 404);
+    return downloadPressKit(response, release, { title, creator, format: media, revision, releaseUrl, ...delivery, copy }, copyText, mediaVersions, libraryFiles);
+  }
+  if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
+  response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${format === 'json' ? 'json' : 'txt'}"`);
+  if (format === 'json') {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return response.end(JSON.stringify({ title, creator, format: media, revision, releaseUrl,
-      destination: { type: destination, url }, copy }, null, 2));
+    return response.end(JSON.stringify({ title, creator, format: media, revision, releaseUrl, ...delivery, copy }, null, 2));
   }
   response.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  return response.end([`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${url}`,
-    ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
-  ].join('\n') + '\n');
+  return response.end(copyText);
 }
 
 function studioOrigin(value) {
@@ -256,10 +271,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(JSON.stringify({
             title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
             publishedAt: entry.created_at, description: entry.description,
-            releaseUrl: origin + back, destination: { type: entry.destination, url: releaseDestination(entry, origin) },
-            ...(entry.hasHostedVideo && { video: { url: `${origin}${back}/watch/media`, format: 'MP4' } }),
-            ...(entry.hasHostedVideo && entry.caption_language &&
-              { captions: { url: `${origin}${back}/watch/captions`, format: 'WebVTT', language: entry.caption_language } })
+            releaseUrl: origin + back, ...releaseDelivery(entry, origin)
           }, null, 2));
         }
         if (method === 'POST' && operation === 'feedback') {
@@ -561,6 +573,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
         }
+        const pressMedia = path.match(pressMediaRoute);
+        if (method === 'POST' && pressMedia) {
+          const [, projectId, id, action] = pressMedia;
+          back = `/studio/projects/${projectId}/marketing`;
+          if (action === 'retire') store.marketing.retireMedia(projectId, id);
+          else {
+            if (!libraryFiles) throw new StudioError('Press asset storage is unavailable on this host.', 409);
+            if (action === 'approve') {
+              await libraryFiles.verify(store.marketing.mediaForApproval(projectId, id));
+              store.marketing.approveMedia(projectId, id);
+            } else {
+              const draft = store.marketing.draftMedia(projectId, await formData(request));
+              return redirect(response, `${back}#media-${draft}`);
+            }
+          }
+          return redirect(response, `${back}#media-${id}`);
+        }
         const marketingTarget = path.match(marketingRoute);
         if (marketingTarget) {
           const [, projectId, resource, assetId, operation, releaseId] = marketingTarget;
@@ -568,7 +597,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/marketing`;
           if (method === 'GET' && releaseId) {
-            return downloadShareKit(response, store, projectId, releaseId, origin, url.searchParams.get('format') === 'json');
+            return await downloadShareKit(response, store, projectId, releaseId, origin, url.searchParams.get('format'), libraryFiles);
           }
           if (method === 'GET' && !resource && !assetId) {
             const sourceTask = url.searchParams.get('source');

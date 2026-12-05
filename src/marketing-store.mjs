@@ -30,6 +30,29 @@ export const marketingSchema = `
   PRAGMA user_version = 6;
 `;
 
+export const pressMediaSchema = `
+  CREATE TABLE release_marketing_media (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    version_id TEXT NOT NULL REFERENCES library_version(id),
+    approved_at TEXT,
+    retired_at TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (project_id, revision_id) REFERENCES revision(project_id, id)
+  ) STRICT;
+  CREATE UNIQUE INDEX active_release_media ON release_marketing_media(project_id, revision_id, version_id) WHERE retired_at IS NULL;
+  PRAGMA user_version = 22;
+`;
+
+const availableMedia = `SELECT v.*, a.title, a.kind FROM project_library_version p
+  JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id
+  WHERE p.project_id = ? AND a.kind IN ('image', 'audio', 'video', 'document')`;
+
+const kitMedia = `FROM release_marketing_media m JOIN project_library_version p
+  ON p.project_id = m.project_id AND p.version_id = m.version_id
+  WHERE m.approved_at IS NOT NULL AND m.retired_at IS NULL`;
+
 const now = () => new Date().toISOString();
 
 function checkVersion(current, submitted, name) {
@@ -63,8 +86,18 @@ export function createMarketingStore(db, write, project, revision) {
     checkVersion(draft.version, version, 'marketing draft');
   }
 
+  function mediaForApproval(projectId, id) {
+    const media = db.prepare(`SELECT v.*, m.approved_at FROM release_marketing_media m
+      JOIN library_version v ON v.id = m.version_id JOIN project_library_version p
+      ON p.project_id = m.project_id AND p.version_id = m.version_id
+      WHERE m.project_id = ? AND m.id = ? AND m.retired_at IS NULL`).get(projectId, id);
+    if (!media) throw new StudioError('Choose a press asset still pinned to this project.', 404);
+    return media;
+  }
+
   return {
     source,
+    mediaForApproval,
     details(projectId) {
       return {
         project: project(projectId), brief: brief(projectId),
@@ -74,11 +107,20 @@ export function createMarketingStore(db, write, project, revision) {
           JOIN revision v ON v.id = a.revision_id LEFT JOIN mission_task t ON t.id = a.source_task_id
           LEFT JOIN mission m ON m.id = t.mission_id WHERE a.project_id = ? ORDER BY a.created_at DESC, a.rowid DESC
         `).all(projectId),
+        media: db.prepare(`SELECT m.*, v.asset_id, v.label, v.sha256, v.credit, v.rights, a.title, r.label AS revision,
+          EXISTS (SELECT 1 FROM project_library_version p WHERE p.project_id = m.project_id AND p.version_id = m.version_id) AS pinned
+          FROM release_marketing_media m JOIN library_version v ON v.id = m.version_id
+          JOIN library_asset a ON a.id = v.asset_id JOIN revision r ON r.id = m.revision_id
+          WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC`).all(projectId),
+        availableMedia: db.prepare(`${availableMedia} ORDER BY a.title, v.rowid DESC`).all(projectId),
         releases: db.prepare(`
-          SELECT r.id, v.label AS revision FROM release r JOIN listing l ON l.project_id = r.project_id
-          JOIN revision v ON v.id = r.revision_id WHERE r.project_id = ? AND r.withdrawn_at IS NULL
-          AND EXISTS (SELECT 1 FROM marketing_asset a WHERE a.revision_id = r.revision_id AND a.approved_at IS NOT NULL AND a.retired_at IS NULL)
-          ORDER BY r.created_at DESC, r.rowid DESC
+          SELECT id, revision, hasCopy, hasMedia FROM (
+            SELECT r.id, v.label AS revision, r.created_at, r.rowid AS position,
+              EXISTS (SELECT 1 FROM marketing_asset a WHERE a.revision_id = r.revision_id AND a.approved_at IS NOT NULL AND a.retired_at IS NULL) AS hasCopy,
+              EXISTS (SELECT 1 ${kitMedia} AND m.revision_id = r.revision_id) AS hasMedia
+            FROM release r JOIN listing l ON l.project_id = r.project_id
+            JOIN revision v ON v.id = r.revision_id WHERE r.project_id = ? AND r.withdrawn_at IS NULL
+          ) WHERE hasCopy OR hasMedia ORDER BY created_at DESC, position DESC
         `).all(projectId)
       };
     },
@@ -142,6 +184,40 @@ export function createMarketingStore(db, write, project, revision) {
         SELECT channel, title, copy FROM marketing_asset WHERE project_id = ? AND revision_id = ? AND approved_at IS NOT NULL AND retired_at IS NULL
         ORDER BY created_at, rowid
       `).all(projectId, revisionId);
+    },
+    draftMedia(projectId, { revisionId, versionId }) {
+      return write(() => {
+        revision(projectId, revisionId ?? '');
+        if (!db.prepare(`${availableMedia} AND v.id = ?`).get(projectId, versionId ?? '')) {
+          throw new StudioError('Choose a media or document version pinned to this project.', 404);
+        }
+        const existing = db.prepare(`SELECT id FROM release_marketing_media
+          WHERE project_id = ? AND revision_id = ? AND version_id = ? AND retired_at IS NULL`).get(projectId, revisionId, versionId);
+        if (existing) return existing.id;
+        const id = randomUUID();
+        db.prepare(`INSERT INTO release_marketing_media (id, project_id, revision_id, version_id, created_at)
+          VALUES (?, ?, ?, ?, ?)`).run(id, projectId, revisionId, versionId, now());
+        return id;
+      });
+    },
+    approveMedia(projectId, id) {
+      write(() => {
+        mediaForApproval(projectId, id);
+        db.prepare('UPDATE release_marketing_media SET approved_at = COALESCE(approved_at, ?) WHERE id = ?').run(now(), id);
+      });
+    },
+    retireMedia(projectId, id) {
+      if (!db.prepare(`UPDATE release_marketing_media SET retired_at = COALESCE(retired_at, ?)
+        WHERE project_id = ? AND id = ?`).run(now(), projectId, id).changes) {
+        throw new StudioError('Press asset not found in this project.', 404);
+      }
+    },
+    approvedMedia(projectId, revisionId) {
+      return db.prepare(`SELECT v.*, a.title, a.kind FROM (
+        SELECT m.version_id, m.created_at, m.rowid AS position ${kitMedia}
+          AND m.project_id = ? AND m.revision_id = ?
+      ) approved JOIN library_version v ON v.id = approved.version_id
+      JOIN library_asset a ON a.id = v.asset_id ORDER BY approved.created_at, approved.position`).all(projectId, revisionId);
     }
   };
 }

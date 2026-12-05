@@ -175,6 +175,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     verify(version) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       return stream.verify({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
+    },
+    archiveChunks(version) {
+      if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
+      return stream.verifiedChunks({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
     }
   };
 }
