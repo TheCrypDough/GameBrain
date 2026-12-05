@@ -88,6 +88,10 @@ A specific state of a project's creative output that can be tested or reviewed.
 
 A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.
 
+### Local model prototype trial
+
+A mission in which two identified local model installations independently use the same saved brief and generation prompt to produce browser prototypes for comparison.
+
 ### Build
 
 A specific playable or testable version of a project.
