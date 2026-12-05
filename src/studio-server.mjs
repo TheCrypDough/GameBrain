@@ -4,13 +4,14 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
+import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { catalogPage, errorPage, missionIndex, missionPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { catalogPage, errorPage, marketingPage, missionIndex, missionPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
@@ -23,6 +24,7 @@ const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
+const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -51,6 +53,25 @@ function page(response, body, status = 200) {
 function redirect(response, location) {
   response.writeHead(303, { Location: location });
   response.end();
+}
+
+function downloadShareKit(response, store, projectId, releaseId, origin, json) {
+  const release = store.release(releaseId);
+  if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
+  const copy = store.marketing.approvedCopy(projectId, release.revision_id);
+  if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
+  const { title, creator, media, revision, destination, url } = release;
+  const releaseUrl = `${origin}/releases/${releaseId}`;
+  response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${json ? 'json' : 'txt'}"`);
+  if (json) {
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return response.end(JSON.stringify({ title, creator, format: media, revision, releaseUrl,
+      destination: { type: destination, url }, copy }, null, 2));
+  }
+  response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  return response.end([`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${url}`,
+    ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
+  ].join('\n') + '\n');
 }
 
 function studioOrigin(value) {
@@ -167,6 +188,38 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (method === 'POST' && path === '/studio/projects') {
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
+        }
+        const marketingTarget = path.match(marketingRoute);
+        if (marketingTarget) {
+          const [, projectId, resource, assetId, operation, releaseId] = marketingTarget;
+          const marketing = store.marketing;
+          const projectPath = `/studio/projects/${projectId}`;
+          back = `${projectPath}/marketing`;
+          if (method === 'GET' && releaseId) {
+            return downloadShareKit(response, store, projectId, releaseId, origin, url.searchParams.get('format') === 'json');
+          }
+          if (method === 'GET' && !resource && !assetId) {
+            const sourceTask = url.searchParams.get('source');
+            return page(response, marketingPage(marketing.details(projectId), sourceTask ? marketing.source(projectId, sourceTask) : null));
+          }
+          if (method === 'POST' && resource === 'mission') {
+            const missionId = store.missions.create(projectId, marketing.missionDraft(projectId));
+            return redirect(response, `${projectPath}/missions/${missionId}`);
+          }
+          if (method === 'POST' && (resource || assetId)) {
+            if (resource === 'brief') marketing.saveBrief(projectId, await formData(request));
+            if (resource === 'assets') {
+              const id = marketing.addCopy(projectId, await formData(request));
+              return redirect(response, `${back}#asset-${id}`);
+            }
+            if (operation === 'save') marketing.saveCopy(projectId, assetId, await formData(request));
+            if (operation === 'approve') {
+              const { version } = await formData(request);
+              marketing.approveCopy(projectId, assetId, version);
+            }
+            if (operation === 'retire') marketing.retireCopy(projectId, assetId);
+            return redirect(response, assetId ? `${back}#asset-${assetId}` : back);
+          }
         }
         const missionTarget = path.match(missionsRoute);
         if (missionTarget) {

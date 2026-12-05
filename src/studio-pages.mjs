@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 
@@ -246,7 +247,8 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     <aside class="canvas-side" aria-label="Project work">
       <section class="panel"><h3>Latest revision</h3>
         ${revision ? `<p><strong>${e(revision.label)}</strong> · ${e(revisionStatus(revision))}</p>
-          <p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
+          ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` :
+            `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>`}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
         <p><a href="#revisions">Manage revisions</a></p></section>
       <section class="panel"><h3>Missions</h3>
         ${missions.length ? `<ul class="canvas-missions">${missions.slice(0, 5).map(mission => `<li>
@@ -262,9 +264,10 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      ${listing ? `<div class="row"><a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
+      <div class="row"><a class="quiet" href="${path}/marketing">Marketing</a>
+      ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
-      <button class="quiet">Withdraw listing</button></form></div>` : ''}
+      <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, groups, missions, revisions[0])}
     <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
@@ -290,6 +293,65 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       ${feedback.length ? `<ul class="index">${feedback.map(item => `<li class="feedback-row">
         <span class="type">${e(item.label)}</span><p class="prose">${e(item.note)}</p></li>`).join('')}</ul>` :
         '<p class="muted">Feedback on published revisions appears here.</p>'}
+    </section>`, 'studio');
+}
+
+function copyFields(asset = {}) {
+  return `<label>Channel<select name="channel">${options(marketingChannels, asset.channel)}</select></label>
+    <label>Copy title<input name="title" maxlength="100" value="${e(asset.title)}" required></label>
+    ${area('copy', 'Marketing copy', marketingCopyLimit, asset.copy)}`;
+}
+
+function marketingAsset(asset, path, link) {
+  const target = `${path}/assets/${e(asset.id)}`;
+  const status = asset.retired_at ? 'Retired' : asset.approved_at ? 'Approved' : 'Draft';
+  return `<article class="revision panel" id="asset-${e(asset.id)}">
+    <header><h3>${e(asset.title)}</h3><span class="type">${status}</span></header>
+    <p class="muted">${e(asset.revision)} · ${e(marketingChannels[asset.channel])}</p>
+    ${asset.mission_id ? `<p><a href="${link}/missions/${e(asset.mission_id)}#task-${e(asset.source_task_id)}">Source · ${e(asset.specialist)}</a></p>` : ''}
+    <p class="prose">${e(asset.copy)}</p>
+    ${asset.approved_at ? (asset.retired_at ? '' : `<form method="post" action="${target}/retire">
+      <button class="quiet">Remove from share kit</button></form>`) :
+    `<details><summary>Edit copy</summary><form method="post" action="${target}/save">
+      <input type="hidden" name="version" value="${e(asset.version)}">${copyFields(asset)}
+      <button class="quiet">Save draft</button></form></details>
+    <form method="post" action="${target}/approve"><input type="hidden" name="version" value="${e(asset.version)}">
+      <button class="action">Approve saved copy</button></form>`}
+    </article>`;
+}
+
+export function marketingPage({ project, brief, revisions, assets, releases }, source) {
+  const link = projectPath(project.id);
+  const path = `${link}/marketing`;
+  return layout(`${project.title} Marketing`, `
+    <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1></div>
+    <div class="detail-grid studio-grid">
+      <section class="panel"><h2>Campaign brief</h2>
+        <form method="post" action="${path}/brief">
+          <input type="hidden" name="version" value="${e(brief?.version ?? 0)}">
+          ${area('audience', 'Audience', 360, brief?.audience)}${area('positioning', 'Positioning', 600, brief?.positioning)}
+          ${area('goal', 'Campaign goal', 360, brief?.goal)}<button class="quiet">Save brief</button>
+        </form>
+        ${brief ? `<form class="review" method="post" action="${path}/mission"><button class="quiet">Draft a marketing mission</button></form>` : ''}
+      </section>
+      <section class="panel" id="draft-copy"><h2>Draft release copy</h2>
+        ${revisions.length ? `<form method="post" action="${path}/assets">
+          <label>Revision<select name="revisionId">${options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])))}</select></label>
+          ${source ? `<input type="hidden" name="sourceTaskId" value="${e(source.id)}">
+            <p>Review the draft from <a href="${link}/missions/${e(source.mission_id)}#task-${e(source.id)}">${e(source.specialist)}</a> before saving.</p>` : ''}
+          ${copyFields({ copy: source?.answer.slice(0, marketingCopyLimit) })}<button class="action">Save copy for review</button></form>` :
+        `<p><a href="${link}#revisions">Add a revision</a> to prepare its release copy.</p>`}
+      </section>
+    </div>
+    <section id="share-kits" class="panel feedback"><h2>Share kits</h2>
+      ${releases.length ? `<ul class="index">${releases.map(release => {
+        const exportPath = `${path}/releases/${e(release.id)}/export`;
+        return `<li class="project-row"><div><h3><a href="${releasePath(release.id)}">${e(release.revision)}</a></h3>
+          <div class="row"><a href="${exportPath}">Download share kit</a><a href="${exportPath}?format=json">Export JSON</a></div></div></li>`;
+      }).join('')}</ul>` : '<p>Publish a revision with approved copy to download its share kit.</p>'}
+    </section>
+    <section class="feedback"><h2>Release copy</h2>
+      ${assets.length ? assets.map(asset => marketingAsset(asset, path, link)).join('') : '<p>No release copy saved yet.</p>'}
     </section>`, 'studio');
 }
 
@@ -342,7 +404,7 @@ const runLabels = {
 };
 
 function taskCard(task, mission, path) {
-  return `<li class="panel revision"><header><h3>${e(task.specialist)}</h3>
+  return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
@@ -350,6 +412,8 @@ function taskCard(task, mission, path) {
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+    ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
+      `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">

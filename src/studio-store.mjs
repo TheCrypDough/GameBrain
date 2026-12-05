@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -72,7 +73,7 @@ const schema = `
 `;
 
 const readRelease = `
-  SELECT r.id, r.project_id, r.created_at, p.title, p.creator, p.media,
+  SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, p.media,
     p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
@@ -132,12 +133,13 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 5) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 6) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
       if (version <= 3) db.exec(canvasSchema);
       if (version <= 4) db.exec(reviewMediaSchema);
+      if (version <= 5) db.exec(marketingSchema);
     });
   } catch (error) {
     db.close();
@@ -165,6 +167,7 @@ export function openStudio(filename) {
   const missions = createMissionStore(db, write, project, projectBrief);
   return {
     missions,
+    marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
     revisionPreview(projectId, revisionId) {
