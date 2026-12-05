@@ -11,6 +11,7 @@ import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
+import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
@@ -467,6 +468,16 @@ export function sessionsPage(sessions, currentId) {
 }
 
 function buildEvidencePanel(build) {
+  if (build.kind === 'portable-engine') {
+    return `<details><summary>${e(build.engine)} ${e(build.version)} · Portable ${e(build.action)} evidence</summary>
+      <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
+      <p>Source SHA-256 <code>${e(build.inputs.sha256)}</code></p>
+      <p>Version probe <code>${e(build.probe.line)}</code></p>
+      <ul>${build.checks.map(check => `<li>${e(check.tool)} · ${e(check.line || 'Command completed')}</li>`).join('')}</ul>
+      ${build.artifacts.length ? `<ul class="artifact-list">${build.artifacts.map(file =>
+        `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
+      </details>`;
+  }
   const platform = { linux: 'Linux', windows: 'Windows', android: 'Android' }[build.platform];
   return `<details><summary>Build files matched the manifest</summary>
     <p>Godot ${e(build.version)} · ${e(platform)} ${e(build.architecture)} · ${e(build.preset)}</p>
@@ -515,6 +526,8 @@ function revisionCard(revision, path) {
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.buildEvidence?.platform === 'android' && revision.buildEvidence.jobId ?
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
+    ${revision.buildEvidence?.kind === 'portable-engine' && revision.buildEvidence.artifacts.length ?
+      `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
@@ -530,10 +543,12 @@ function revisionCard(revision, path) {
         ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
         <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
         <button class="quiet">Record review</button></form></details>`}
-    ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
+    ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo && !revision.buildEvidence?.hostedPackage ?
+      `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
-    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo) && revision.decision === 'accepted' && !revision.current && !revision.held ?
+    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)
+      && revision.decision === 'accepted' && !revision.current && !revision.held ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
 }
@@ -808,7 +823,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
+    editorTests = [], portableResults = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -868,6 +883,12 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       ${editorTests.length ? `<label>Editor test evidence<select name="editorTestId">
         <option value="">Choose a test run</option>${options(Object.fromEntries(editorTests.map(test => [test.id,
           `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])))}</select></label>` : ''}
+      ${portableResults.length ? `<label>Portable pipeline result<select name="portableResultId">
+        <option value="">Choose a completed test or build</option>${options(Object.fromEntries(portableResults.map(run => [run.id,
+          run.mission_title + ' · ' + run.evidence.version + ' · ' + run.evidence.platform + ' · ' + run.action])))}</select></label>
+        ${portableResults.some(run => run.evidence.artifacts.length) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
+          <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
+        </fieldset><p class="muted">For package hosting, choose Download and leave the destination URL empty.</p>` : ''}` : ''}
       ${completed.length ? `<label>Completed mission<select name="missionId">
         <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
       </select></label>` : ''}
@@ -1266,8 +1287,12 @@ function missionProgress(mission) {
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
 }
 
-export function missionIndex(project, missions, scope, discovered = null, brief = null, { canBuildAndroid, godotConfigured } = {}) {
+export function missionIndex(project, missions, scope, discovered = null, brief = null,
+  { canBuildAndroid, godotConfigured, portableEngineConfigured } = {}) {
   const path = `${projectPath(project.id)}/missions`;
+  const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
+    Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
+      .map(([key]) => [key, { 'test-build': 'Test then build', test: 'Test', build: 'Build' }[key]])) : {};
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
@@ -1299,6 +1324,11 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <p class="muted">Use two coordinates for a Node2D or three for a Node3D. Enter a period for the scene root.</p>
           <button class="action">Draft scene placement</button>
         </form></section>` : ''}
+    ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
+      <form method="post" action="${path}/portable-engine">
+        <label>Pipeline actions<select name="plan">${options(portableChoices)}</select></label>
+        <button class="action">Draft portable pipeline</button>
+      </form></section>` : ''}
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
       <p class="muted">Use dedicated OpenBot agents or an enabled local worker for this workspace.
         Scoped YOLO starts tasks when their mission is marked ready. Both modes retain any approval OpenBot asks for.</p>
@@ -1467,6 +1497,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
+    ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
+      <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
+      <details><summary>Declared source paths</summary><ul class="artifact-list">
+        ${edit.portable.inputPaths.map(name => `<li><code>${e(name)}</code></li>`).join('')}</ul></details>
+      <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].map(command => `<li>
+        <code>${e(edit.portable.selectedTools[command.tool].path)}</code>
+        <pre class="prose">${e(JSON.stringify(command.args))}</pre>
+        ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>` : ''}
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}

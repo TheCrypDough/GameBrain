@@ -19,6 +19,7 @@ import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
+import { createPortableResultStore } from './portable-engine.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -94,6 +95,8 @@ const readRelease = `
     p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
+    (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
+      AND json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
     (SELECT json_extract(c.track, '$.language') FROM revision_caption c WHERE c.revision_id = v.id) AS caption_language
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
@@ -260,6 +263,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
     content,
     playableFilms,
+    portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db) },
     editorTests: createEditorTestStore(db),
     library,
     marketing: createMarketingStore(db, write, project, revision),
@@ -297,6 +301,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
           json_extract(v.build_evidence, '$.platform') AS platform
         FROM revision v JOIN review w ON w.revision_id = v.id
         WHERE v.project_id = ? AND w.decision = 'accepted' AND ${activeHold('v.id')} IS NULL
+          AND json_extract(v.build_evidence, '$.engine') = 'godot' AND json_extract(v.build_evidence, '$.kind') IS NULL
           AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux') ORDER BY v.rowid DESC`)
         .all(projectId).map(({ id, label, platform, build_evidence }) => ({ id, label, platform, evidence: JSON.parse(build_evidence) }));
     },
@@ -407,6 +412,10 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
+      if (buildEvidence?.hostedPackage && (buildEvidence.kind !== 'portable-engine' || !buildEvidence.artifacts?.length
+          || url || hostedBuild || hostVideo || input.destination !== 'download')) {
+        throw new StudioError('Choose Download, leave the destination URL empty and select one completed portable build.');
+      }
       if (captionTrack) {
         if (!preview) throw new StudioError('Attach the video with its caption track.');
         verifyCaptions(captionTrack);
@@ -442,7 +451,8 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     },
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {
-        if (revision(projectId, revisionId).url || webBuild(revisionId) || hostedVideo(revisionId)) {
+        const saved = revision(projectId, revisionId);
+        if (saved.url || webBuild(revisionId) || hostedVideo(revisionId) || JSON.parse(saved.build_evidence)?.hostedPackage) {
           throw new StudioError('This revision already has a release destination.', 409);
         }
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
@@ -462,14 +472,16 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     },
     publish(projectId, revisionId) {
       return write(() => {
-        const { url } = revision(projectId, revisionId);
+        const { url, build_evidence: evidence } = revision(projectId, revisionId);
         if (db.prepare(`SELECT ${activeHold('?')} AS id`).get(revisionId).id) {
           throw new StudioError('Restore this revision in Moderation before publishing.', 409);
         }
         if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
           throw new StudioError('Record acceptance of this revision before publishing.', 409);
         }
-        if (!url && !webBuild(revisionId) && !hostedVideo(revisionId)) throw new StudioError('Add a release destination before publishing.', 409);
+        if (!url && !webBuild(revisionId) && !hostedVideo(revisionId) && !JSON.parse(evidence)?.hostedPackage) {
+          throw new StudioError('Add a release destination before publishing.', 409);
+        }
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);

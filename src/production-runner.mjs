@@ -12,8 +12,9 @@ import { sourceSpecialist } from './source-review.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
+import { portableSpecialist } from './portable-engine.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa, portableEngine }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -25,6 +26,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
     [browserQaSpecialist.id, { specialist: browserQaSpecialist, runner: browserQa }],
+    [portableSpecialist.id, { specialist: portableSpecialist, runner: portableEngine }],
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
@@ -56,6 +58,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
+    if (agentId === portableSpecialist.id && action && !input?.portable?.commands?.[action]) {
+      throw new StudioError('Start the portable engine task from a configured project pipeline.');
+    }
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
@@ -79,7 +84,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
-      return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
+      return [...(godot ? [godotSpecialist] : []), ...(portableEngine ? [portableSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
@@ -87,6 +92,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     sourceReviewConfigured: Boolean(sourceReview),
     browserQaConfigured: Boolean(browserQa),
+    portableEngineConfigured: Boolean(portableEngine),
+    draftPortableEngine(workspace, actions) {
+      if (!portableEngine) throw new StudioError('Register the project’s native tools on this Studio host.', 409);
+      return portableEngine.draft(workspace, actions);
+    },
     draftSourceReview(workspace, input) {
       if (!sourceReview) throw new StudioError('Local source review is unavailable on this host.', 409);
       return sourceReview.draft(workspace, input);
@@ -106,7 +116,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(),
-        sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop()]);
+        sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop()]);
     }
   };
 }
