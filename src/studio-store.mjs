@@ -419,6 +419,9 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (liveCharacters && (!hostedBuild || !liveCharacters.selected.length)) {
         throw new StudioError('Attach a browser build to use live characters in its private preview.');
       }
+      if (buildEvidence?.kind === 'android-bundle' && (input.destination !== 'store' || hostedBuild || hostVideo)) {
+        throw new StudioError('Choose View storefront for a private Android App Bundle.');
+      }
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
@@ -463,8 +466,12 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {
         const saved = revision(projectId, revisionId);
-        if (saved.url || webBuild(revisionId) || hostedVideo(revisionId) || JSON.parse(saved.build_evidence)?.hostedPackage) {
+        const evidence = JSON.parse(saved.build_evidence);
+        if (saved.url || webBuild(revisionId) || hostedVideo(revisionId) || evidence?.hostedPackage) {
           throw new StudioError('This revision already has a release destination.', 409);
+        }
+        if (evidence?.kind === 'android-bundle' && input.destination !== 'store') {
+          throw new StudioError('Choose View storefront for a private Android App Bundle.');
         }
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
           .run(choice(input.destination, destinations, 'destination type'), destinationUrl(input.url), revisionId);
