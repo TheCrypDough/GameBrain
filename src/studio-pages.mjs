@@ -702,8 +702,10 @@ function revisionCard(revision, path, canRecordGameplay) {
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
-    ${revision.browserBuild ? `<details><summary>Vite ${e(revision.browserBuild.version)} build evidence</summary>
-      <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
+    ${revision.browserBuild ? `<details><summary>${revision.browserBuild.tool === 'godot' ? 'Godot' : 'Vite'} ${e(revision.browserBuild.version)} build evidence</summary>
+      ${revision.browserBuild.tool === 'godot' ? `<p>${e(revision.browserBuild.preset)} preset · ${e(revision.browserBuild.sourceFiles)} source files</p>
+        <p>Passed smoke test <code>${e(revision.browserBuild.smoke)}</code></p>` :
+        `<p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
@@ -1123,7 +1125,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <p class="muted">For hosted video, choose Watch and leave the destination URL empty.</p>` : ''}
       ${browserBuilds.length ? `<label>Completed browser build<select name="browserBuildId">
         <option value="">Choose a build</option>${options(Object.fromEntries(browserBuilds.map(build => [build.id,
-          `${build.title} · ${build.model ?? 'Vite ' + build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
+          `${build.title} · ${build.model ?? (build.tool === 'godot' ? 'Godot ' : 'Vite ') + build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
         <p class="muted">Choose Play in browser and leave Destination URL empty.</p>` : ''}
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
@@ -1726,7 +1728,7 @@ function missionProgress(mission) {
 }
 
 export function missionIndex(project, missions, scope, discovered = null, brief = null,
-  { canBuildAndroid, godotConfigured, portableEngineConfigured, canBuildUnity, canBuildUnreal, networkBuildOptions = [] } = {}) {
+  { canBuildAndroid, canBuildGodotWeb, godotConfigured, portableEngineConfigured, canBuildUnity, canBuildUnreal, networkBuildOptions = [] } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
     Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
@@ -1746,6 +1748,13 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         ${brief ? `<input type="hidden" name="briefId" value="${e(brief.id)}">` : ''}
         ${area('goal', 'Goal and acceptance criteria', briefLimit, brief?.body)}<button class="action">Create draft</button></form>
     </section></div>
+    ${canBuildGodotWeb && scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') ? `
+      <section class="panel feedback"><h2>Godot Web build</h2>
+        <form method="post" action="${path}/godot-web">
+          <label>Web export preset<input name="preset" value="Web" maxlength="100" required></label>
+          <button class="action">Draft Godot Web build</button>
+        </form>
+      </section>` : ''}
     ${canBuildAndroid && scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') ? `
       <section class="panel feedback"><h2>Android build</h2>
         <p>Export and test a signed debug APK on the configured Android emulator.</p>
@@ -1991,6 +2000,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
+    ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
+      <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
+      <p>Preset SHA-256 <code class="preview-hash">${e(edit.godotWeb.presetHash)}</code></p>
+      <p>Settings SHA-256 <code class="preview-hash">${e(edit.godotWeb.settingsHash)}</code></p></div>` : ''}
     ${edit?.comparisonVideo ? `<div class="review"><h4>Approved video sources</h4>
       <p>${e(comparisonLayouts[edit.comparisonVideo.format])} · ${clipSeconds(edit.comparisonVideo.durationMs)} s ·
         ${e(comparisonAudio[edit.comparisonVideo.audio])}</p>
@@ -2129,7 +2142,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -2153,7 +2166,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

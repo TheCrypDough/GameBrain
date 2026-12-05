@@ -158,7 +158,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
-        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial')
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
@@ -216,6 +216,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, browserQaSpecialist.id)) {
       throw new StudioError('Draft a new browser playtest to change the saved steps.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.godotWeb') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft another Godot Web build to change the reviewed export.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
@@ -391,6 +394,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: 'Pass the project smoke test and launch the signed debug APK on the dedicated emulator. Keep the verified APK available for private revision review.' });
         insertTask(missionId, 1, task, input);
         return missionId;
+      });
+    },
+    draftGodotWeb(projectId, scopeId, plan) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(godotSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the local Godot worker in the current project scope.', 409);
+        }
+        const id = create(projectId, { title: 'Build Godot for browser play',
+          goal: 'Run the project smoke test and save a verified Godot Web export for private revision review.' });
+        insertTask(id, 1, { specialist: 'Godot Web build', agentId: godotSpecialist.id, action: 'build',
+          instructions: 'Import and test the staged project, then export it as a single-threaded browser build.' },
+        { workspace: current.workspace, godotWeb: plan });
+        return id;
       });
     },
     draftFinding(projectId, findingId, fields, validateTask) {
@@ -808,6 +825,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
+        godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),

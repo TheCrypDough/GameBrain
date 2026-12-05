@@ -16,6 +16,7 @@ import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
+import { draftGodotWeb } from './godot-web.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
@@ -103,7 +104,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1290,7 +1291,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const brief = briefId ? store.projectBrief(projectId, briefId) : null;
             const scope = missions.scope(projectId);
             return page(response, missionIndex(project, missions.list(projectId), scope, discovered, brief,
-              { canBuildAndroid: runner.canBuildAndroid, godotConfigured: runner.godotConfigured,
+              { canBuildAndroid: runner.canBuildAndroid, canBuildGodotWeb: runner.canBuildGodotWeb, godotConfigured: runner.godotConfigured,
                 portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity, canBuildUnreal: runner.canBuildUnreal,
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
@@ -1318,6 +1319,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!runner.canBuildAndroid) throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
             const draft = missions.draftAndroidBuild(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
             return redirect(response, `${index}/${draft}`);
+          }
+          if (method === 'POST' && resource === 'godot-web') {
+            if (!runner.canBuildGodotWeb) throw new StudioError('Enable the local Godot worker to draft a Web build.', 409);
+            const scope = missions.scope(projectId);
+            if (!scope?.agents.includes(godotSpecialist.id) || !scope.actions.includes('build')) {
+              throw new StudioError('Allow Build for the local Godot worker in the current project scope.', 409);
+            }
+            const plan = await draftGodotWeb(scope.workspace, await formData(request));
+            return redirect(response, `${index}/${missions.draftGodotWeb(projectId, scope.id, plan)}`);
           }
           if (method === 'POST' && resource === 'godot-scene') {
             if (!runner.godotConfigured) throw new StudioError('Enable the local Godot worker to draft scene placements.', 409);
@@ -1692,8 +1702,6 @@ async function start() {
   const store = openStudio(join(directory, 'studio.sqlite'), { stateDirectory: directory });
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
-  const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
-    ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
   const modelBackend = omarchyModel ? createOmarchyModel({ model: omarchyModel })
     : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   if (process.env.GAMEBRAIN_LIVE_NPCS === '1' && !modelBackend) throw new Error('Configure a local text model for live characters.');
@@ -1708,6 +1716,9 @@ async function start() {
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
+  const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
+    ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
+      web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
   const modelTrialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
   const modelTrial = modelTrialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds,
     backends: readTrialModels(modelTrialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN) }) : undefined;

@@ -5,6 +5,7 @@ import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
+import { buildGodotWeb } from './godot-web.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { releaseManifestText } from './release-artifacts.mjs';
@@ -13,11 +14,18 @@ import { required } from './studio-fields.mjs';
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
 
 export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot',
-  android = androidWorkerTools(), clock = Date.now }) {
+  android = androidWorkerTools(), web, clock = Date.now }) {
   const platform = process.platform === 'win32' ? 'windows' : process.platform;
   if (!['linux', 'windows'].includes(platform)) throw new Error('The local Godot worker runs on Linux or Windows.');
 
   async function perform(job) {
+    if (job.action === 'build' && job.input.godotWeb) {
+      if (!web) throw new Error('Enable browser build storage for the local Godot worker.');
+      const browserBuild = await buildGodotWeb({ ...web, workspace: job.workspace, executable, plan: job.input.godotWeb });
+      const { version, preset, smoke } = browserBuild.provenance;
+      return { status: 'completed', data: { browserBuild }, answer: `Godot ${version} passed ${smoke} and exported ${preset}.\n` +
+        `Checked ${browserBuild.files.length} browser files. Select this build when adding a private revision.` };
+    }
     const { value: settings } = await readGodotSettings(job.workspace);
     const entry = required(settings.smokeScript, 'Godot smoke script', 500);
     const smokeTest = () => runGodotSmoke({ directory: job.workspace, entry, executable });
@@ -59,5 +67,5 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     ].join('\n') };
   }
 
-  return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android) };
+  return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canBuildWeb: Boolean(web) };
 }

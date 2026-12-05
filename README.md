@@ -191,6 +191,8 @@ Scope **Test** for `gamebrain-unity` or `gamebrain-unreal` and authorize a missi
 
 For a standalone Windows build, install the export templates for your Godot editor version. Create a separate output directory, then run `godot --headless --path fixtures/godot/weather-signal --export-release "Windows Desktop" <absolute-output-path>/weather-signal.exe`. Keep the executable and its accompanying `.pck` together. [Godot Windows exports](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html)
 
+For browser play, install the standard Web release template that matches your Godot editor. Use the Compatibility renderer and a **Web** preset with thread, extension and PWA support disabled. Enable `GAMEBRAIN_LOCAL_GODOT=1` and allow **Build** for `gamebrain-godot`. Under **Missions → Godot Web build**, choose the preset and review the stored settings. The approved mission imports and tests a staged copy, then saves a verified browser export. Follow **Use build in a revision** to play it privately and review it. Accepted revisions can be published to Discover. [Godot Web exports](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_web.html) · [Godot Web verification](docs/first-release.md#godot-web-builds)
+
 On Windows, GameBrain can run the project smoke test, export the release, and verify the packaged scene in one command. Use a new output directory outside the project with an existing parent. The startup marker is a line your main scene prints after it initializes. Supply a preset name as the final argument to override `Windows Desktop`.
 
 ```powershell

@@ -5,51 +5,13 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { saveSnapshot } from './private-media.mjs';
 import { applySourceChange } from './source-changes.mjs';
+import { maxStagedBytes, maxStagedEntries, stageWorkspace } from './staged-workspace.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const browserBuildSpecialist = { id: 'gamebrain-vite', name: 'Vite Browser Build Specialist', actions: ['build'] };
 const execute = promisify(execFile);
-const maxProjectBytes = 512 * 1024 * 1024;
-const maxProjectEntries = 8192;
 const excluded = new Set(['.git', 'node_modules']);
-
-async function stageProject(workspace, staged, studioState) {
-  if (workspace === studioState) throw new Error('Keep the Studio data directory separate from the root of this build workspace.');
-  const files = [];
-  let entries = 0;
-  let bytes = 0;
-  async function copy(relative) {
-    const source = join(workspace, ...relative);
-    const target = join(staged, ...relative);
-    if (relative.length > 24 || await realpath(source) !== source) throw new Error('Use regular workspace folders up to 24 levels deep.');
-    await mkdir(target, { mode: 0o700 });
-    for await (const entry of await opendir(source)) {
-      const path = join(source, entry.name);
-      if (path === studioState || excluded.has(entry.name) || (!relative.length && ['dist', '.gamebrain'].includes(entry.name))) continue;
-      if (++entries > maxProjectEntries) throw new Error('Keep the browser build workspace within 8192 source entries.');
-      const parts = [...relative, entry.name];
-      if (entry.isDirectory()) {
-        await copy(parts);
-        continue;
-      }
-      if (!entry.isFile()) throw new Error(`Use a regular project source file at ${parts.join('/')}.`);
-      const { handle, info } = await regularFile(path);
-      try {
-        if (bytes + info.size > maxProjectBytes) throw new Error('Keep the browser build source within 512 MiB.');
-        const saved = await saveSnapshot(handle, info, join(target, entry.name));
-        files.push({ path: parts.join('/'), bytes: saved.size, sha256: saved.sha256 });
-        bytes += saved.size;
-      } finally {
-        await handle.close();
-      }
-    }
-  }
-  await copy([]);
-  files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-  return files;
-}
 
 async function readProjectJson(path) {
   const { handle, info } = await regularFile(path);
@@ -85,7 +47,7 @@ async function stageToolchain(workspace, staged) {
   await mkdir(stagedPackages, { mode: 0o700 });
   let entries = 0;
   for await (const entry of await opendir(packages)) {
-    if (++entries > maxProjectEntries) throw new Error('The installed dependency directory is too large.');
+    if (++entries > maxStagedEntries) throw new Error('The installed dependency directory is too large.');
     if (entry.name.startsWith('.') && entry.name !== '.bin') continue;
     const actual = await realpath(join(packages, entry.name));
     if (!inside(packages, actual) || !(await stat(actual)).isDirectory()) {
@@ -107,7 +69,7 @@ async function stageLibraryAssets(input, staged, files, libraryFiles, loadAsset)
     const path = browserAssetPath(approved.path.slice(browserAssetDirectory.length + 1), version.filename);
     if (path !== approved.path) throw new Error('The approved browser asset path changed.');
     bytes += approved.size;
-    if (bytes > maxProjectBytes || files.length >= maxProjectEntries) throw new Error('Keep the build source with Library assets within 512 MiB and 8192 files.');
+    if (bytes > maxStagedBytes || files.length >= maxStagedEntries) throw new Error('Keep the build source with Library assets within 512 MiB and 8192 files.');
     if (workspaceFiles.has(`public/${path}`.toLowerCase())) {
       throw new Error(`The workspace already contains public/${path}. Choose an unused browser asset path.`);
     }
@@ -131,7 +93,8 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
     try {
       const source = join(scratch, 'project');
       const output = join(scratch, 'export');
-      const files = await stageProject(job.workspace, source, await realpath(studioState));
+      const files = await stageWorkspace(job.workspace, source, await realpath(studioState),
+        (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name)));
       const candidate = job.input.browserCandidate;
       let stagedChange;
       if (candidate) {
@@ -141,7 +104,7 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
           throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
         }
         const bytes = files.reduce((total, entry) => total + entry.bytes, 0) - file.bytes + change.resultBytes;
-        if (bytes > maxProjectBytes) throw new Error('Keep the browser build source within 512 MiB.');
+        if (bytes > maxStagedBytes) throw new Error('Keep the browser build source within 512 MiB.');
         const { data } = await applySourceChange(source, change);
         Object.assign(file, data.sourceApplied.file);
         stagedChange = { missionId, taskId, original: change.file, file };
