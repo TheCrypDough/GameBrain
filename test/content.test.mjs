@@ -52,7 +52,11 @@ test('renders the approved timeline and publishes a verified captioned cut after
     ffmpeg(['-f', 'lavfi', '-i', 'color=red:s=320x240:r=24:d=1.5', '-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=1.5',
       '-c:v', 'libx264', '-threads', '1', '-c:a', 'aac', join(sourceDirectory, 'red.mp4')]),
     ffmpeg(['-f', 'lavfi', '-i', 'color=blue:s=240x320:r=25:d=1.5', '-an',
-      '-c:v', 'libvpx-vp9', '-threads', '1', join(sourceDirectory, 'blue.webm')])
+      '-c:v', 'libvpx-vp9', '-threads', '1', join(sourceDirectory, 'blue.webm')]),
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=f=310:r=48000:d=0.3', '-f', 'lavfi', '-i', 'sine=f=660:r=48000:d=1.2',
+      '-filter_complex', '[0:a][1:a]concat=n=2:v=0:a=1', join(sourceDirectory, 'score.wav')]),
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=f=880:r=44100:d=0.8', join(sourceDirectory, 'effect.wav')]),
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=f=520:r=48000:d=1.5', join(sourceDirectory, 'narration.wav')])
   ]);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -101,11 +105,35 @@ test('renders the approved timeline and publishes a verified captioned cut after
   await post(`${cut}/captions`, { ...track, cues: '00:00.000 --> 00:02.000\nAfter the cut.' });
   assert.equal((await send(`${cut}/render`, { fields: {} })).status, 409);
   await post(`${cut}/captions`, track);
+  const score = await importAsset('Relay score', 'score.wav');
+  const effect = await importAsset('Relay chime', 'effect.wav');
+  const narration = await importAsset('Relay voice', 'narration.wav');
+  const mixPath = cut + '/audio-cues';
+  const music = { versionId: score.versionId, kind: 'music', at: '0.45', start: '0.3', end: '1.25', level: '65',
+    fadeIn: '0.2', fadeOut: '0.15' };
+  assert.equal((await send(mixPath, { fields: music })).status, 409);
+  for (const asset of [score, effect, narration]) await post(asset.path + '/pin', { projectId: project });
+  assert.equal((await send(mixPath, { fields: { ...music, fadeOut: '1' } })).status, 400);
+  assert.equal((await send(mixPath, { fields: { ...music, level: '101' } })).status, 400);
+  await post(mixPath, { ...music, at: '1.3' });
+  const [musicCue] = store.content.details(project, cutId).audioCues;
+  const editMusic = mixPath + '/' + musicCue.id + '/save';
+  assert.equal((await send(editMusic.replace(project, other), { fields: music })).status, 404);
+  assert.equal((await send(`${cut}/render`, { fields: {} })).status, 409);
+  await post(editMusic, music);
+  await post(mixPath, { versionId: effect.versionId, kind: 'effect', at: '0.7', start: '0.1', end: '0.45', level: '45', fadeIn: '0', fadeOut: '0' });
+  await post(cut + '/narration', { versionId: narration.versionId });
+  const approvedMix = store.content.details(project, cutId).audioCues.map(cue => ({ ...cue }));
+  assert.deepEqual(approvedMix.map(cue => [cue.kind, cue.at_ms]), [['music', 450], ['effect', 700]]);
   const missionPath = await post(`${cut}/render`, {});
   const missionId = missionPath.split('/').at(-1);
   const details = store.missions.details(project, missionId);
   assert.match(await (await send(missionPath)).text(), /Render recipe[\s\S]*Red scene[\s\S]*Blue scene/u);
   assert.match(await (await send(missionPath)).text(), /Review caption track · English captions[\s\S]*Red &amp; &lt;hot&gt;/u);
+  assert.match(await (await send(missionPath)).text(), /Music and sound effects[\s\S]*Relay score[\s\S]*Level 65%[\s\S]*SHA-256[\s\S]*Relay chime/u);
+  await post(editMusic, { ...music, level: '10' });
+  await post(mixPath + '/' + approvedMix[1].id + '/remove', {});
+  assert.deepEqual(store.content.details(project, cutId).audioCues.map(cue => cue.level), [10]);
   await post(`${cut}/captions`, { label: 'Replacement', language: 'fr', cues: '00:00.100 --> 00:00.720\nPas encore.' });
   await post(`${cut}/clips/${first.id}/up`, {});
   await post(`${cut}/clips/${second.id}/trim`, { start: '0.4', end: '1.4' });
@@ -119,6 +147,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
     JSON.stringify(store.missions.details(project, missionId).tasks.map(task => [task.run_state, task.answer])));
   const [render] = store.content.renders(project, cutId);
   assert.equal(render.captions.language, 'en');
+  assert.deepEqual(render.audioCues, approvedMix);
+  assert.equal(render.narration.version_id, narration.versionId);
   assert.deepEqual([render.width, render.height, render.clipCount], [720, 1280, 2]);
   assert.ok(Math.abs(render.durationSeconds - 1.7) < 0.15);
   assert.deepEqual(await readdir(scratchRoot), []);
@@ -128,6 +158,33 @@ test('renders the approved timeline and publishes a verified captioned cut after
       '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
     assert.ok(pixel[channel] > 200, `Expected approved clip color at ${time} seconds.`);
   }
+  async function levels(at, duration) {
+    const rate = 16000;
+    const { stdout } = await ffmpeg(['-ss', at, '-i', renderedFile, '-t', duration, '-vn', '-ac', '1', '-ar', String(rate),
+      '-f', 's16le', '-'], { encoding: 'buffer' });
+    const count = stdout.length / 2;
+    return Object.fromEntries([310, 440, 520, 660, 880].map(frequency => {
+      let sin = 0;
+      let cos = 0;
+      for (let sample = 0; sample < count; sample++) {
+        const angle = 2 * Math.PI * frequency * sample / rate;
+        const amplitude = stdout.readInt16LE(sample * 2) / 32768;
+        sin += amplitude * Math.sin(angle);
+        cos += amplitude * Math.cos(angle);
+      }
+      return [frequency, 2 * Math.hypot(sin, cos) / count];
+    }));
+  }
+  const intro = await levels('0.12', '0.1');
+  const fade = await levels('0.49', '0.1');
+  const overlap = await levels('0.78', '0.1');
+  const fadeOut = await levels('1.30', '0.08');
+  const ending = await levels('1.51', '0.1');
+  assert.ok(intro[440] > 0.02 && intro[520] > 0.07 && intro[660] < 0.005 && intro[880] < 0.005);
+  assert.ok(overlap[520] > 0.07 && overlap[660] > 0.049 && overlap[880] > 0.032, JSON.stringify(overlap));
+  assert.ok(fade[660] > 0.01 && fade[660] < overlap[660] * 0.7 && fade[310] < 0.005);
+  assert.ok(fadeOut[660] > 0.01 && fadeOut[660] < overlap[660] * 0.7 && fadeOut[880] < 0.005);
+  assert.ok(ending[660] < 0.005 && ending[880] < 0.005);
   const previewPath = `${base}/content/renders/${render.id}/preview`;
   const cutCaptions = `${base}/content/renders/${render.id}/captions`;
   assert.equal((await send(cutCaptions, { authenticated: false })).status, 401);
@@ -136,6 +193,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const expectedVtt = 'WEBVTT\n\n00:00:00.100 --> 00:00:00.720\nRed &amp; &lt;hot&gt;\n\n00:00:01.000 --> 00:00:01.600\nBlue room\n';
   assert.equal(await captionResponse.text(), expectedVtt);
   assert.match(await (await send(cut)).text(), /Latest verified render/u);
+  assert.match(await (await send(cut)).text(), /Music and sound effects · 2 cues/u);
   assert.equal((await send(previewPath, { authenticated: false })).status, 401);
   assert.equal((await send(previewPath, { method: 'HEAD' })).headers.get('content-length'), String(render.preview.size));
   const range = await send(previewPath, { range: 'bytes=0-11' });
@@ -208,6 +266,15 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.waitForFunction(() => document.querySelector('video').textTracks[0].activeCues?.[0]?.text === 'Blue room',
         undefined, { timeout: 10000 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + cut);
+      const audioEditor = page.locator('#audio-cues');
+      await audioEditor.getByText('Edit cue', { exact: true }).click();
+      await audioEditor.getByLabel('Level (%)').filter({ visible: true }).fill('45');
+      await audioEditor.getByRole('button', { name: 'Save cue' }).click();
+      await audioEditor.getByText(/Level 45%/u).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     } finally { await browser.close(); }
   }
   const community = await send('/community/join', { authenticated: false,
@@ -232,6 +299,19 @@ test('renders the approved timeline and publishes a verified captioned cut after
   for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
     assert.equal((await send(path, { authenticated: false })).status, 404);
   }
+
+  await post(editMusic, { ...music, at: '0', end: '1.7' });
+  const invalidAudioPath = await post(`${cut}/render`, {});
+  const invalidAudioId = invalidAudioPath.split('/').at(-1);
+  await post(`${invalidAudioPath}/authorize`, { mode: 'mission', reviewed: store.missions.details(project, invalidAudioId).reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  const [failedAudio] = store.missions.details(project, invalidAudioId).tasks;
+  assert.equal(failedAudio.run_state, 'failed');
+  assert.match(failedAudio.answer, /score.wav ends before the selected 1.700 seconds of its audio cue/u);
+  await post(editMusic, music);
 
   await post(`${cut}/clips/${first.id}/trim`, { start: '0.2', end: '2' });
   const invalidPath = await post(`${cut}/render`, {});

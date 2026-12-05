@@ -64,7 +64,7 @@ const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
@@ -834,11 +834,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             content.setCaptions(projectId, cutId, await formData(request, 256 * 1024));
             return redirect(response, back);
           }
+          if (method === 'POST' && operation === 'audio-cues') {
+            if (action === 'remove') content.removeAudioCue(projectId, cutId, clipId);
+            else if (!clipId || action === 'save') content.saveAudioCue(projectId, cutId, clipId, await formData(request));
+            else throw new StudioError('Audio cue action not found.', 404);
+            return redirect(response, back + '#audio-cues');
+          }
           if (method === 'POST' && operation === 'clips') {
             if (!clipId) content.addClip(projectId, cutId, await formData(request));
             else if (action === 'trim') content.trimClip(projectId, cutId, clipId, await formData(request));
             else if (action === 'remove') content.removeClip(projectId, cutId, clipId);
-            else content.moveClip(projectId, cutId, clipId, action);
+            else if (action === 'up' || action === 'down') content.moveClip(projectId, cutId, clipId, action);
+            else throw new StudioError('Clip action not found.', 404);
             return redirect(response, back);
           }
         }

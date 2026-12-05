@@ -118,9 +118,9 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async stageNarration(version, target) {
+    async stageAudio(version, target) {
       if (!['audio/mpeg', 'audio/wav'].includes(classify(version.filename).preview)) {
-        throw new StudioError('Select a pinned MP3 or WAV narration file.');
+        throw new StudioError('Select a pinned MP3 or WAV audio file.');
       }
       await stage(version, target);
     },

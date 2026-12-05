@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
+import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
@@ -165,7 +165,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 28) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 29) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -194,6 +194,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 25) db.exec(spotlightSchema);
       if (version <= 26) db.exec(playableFilmSchema);
       if (version <= 27) db.exec(npcPreviewSchema);
+      if (version <= 28) db.exec(audioCueSchema);
     });
   } catch (error) {
     db.close();

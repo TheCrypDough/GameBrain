@@ -4,6 +4,8 @@ import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
+export const audioCueKinds = { music: 'Music', effect: 'Sound effect' };
+export const maxAudioCues = 8;
 const maxClips = 32;
 const maxDuration = 20 * 60 * 1000;
 const maxSourceBytes = 512 * 1024 * 1024;
@@ -49,11 +51,29 @@ export const captionDeliverySchema = `
   PRAGMA user_version = 21;
 `;
 
+export const audioCueSchema = `
+  CREATE TABLE content_audio_cue (
+    id TEXT PRIMARY KEY,
+    cut_id TEXT NOT NULL REFERENCES content_cut(id),
+    version_id TEXT NOT NULL REFERENCES library_version(id),
+    kind TEXT NOT NULL CHECK(kind IN ('music', 'effect')),
+    at_ms INTEGER NOT NULL CHECK(at_ms >= 0),
+    start_ms INTEGER NOT NULL CHECK(start_ms >= 0),
+    end_ms INTEGER NOT NULL CHECK(end_ms - start_ms >= 100),
+    level INTEGER NOT NULL CHECK(level BETWEEN 1 AND 100),
+    fade_in_ms INTEGER NOT NULL CHECK(fade_in_ms >= 0),
+    fade_out_ms INTEGER NOT NULL CHECK(fade_out_ms >= 0),
+    CHECK(fade_in_ms + fade_out_ms <= end_ms - start_ms)
+  ) STRICT;
+  CREATE INDEX content_audio_timeline ON content_audio_cue(cut_id, at_ms);
+  PRAGMA user_version = 29;
+`;
+
 const now = () => new Date().toISOString();
 
 function milliseconds(value) {
   const seconds = typeof value === 'string' ? value.trim() : '';
-  if (!/^\d{1,4}(?:\.\d{1,3})?$/u.test(seconds) || Number(seconds) > 3600) throw new StudioError('Enter clip times in seconds, up to 3600.');
+  if (!/^\d{1,4}(?:\.\d{1,3})?$/u.test(seconds) || Number(seconds) > 3600) throw new StudioError('Enter times in seconds, up to 3600.');
   return Math.round(Number(seconds) * 1000);
 }
 
@@ -112,7 +132,7 @@ export function createContentStore(db, write, project) {
     return row;
   }
 
-  const narrationSources = `
+  const audioSources = `
     SELECT v.id AS version_id, v.asset_id, v.filename, v.size, v.sha256, v.label, a.title
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('audio/mpeg', 'audio/wav')`;
@@ -123,6 +143,15 @@ export function createContentStore(db, write, project) {
       FROM content_narration n JOIN library_version v ON v.id = n.version_id
       JOIN library_asset a ON a.id = v.asset_id WHERE n.cut_id = ?
     `).get(id) ?? null;
+  }
+
+  function audioCues(id) {
+    return db.prepare(`
+      SELECT c.id, c.kind, c.at_ms, c.start_ms, c.end_ms, c.level, c.fade_in_ms, c.fade_out_ms,
+        v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title
+      FROM content_audio_cue c JOIN library_version v ON v.id = c.version_id JOIN library_asset a ON a.id = v.asset_id
+      WHERE c.cut_id = ? ORDER BY c.at_ms, c.rowid
+    `).all(id);
   }
 
   function clips(id) {
@@ -201,8 +230,8 @@ export function createContentStore(db, write, project) {
         JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
         ORDER BY a.title, v.created_at DESC
       `).all(projectId);
-      return { cut: selected, clips: clips(id), sources, narration: narration(id), captions: captions(id),
-        audioSources: db.prepare(`${narrationSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
+      return { cut: selected, clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
+        audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
     setCaptions(projectId, id, fields) {
       write(() => {
@@ -224,11 +253,42 @@ export function createContentStore(db, write, project) {
           return;
         }
         if (narration(id)?.version_id === input.versionId) return;
-        const pinned = db.prepare(`${narrationSources} AND v.id = ?`).get(projectId, input.versionId ?? '');
+        const pinned = db.prepare(`${audioSources} AND v.id = ?`).get(projectId, input.versionId ?? '');
         if (!pinned) throw new StudioError('Pin an MP3 or WAV version to this project first.', 409);
         db.prepare(`INSERT INTO content_narration VALUES (?, ?) ON CONFLICT(cut_id)
           DO UPDATE SET version_id = excluded.version_id`).run(id, pinned.version_id);
       });
+    },
+    saveAudioCue(projectId, id, cueId, input) {
+      return write(() => {
+        cut(projectId, id);
+        const kind = choice(input.kind, audioCueKinds, 'audio cue type');
+        const at = milliseconds(input.at);
+        const [start, end] = clipTimes(input);
+        const fadeIn = milliseconds(input.fadeIn);
+        const fadeOut = milliseconds(input.fadeOut);
+        if (fadeIn + fadeOut > end - start) throw new StudioError('Keep both fades within the source excerpt.');
+        if (!/^(?:[1-9]\d?|100)$/u.test(input.level ?? '')) throw new StudioError('Enter an audio level from 1 to 100 percent.');
+        const pinned = db.prepare(`${audioSources} AND v.id = ?`).get(projectId, input.versionId ?? '');
+        if (!pinned) throw new StudioError('Pin an MP3 or WAV version to this project first.', 409);
+        const values = [pinned.version_id, kind, at, start, end, Number(input.level), fadeIn, fadeOut];
+        if (cueId) {
+          const result = db.prepare(`UPDATE content_audio_cue
+            SET version_id = ?, kind = ?, at_ms = ?, start_ms = ?, end_ms = ?, level = ?, fade_in_ms = ?, fade_out_ms = ?
+            WHERE cut_id = ? AND id = ?`).run(...values, id, cueId);
+          if (!result.changes) throw new StudioError('Audio cue not found in this cut.', 404);
+          return;
+        }
+        const { total } = db.prepare('SELECT count(*) AS total FROM content_audio_cue WHERE cut_id = ?').get(id);
+        if (total >= maxAudioCues) throw new StudioError(`A cut can hold up to ${maxAudioCues} audio cues.`);
+        db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), id, ...values);
+      });
+    },
+    removeAudioCue(projectId, id, cueId) {
+      cut(projectId, id);
+      if (!db.prepare('DELETE FROM content_audio_cue WHERE cut_id = ? AND id = ?').run(id, cueId).changes) {
+        throw new StudioError('Audio cue not found in this cut.', 404);
+      }
     },
     addClip(projectId, id, input) {
       const [start, end] = clipTimes(input);
@@ -283,11 +343,20 @@ export function createContentStore(db, write, project) {
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
       const voice = narration(id);
       if (voice) bytes.set(voice.version_id, voice.size);
+      const cues = audioCues(id);
+      const pinnedAudio = db.prepare(`${audioSources} AND v.id = ?`);
+      for (const cue of cues) {
+        if (cue.at_ms + cue.end_ms - cue.start_ms > duration) {
+          throw new StudioError(`Move or trim ${cue.title} so its audio cue ends within the cut.`, 409);
+        }
+        if (!pinnedAudio.get(projectId, cue.version_id)) throw new StudioError(`Pin the selected version of ${cue.title} before drafting this render.`, 409);
+        bytes.set(cue.version_id, cue.size);
+      }
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
       const track = captions(id);
       if (track) verifyCaptions(track, duration);
       return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots,
-        ...(voice && { narration: voice }), ...(track && { captions: track }) };
+        ...(voice && { narration: voice }), ...(cues.length && { audioCues: cues }), ...(track && { captions: track }) };
     },
     renders(projectId, cutId) {
       if (cutId) return db.prepare(`${completedRender} AND json_extract(j.input, '$.cutId') = ?

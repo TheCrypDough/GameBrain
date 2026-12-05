@@ -46,6 +46,10 @@ The studio's collection of reusable skills, tools, assets, references, past work
 
 A Library reference is a pinned document version that the creator selects for a specialist task. The task records the version and its file hash for review.
 
+### Audio cue
+
+A timed excerpt of a specific recording placed on a cut as music or a sound effect. Its position in the cut is independent of the picture clips.
+
 ### Tool
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.
