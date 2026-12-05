@@ -103,7 +103,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1298,6 +1298,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = missions.details(projectId, missionId);
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               canSaveDocuments: Boolean(libraryFiles),
+              canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
@@ -1421,6 +1422,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'tasks' && taskAction === 'browser-build') {
               runner.validateTask?.({ agentId: browserBuildSpecialist.id, action: 'build' });
               const draftId = missions.draftBrowserBuild(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'browser-candidate') {
+              if (!runner.browserBuildConfigured || !runner.browserQaConfigured) {
+                throw new StudioError('Enable Vite and browser playtesting on this host to retest a proposal.', 409);
+              }
+              const draftId = missions.draftBrowserCandidate(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'qa-playtest') {
@@ -1742,7 +1750,8 @@ async function start() {
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds, libraryFiles,
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
-    executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
+    executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
+    getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
   const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS;
   const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
   const unrealEditor = process.env.GAMEBRAIN_UNREAL_EDITOR;

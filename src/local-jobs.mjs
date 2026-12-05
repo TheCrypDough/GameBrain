@@ -86,7 +86,7 @@ export const additionalLocalProviderSchema = `
 
 const lease = 120_000;
 
-export function createLocalJobStore(db, write, provider, { resumePending = false, retryExpired = false } = {}) {
+export function createLocalJobStore(db, write, provider, { resumePending = false, retryExpired = false, onCompleted } = {}) {
   function read(id) {
     const job = db.prepare('SELECT * FROM local_job WHERE id = ? AND provider = ?').get(id, provider);
     return job ? { ...job, input: JSON.parse(job.input) } : null;
@@ -132,10 +132,23 @@ export function createLocalJobStore(db, write, provider, { resumePending = false
         .run(at + lease, id, provider, token, at);
     },
     finish(id, token, { status, answer, outputDirectory = null, manifestHash = null, data = null }, at) {
-      db.prepare(`
+      const update = db.prepare(`
         UPDATE local_job SET status = ?, answer = ?, output_directory = ?, manifest_hash = ?, result = ?, token = NULL, lease_until = 0
         WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?
-      `).run(status, answer, outputDirectory, manifestHash, data && JSON.stringify(data), id, provider, token, at);
+      `);
+      const finish = (state, report, output, hash, result) =>
+        update.run(state, report, output, hash, result && JSON.stringify(result), id, provider, token, at).changes;
+      if (!onCompleted || status !== 'completed') {
+        finish(status, answer, outputDirectory, manifestHash, data);
+        return;
+      }
+      try {
+        write(() => {
+          if (finish(status, answer, outputDirectory, manifestHash, data)) onCompleted(read(id).input, data);
+        });
+      } catch (error) {
+        finish('failed', String(error.message).slice(0, 4000), null, null, null);
+      }
     }
   };
 }

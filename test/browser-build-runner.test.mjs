@@ -13,10 +13,14 @@ import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser
 import { browserQaPlan, browserQaProposal, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilPacket } from '../src/review-council.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { sourceSpecialist } from '../src/source-review.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -57,7 +61,20 @@ async function setup(t, native) {
   const workbenchFiles = createWorkbenchFiles(join(studioState, 'workbench'));
   const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, scratchRoot, studioState, webBuilds });
   const browserQa = native && testChromium ? createBrowserQaRunner({ jobs: store.browserQaJobs, executable: testChromium,
-    getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
+    getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
+  const sourceReview = browserQa && {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
+      const [selected] = await readSelected(job.workspace, ['index.html']);
+      return sourceChangeProposal(selected, JSON.stringify({ before: '<option value="7">', after: '<option value="7" selected>',
+        summary: 'Start on channel seven.', check: 'Send three pulses from startup.' }));
+    } }),
+    ready: async () => true,
+    validate: () => {},
+    async draft(workspace, input) {
+      const files = (await readSelected(workspace, [input.paths])).map(item => item.file);
+      return { question: input.question, proposeChange: true, files, model: 'source-fixture', digest: 'd'.repeat(64) };
+    }
+  };
   const modelInputs = [];
   let modelOutput;
   const liveBackend = browserQa && testModel && createOllamaBackend({ model: testModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
@@ -83,7 +100,7 @@ async function setup(t, native) {
       }) } };
     }
   } });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild, browserQa, localText });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild, browserQa, localText, sourceReview });
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles });
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -285,6 +302,53 @@ async function setup(t, native) {
     await run(failingReplay, 'yolo');
     assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[unfixed.id, 'failed']]);
 
+    const candidateScope = { workspace, mode: 'mission', agentIds: [sourceSpecialist.id, browserBuildSpecialist.id, browserQaSpecialist.id],
+      actions: ['plan', 'build', 'test'] };
+    store.missions.saveScope(project, candidateScope);
+    const proposalMission = await post(base + '/workbench/source-review',
+      { findingId: regressionId, paths: 'index.html', question: 'Suggest an exact fix for the failed startup assertion.' });
+    const proposed = await run(proposalMission);
+    assert.equal(proposed.run_state, 'completed', proposed.answer);
+    const candidatePath = `${proposalMission}/tasks/${proposed.id}/browser-candidate`;
+    assert.match(await (await send(proposalMission)).text(), /Build and retest proposal/u);
+    assert.equal((await send(candidatePath.replace(project, other), {})).status, 404);
+    store.missions.saveScope(project, { ...candidateScope, workspace: root });
+    assert.equal((await send(candidatePath, {})).status, 409);
+    store.missions.saveScope(project, candidateScope);
+    const candidateMission = await post(candidatePath, {});
+    assert.equal(await post(candidatePath, {}), candidateMission);
+    const candidateId = candidateMission.split('/').at(-1);
+    const candidatePage = await (await send(candidateMission)).text();
+    assert.match(candidatePage, /replacement applies to the staged build copy[\s\S]*Original failed browser report[\s\S]*expect value #frequency/u);
+    assert.equal(await worker.tick(), false);
+    assert.equal((await run(candidateMission)).run_state, 'completed');
+    assert.ok(!store.projectDetails(project).revisions.some(revision => revision.id === candidateId));
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    time += 4000;
+    assert.equal(await worker.tick(), true);
+    const [candidateReport] = store.browserQaJobs.list(project, candidateId);
+    const staged = store.revisionWebBuild(project, candidateId).build;
+    assert.equal(staged.provenance.stagedChange.taskId, proposed.id);
+    assert.equal(staged.provenance.stagedChange.file.sha256, JSON.parse(proposed.source_change).resultHash);
+    assert.equal(candidateReport.profile, failed.profile);
+    assert.deepEqual(candidateReport.steps, failed.steps);
+    assert.equal(candidateReport.outcome, 'passed', JSON.stringify(candidateReport));
+    assert.notEqual(candidateReport.manifestSha256, failed.manifestSha256);
+    assert.equal(await readFile(join(workspace, 'index.html'), 'utf8'), html);
+    assert.equal((await send(base + '/revisions/' + candidateId + '/publish', {})).status, 409);
+    assert.match(await (await send(candidateMission)).text(), /Open candidate revision[\s\S]*Browser QA passed/u);
+    assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[candidateId, 'passed'], [unfixed.id, 'failed']]);
+
+    const staleMission = await post(candidatePath, {});
+    const staleId = staleMission.split('/').at(-1);
+    await writeFile(join(workspace, 'index.html'), html + '\n<!-- Version changed after draft. -->');
+    const stale = await run(staleMission);
+    assert.equal(stale.run_state, 'failed');
+    assert.match(stale.answer, /source file changed after the proposal/u);
+    assert.equal(await worker.tick(), false);
+    assert.throws(() => store.revisionWebBuild(project, staleId), /Revision not found/u);
+
     const revisedHtml = html.replace('<option value="7">', '<option value="7" selected>');
     assert.notEqual(revisedHtml, html);
     await writeFile(join(workspace, 'index.html'), revisedHtml);
@@ -302,7 +366,7 @@ async function setup(t, native) {
     assert.equal(fixedReport.profile, failed.profile);
     assert.equal(fixedReport.outcome, 'passed', JSON.stringify(fixedReport));
     assert.notEqual(fixedReport.manifestSha256, failed.manifestSha256);
-    assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[fixed.id, 'passed'], [unfixed.id, 'failed']]);
+    assert.deepEqual(details().retests.map(item => [item.revision_id, item.result]), [[fixed.id, 'passed'], [candidateId, 'passed'], [unfixed.id, 'failed']]);
     assert.match(await (await send(regressionFinding)).text(), /Original failed browser report[\s\S]*Browser QA passed[\s\S]*Browser QA failed/u);
     assert.equal(store.workbench.list(project, '', 1).rows.find(row => row.id === regressionId).last_result, 'browser-passed');
     assert.equal(store.browserQaJobs.get(project, failed.id).outcome, 'failed');
@@ -311,11 +375,11 @@ async function setup(t, native) {
     try {
       const saved = reopened.workbench.details(project, regressionId);
       assert.equal(saved.baseline.id, failed.id);
-      assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'failed']);
+      assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'passed', 'failed']);
     } finally {
       reopened.close();
     }
-    t.diagnostic('A failed report became a finding, and the original five-step replay passed on a separately built browser revision.');
+    t.diagnostic('A failed report became a finding, and the original five-step replay passed on a staged candidate and a separately built revision.');
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);

@@ -168,7 +168,7 @@ async function playtest(chromium, executable, origin, plan) {
   });
 }
 
-export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, executable }) {
+export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable }) {
   if (!isAbsolute(executable)) throw new Error('Set GAMEBRAIN_BROWSER_EXECUTABLE to the absolute path to Chromium or Chrome.');
   async function ready() {
     if (!(await stat(executable)).isFile()) return false;
@@ -177,7 +177,9 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
   }
   async function perform(job) {
     const plan = job.input.browserQa;
-    const { build } = getRevision(plan.projectId, plan.revisionId);
+    const target = plan.candidate ? getCandidate(plan.projectId, plan.revisionId) : getRevision(plan.projectId, plan.revisionId);
+    if (!target) throw new Error('The approved staged build was not available for retest.');
+    const { build } = target;
     if (build.id !== plan.buildId || webBuildFingerprint(build) !== plan.manifestSha256) throw new Error('The approved browser revision changed. Draft a new playtest.');
     await webBuilds.verify(build);
     const { chromium } = await import('playwright-core');

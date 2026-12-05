@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { saveSnapshot } from './private-media.mjs';
+import { applySourceChange } from './source-changes.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const browserBuildSpecialist = { id: 'gamebrain-vite', name: 'Vite Browser Build Specialist', actions: ['build'] };
@@ -131,6 +132,20 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       const source = join(scratch, 'project');
       const output = join(scratch, 'export');
       const files = await stageProject(job.workspace, source, await realpath(studioState));
+      const candidate = job.input.browserCandidate;
+      let stagedChange;
+      if (candidate) {
+        const { change, missionId, taskId } = candidate;
+        const file = files.find(entry => entry.path === change.file.path);
+        if (!file || file.sha256 !== change.file.sha256 || file.bytes !== change.file.bytes) {
+          throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
+        }
+        const bytes = files.reduce((total, entry) => total + entry.bytes, 0) - file.bytes + change.resultBytes;
+        if (bytes > maxProjectBytes) throw new Error('Keep the browser build source within 512 MiB.');
+        const { data } = await applySourceChange(source, change);
+        Object.assign(file, data.sourceApplied.file);
+        stagedChange = { missionId, taskId, original: change.file, file };
+      }
       const from = job.input.browserSource?.file;
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
@@ -147,7 +162,8 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       }
       const provenance = { tool: 'vite', version, node: process.versions.node, sourceFiles: files.length,
         sourceSha256: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
-        ...(job.input.browserSource && { from: job.input.browserSource }), ...(assets.length && { libraryAssets: assets }) };
+        ...(job.input.browserSource && { from: job.input.browserSource }), ...(stagedChange && { stagedChange }),
+        ...(assets.length && { libraryAssets: assets }) };
       const browserBuild = await webBuilds.snapshot(output, build => {
         const bundled = new Map(build.files.map(file => [file.path, file]));
         for (const asset of assets) {
@@ -159,7 +175,7 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         return { ...build, provenance };
       });
       return { status: 'completed', data: { browserBuild }, answer: `Vite ${version} produced a saved browser build with ${browserBuild.files.length} checked files.\n` +
-        `Source SHA-256 ${provenance.sourceSha256}. Select this build when adding a private revision.` };
+        `Source SHA-256 ${provenance.sourceSha256}. ${stagedChange ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

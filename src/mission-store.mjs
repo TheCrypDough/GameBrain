@@ -105,7 +105,7 @@ const findTask = job => `
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench, library) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -149,6 +149,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
@@ -189,6 +190,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       instructions: 'Play the exact saved build and record the result and final frame.' }, { workspace: current.workspace, browserQa: plan });
     if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
     return id;
+  }
+
+  function browserRegression(projectId, findingId) {
+    const baseline = findingId && workbench.baseline(projectId, findingId);
+    if (!baseline) throw new StudioError('Start from a finding saved from a failed browser report.', 409);
+    const recorded = browserQaSnapshot(projectId, baseline.revisionId, null, baseline.profile);
+    if (recorded.manifestSha256 !== baseline.manifestSha256) {
+      throw new StudioError('The baseline report differs from its saved browser build.', 409);
+    }
+    return { profile: baseline.profile, steps: baseline.steps, baselineReport: baseline.id, baselineRevision: baseline.revisionId };
   }
 
   function checkEditableTasks(projectId, missionId) {
@@ -498,15 +509,38 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     draftBrowserRegression(projectId, findingId, revisionId) {
       return write(() => {
-        const baseline = workbench.baseline(projectId, findingId);
-        if (!baseline) throw new StudioError('Start from a finding saved from a failed browser report.', 409);
-        const recorded = browserQaSnapshot(projectId, baseline.revisionId, null, baseline.profile);
-        if (recorded.manifestSha256 !== baseline.manifestSha256) {
-          throw new StudioError('The baseline report differs from its saved browser build.', 409);
+        const replay = browserRegression(projectId, findingId);
+        const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile);
+        return createBrowserQaDraft(projectId, scope(projectId), { ...target, ...replay }, findingId);
+      });
+    },
+    draftBrowserCandidate(projectId, missionId, taskId) {
+      return write(() => {
+        mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
+        if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
+        const current = scope(projectId);
+        if (!current || current.workspace !== step.proposal_workspace ||
+          ![browserBuildSpecialist.id, browserQaSpecialist.id].every(agent => current.agents.includes(agent)) ||
+          !['build', 'test'].every(action => current.actions.includes(action))) {
+          throw new StudioError('Allow Build for Vite and Test for Browser Playtest in the proposal’s workspace.', 409);
         }
-        const target = browserQaSnapshot(projectId, revisionId, findingId, baseline.profile);
-        return createBrowserQaDraft(projectId, scope(projectId),
-          { ...target, steps: baseline.steps, baselineReport: baseline.id, baselineRevision: baseline.revisionId }, findingId);
+        const link = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+        const replay = browserRegression(projectId, link?.finding_id);
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ?
+            AND json_extract(t.input, '$.browserCandidate.taskId') = ?`).get(projectId, browserBuildSpecialist.id, taskId);
+        if (existing) return existing.id;
+        const change = JSON.parse(step.source_change);
+        const id = create(projectId, { title: 'Build and retest proposal', goal: change.summary });
+        insertTask(id, 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id, action: 'build',
+          instructions: 'Apply the reviewed replacement to the staged copy and build a private candidate with Vite.' },
+        { workspace: current.workspace, browserCandidate: { missionId, taskId, change } });
+        insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Replay the original failed browser test against the checked candidate and save the private revision and report.' },
+        { workspace: current.workspace, browserQa: { ...replay, projectId, candidate: true, revisionId: id, revisionLabel: `Proposal retest · ${id}` } });
+        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, link.finding_id);
+        return id;
       });
     },
     draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId }) {
@@ -768,6 +802,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       `).get(missionId);
       const council = db.prepare('SELECT revision_id FROM revision_council WHERE mission_id = ?').get(missionId);
       const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+      const sourceBrowserFinding = workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
+        Boolean(workbench.baseline(projectId, workbenchFinding.finding_id));
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
@@ -779,7 +815,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldShot: hasHiggsfieldShot(steps),
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
-        consultation: consultations.byMission(missionId), council, workbenchFinding,
+        consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -952,6 +988,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.browserQa?.candidate) {
+        const candidate = browserBuilds.candidate(claim.project_id, claim.mission_id);
+        if (candidate) {
+          input.browserQa.buildId = candidate.build.id;
+          input.browserQa.manifestSha256 = webBuildFingerprint(candidate.build);
+        }
+      }
       if (input?.qaPlanning) {
         const row = db.prepare(`
           SELECT json_extract(j.result, '$.browserQaInventory') AS inventory
