@@ -3,7 +3,7 @@ import { StudioError } from './studio-fields.mjs';
 const buildFields = 'j.id, m.id AS mission_id, m.title, t.position, j.created_at';
 const completedBuild = `FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
-  WHERE m.project_id = ? AND j.provider = 'vite' AND j.action = 'build' AND j.status = 'completed'
+  WHERE m.project_id = ? AND j.provider IN ('vite', 'model-trial') AND j.action = 'build' AND j.status = 'completed'
     AND json_extract(j.result, '$.browserBuild.id') IS NOT NULL
     AND NOT EXISTS (
       SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
@@ -16,7 +16,8 @@ const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(sn
 export function createBrowserBuildStore(db) {
   return {
     list(projectId) {
-      return db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild.provenance.version') AS version
+      return db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild.provenance.version') AS version,
+        json_extract(j.result, '$.browserBuild.modelTrial.model') AS model
         ${completedBuild} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
     },
     get(projectId, id) {

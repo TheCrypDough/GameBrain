@@ -326,6 +326,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     higgsfieldJobs: createLocalJobStore(db, write, 'higgsfield', { resumePending: true }),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
+    modelTrialJobs: createLocalJobStore(db, write, 'model-trial'),
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
     content,
     playableFilms,
@@ -472,6 +473,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (SELECT c.checked_at FROM release r JOIN release_play_check c ON c.release_id = r.id
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
+            (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
@@ -481,10 +483,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, browser_build, ...revision }) => ({
+        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => ({
           ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
           editorTest: editor_test === null ? null : JSON.parse(editor_test),
-          ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) })
+          ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
+          ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) })
         })),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),

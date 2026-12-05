@@ -44,6 +44,7 @@ import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs'
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
+import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
@@ -53,7 +54,7 @@ import { createFlowIntake } from './google-flow.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, flowMediaPage, higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, flowMediaPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -98,7 +99,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1296,6 +1297,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }
+          if (resource === 'model-trial') {
+            const models = runner.modelTrialOptions ?? [];
+            const scope = missions.scope(projectId);
+            const permitted = scope?.agents.includes(modelTrialSpecialist.id) && scope.actions.includes('build');
+            const fields = method === 'POST' ? await formData(request) : { briefId: url.searchParams.get('brief') };
+            const brief = store.projectBrief(projectId, fields.briefId ?? '');
+            if (method === 'GET') return page(response, modelTrialPage(project, brief, models, permitted));
+            if (!permitted || models.length < 2) {
+              throw new StudioError('Configure two local models and allow Build for the local model prototype trial.', 409);
+            }
+            const refs = await runner.draftModelTrial(fields.baseline, fields.candidate);
+            const id = missions.draftModelTrial(projectId, { scopeId: scope.id, briefId: brief.id, refs });
+            return redirect(response, index + '/' + id);
+          }
           if (resource === 'browser-assets') {
             back = `${index}/browser-assets`;
             if (method === 'GET') {
@@ -1405,7 +1420,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
-              roundtableConfigured: canConveneLeads(store.missions.scope(projectId), true)
+              roundtableConfigured: canConveneLeads(store.missions.scope(projectId), true),
+              modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -1616,6 +1632,9 @@ async function start() {
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
+  const modelTrialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
+  const modelTrial = modelTrialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds,
+    backends: readTrialModels(modelTrialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN) }) : undefined;
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
@@ -1663,7 +1682,7 @@ async function start() {
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
     outputRoot: join(directory, 'portable-packages') }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
-    voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild });
+    voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow,

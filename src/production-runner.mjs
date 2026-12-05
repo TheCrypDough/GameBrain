@@ -19,9 +19,10 @@ import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
+import { modelTrialSpecialist } from './model-trial.mjs';
 
 export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield,
-  sourceReview, browserBuild, browserQa, portableEngine, networkBuild }) {
+  sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -35,6 +36,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [higgsfieldSpecialist.id, { specialist: higgsfieldSpecialist, runner: higgsfield }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
+    [modelTrialSpecialist.id, { specialist: modelTrialSpecialist, runner: modelTrial }],
     [browserQaSpecialist.id, { specialist: browserQaSpecialist, runner: browserQa }],
     [portableSpecialist.id, { specialist: portableSpecialist, runner: portableEngine?.hasPortableTools ? portableEngine : undefined }],
     [unityBuildSpecialist.id, { specialist: unityBuildSpecialist, runner: portableEngine?.canBuildUnity ? portableEngine : undefined }],
@@ -90,6 +92,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length && input?.browserQa?.inspect !== true) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
+    if (agentId === modelTrialSpecialist.id && action && !input?.modelTrial) {
+      throw new StudioError('Choose two installed models from a Canvas brief to draft a trial.');
+    }
     if (agentId === portableSpecialist.id && action && (!input?.portable?.commands?.[action] || input.portable.unityDesktop ||
       input.portable.unrealDesktop)) {
       throw new StudioError('Start the portable engine task from a configured project pipeline.');
@@ -134,6 +139,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
         ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
+        ...(modelTrial ? [modelTrialSpecialist] : []),
         ...(networkBuild?.specialists ?? []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
@@ -141,6 +147,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
+    modelTrialOptions: modelTrial?.options ?? [],
+    draftModelTrial(baseline, candidate) {
+      if (!modelTrial) throw new StudioError('Configure two local models for trials on the Studio host.', 409);
+      return modelTrial.draft(baseline, candidate);
+    },
     networkBuildOptions(workspace, agents) { return networkBuild?.options(workspace, agents) ?? []; },
     async canPrepareProposalTask(task, workspace) {
       if (!proposalBuild(task, workspace)) return false;
@@ -204,7 +215,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
-        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop()]);
+        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
+        modelTrial?.stop()]);
     }
   };
 }

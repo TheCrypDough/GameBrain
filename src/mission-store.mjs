@@ -21,6 +21,7 @@ import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
+import { modelTrialInput, modelTrialProviders, modelTrialSpecialist } from './model-trial.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -146,6 +147,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
+        json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -154,7 +156,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield')
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
@@ -211,6 +214,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, higgsfieldSpecialist.id)) {
       throw new StudioError('Draft a new Higgsfield mission to change the shot or request ID.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, modelTrialSpecialist.id)) {
+      throw new StudioError('Draft a new model trial to change the brief or model pair.', 409);
     }
   }
 
@@ -283,6 +289,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    draftModelTrial(projectId, { scopeId, briefId, refs }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(modelTrialSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the local model prototype trial in this project.', 409);
+        }
+        const brief = projectBrief(projectId, briefId);
+        const id = create(projectId, { briefId, title: 'Compare two local model prototypes',
+          goal: 'Build two private browser prototypes independently from the same saved brief.' });
+        for (const [index, ref] of refs.entries()) {
+          insertTask(id, index + 1, { specialist: modelTrialProviders[ref.provider] + ' prototype',
+            agentId: modelTrialSpecialist.id, action: 'build', instructions: 'Use the saved brief to construct one playable browser prototype.' },
+          { workspace: current.workspace, modelTrial: modelTrialInput(ref, brief.body) });
+        }
+        return id;
+      });
+    },
     draftPortableEngine(projectId, scopeId, portable, validateTask) {
       const actions = Object.keys(portable.commands);
       const desktopWorker = portable.unityDesktop ? unityBuildSpecialist : portable.unrealDesktop ? unrealBuildSpecialist : null;
@@ -752,6 +775,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         musicCredits: requiresMusicCredits(steps),
         tripoCredits: requiresTripoCredits(steps),
         higgsfieldShot: hasHiggsfieldShot(steps),
+        modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),

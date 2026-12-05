@@ -23,6 +23,7 @@ import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
+import { modelTrialProviders } from './model-trial.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -583,14 +584,40 @@ function comparisonVariant(base, variant, role) {
     </div>
     <p class="prose">${e(variant.notes)}</p>
     ${variant.build ? `<p class="muted">Web manifest SHA-256 <code class="preview-hash">${webBuildFingerprint(variant.build)}</code></p>` : ''}
+    ${variant.build?.modelTrial ? modelTrialEvidence(variant.build.modelTrial) : ''}
     ${variant.media ? `<p class="muted">Preview SHA-256 <code class="preview-hash">${e(variant.media.sha256)}</code></p>` : ''}
     ${variant.nativeBuild ? `<p class="muted">${e([variant.nativeBuild.engine, variant.nativeBuild.version, variant.nativeBuild.platform]
       .filter(Boolean).join(' · '))}</p>` : ''}
     ${variant.mission ? `<p><a href="${base}/missions/${e(variant.mission.id)}">${e(variant.mission.title)}</a></p>` : ''}
-    ${variant.models.length ? `<details><summary>Recorded mission models</summary><ul class="artifact-list">
+    ${variant.models.length && !variant.build?.modelTrial ? `<details><summary>Recorded mission models</summary><ul class="artifact-list">
       ${variant.models.map(model => `<li>${e(model.specialist)} · ${e(model.provider)} ${e(model.name)}<br>
         <code>${e(model.digest)}</code></li>`).join('')}</ul></details>` : ''}
   </section>`;
+}
+
+function modelTrialEvidence(trial) {
+  return `<details><summary>${e(modelTrialProviders[trial.provider])} · ${e(trial.model)} · ${(trial.elapsedMs / 1000).toFixed(2)} s generation</summary>
+    <p>Model SHA-256 <code class="preview-hash">${e(trial.digest)}</code></p>
+    <p>Prompt SHA-256 <code class="preview-hash">${e(trial.promptSha256)}</code></p></details>`;
+}
+
+export function modelTrialPage(project, brief, models, permitted) {
+  const base = projectPath(project.id);
+  const selectModels = options(Object.fromEntries(models.map(model => [model.id, model.label])));
+  return layout('Compare local models', `
+    <div class="hero"><a class="back" href="${base}#brief-${e(brief.id)}">← Project brief</a>
+      <h1>Compare local models</h1><p>${e(project.title)}</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Saved brief</h2><p class="prose">${e(brief.body)}</p></section>
+    <section class="panel"><h2>Prototype trial</h2>
+      ${models.length < 2 ? '<p>Configure two local trial models on the Studio host.</p>'
+        : !permitted ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for Local model prototype trial</a></p>`
+        : `<form method="post" action="${base}/missions/model-trial">
+          <input type="hidden" name="briefId" value="${e(brief.id)}">
+          <label>Baseline model<select name="baseline" required><option value="">Choose a local model</option>${selectModels}</select></label>
+          <label>Candidate model<select name="candidate" required><option value="">Choose a local model</option>${selectModels}</select></label>
+          <p class="muted">Each model uses the same brief to create a private single-file browser game.</p>
+          <button class="action">Draft prototype trial</button></form>`}
+    </section></div>`, 'studio');
 }
 
 export function comparisonPage(project, saved, [baseline, candidate]) {
@@ -643,6 +670,7 @@ function revisionCard(revision, path) {
       <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
+    ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -906,7 +934,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured }) {
+function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -929,6 +957,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions/${e(post.mission_id)}/tasks/${e(post.id)}/proposal`)}
           </details>` : ''}
           ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
+            ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review" class="row">
               <input type="hidden" name="briefId" value="${e(post.id)}">
               ${roundtableConfigured ? '<button class="quiet" name="group" value="roundtable">Convene project roundtable</button>' : ''}
@@ -958,7 +987,8 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
+    editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
+    modelTrialConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -974,7 +1004,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured })}
+    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -1028,7 +1058,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <p class="muted">For hosted video, choose Watch and leave the destination URL empty.</p>` : ''}
       ${browserBuilds.length ? `<label>Completed browser build<select name="browserBuildId">
         <option value="">Choose a build</option>${options(Object.fromEntries(browserBuilds.map(build => [build.id,
-          `${build.title} · Vite ${build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
+          `${build.title} · ${build.model ?? 'Vite ' + build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
         <p class="muted">Choose Play in browser and leave Destination URL empty.</p>` : ''}
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
@@ -1894,6 +1924,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
+    ${task.model_trial_result ? modelTrialEvidence(JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
+      <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
+      <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
+      <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
@@ -1909,7 +1943,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
-    ${task.local_model ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
+    ${task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
@@ -2012,7 +2046,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -2036,7 +2070,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
