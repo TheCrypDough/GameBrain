@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
@@ -48,6 +48,24 @@ async function readJson(path, label, limit) {
 function count(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error('The test report has missing or invalid counts.');
   return value;
+}
+
+function unrealProjectFolders(project) {
+  const folders = [];
+  for (const key of ['AdditionalPluginDirectories', 'AdditionalRootDirectories']) {
+    if (project[key] === undefined) continue;
+    if (!Array.isArray(project[key])) throw new Error(`Use a list of project folders for ${key}.`);
+    for (const entry of project[key]) {
+      const relative = typeof entry === 'string' && entry.replaceAll('\\', '/');
+      const normalized = relative && posix.normalize(relative).replace(/\/$/u, '');
+      if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../') ||
+          normalized.startsWith('/') || /[:%\x00-\x1f]/u.test(relative)) {
+        throw new Error(`Keep ${key} within the staged Unreal project.`);
+      }
+      folders.push(normalized);
+    }
+  }
+  return [...new Set(folders)].sort();
 }
 
 function attrs(tag) {
@@ -157,7 +175,8 @@ export async function readUnrealProject(workspace, executable, settings) {
   settings ??= await readJson(join(workspace, 'gamebrain-unreal.json'), 'gamebrain-unreal.json', 4096);
   const descriptor = required(settings.project, 'Unreal project descriptor', 180);
   if (!/^[A-Za-z0-9_-][A-Za-z0-9_. -]*\.uproject$/u.test(descriptor)) throw new Error('Name a .uproject file at the root of the approved workspace.');
-  const project = await readJson(join(workspace, descriptor), descriptor, 64 * 1024);
+  const descriptorBytes = await boundedRead(join(workspace, descriptor), descriptor, 64 * 1024);
+  const project = JSON.parse(descriptorBytes.toString('utf8').replace(/^\uFEFF/u, ''));
   const association = typeof project.EngineAssociation === 'string' ? project.EngineAssociation : '';
   const expected = required(settings.editorVersion, 'Unreal editor version', 40);
   if (!unrealVersion.test(expected) || (/^\d+\.\d+(?:\.\d+)?$/u.test(association)
@@ -169,14 +188,16 @@ export async function readUnrealProject(workspace, executable, settings) {
   const build = JSON.parse(versionBytes.toString('utf8').replace(/^\uFEFF/u, ''));
   const version = [build.MajorVersion, build.MinorVersion, build.PatchVersion].join('.');
   if (version !== expected) throw new Error(`Select the Unreal Engine ${expected} editor recorded by the project.`);
-  return { descriptor, version, versionFile, versionSha256: createHash('sha256').update(versionBytes).digest('hex') };
+  return { descriptor, project, descriptorSha256: createHash('sha256').update(descriptorBytes).digest('hex'),
+    version, versionFile, versionSha256: createHash('sha256').update(versionBytes).digest('hex') };
 }
 
 async function unrealPlan(workspace, executable, folder, settings) {
-  const { descriptor, version, versionFile, versionSha256 } = await readUnrealProject(workspace, executable, settings);
+  const { descriptor, project, descriptorSha256, version, versionFile, versionSha256 } = await readUnrealProject(workspace, executable, settings);
   const suite = required(settings.testSuite, 'Unreal automation suite', 160);
   if (!/^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/u.test(suite)) throw new Error('Use a single named Unreal automation suite or test.');
-  return { descriptor, mode: 'Editor automation', suite, version, versionFile, versionSha256, reportFile: 'index.json', verify: evaluateUnrealReport,
+  return { descriptor, project, descriptorSha256, mode: 'Editor automation', suite, version, versionFile, versionSha256,
+    reportFile: 'index.json', verify: evaluateUnrealReport,
     args: [join(workspace, descriptor), '-unattended', '-nop4', '-NullRHI', '-nosound', '-NoSplash',
       `-ExecCmds=Automation RunTest ${suite};Quit`, `-ReportExportPath=${folder}`, `-abslog=${join(folder, 'editor.log')}`] };
 }
@@ -220,8 +241,8 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     const recipe = job.input.editorCheck;
     const candidate = job.input.editorCandidate;
     if (recipe && (settingsSha256 !== recipe.settingsSha256 || editor !== recipe.editor ||
-      plan.version !== recipe.version || plan.versionSha256 !== recipe.versionSha256)) {
-      throw new Error('The editor test settings or executable changed after review.');
+      plan.version !== recipe.version || plan.versionSha256 !== recipe.versionSha256 || plan.descriptorSha256 !== recipe.descriptorSha256)) {
+      throw new Error('The project descriptor, editor test settings or executable changed after review.');
     }
     const sourceSha256 = files && sourceFilesDigest(files);
     const original = recipe?.baseline;
@@ -232,7 +253,12 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     const stagedChange = candidate && await stageSourceReplacement(workspace, files, candidate, nativeArtifactLimits);
     const options = { cwd: workspace, windowsHide: true, timeout: 20 * 60_000, maxBuffer: 4 * 1024 * 1024 };
     if (recipe && engine === 'unity') await validateUnityPackages(workspace, false);
-    if (recipe && engine === 'unreal') await compileStagedUnreal(workspace, plan, settings, execute, options);
+    if (recipe && engine === 'unreal') {
+      for (const folder of unrealProjectFolders(plan.project)) {
+        if (!(await lstat(join(workspace, folder))).isDirectory()) throw new Error('An Unreal dependency folder was absent from the staged project.');
+      }
+      await compileStagedUnreal(workspace, plan, settings, execute, options);
+    }
     await mkdir(folder, { mode: 0o700 });
     let exit;
     try {
@@ -276,11 +302,13 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     const scratch = await mkdtemp(join(await realpath(scratchRoot), '.editor-work-'));
     try {
       const workspace = join(scratch, 'project');
-      const roots = engine === 'unity' ? unitySourceFolders : [...unrealSourceFolders, recipe.descriptor];
-      const files = await stageWorkspace(job.workspace, workspace, state,
-        (name, parent) => !parent.length && name !== settingsName && !roots.includes(name)
-          || name === '.git' || engine === 'unreal' && parent.length === 2 && parent[0] === 'Plugins' &&
-            ['Intermediate', 'Saved', 'DerivedDataCache'].includes(name), nativeArtifactLimits);
+      const roots = engine === 'unity' ? unitySourceFolders : [...unrealSourceFolders, recipe.descriptor, ...recipe.additionalFolders];
+      const included = [...roots, settingsName];
+      const files = await stageWorkspace(job.workspace, workspace, state, (name, parent) => {
+        const path = [...parent, name].join('/');
+        return name === '.git' || !included.some(root => path === root || path.startsWith(root + '/') || root.startsWith(path + '/')) ||
+          engine === 'unreal' && parent.length === 2 && parent[0] === 'Plugins' && ['Intermediate', 'Saved', 'DerivedDataCache'].includes(name);
+      }, nativeArtifactLimits);
       const settingsSha256 = files.find(file => file.path === settingsName)?.sha256;
       return await performTest(job, workspace, editor, folder, files, settingsSha256);
     } finally {
@@ -296,8 +324,9 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
         const settings = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/u, ''));
         const plan = engine === 'unreal' ? await unrealPlan(workspace, editor, outputRoot, settings)
           : await unityPlan(workspace, editor, outputRoot, settings, execute);
-        const { descriptor, version, versionSha256, suite, mode } = plan;
-        return { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, suite, mode };
+        const { descriptor, version, versionSha256, descriptorSha256, suite, mode } = plan;
+        const additionalFolders = engine === 'unreal' ? unrealProjectFolders(plan.project) : [];
+        return { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
       } catch (error) {
         throw new StudioError('Could not draft the editor check. Confirm the configured editor, project and test suite. ' + error.message, 409);
       }

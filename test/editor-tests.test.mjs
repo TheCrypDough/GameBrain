@@ -210,7 +210,10 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
           stagedCompiles.add(options.cwd);
           return { stdout: '', stderr: '' };
         }
-        if (engine === 'unreal') assert.ok(stagedCompiles.has(options.cwd), 'The same staged source must compile before automation.');
+        if (engine === 'unreal') {
+          assert.ok(stagedCompiles.has(options.cwd), 'The same staged source must compile before automation.');
+          assert.equal(await readFile(join(options.cwd, 'GamePlugins', 'Local', 'fixture.txt'), 'utf8'), 'Pinned dependency.');
+        }
         const folder = engine === 'unity' ? join(args[args.indexOf('-testResults') + 1], '..')
           : args.find(arg => arg.startsWith('-ReportExportPath=')).slice(18);
         return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder,
@@ -279,6 +282,14 @@ test('approved Unity and Unreal repairs preserve the project and replay the pinn
     const scopeId = store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [`gamebrain-${engine}`, sourceSpecialist.id],
       actions: ['test', 'plan', 'improve'] });
     assert.match(await (await send(route + '/missions')).text(), /editor check/u);
+    if (engine === 'unreal') {
+      const descriptor = join(workspace, 'Relay.uproject');
+      await writeFile(descriptor, '{"EngineAssociation":"5.9","AdditionalPluginDirectories":["../outside"]}');
+      assert.equal((await send(route + '/missions/editor-check', { engine })).status, 409);
+      await writeFile(descriptor, '{"EngineAssociation":"5.9","AdditionalPluginDirectories":["GamePlugins/Local"]}');
+      await mkdir(join(workspace, 'GamePlugins', 'Local'), { recursive: true });
+      await writeFile(join(workspace, 'GamePlugins', 'Local', 'fixture.txt'), 'Pinned dependency.');
+    }
     const baseline = await post(route + '/missions/editor-check', { engine });
     await approve(baseline);
     await runTask();
