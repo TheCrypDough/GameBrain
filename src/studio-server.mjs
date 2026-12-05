@@ -53,7 +53,7 @@ import { createFlowIntake } from './google-flow.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { flowMediaPage, higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, flowMediaPage, higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -78,6 +78,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid}))?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -225,6 +226,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   function activeScreening(id, origin) {
     const entry = screenings.get(id);
     if (entry?.origin === origin && entry.until > Date.now() && sessions.list().some(session => session.id === entry.sessionId)) return entry;
+  }
+  function prepareScreening(revisionId, build, origin, session) {
+    const now = Date.now();
+    const characters = store.npcCards.revision(revisionId);
+    for (const [id, screening] of screenings) {
+      if (screening.until <= now) screenings.delete(id);
+    }
+    const existing = !characters && [...screenings].find(([, screening]) =>
+      screening.sessionId === session.id && screening.build.id === build.id && !screening.npc);
+    let id = existing?.[0];
+    if (!id) {
+      if (screenings.size >= 128) screenings.delete(screenings.keys().next().value);
+      id = randomBytes(16).toString('base64url');
+    }
+    const minutes = build.playableFilm ? 60 : 15;
+    screenings.set(id, { build, origin, sessionId: session.id, until: now + minutes * 60 * 1000,
+      npc: characters && npcPreview?.start(characters) });
+    return { src: `/screen-assets/${id}/`, characters };
   }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
@@ -605,24 +624,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!build.playableFilm) throw new StudioError('This revision has no playable film export.', 404);
             return await downloadPlayableFilm(response, build, webBuilds);
           }
-          const now = Date.now();
-          const characters = store.npcCards.revision(revisionId);
-          for (const [id, screening] of screenings) {
-            if (screening.until <= now) screenings.delete(id);
-          }
-          const existing = !characters && [...screenings].find(([, screening]) =>
-            screening.sessionId === session.id && screening.build.id === build.id && !screening.npc);
-          let id = existing?.[0];
-          if (!id) {
-            if (screenings.size >= 128) screenings.delete(screenings.keys().next().value);
-            id = randomBytes(16).toString('base64url');
-          }
-          const minutes = build.playableFilm ? 60 : 15;
-          screenings.set(id, { build, origin, sessionId: session.id, until: now + minutes * 60 * 1000,
-            npc: characters && npcPreview?.start(characters) });
-          return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, src: `/screen-assets/${id}/`,
-            back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null, characters,
+          const screening = prepareScreening(revisionId, build, origin, session);
+          return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
+            back, backLabel: 'Revision review', build, download: build.playableFilm ? path + '/export' : null,
             capture: { projectId, revisionId } });
+        }
+        const comparisonTarget = path.match(comparisonRoute);
+        if (comparisonTarget) {
+          const [, projectId, id] = comparisonTarget;
+          const project = store.project(projectId);
+          const index = `/studio/projects/${projectId}/comparisons`;
+          back = index;
+          if (method === 'POST') {
+            const fields = await formData(request);
+            if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            store.comparisons.review(projectId, id, fields);
+            return redirect(response, path);
+          }
+          if (!id) return page(response, comparisonIndex(project, store.comparisonRevisions(projectId),
+            store.comparisons.list(projectId, Number(url.searchParams.get('page') ?? 1))));
+          const saved = store.comparisons.get(projectId, id);
+          const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => {
+            const variant = store.comparisonVariant(projectId, revisionId);
+            return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media),
+              ...(webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session)) };
+          });
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'`);
+          return page(response, comparisonPage(project, saved, variants));
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId, mediaRequest] = preview;

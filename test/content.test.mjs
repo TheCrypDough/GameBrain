@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,7 +36,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const accessKey = 'local-film-editor-fixture';
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
-  const reviewMedia = createReviewMedia({ storageDirectory });
+  const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
   const workerRunner = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: workerRunner });
   const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles });
@@ -241,6 +242,16 @@ test('renders the approved timeline and publishes a verified captioned cut after
   assert.equal(exported.video.url, origin + watch + '/media');
   assert.equal(exported.captions.url, origin + watch + '/captions');
   assert.equal(exported.captions.language, 'en');
+  await post(base + '/revisions', { label: 'Camera original', destination: 'watch', notes: 'Original opening shot.', previewFile: 'red.mp4' });
+  const [cameraOriginal] = store.projectDetails(project).revisions;
+  const comparePath = await post(base + '/comparisons', { id: randomUUID(), baseline: cameraOriginal.id,
+    candidate: saved.id, criterion: 'The edit should show the blue room and include readable captions.' });
+  const comparison = await send(comparePath);
+  assert.match(comparison.headers.get('content-security-policy'), /media-src 'self'/u);
+  const comparisonHtml = await comparison.text();
+  assert.equal((comparisonHtml.match(/<video /gu) ?? []).length, 2);
+  assert.ok(comparisonHtml.includes(`${privatePreview}/captions`));
+  assert.equal((await send(comparePath, { authenticated: false })).headers.get('location'), '/studio/sign-in');
   if (testChromium) {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
@@ -268,6 +279,10 @@ test('renders the approved timeline and publishes a verified captioned cut after
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       const [name, value] = cookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + comparePath);
+      await page.waitForFunction(() => [...document.querySelectorAll('video')].every(player => player.readyState >= 1),
+        undefined, { timeout: 10000 });
+      assert.deepEqual(await page.locator('video').evaluateAll(players => players.map(player => player.textTracks.length)), [0, 1]);
       await page.goto(origin + cut);
       const audioEditor = page.locator('#audio-cues');
       await audioEditor.getByText('Edit cue', { exact: true }).click();
