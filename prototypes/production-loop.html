@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameBrain — Production loop prototype</title>
+<style>
+  :root { color-scheme: light; --ink:#171c21; --muted:#505d63; --edge:#a9b6b8; --paper:#f4f7f6; --accent:#00654f; font: 16px/1.5 system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); }
+  header, main { width:min(100% - 2rem, 70rem); margin:auto; }
+  header { padding:2rem 0 1.4rem; border-bottom:2px solid var(--ink); }
+  h1 { font:700 clamp(2rem,6vw,4rem)/1.1 Georgia,serif; margin:.35em 0 .2em; }
+  h2,h3,p { margin:0 0 .7rem; }
+  header p { max-width:65ch; }
+  main { padding:1.3rem 0 3rem; }
+  .label { text-transform:uppercase; font-size:.78rem; font-weight:750; letter-spacing:.07em; color:var(--accent); }
+  .grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:1.25rem; margin:1.25rem 0; }
+  section { min-width:0; }
+  .panel { padding:1.2rem; border:1px solid var(--edge); background:white; }
+  fieldset { border:0; margin:0; padding:0; }
+  legend { font-weight:700; }
+  .toolbar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:.7rem 0; }
+  button,select { min-height:2.7rem; font:inherit; border:1px solid #657477; color:var(--ink); background:white; border-radius:.25rem; padding:.45rem .7rem; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--accent); background:#e6f2ec; }
+  button[aria-pressed="true"], .primary { background:var(--accent); color:white; border-color:var(--accent); }
+  button.primary:hover, button[aria-pressed="true"]:hover { background:#004a3b; }
+  button:disabled { opacity:.65; cursor:default; }
+  :focus-visible { outline:3px solid #205c98; outline-offset:2px; }
+  .hint { color:var(--muted); font-size:.93rem; }
+  dl { display:grid; grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr); margin:0; }
+  dt,dd { border-bottom:1px solid #dae1de; padding:.5rem 0; }
+  dt { font-weight:650; padding-right:.6rem; }
+  dd { margin:0; }
+  #result { min-height:2.8rem; margin:.75rem 0 0; border-left:3px solid var(--accent); padding:.25rem .65rem; }
+  ol { margin:.6rem 0 0; padding-left:1.6rem; }
+  ol li { margin:.3rem 0; }
+  #history { max-height:15rem; overflow:auto; }
+  #sequence { display:grid; gap:.25rem; }
+  #listing { padding-top:.8rem; margin-top:.8rem; border-top:1px solid var(--edge); }
+  @media (max-width:44rem) { .grid { grid-template-columns:1fr; } }
+</style>
+<header>
+  <p class="label">GameBrain / interactive prototype</p>
+  <h1>From studio to audience</h1>
+  <p>Can one production loop take a game, a film, or other content from an idea through revision, release and promotion? Try a walkthrough or explore the controls. Every project, run and release on this page is simulated.</p>
+</header>
+<main>
+  <section aria-labelledby="walkthrough-title">
+    <h2 id="walkthrough-title">Choose a walkthrough</h2>
+    <div class="toolbar" aria-label="Walkthroughs" id="scenarios"></div>
+    <p id="scenario-note"></p>
+    <div class="toolbar">
+      <label for="tool">Engine or editor</label>
+      <select id="tool"></select>
+      <label for="destination">Release destination</label>
+      <select id="destination"></select>
+    </div>
+    <p id="capabilities" class="hint"></p>
+  </section>
+  <div class="grid">
+    <section class="panel" aria-labelledby="studio-title">
+      <p class="label">Private studio</p>
+      <h2 id="studio-title"></h2>
+      <p id="crew" class="hint"></p>
+      <dl id="state"></dl>
+      <p id="result" role="status" aria-live="polite"></p>
+    </section>
+    <section class="panel" aria-labelledby="public-title">
+      <p class="label">Public preview</p>
+      <h2 id="public-title">Release page</h2>
+      <p class="hint">Compare the public version with the studio’s current revision.</p>
+      <div id="listing"></div>
+    </section>
+    <section class="panel" aria-labelledby="steps-title">
+      <h2 id="steps-title">Walkthrough steps</h2>
+      <ol id="sequence"></ol>
+      <div class="toolbar">
+        <button type="button" class="primary" id="next"></button>
+        <button type="button" id="reset">Reset walkthrough</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="free-title">
+      <h2 id="free-title">Try any action</h2>
+      <div class="toolbar" id="controls"></div>
+      <h3>Activity</h3>
+      <ol id="history"></ol>
+    </section>
+  </div>
+</main>
+<script id="workflow-model">
+  const releaseEligibility = {
+    'Browser player': ['Three.js', 'Unity', 'Godot', 'Manual game project'],
+    'iOS / App Store': ['Three.js', 'Unity', 'Godot', 'Unreal', 'Manual game project'],
+    'Android / Google Play': ['Three.js', 'Unity', 'Godot', 'Unreal', 'Manual game project'],
+    'Steam': ['Three.js', 'Unity', 'Godot', 'Unreal', 'Manual game project'],
+    'Official game link': ['Three.js', 'Unity', 'Godot', 'Unreal', 'Manual game project'],
+    'Screening or watch link': ['Blender / editor handoff', 'Manual content project'],
+    'Creator website or content platform': ['Blender / editor handoff', 'Manual content project']
+  };
+
+  const actionNames = {
+    draft:'Draft a mission', approve:'Approve mission', yolo:'Toggle YOLO', build:'Produce a revision',
+    changes:'QA requests changes', pass:'QA passes this revision', accept:'Accept revision',
+    ship:'Publish this revision', market:'Prepare campaign', feedback:'Send audience feedback'
+  };
+
+  const scenarios = {
+    game: {
+      name:'Game', title:'Weather Signal', brief:'Build a playable station-repair loop, review it, and release it with a playtest request.',
+      crew:'Producer → Systems Designer → Engine Engineer → QA → Release & Marketing',
+      tools:['Three.js','Unreal','Unity','Godot','Manual game project'],
+      steps:['draft','build','approve','build','pass','accept','ship','market','feedback']
+    },
+    film: {
+      name:'Short film', title:'No Light on Channel Five', brief:'Review a cut, fix a sound issue, accept the revised cut, and prepare a screening campaign.',
+      crew:'Producer → Cinematics & Audio → Editor → Screening reviewers → Release & Marketing',
+      tools:['Blender / editor handoff','Manual content project'],
+      steps:['draft','approve','build','changes','build','pass','accept','ship','market','feedback']
+    },
+    native: {
+      name:'Native release update', title:'After the Long Rain', brief:'Use a scoped YOLO mission to make a patch. Confirm the published build stays available while QA reviews the update.',
+      crew:'Producer → Engine Engineer → QA → Release & Marketing',
+      tools:['Unreal','Unity','Godot','Three.js','Manual game project'],
+      steps:['yolo','draft','build','changes','build','pass','accept','ship','market','feedback']
+    }
+  };
+
+  function initialState(key) {
+    const tool = scenarios[key].tools[0];
+    const destination = key === 'native' ? 'Steam' : Object.keys(releaseEligibility).find(name => releaseEligibility[name].includes(tool));
+    const native = key === 'native';
+    return { key, tool, destination, mode:'mission', mission:'none', revision:native ? 1 : 0,
+      review:'none', accepted:native ? 1 : null, published:native ? { [destination]:1 } : {},
+      campaigns:{}, feedback:[], history:[] };
+  }
+
+  function transition(state, action) {
+    const fail = message => ({ state, message });
+    const apply = (fields, message) => ({ state:{...state, ...fields, history:[message,...state.history]}, message });
+    switch (action) {
+      case 'draft':
+        if (state.mission !== 'none' && state.mission !== 'closed') return fail('This project already has an open mission.');
+        return apply({mission:'draft'},'The Producer drafted a mission with a workspace, cost limit and expected result.');
+      case 'approve':
+        if (state.mission !== 'draft') return fail('Draft a mission before you approve it.');
+        return apply({mission:'approved'},'The creator approved work inside this mission’s limits.');
+      case 'yolo': {
+        const mode = state.mode === 'mission' ? 'yolo' : 'mission';
+        const mission = mode === 'mission' && state.mission === 'automatic' ? 'draft' : state.mission;
+        return apply({mode,mission}, mode === 'yolo' ? 'YOLO is enabled for the project’s configured tools and workspace.' : 'Mission approval is active. Automatically authorized work needs approval to continue.');
+      }
+      case 'build': {
+        const auto = state.mode === 'yolo' && ['draft','automatic'].includes(state.mission);
+        if (state.mission !== 'approved' && !auto) return fail('Approve the mission or enable YOLO for scoped work before producing a revision.');
+        if (state.review === 'pending') return fail('Review the current revision before producing a replacement.');
+        const revision = state.revision + 1;
+        return apply({revision, review:'pending', mission:auto ? 'automatic' : 'approved'},`The specialists produced revision ${revision} and attached it for review.`);
+      }
+      case 'changes':
+      case 'pass': {
+        if (state.review !== 'pending') return fail('QA needs a revision awaiting review.');
+        const passed = action === 'pass';
+        return apply({review:passed ? 'passed' : 'changes'},`QA ${passed ? 'passed' : 'requested changes on'} revision ${state.revision}.`);
+      }
+      case 'accept':
+        if (state.review !== 'passed') return fail('The current revision needs a passing review before acceptance.');
+        if (state.accepted === state.revision) return fail('This revision is already accepted.');
+        return apply({accepted:state.revision, mission:'closed'},`The creator accepted revision ${state.revision}.`);
+      case 'ship':
+        if (!state.accepted || state.accepted !== state.revision) return fail('Accept the current revision before publishing.');
+        if (state.published[state.destination] === state.revision) return fail('This revision is already public at the selected destination.');
+        return apply({published:{...state.published,[state.destination]:state.revision}},`The creator published revision ${state.revision} to ${state.destination} in this simulation.`);
+      case 'market':
+        if (!state.published[state.destination]) return fail('Publish a release at the selected destination before preparing its campaign.');
+        return apply({campaigns:{...state.campaigns,[state.destination]:state.published[state.destination]}},`Release & Marketing prepared copy and footage selections for public revision ${state.published[state.destination]}.`);
+      case 'feedback':
+        if (!state.published[state.destination]) return fail('The audience needs a published revision at the selected destination to review.');
+        return apply({feedback:[...state.feedback,{revision:state.published[state.destination],destination:state.destination}]},`The Producer received an audience note tied to public revision ${state.published[state.destination]}.`);
+      default:
+        return fail('Choose an action.');
+    }
+  }
+</script>
+<script>
+  const byId = id => document.getElementById(id);
+  let state = initialState('game');
+  let step = 0;
+  let message = 'Draft a mission, or try to produce work before you approve one.';
+  const option = value => new Option(value,value);
+  const publicTarget = byId('destination');
+  const next = byId('next');
+
+  function appendText(parent, tag, value) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    parent.append(node);
+  }
+
+  function button(label, action) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.textContent = label;
+    node.addEventListener('click', action);
+    return node;
+  }
+
+  function render() {
+    const scenario = scenarios[state.key];
+    for (const node of byId('scenarios').children) node.setAttribute('aria-pressed', String(node.textContent === scenario.name));
+    byId('scenario-note').textContent = scenario.brief;
+    byId('studio-title').textContent = scenario.title;
+    byId('crew').textContent = scenario.crew;
+    const tools = byId('tool');
+    tools.replaceChildren(...scenario.tools.map(option));
+    tools.value = state.tool;
+    const destinations = Object.keys(releaseEligibility).filter(name => releaseEligibility[name].includes(state.tool));
+    publicTarget.replaceChildren(...destinations.map(option));
+    publicTarget.value = state.destination;
+    byId('capabilities').textContent = 'These are sample delivery paths. Each exact engine, version, export, signing and storefront route needs its own verification.';
+
+    const label = {none:'None',draft:'Draft',approved:'Approved',automatic:'Authorized by YOLO',closed:'Accepted and closed',pending:'Awaiting QA',changes:'Changes requested',passed:'Passed'};
+    const feedback = state.feedback.length ? state.feedback.map(note => `r${note.revision} · ${note.destination}`).join(', ') : 'None';
+    const fields = [['Work authorization',state.mode === 'yolo' ? 'YOLO · project scope' : 'Mission approval'],['Mission',label[state.mission]],
+      ['Current revision',state.revision ? `Revision ${state.revision}` : 'None'],['QA',label[state.review]],
+      ['Accepted revision',state.accepted ?? 'None'],['Audience feedback',feedback]];
+    const stateView = byId('state');
+    stateView.replaceChildren();
+    for (const [term,value] of fields) {
+      appendText(stateView,'dt',term);
+      appendText(stateView,'dd',value);
+    }
+    byId('result').textContent = message;
+
+    const listing = byId('listing');
+    listing.replaceChildren();
+    const releases = Object.entries(state.published);
+    if (releases.length) {
+      appendText(listing,'h3',scenario.title);
+      for (const [destination,revision] of releases) {
+        appendText(listing,'p',`Public revision ${revision} · ${destination}`);
+        const campaign = state.campaigns[destination];
+        appendText(listing,'p',campaign ? `Campaign prepared for revision ${campaign}` : 'Campaign draft pending.');
+      }
+    } else {
+      appendText(listing,'p','A public listing will appear when you publish an accepted revision.');
+    }
+
+    const sequence = byId('sequence');
+    sequence.replaceChildren();
+    for (const [index,action] of scenario.steps.entries()) {
+      const text = `${actionNames[action]}${index < step ? ' ✓' : ''}`;
+      appendText(sequence,'li',text);
+    }
+    next.disabled = step >= scenario.steps.length;
+    next.textContent = next.disabled ? 'Walkthrough complete' : actionNames[scenario.steps[step]];
+
+    const history = byId('history');
+    history.replaceChildren();
+    for (const event of state.history) appendText(history,'li',event);
+    if (state.history.length === 0) appendText(history,'li','No studio activity yet.');
+  }
+
+  function act(action) {
+    const outcome = transition(state,action);
+    state = outcome.state;
+    message = outcome.message;
+  }
+
+  function restart(key) {
+    state = initialState(key);
+    step = 0;
+    message = 'Walkthrough ready.';
+    render();
+  }
+
+  for (const [key,scenario] of Object.entries(scenarios)) byId('scenarios').append(button(scenario.name,() => restart(key)));
+  for (const [action,label] of Object.entries(actionNames)) byId('controls').append(button(label,() => { act(action); render(); }));
+  next.addEventListener('click',() => {
+    act(scenarios[state.key].steps[step]);
+    step += 1;
+    render();
+  });
+  byId('reset').addEventListener('click',() => restart(state.key));
+  byId('tool').addEventListener('change',event => {
+    const tool = event.target.value;
+    const destination = releaseEligibility[state.destination].includes(tool) ? state.destination : Object.keys(releaseEligibility).find(name => releaseEligibility[name].includes(tool));
+    state = {...state,tool,destination};
+    render();
+  });
+  publicTarget.addEventListener('change',event => {
+    state = {...state,destination:event.target.value};
+    render();
+  });
+  render();
+</script>
+</html>
