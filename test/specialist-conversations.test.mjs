@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -17,6 +18,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-specialist-test-')));
   const database = join(workspace, 'studio.sqlite');
   let store = openStudio(database);
+  const storageDirectory = join(workspace, 'library');
+  const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory });
   const model = 'fixture-fiction:7b';
   const accessKey = 'project-specialist-test-key';
   const calls = [];
@@ -35,9 +38,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   }).listen(0, '127.0.0.1');
   await once(modelServer, 'listening');
   let at = Date.now();
-  const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, address: `http://127.0.0.1:${modelServer.address().port}`, clock: () => at });
+  const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, address: `http://127.0.0.1:${modelServer.address().port}`,
+    loadReference: libraryReferenceLoader(store.library, libraryFiles), clock: () => at });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText: ollama });
-  const studio = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {
     await new Promise(resolve => studio.close(resolve));
@@ -62,8 +66,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const directory = `${base}/team`;
   const other = `/studio/projects/${two}/team/npc-writer`;
   const writer = `${directory}/npc-writer`;
+  const guidePath = `${writer}/guides`;
   const engineer = `${directory}/npc-behavior-engineer`;
   assert.equal((await send(directory)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(guidePath, { operation: 'add', versionId: randomUUID() })).status, 401);
   const login = await send('/studio/sign-in', { key: accessKey });
   cookie = login.headers.get('set-cookie').split(';')[0];
   const roster = await (await send(directory)).text();
@@ -82,9 +88,41 @@ test('specialist conversations are scoped, persist across reopen and share only 
   store.postBrief(one, { id: randomUUID(), brief });
   const first = { id: randomUUID(), message: 'The archivist privately calls this ritual the salt orchard.' };
   const followUp = { id: randomUUID(), message: 'What was the ritual called?' };
+  const firstGuide = 'Tie each ritual to an everyday object.';
+  const secondGuide = 'Keep recurring rituals in the character journal.';
+  await writeFile(join(workspace, 'voice.md'), firstGuide);
+  const [asset, version] = (await post('/studio/library/assets', { title: 'Voice playbook', label: 'First', file: 'voice.md' })).split('#version-');
+  const add = versionId => ({ operation: 'add', versionId });
+  assert.equal((await send(guidePath, add(version))).status, 404);
+  await post(`${asset}/versions/${version}/pin`, { projectId: one });
+  assert.equal((await send(`${other}/guides`, add(version))).status, 404);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + writer);
+      await page.getByText('Specialist guides', { exact: true }).click();
+      await page.getByLabel('Guide version').selectOption(version);
+      await page.getByRole('button', { name: 'Add guide' }).click();
+      await page.getByRole('link', { name: 'Voice playbook · First' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  } else {
+    assert.equal(await post(guidePath, add(version)), `${writer}#specialist-guides`);
+  }
+  await post(guidePath, add(version));
+  assert.deepEqual(missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [version]);
   assert.equal((await send(writer, first)).status, 409);
   missions.saveScope(one, scope);
   const firstLocation = await post(writer, first);
+  await writeFile(join(workspace, 'voice.md'), secondGuide);
+  const nextVersion = (await post(`${asset}/versions`, { label: 'Second', file: 'voice.md' })).split('#version-')[1];
+  await post(`${asset}/versions/${nextVersion}/pin`, { projectId: one });
+  await post(guidePath, { operation: 'remove', versionId: version });
+  await post(guidePath, add(nextVersion));
   assert.equal(await post(writer, first), firstLocation);
   assert.equal((await send(writer, { ...first, message: 'Overwrite the existing question.' })).status, 409);
   await post(writer, followUp);
@@ -93,6 +131,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.equal((await send(`${writer}/${first.id}/share`, {})).status, 409);
   assert.match(await (await send(writer)).text(), /Awaiting approval/u);
   assert.doesNotMatch(await (await send(firstMission)).text(), /Add specialist task|Remove task/u);
+  assert.match(await (await send(firstMission)).text(), /Specialist guide versions[\s\S]*Voice playbook · First/u);
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   assert.equal(await worker.tick(), false);
   for (const entry of [firstSaved, secondSaved]) {
@@ -111,6 +150,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
   await finishTask();
   assert.match(calls[0].messages[0].content, /NPC Writer.*Narrative & Worlds/u);
   assert.equal(JSON.parse(calls[0].messages[1].content).canvasBrief, brief);
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content).guides, [{ title: 'Voice playbook', version: 'First', text: firstGuide }]);
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content).guides, [{ title: 'Voice playbook', version: 'Second', text: secondGuide }]);
   assert.deepEqual(JSON.parse(calls[1].messages[1].content).history, [
     { question: first.message, reply: 'Specialist fixture reply 1' }
   ]);
@@ -131,10 +172,33 @@ test('specialist conversations are scoped, persist across reopen and share only 
   await finishTask();
   await finishTask();
   assert.match(calls[2].messages[0].content, /NPC Behavior Engineer.*Engineering/u);
-  for (const call of calls.slice(2)) assert.deepEqual(JSON.parse(call.messages[1].content).history, []);
+  for (const call of calls.slice(2)) {
+    assert.deepEqual(JSON.parse(call.messages[1].content).history, []);
+    assert.equal(JSON.parse(call.messages[1].content).guides, undefined);
+  }
+  missions.saveScope(one, scope);
+  const work = await post(`${base}/missions`, { title: 'Write a greeting', goal: 'Introduce the archivist.' });
+  await post(`${work}/tasks`, { specialist: 'NPC Writer', agentId: specialistConsultant.id, action: 'plan', instructions: 'Write the greeting.' });
+  const authorizeWork = () => post(`${work}/authorize`, { mode: 'mission', reviewed: missions.details(one, work.split('/').at(-1)).reviewKey });
+  await authorizeWork();
+  await finishTask();
+  assert.deepEqual(JSON.parse(calls[4].messages[1].content).guides, [{ title: 'Voice playbook', version: 'Second', text: secondGuide }]);
+  const revoked = await post(writer, { id: randomUUID(), message: 'Use the current playbook.' });
+  const last = missions.consultations.thread(one, 'npc-writer', 1).messages.at(-1);
+  assert.ok(revoked.endsWith(last.id));
+  await post(`${base}/missions/${last.mission_id}/authorize`, { mode: 'mission', reviewed: missions.details(one, last.mission_id).reviewKey });
+  await writeFile(join(storageDirectory, nextVersion), 'Altered after approval.');
+  await finishTask();
+  assert.equal(missions.details(one, last.mission_id).tasks[0].run_state, 'failed');
+  assert.equal(calls.length, 5);
+  await writeFile(join(storageDirectory, nextVersion), secondGuide);
+  store.library.unpin(one, nextVersion);
+  assert.equal((await send(writer, { id: randomUUID(), message: 'Can I use an unpinned guide?' })).status, 409);
+  await post(`${asset}/versions/${nextVersion}/pin`, { projectId: one });
   assert.ok(calls.every(call => !call.tools && !JSON.stringify(call).includes(workspace)));
   store.close();
   store = openStudio(database);
+  assert.deepEqual(store.missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [nextVersion]);
   assert.ok(store.missions.consultations.thread(one, 'npc-writer', 1).messages[1].shared_at);
   assert.deepEqual(store.conversation(one).recent.filter(post => post.role_id).map(post => post.body), ['Specialist fixture reply 2']);
 });

@@ -15,6 +15,17 @@ export const specialistConversationSchema = `
   PRAGMA user_version = 15;
 `;
 export const specialistMessageLimit = 1600;
+export const specialistGuideSchema = `
+  CREATE TABLE specialist_guide (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    role_id TEXT NOT NULL,
+    version_id TEXT NOT NULL REFERENCES library_version(id),
+    PRIMARY KEY (project_id, role_id, version_id)
+  ) STRICT;
+  PRAGMA user_version = 41;
+`;
+const guideCountLimit = 3;
+const guideBytesLimit = 4096;
 const pageSize = 20;
 const messageId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -24,8 +35,45 @@ const replies = `
   LEFT JOIN mission_run r ON r.task_id = t.id
 `;
 
-export function createSpecialistConversations(db, write, { project, scope, create, insertTask, startReady }) {
+export function createSpecialistConversations(db, write, { project, scope, create, insertTask, startReady, library }) {
+  function guides(projectId, roleId) {
+    return db.prepare(`SELECT v.id, v.asset_id AS assetId, a.title, v.label, v.size,
+      p.version_id IS NOT NULL AS pinned
+      FROM specialist_guide g JOIN library_version v ON g.version_id = v.id JOIN library_asset a ON v.asset_id = a.id
+      LEFT JOIN project_library_version p ON p.project_id = g.project_id AND p.version_id = g.version_id
+      WHERE g.project_id = ? AND g.role_id = ? ORDER BY g.rowid`).all(projectId, roleId);
+  }
+
+  function guideReferences(projectId, roleId) {
+    return guides(projectId, roleId).map(guide => {
+      if (!guide.pinned) throw new StudioError('Pin the missing specialist guide again or remove it from this specialist.', 409);
+      return library.referenceIdentity(projectId, guide.id);
+    });
+  }
+
   return {
+    guides,
+    guideReferences,
+    changeGuide(projectId, roleId, versionId, operation) {
+      if (!findSpecialist(roleId)) throw new StudioError('Specialist not found.', 404);
+      if (typeof versionId !== 'string' || !messageId.test(versionId)) throw new StudioError('Choose a Library guide version.');
+      return write(() => {
+        project(projectId);
+        if (operation === 'remove') {
+          db.prepare('DELETE FROM specialist_guide WHERE project_id = ? AND role_id = ? AND version_id = ?')
+            .run(projectId, roleId, versionId);
+          return;
+        }
+        if (operation !== 'add') throw new StudioError('Choose whether to add or remove the guide.');
+        const reference = library.reference(projectId, versionId);
+        const current = guides(projectId, roleId);
+        if (current.some(guide => guide.id === versionId)) return;
+        if (current.length >= guideCountLimit || current.reduce((bytes, guide) => bytes + guide.size, reference.size) > guideBytesLimit) {
+          throw new StudioError('A specialist can use up to three guides totaling 4 KiB.');
+        }
+        db.prepare('INSERT INTO specialist_guide VALUES (?, ?, ?)').run(projectId, roleId, versionId);
+      });
+    },
     ask(projectId, roleId, { id, message, scopeId }) {
       const role = findSpecialist(roleId);
       if (!role) throw new StudioError('Specialist not found.', 404);
@@ -46,10 +94,11 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         }
         const brief = db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
           .get(projectId);
+        const specialistGuides = guideReferences(projectId, roleId);
         const missionId = create(projectId, { title: `Consult ${role.name}`, briefId: brief?.id,
           goal: `Get ${role.name} advice for the project.` });
         insertTask(missionId, 1, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: body },
-          { workspace: current.workspace, consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
+          { workspace: current.workspace, specialistGuides, consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
         db.prepare('INSERT INTO specialist_message (id, project_id, role_id, body, mission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, projectId, roleId, body, missionId, new Date().toISOString());
         if (current.mode === 'yolo') startReady(missionId, current);
