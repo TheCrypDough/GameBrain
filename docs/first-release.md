@@ -395,7 +395,11 @@ On December 5, 2026, a local Windows Chrome test used real tab capture and chang
 
 Two configured local models can each build a self-contained browser prototype from one saved Canvas brief. Studio freezes the prompt and model identities in a scoped mission and runs the variants independently. Each resulting revision can show its provider, model fingerprint, prompt fingerprint and measured generation time. The creator adds both generated snapshots to revision comparison for playtesting.
 
-On December 5, 2026, one approved mission sent identical messages through the Ollama and Omarchy adapters, saved both responses, and attached them to private revisions. At 390 CSS pixels Chrome pressed Charge in both prototypes and observed different results. A changed model installation blocked generation on a later approved trial. The provider responses and Omarchy metadata were fixtures. A live run with two local models and native-engine model trials remain open. [Prototype trial test](../test/model-trial.test.mjs)
+On December 5, 2026, one approved mission sent identical messages through the Ollama and Omarchy adapters, saved both responses, and attached them to private revisions. At 390 CSS pixels Chrome pressed Charge in both prototypes and observed different results. A changed model installation blocked generation on a later approved trial. This part used provider fixtures. [Prototype trial test](../test/model-trial.test.mjs)
+
+A live Windows run sent the same *Beacon Lock* brief to Qwen2.5 14B Instruct and Qwen3 4B Instruct 2507 through LM Studio. Both used installed Q4_K_M weights and generated different playable browser files. At 390 CSS pixels, Qwen2.5 restored the signal after four presses, while Qwen3 restored it after the requested three. Both repeated their result after Restart. Studio saved the comparison verdict, accepted and published only the passing revision in the local catalog, and served its exact reviewed bytes. Native-engine model trials and Omarchy acceptance remain open. [Live prototype verification](../test/model-trial.test.mjs)
+
+To repeat the live browser check, set `GAMEBRAIN_TEST_TRIAL_LM_STUDIO_BASELINE` and `GAMEBRAIN_TEST_TRIAL_LM_STUDIO_CANDIDATE` to two loaded instance IDs, `GAMEBRAIN_LM_STUDIO_ORIGIN` to the loopback server, and `GAMEBRAIN_TEST_CHROMIUM` to Chromium. Run `node --test test/model-trial.test.mjs`. The verdict comes from the touch checks on the saved revisions.
 
 ### Workbench findings
 
