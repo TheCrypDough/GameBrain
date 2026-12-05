@@ -50,7 +50,7 @@ test('upgrading Studio preserves review, release history and version-bound legac
   store.close();
   const legacy = new DatabaseSync(filename);
   try {
-    legacy.exec('DROP TABLE feedback_detail; PRAGMA user_version = 37;');
+    legacy.exec('DROP TABLE creator_follow; DROP TABLE creator_profile; DROP TABLE feedback_detail; PRAGMA user_version = 37;');
   } finally {
     legacy.close();
   }
@@ -58,6 +58,7 @@ test('upgrading Studio preserves review, release history and version-bound legac
   assert.equal(store.catalog({ filter: 'game', search: 'signal' })[0].id, r2);
   assert.equal(store.release(r1).url, first.url);
   assert.equal(store.release(r1).current, 0);
+  assert.equal(store.release(r1).creator_id, store.creators.byName(project.creator).id);
   const feedback = store.projectDetails(id).feedback;
   assert.deepEqual(feedback.map(note => [note.label, note.kind, note.note]), [
     ['0.1', 'general', 'A second note about the original build.'],
@@ -252,6 +253,8 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
     DROP TABLE library_flow;
+    DROP TABLE creator_follow;
+    DROP TABLE creator_profile;
     DROP TABLE feedback_detail;
     DROP TABLE workbench_browser_finding;
     DROP TABLE release_apple_check;

@@ -58,7 +58,7 @@ import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -71,7 +71,9 @@ const playableFilmForm = await readFile(new URL('./playable-film-form.js', impor
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|download|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
-const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid})$`);
+const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid}|/creators/${uuid}|/following)$`);
+const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
+const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
@@ -369,16 +371,38 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(playableFilmForm);
       }
-      if (method === 'GET' && (path === '/' || path === '/creators')) {
+      const creatorTarget = path.match(creatorRoute);
+      if (method === 'POST' && creatorTarget?.[2]) {
+        const [, creatorId] = creatorTarget;
+        const viewer = store.community.viewer(origin, request.headers.cookie);
+        if (!viewer) throw new StudioError('Sign in to Community to follow creators.', 401);
+        back = `/creators/${creatorId}`;
+        const { intent, from } = await formData(request);
+        if (from === 'following') back = '/following';
+        store.creators.follow(creatorId, viewer.id, intent);
+        return redirect(response, back);
+      }
+      if (method === 'GET' && (path === '/' || path === '/creators' || path === '/following' ||
+          (creatorTarget && !creatorTarget[2]))) {
+        const following = path === '/following';
+        const viewer = following || creatorTarget || path === '/creators' ? store.community.viewer(origin, request.headers.cookie) : null;
+        if (following && !viewer) return redirect(response, '/community?returnTo=%2Ffollowing');
+        const credit = path === '/creators' ? store.creators.byName((url.searchParams.get('name') ?? '').slice(0, 100)) : null;
+        if (path === '/creators' && !credit) throw new StudioError('Creator profile not found.', 404);
+        const creatorId = creatorTarget?.[1] ?? credit?.id;
+        const profile = creatorId ? store.creators.publicProfile(creatorId) : null;
         const sort = url.searchParams.get('sort');
         const filters = {
           filter: (url.searchParams.get('type') ?? '').slice(0, 20),
           search: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
-          creator: path === '/creators' ? (url.searchParams.get('name') ?? '').slice(0, 100) : '',
+          creator: profile?.name ?? '',
+          following: following ? viewer.id : '',
           sort: ['opened', 'votes'].includes(sort) ? sort : 'newest'
         };
-        if (path === '/creators' && !filters.creator) throw new StudioError('Creator not found.', 404);
-        return page(response, catalogPage(store.catalog(filters), { ...filters, featured: path === '/' && store.spotlight.featured() }));
+        return page(response, catalogPage(store.catalog(filters), { ...filters, origin, profile, viewer,
+          followers: profile && store.creators.followers(profile.id, viewer?.id),
+          followed: following ? store.creators.followed(viewer.id) : null,
+          featured: path === '/' && store.spotlight.featured() }));
       }
 
       const spotlight = path.match(spotlightRoute);
@@ -594,6 +618,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments, missionDispatch));
+        const editCreator = path.match(creatorStudioRoute);
+        if (editCreator) {
+          const [, creatorId] = editCreator;
+          back = path;
+          if (method === 'GET') return page(response, creatorEditPage(store.creators.get(creatorId), url.searchParams.get('saved') === 'yes'));
+          if (method === 'POST') {
+            store.creators.save(creatorId, await formData(request));
+            return redirect(response, path + '?saved=yes');
+          }
+        }
         const manageSpotlight = path.match(spotlightStudioRoute);
         if (manageSpotlight) {
           const [, roundId, action] = manageSpotlight;
