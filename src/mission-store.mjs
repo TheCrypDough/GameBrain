@@ -5,7 +5,8 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
-import { browserRepairFile, browserRepairStatus, canRepairBrowser, repairAttempts, repairFeedback, repairMinutes, repairTimeEnded, repairTimeout } from './browser-repair.mjs';
+import { browserRepairBuilder, browserRepairFile, browserRepairStatus, canRepairBrowser, repairAttempts, repairFeedback, repairMinutes,
+  repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -265,17 +266,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets }) {
+  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets, godotWeb, expectedVersion }) {
     const position = (repair.attempt - 1) * 3 + 1;
     const revisionId = randomUUID();
     const revisionLabel = `Repair attempt ${repair.attempt} · ${revisionId}`;
     const sourceTaskId = insertTask(missionId, position, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id,
       action: 'plan', instructions: 'Propose one exact replacement against the original source and recorded failure.' },
     { workspace, sourceReview, repair });
-    insertTask(missionId, position + 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id,
+    insertTask(missionId, position + 1, {
+      specialist: godotWeb ? 'Godot Web build' : browserBuildSpecialist.name,
+      agentId: godotWeb ? godotSpecialist.id : browserBuildSpecialist.id,
       action: 'build', instructions: 'Check the original source and stage the proposed replacement in a private browser build.' },
-    { workspace, repairBuild: { sourceTaskId, revisionId, sourceSha256, earlierHashes: sourceReview.repair.tried.map(change => change.resultHash) },
-      ...(browserAssets && { browserAssets }) });
+    { workspace, repairBuild: { sourceTaskId, revisionId, sourceSha256, earlierHashes: sourceReview.repair.tried.map(change => change.resultHash),
+        ...(expectedVersion && { expectedVersion }) },
+      ...(browserAssets && { browserAssets }), ...(godotWeb && { godotWeb }) });
     insertTask(missionId, position + 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id,
       action: 'test', instructions: 'Replay the original steps in the saved browser profile and record the candidate and result.' },
     { workspace, repair, browserQa: { ...browserQa, projectId, missionId, candidate: true, revisionId, revisionLabel } });
@@ -299,7 +303,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const [source, build] = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? AND position IN (?, ?) ORDER BY position')
       .all(claim.mission_id, claim.position - 2, claim.position - 1);
     const { sourceReview } = JSON.parse(source.input);
-    const { repairBuild, browserAssets } = JSON.parse(build.input);
+    const { repairBuild, browserAssets, godotWeb } = JSON.parse(build.input);
     const change = repairResult(claim.mission_id, source.id, 'codex-source')?.sourceChange;
     if (!change) return;
     const tried = [...sourceReview.repair.tried, {
@@ -308,7 +312,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     addRepairAttempt(claim.project_id, claim.mission_id, {
       workspace: input.workspace, sourceReview: { ...sourceReview, repair: { ...sourceReview.repair, tried } },
       repair: { ...repair, attempt: repair.attempt + 1 }, browserQa: input.browserQa,
-      sourceSha256: repairBuild.sourceSha256, browserAssets
+      sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, expectedVersion: repairBuild.expectedVersion
     });
   }
 
@@ -513,26 +517,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserRepair(projectId, { findingId, scopeId, review, attempts, minutes, requestId }) {
+    draftBrowserRepair(projectId, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the finding before drafting a browser repair.');
       attempts = Number(choice(attempts, repairAttempts, 'attempt count'));
       minutes = Number(choice(minutes, repairMinutes, 'time limit'));
       return write(() => {
         const current = scope(projectId);
-        if (!canRepairBrowser(current) || current.id !== scopeId) {
-          throw new StudioError('Allow Source Review, Vite and Browser Playtest in the current project scope.', 409);
-        }
-        if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
-        browserRepairFile(review.files[0].path);
         const replay = browserRegression(projectId, findingId);
         const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
-        if (provenance?.tool !== 'vite' || !/^[a-f0-9]{64}$/u.test(provenance.sourceSha256)) {
-          throw new StudioError('Start from a failed test on a saved GameBrain Vite build with source evidence.', 409);
+        const builder = browserRepairBuilder(provenance);
+        if (!builder) throw new StudioError('Start from a failed test on a saved GameBrain Vite or Godot Web build with source evidence.', 409);
+        if (!canRepairBrowser(current, builder) || current.id !== scopeId) {
+          throw new StudioError('Allow Source Review, the original build worker and Browser Playtest in the current project scope.', 409);
         }
+        if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
+        browserRepairFile(review.files[0].path, provenance);
+        const godot = provenance.tool === 'godot';
+        if (godot) validateGodotRepairPlan(provenance, godotWeb);
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.repair.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.repair.requestId') = ?`).get(projectId, requestId);
-        const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes])).digest('hex');
+        const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes, ...(godot ? [godotWeb] : [])])).digest('hex');
         if (existing) {
           if (existing.signature !== signature) throw new StudioError('Reopen the finding before changing a submitted repair.', 409);
           return existing.id;
@@ -544,6 +549,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           sourceReview: { ...review, finding: { title: item.title, observed: item.observed, expected: item.expected },
             repair: { baseline: repairFeedback(workbench.baseline(projectId, findingId)), tried: [] } },
           browserQa: replay, sourceSha256: provenance.sourceSha256,
+          ...(godot && { godotWeb, expectedVersion: provenance.version }),
           browserAssets: provenance.libraryAssets?.length ? { projectId, assets: provenance.libraryAssets } : null
         });
         db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
@@ -1175,10 +1181,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
       if (input?.repairBuild) {
-        const { sourceTaskId, sourceSha256, earlierHashes } = input.repairBuild;
+        const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion } = input.repairBuild;
         const result = repairResult(claim.mission_id, sourceTaskId, 'codex-source');
         input.browserCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
-          change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes };
+          change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes, expectedVersion };
       }
       if (input?.browserQa?.candidate) {
         const candidate = browserBuilds.candidate(claim.project_id, input.browserQa.revisionId);

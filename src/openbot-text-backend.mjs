@@ -1,33 +1,10 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import { runLocalCodexTurn } from './openbot-source/local-codex-turn.mjs';
+import { responsesStream } from './openbot-source/local-model-bridge.mjs';
 
 const execute = promisify(execFile);
-
-function responsesStream(model, text) {
-  const id = randomUUID();
-  const response = { object: 'response', id: 'resp_' + id, model, created_at: Math.floor(Date.now() / 1000),
-    status: 'in_progress', output: [], error: null, incomplete_details: null, usage: null };
-  const item = { id: 'msg_' + id, type: 'message', role: 'assistant', status: 'in_progress', content: [] };
-  const output = { output_index: 0, item_id: item.id };
-  const content = { ...output, content_index: 0 };
-  const part = { type: 'output_text', text, annotations: [] };
-  const finished = { ...item, status: 'completed', content: [part] };
-  const events = [
-    { type: 'response.created', response },
-    { type: 'response.output_item.added', output_index: 0, item },
-    { type: 'response.content_part.added', ...content, part: { ...part, text: '' } },
-    { type: 'response.output_text.delta', ...content, delta: text },
-    { type: 'response.output_text.done', ...content, text },
-    { type: 'response.content_part.done', ...content, part },
-    { type: 'response.output_item.done', output_index: 0, item: finished },
-    { type: 'response.completed', response: { ...response, status: 'completed', output: [finished] } }
-  ];
-  return events.map((event, sequence_number) =>
-    `event: ${event.type}\ndata: ${JSON.stringify({ ...event, sequence_number })}\n\n`).join('');
-}
 
 export function createOpenBotTextBackend({ backend, scratchRoot,
   executable = process.env.GAMEBRAIN_CODEX ?? (process.platform === 'win32' ? 'codex.exe' : 'codex'), open }) {

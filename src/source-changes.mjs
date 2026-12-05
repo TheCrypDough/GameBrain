@@ -9,7 +9,18 @@ import { replaceProjectFile } from './studio-files.mjs';
 const execute = promisify(execFile);
 const scriptExtensions = new Set(['.mjs', '.js', '.cjs']);
 const maxSnippet = 2000;
+const maxDescription = 450;
 const hash = /^[a-f0-9]{64}$/u;
+
+export const sourceChangeFormat = {
+  type: 'object', additionalProperties: false, required: ['summary', 'before', 'after', 'check'],
+  properties: {
+    summary: { type: 'string', minLength: 1, maxLength: maxDescription },
+    before: { type: 'string', maxLength: maxSnippet },
+    after: { type: 'string', maxLength: maxSnippet },
+    check: { type: 'string', minLength: 1, maxLength: maxDescription }
+  }
+};
 
 function replaceOnce(source, { before, after }) {
   const index = source.indexOf(before);
@@ -27,6 +38,45 @@ function validReplacement({ before, after }) {
     typeof after === 'string' && after.length <= maxSnippet && after.isWellFormed() && !after.includes('\0') && before !== after;
 }
 
+function jsonTokens(text) {
+  const tokens = [];
+  let end = 0;
+  for (const token of text.matchAll(/"(?:\\.|[^"\\])*"|true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}\[\]:,]/gu)) {
+    if (text.slice(end, token.index).trim()) return null;
+    tokens.push(token);
+    end = token.index + token[0].length;
+  }
+  return text.slice(end).trim() ? null : tokens;
+}
+
+function jsonValueReplacement(source, { before, after }) {
+  const original = jsonTokens(source);
+  const fromTokens = jsonTokens(before);
+  const toTokens = jsonTokens(after);
+  if (!original || !fromTokens?.length || fromTokens.length !== toTokens?.length) return null;
+  const changes = fromTokens.flatMap((token, index) => token[0] === toTokens[index][0] ? [] : [index]);
+  if (changes.length !== 1) return null;
+  const [index] = changes;
+  const matches = original.flatMap((_, offset) =>
+    fromTokens.every((item, step) => original[offset + step]?.[0] === item[0]) ? [offset] : []);
+  if (matches.length !== 1) return null;
+  const tokenIndex = matches[0] + index;
+  const from = original[tokenIndex];
+  const to = toTokens[index];
+  if (original[tokenIndex + 1]?.[0] === ':') return null;
+  if (/^[{}\[\]:,]$/u.test(from[0]) || /^[{}\[\]:,]$/u.test(to[0])) return null;
+  const start = from.index === 0 ? 0 : source.lastIndexOf('\n', from.index - 1) + 1;
+  const newline = source.indexOf('\n', from.index);
+  const end = newline === -1 ? source.length : newline;
+  const replacement = source.slice(start, from.index) + to[0] + source.slice(from.index + from[0].length, end);
+  try {
+    JSON.parse((source.slice(0, start) + replacement + source.slice(end)).replace(/^\uFEFF/u, ''));
+    return { before: source.slice(start, end), after: replacement };
+  } catch {
+    return null;
+  }
+}
+
 export function sourceChangeProposal(selected, answer) {
   let proposal;
   try {
@@ -35,13 +85,17 @@ export function sourceChangeProposal(selected, answer) {
   } catch {
     throw new Error('The specialist did not return a source change Studio could review.');
   }
-  const summary = required(proposal?.summary, 'Change summary', 450);
-  const check = required(proposal?.check, 'Suggested check', 450);
+  const summary = required(proposal?.summary, 'Change summary', maxDescription);
+  const check = required(proposal?.check, 'Suggested check', maxDescription);
   if (proposal.before === '' && proposal.after === '') return { status: 'completed', answer: `${summary}\n\nSuggested check: ${check}` };
   const usesCrlf = selected.source.includes('\r\n') && !/(?<!\r)\n/u.test(selected.source);
   const lineEndings = value => usesCrlf && typeof value === 'string' ? value.replace(/\r?\n/gu, '\r\n') : value;
-  const replacement = { before: lineEndings(proposal.before), after: lineEndings(proposal.after) };
+  let replacement = { before: lineEndings(proposal.before), after: lineEndings(proposal.after) };
   if (!validReplacement(replacement)) throw new Error('The specialist did not return one bounded text replacement.');
+  if (extname(selected.file.path).toLowerCase() === '.json' && !selected.source.includes(replacement.before)) {
+    replacement = jsonValueReplacement(selected.source, replacement) ?? replacement;
+    if (!validReplacement(replacement)) throw new Error('The specialist did not return one bounded text replacement.');
+  }
   const { bytes, line } = replaceOnce(selected.source, replacement);
   return { status: 'completed', answer: `${summary}\n\nSuggested check: ${check}`, data: { sourceChange: {
     file: selected.file, ...replacement, line, resultHash: sourceDigest(bytes), resultBytes: bytes.length, summary, check

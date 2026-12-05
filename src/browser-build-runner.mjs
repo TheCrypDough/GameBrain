@@ -1,12 +1,10 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, opendir, realpath, rm, stat, symlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { applySourceChange } from './source-changes.mjs';
-import { maxStagedBytes, maxStagedEntries, stageWorkspace } from './staged-workspace.mjs';
+import { maxStagedBytes, maxStagedEntries, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const browserBuildSpecialist = { id: 'gamebrain-vite', name: 'Vite Browser Build Specialist', actions: ['build'] };
@@ -97,24 +95,7 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name)));
       const candidate = job.input.browserCandidate;
       const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
-      const fingerprint = () => createHash('sha256').update(JSON.stringify(files)).digest('hex');
-      if (candidate?.baselineSource && fingerprint() !== candidate.baselineSource) {
-        throw new Error('The workspace no longer matches the browser repair baseline. Build and test the current source before starting another repair.');
-      }
-      let stagedChange;
-      if (candidate) {
-        const { change, missionId, taskId, earlierHashes = [] } = candidate;
-        if (!change || earlierHashes.includes(change.resultHash)) throw new Error('The repair produced no new source replacement.');
-        const file = files.find(entry => entry.path === change.file.path);
-        if (!file || file.sha256 !== change.file.sha256 || file.bytes !== change.file.bytes) {
-          throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
-        }
-        const bytes = files.reduce((total, entry) => total + entry.bytes, 0) - file.bytes + change.resultBytes;
-        if (bytes > maxStagedBytes) throw new Error('Keep the browser build source within 512 MiB.');
-        const { data } = await applySourceChange(source, change);
-        Object.assign(file, data.sourceApplied.file);
-        stagedChange = { missionId, taskId, original: change.file, file };
-      }
+      const stagedChange = candidate && await stageSourceReplacement(source, files, candidate);
       const from = job.input.browserSource?.file;
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
@@ -129,7 +110,7 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         throw new Error(`Vite did not produce a browser build.\n${detail}`);
       }
       const provenance = { tool: 'vite', version, node: process.versions.node, sourceFiles: files.length,
-        sourceSha256: fingerprint(),
+        sourceSha256: sourceFilesDigest(files),
         ...(job.input.browserSource && { from: job.input.browserSource }), ...(stagedChange && { stagedChange }),
         ...(assets.length && { libraryAssets: assets }) };
       const browserBuild = await webBuilds.snapshot(output, build => {

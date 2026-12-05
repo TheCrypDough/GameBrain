@@ -1,6 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { localModelRequest } from '../local-model-http.mjs';
 
 const responseEvents = new Set(['response.created', 'response.in_progress', 'response.completed', 'response.incomplete', 'response.failed',
   'response.output_item.added', 'response.output_item.done', 'response.content_part.added', 'response.content_part.done',
@@ -87,7 +88,42 @@ export async function openLocalModelBridge({ model, prompt, timeout, produceEven
   };
 }
 
-export async function ollamaResponseEvents({ port, model, prompt, instructions, signal }) {
+export function responsesStream(model, text) {
+  const id = randomUUID();
+  const response = { object: 'response', id: 'resp_' + id, model, created_at: Math.floor(Date.now() / 1000),
+    status: 'in_progress', output: [], error: null, incomplete_details: null, usage: null };
+  const item = { id: 'msg_' + id, type: 'message', role: 'assistant', status: 'in_progress', content: [] };
+  const output = { output_index: 0, item_id: item.id };
+  const content = { ...output, content_index: 0 };
+  const part = { type: 'output_text', text, annotations: [] };
+  const finished = { ...item, status: 'completed', content: [part] };
+  const events = [
+    { type: 'response.created', response },
+    { type: 'response.output_item.added', output_index: 0, item },
+    { type: 'response.content_part.added', ...content, part: { ...part, text: '' } },
+    { type: 'response.output_text.delta', ...content, delta: text },
+    { type: 'response.output_text.done', ...content, text },
+    { type: 'response.content_part.done', ...content, part },
+    { type: 'response.output_item.done', output_index: 0, item: finished },
+    { type: 'response.completed', response: { ...response, status: 'completed', output: [finished] } }
+  ];
+  return events.map((event, sequence_number) =>
+    `event: ${event.type}\ndata: ${JSON.stringify({ ...event, sequence_number })}\n\n`).join('');
+}
+
+export async function ollamaResponseEvents({ port, model, prompt, instructions, signal, format }) {
+  if (format) {
+    const result = await localModelRequest({ port, path: '/api/chat', label: 'Local Ollama', timeout: 110_000, signal,
+      fields: { model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: prompt }],
+        format, stream: false, keep_alive: 0, options: { num_ctx: 8192, num_predict: 2400, temperature: 0 } } });
+    const message = result?.message;
+    if (result?.done !== true || result.done_reason !== 'stop' || message?.role !== 'assistant' ||
+        message.tool_calls?.length || message.function_call ||
+        typeof message.content !== 'string' || !message.content.trim() || message.content.length > 8000) {
+      throw new Error('The local model did not complete a structured source proposal.');
+    }
+    return responsesStream(model, message.content.trim());
+  }
   const result = await fetch(`http://127.0.0.1:${port}/v1/responses`, { method: 'POST', redirect: 'error',
     signal, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, instructions, input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] }],

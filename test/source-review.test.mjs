@@ -98,27 +98,40 @@ async function exercise(t, live) {
   const ollama = createServer(async (request, response) => {
     const parts = [];
     for await (const chunk of request) parts.push(chunk);
-    if (!live && request.url !== '/v1/responses') {
+    const proposal = request.url === '/api/chat';
+    if (!live && !proposal && request.url !== '/v1/responses') {
       if (request.url === '/api/tags') return response.end(JSON.stringify({ models: [{ name: model, size: 10, digest }] }));
       if (request.url === '/api/show') return response.end(JSON.stringify({ details: { format: 'gguf' }, capabilities: ['completion'] }));
       response.writeHead(404).end();
       return;
     }
     try {
-      assert.ok(['/api/tags', '/api/show', '/v1/responses'].includes(request.url));
+      assert.ok(['/api/tags', '/api/show', '/api/chat', '/v1/responses'].includes(request.url));
       assert.equal(request.headers.authorization, undefined);
       const body = parts.length ? Buffer.concat(parts) : undefined;
-      if (request.url === '/v1/responses') {
+      if (proposal || request.url === '/v1/responses') {
         const packet = JSON.parse(body);
         forwarded.push(packet);
         assert.equal(packet.model, model);
         assert.deepEqual(packet.tools ?? [], []);
-        assert.equal(packet.input.length, 1);
-        const content = JSON.stringify(packet.input);
+        if (proposal) {
+          assert.deepEqual(packet.messages.map(message => message.role), ['system', 'user']);
+          assert.deepEqual(packet.format.required, ['summary', 'before', 'after', 'check']);
+          assert.equal(packet.format.additionalProperties, false);
+          assert.equal(packet.options.temperature, 0);
+        } else assert.equal(packet.input.length, 1);
+        const content = JSON.stringify(proposal ? packet.messages : packet.input);
         assert.ok(/scenes\/controls\.(gd|mjs)/u.test(content) && content.includes('(current + 1) % 4'));
         assert.ok(!content.includes(secret));
       }
       if (!live) {
+        if (proposal) {
+          const content = JSON.stringify({ summary: 'Cycle through five channels.', before: '% 4',
+            after: scenario === 'invalid-syntax' ? '% )' : '% 5', check: 'Confirm channel 4 wraps to 0.' });
+          const message = { role: 'assistant', content,
+            ...(scenario === 'upstream-tool' && { tool_calls: [{ function: { name: 'sample_tool' } }] }) };
+          return response.end(JSON.stringify({ done: true, done_reason: 'stop', message }));
+        }
         const event = scenario === 'upstream-tool' ? { type: 'response.output_item.added', item: { type: 'function_call' } }
           : { type: 'response.completed', response: { output: [{ type: 'message' }] } };
         return response.writeHead(200, { 'Content-Type': 'text/event-stream' }).end(`data: ${JSON.stringify(event)}\n\n`);
@@ -346,7 +359,11 @@ async function exercise(t, live) {
   const upstream = await dispatch(await draft());
   assert.equal(upstream.run_state, 'failed');
   assert.match(upstream.answer, /no completed source review/u);
-  assert.equal(launches, 6);
+  await writeFile(browserFile, browserSource);
+  const toolProposal = await dispatch(await draft(requestEdit));
+  assert.equal(toolProposal.run_state, 'failed');
+  assert.match(toolProposal.answer, /no completed source review/u);
+  assert.equal(launches, 7);
   assert.deepEqual(await readdir(scratchRoot), []);
 }
 
@@ -359,6 +376,21 @@ test('exact replacements reject ambiguous source and preserve UTF-8 BOM and Wind
   assert.equal(proposal.after, 'wrap(5)\r\nreset()');
   assert.equal(proposal.resultHash, createHash('sha256').update(expected).digest('hex'));
   assert.throws(() => sourceChangeProposal({ source: text.repeat(2), file: { path: 'controls.mjs' } }, ans), /match exactly once/u);
+});
+
+test('a reformatted JSON proposal can anchor one verified value in the original file', () => {
+  const source = '{\r\n  "channel": 7,\r\n  "pulses": 3\r\n}\r\n';
+  const selected = { source, file: { path: 'tuning.json' } };
+  const input = { summary: 'Use four pulses.', before: '{"channel":7,"pulses":3}',
+    after: '{"channel":7,"pulses":4}', check: 'Restore the relay with four pulses.' };
+  const { data: { sourceChange } } = sourceChangeProposal(selected, JSON.stringify(input));
+  assert.equal(sourceChange.before, '  "pulses": 3\r');
+  assert.equal(sourceChange.after, '  "pulses": 4\r');
+  assert.equal(sourceChange.resultHash, createHash('sha256').update(source.replace('"pulses": 3', '"pulses": 4')).digest('hex'));
+  const compact = sourceChangeProposal(selected, JSON.stringify({ ...input, before: '"pulses":3', after: '"pulses":4' }));
+  assert.deepEqual(compact.data.sourceChange, sourceChange);
+  assert.throws(() => sourceChangeProposal(selected, JSON.stringify({ ...input, before: '{"channel":5,"pulses":3}' })), /match exactly once/u);
+  assert.throws(() => sourceChangeProposal(selected, JSON.stringify({ ...input, after: '{"channel":5,"pulses":4}' })), /match exactly once/u);
 });
 
 test('linked source review runs a correlated, tool-free OpenBot transport turn', t => exercise(t, false));

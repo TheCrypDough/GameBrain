@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,8 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
+import { buildGodotWeb } from '../src/godot-web.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -18,6 +24,7 @@ import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 const fixture = new URL('../fixtures/godot/weather-signal/', import.meta.url);
 const nativeGodot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
 const browserExecutable = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const repairModel = process.env.GAMEBRAIN_TEST_GODOT_REPAIR_MODEL;
 
 test('Godot Web missions respect approval and refuse changed export settings', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-godot-web-test-')));
@@ -33,8 +40,24 @@ test('Godot Web missions respect approval and refuse changed export settings', a
     executable: nativeGodot ?? process.execPath, web: { studioState: state, scratchRoot, webBuilds } });
   const workbenchFiles = createWorkbenchFiles(join(state, 'workbench'));
   const browserQa = browserExecutable && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
-    getRevision: store.revisionWebBuild, executable: browserExecutable });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, browserQa });
+    getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate, executable: browserExecutable });
+  const sourceReview = browserQa && (repairModel ? createSourceReviewRunner({
+    jobs: store.sourceReviewJobs, scratchRoot: join(state, 'source-work'), model: repairModel
+  }) : {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
+      const [selected] = await readSelected(job.workspace, ['tuning.json'], true);
+      const pulses = job.input.sourceReview.repair.tried.length ? 4 : 5;
+      return sourceChangeProposal(selected, JSON.stringify({ before: '"pulses": 3', after: `"pulses": ${pulses}`,
+        summary: `Require ${pulses} correct pulses.`, check: 'Play the recorded browser checks.' }));
+    } }),
+    async ready() { return true; },
+    validate() {},
+    async draft(workspace, input) {
+      const [selected] = await readSelected(workspace, [input.paths], true);
+      return { question: input.question, files: [selected.file], model: 'godot-repair-fixture', digest: 'a'.repeat(64), proposeChange: true };
+    }
+  });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, browserQa, sourceReview });
   const key = 'fixture-for-godot-browser-build';
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles });
   t.after(async () => {
@@ -136,6 +159,24 @@ test('Godot Web missions respect approval and refuse changed export settings', a
     assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [0, 97, 115, 109, 1, 0, 0, 0]);
     assert.equal((await send(`${revisionRoute}/${revision.id}/publish`, {})).status, 409);
 
+    await t.test('native Godot stages the replacement and checks the exact baseline editor', async () => {
+      const [source] = await readSelected(workspace, ['tuning.json'], true);
+      const { data: { sourceChange: change } } = sourceChangeProposal(source, JSON.stringify({
+        before: '"pulses": 3', after: '"pulses": 4', summary: 'Require four correct pulses.', check: 'Run the original smoke test.'
+      }));
+      const { godotWeb: plan } = JSON.parse(completed.input);
+      const settings = { workspace, plan, scratchRoot, studioState: state, executable: nativeGodot, webBuilds };
+      const candidate = { change, baselineSource: build.provenance.sourceSha256 };
+      await assert.rejects(buildGodotWeb({ ...settings, candidate: { ...candidate, expectedVersion: '0.0.0' } }),
+        /installed Godot version differs/u);
+      const staged = await buildGodotWeb({ ...settings, candidate: { ...candidate, expectedVersion: build.provenance.version } });
+      assert.equal(staged.provenance.stagedChange.file.sha256, change.resultHash);
+      assert.equal(staged.provenance.smoke, 'res://smoke.gd');
+      assert.equal(staged.provenance.version, build.provenance.version);
+      assert.equal(await readFile(join(workspace, 'tuning.json'), 'utf8'), source.source);
+      assert.deepEqual(await readdir(scratchRoot), []);
+    });
+
     await t.test('Chrome plays the private WebAssembly build and boots the published release', { skip: !browserExecutable }, async () => {
       missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
       const keys = ['Tab', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Tab', 'Enter', 'Enter', 'Enter'];
@@ -169,6 +210,105 @@ test('Godot Web missions respect approval and refuse changed export settings', a
       } finally {
         await browser.close();
       }
+    });
+
+    await t.test('Godot Web repair reruns the original canvas playtest on private candidates', { skip: !browserExecutable }, async t => {
+      const scopeId = missions.saveScope(project, { workspace, mode: 'mission',
+        agentIds: [sourceSpecialist.id, godotSpecialist.id, browserQaSpecialist.id], actions: ['plan', 'build', 'test', 'improve'] });
+      const keys = ['Tab', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Tab', 'Enter', 'Enter', 'Enter', 'Enter'];
+      const plan = ['expect log | Weather Signal tuning: channel 7, 4 pulses.', 'expect log | Weather Signal station panel ready.',
+        'click #canvas | 8,8', ...keys.map(key => 'press #canvas | ' + key), 'expect log | Signal restored.'].join('\n');
+      const qaRoute = base + '/workbench/browser-qa';
+      const qa = await post(qaRoute, { profile: 'phone', revisionId: revision.id, plan });
+      const failedTest = await run(qa);
+      const baseline = store.browserQaJobs.get(project, failedTest.delivery_id);
+      assert.equal(baseline.outcome, 'failed');
+      assert.match(baseline.firstFailed.value, /4 pulses/u);
+      const finding = await post(`${qaRoute}/${baseline.id}/finding`, {});
+      const findingId = finding.split('/').at(-1);
+      const repairRoute = finding + '/browser-repair';
+      const repairFields = { file: 'tuning.json', question: 'The player should restore the relay in exactly four pulses. In tuning.json, change the pulses value from 3 to 4 and keep channel 7.',
+        attempts: '2', minutes: '15' };
+      const fields = { ...repairFields, scopeId, requestId: randomUUID() };
+      assert.equal((await send(repairRoute, { ...fields, file: 'smoke.gd' })).status, 400);
+      assert.equal((await send(repairRoute, { ...fields, file: 'gamebrain-godot.json' })).status, 400);
+      await writeFile(presetPath, original + '\n; changed preset recipe\n');
+      try { assert.equal((await send(repairRoute, fields)).status, 409); }
+      finally { await writeFile(presetPath, original); }
+
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: browserExecutable, chromiumSandbox: true });
+      let repair;
+      try {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const equals = cookie.indexOf('=');
+        await context.addCookies([{ name: cookie.slice(0, equals), value: cookie.slice(equals + 1), url: origin }]);
+        const page = await context.newPage();
+        await page.goto(origin + finding);
+        await page.getByText('Browser repair loop', { exact: true }).click();
+        await page.getByLabel('Browser source file').fill(repairFields.file);
+        await page.getByLabel('Repair objective').fill(repairFields.question);
+        await page.getByRole('button', { name: 'Draft browser repair' }).click();
+        await page.getByText('Baseline Godot version').waitFor();
+        repair = new URL(page.url()).pathname;
+        assert.equal(await worker.tick(), false);
+        await page.getByRole('button', { name: 'Approve mission and queue work' }).click();
+        await page.getByText('Status · ready', { exact: true }).waitFor();
+      } finally {
+        await browser.close();
+      }
+      const repairId = repair.split('/').at(-1);
+      const mission = () => missions.details(project, repairId);
+      const sourcePath = join(workspace, 'tuning.json');
+      const originalTuning = await readFile(sourcePath);
+      const releaseId = store.projectDetails(project).listing.release_id;
+      for (let index = 0; index < 6; index += 1) {
+        assert.equal(await worker.tick(), true);
+        await runner.stop();
+        time += 4000;
+        assert.equal(await worker.tick(), true);
+        const task = mission().tasks[index];
+        assert.equal(task.run_state, 'completed', task.answer);
+        if (mission().complete) break;
+      }
+      const result = mission();
+      assert.equal(result.browserRepair.status, 'Passed', JSON.stringify(result.tasks.map(task =>
+        [task.action, task.run_state, task.answer, task.last_error])));
+      assert.equal(await worker.tick(), false);
+      const report = store.browserQaJobs.get(project, result.tasks.at(-1).delivery_id);
+      assert.equal(report.outcome, 'passed');
+      assert.equal(report.passed, 14);
+      assert.deepEqual(report.steps, baseline.steps);
+      assert.equal(report.profile, baseline.profile);
+      assert.equal(report.finding_id, findingId);
+      const repaired = store.revisionWebBuild(project, report.revisionId).build;
+      assert.equal(repaired.provenance.version, build.provenance.version);
+      assert.equal(repaired.provenance.presetSha256, build.provenance.presetSha256);
+      assert.equal(repaired.provenance.smoke, 'res://smoke.gd');
+      assert.equal(repaired.provenance.stagedChange.file.path, 'tuning.json');
+      assert.equal(repaired.provenance.stagedChange.taskId, result.tasks.at(-3).id);
+      assert.deepEqual(await readFile(sourcePath), originalTuning);
+      assert.deepEqual(await readdir(scratchRoot), []);
+      assert.equal(store.projectDetails(project).listing.release_id, releaseId);
+      assert.equal((await send(`${revisionRoute}/${report.revisionId}/publish`, {})).status, 409);
+      if (!repairModel) {
+        assert.equal(result.tasks.length, 6);
+        assert.equal(result.tasks[2].browser_qa_outcome, 'failed');
+        const earlier = store.browserQaJobs.get(project, result.tasks[2].delivery_id);
+        assert.notEqual(report.revisionId, earlier.revisionId);
+      }
+      assert.ok(await post(`${repair}/tasks/${result.tasks.at(-3).id}/source-change`, {}));
+      await post(`${revisionRoute}/${report.revisionId}/review`, { reviewer: 'Owner', decision: 'accepted', evidence: 'All fourteen recorded checks passed.' });
+      await post(`${revisionRoute}/${report.revisionId}/publish`, {});
+      const publishedId = store.projectDetails(project).listing.release_id;
+      assert.notEqual(publishedId, releaseId);
+      assert.equal(store.release(publishedId).revision_id, report.revisionId);
+      assert.equal(store.release(releaseId).revision_id, baseline.revisionId);
+      const pack = await send(`/play-assets/${publishedId}/index.pck`, undefined, false);
+      assert.equal(pack.status, 200);
+      const digest = createHash('sha256').update(Buffer.from(await pack.arrayBuffer())).digest('hex');
+      assert.equal(digest, repaired.files.find(asset => asset.path === 'index.pck').sha256);
+      t.diagnostic(`${repairModel ?? 'Fixture source specialist'} repaired a Godot ${repaired.provenance.version} game. Chrome passed ${report.passed} of ${report.total} checks.`);
     });
   });
 });
