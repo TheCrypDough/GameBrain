@@ -12,7 +12,7 @@ import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
-import { createWorkbenchStore, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
+import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
@@ -183,6 +183,13 @@ const webDownloadSchema = `
   PRAGMA user_version = 37;
 `;
 
+export const feedbackKinds = { general: 'General note', friction: 'Problem or friction', positive: 'What worked well', suggestion: 'Suggestion' };
+export const feedbackLimits = { note: 1600, steps: 800, expected: findingLimits.expected };
+
+function optionalFeedback(value, label, max) {
+  return value === undefined || (typeof value === 'string' && !value.trim()) ? '' : required(value, label, max);
+}
+
 export const briefLimit = 1800;
 const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -207,7 +214,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 37) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 38) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -245,6 +252,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 34) db.exec(comparisonSchema);
       if (version <= 35) db.exec(gameplayFootageSchema);
       if (version <= 36) db.exec(webDownloadSchema);
+      if (version <= 37) db.exec(feedbackDetailSchema);
     });
   } catch (error) {
     db.close();
@@ -519,8 +527,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
         feedback: db.prepare(`
-          SELECT f.note, f.created_at, v.label FROM feedback f
+          SELECT f.id, f.note, f.created_at, v.label, COALESCE(d.kind, 'general') AS kind,
+            COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id FROM feedback f
           JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id
+          LEFT JOIN feedback_detail d ON d.feedback_id = f.id
           WHERE r.project_id = ? ORDER BY f.created_at DESC, f.rowid DESC
         `).all(id)
       };
@@ -677,11 +687,20 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all(filter, filter, creator, creator, search, search, sort);
     },
     release,
-    addFeedback(releaseId, note) {
+    addFeedback(releaseId, feedback) {
+      const fields = typeof feedback === 'string' ? { note: feedback } : feedback ?? {};
       write(() => {
         release(releaseId);
+        const id = randomUUID();
+        const kind = choice(fields.kind ?? 'general', feedbackKinds, 'feedback type');
+        const steps = optionalFeedback(fields.steps, 'Steps or location', feedbackLimits.steps);
+        const expected = optionalFeedback(fields.expected, 'Expected outcome', feedbackLimits.expected);
         db.prepare('INSERT INTO feedback VALUES (?, ?, ?, ?)')
-          .run(randomUUID(), releaseId, required(note, 'Feedback', 1600), now());
+          .run(id, releaseId, required(fields.note, 'Feedback', feedbackLimits.note), now());
+        if (kind !== 'general' || steps || expected) {
+          db.prepare('INSERT INTO feedback_detail (feedback_id, kind, steps, expected) VALUES (?, ?, ?, ?)')
+            .run(id, kind, steps, expected);
+        }
       });
     }
   };

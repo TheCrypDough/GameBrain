@@ -50,6 +50,7 @@ test('Godot job receipts survive migration and stale jobs stay interrupted', asy
         answer, output_directory, manifest_hash, created_at FROM local_job WHERE provider = 'godot';
       ALTER TABLE revision_preview DROP COLUMN hosted;
       ALTER TABLE revision DROP COLUMN web_download;
+      DROP TABLE feedback_detail;
       DROP TABLE release_marketing_media;
       DROP TABLE release_activity_seen;
       DROP TABLE release_activity_daily;

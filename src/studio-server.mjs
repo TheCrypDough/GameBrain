@@ -99,6 +99,7 @@ const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid}
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest))?)?$`);
+const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
@@ -483,8 +484,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, (campaign ? `${back}?campaign=${campaign}` : back) + '#report');
         }
         if (method === 'POST' && operation === 'feedback') {
-          const { note, campaign } = await formData(request);
-          store.addFeedback(id, note);
+          const { campaign, ...feedback } = await formData(request);
+          store.addFeedback(id, feedback);
           const source = store.audience.campaign(id, campaign);
           return redirect(response, `${back}?${new URLSearchParams({ feedback: 'sent', ...(source && { campaign: source }) })}`);
         }
@@ -829,6 +830,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const review = await runner.draftSourceReview(workspace, input);
           const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId);
           return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+        }
+        const feedbackFinding = path.match(feedbackFindingRoute);
+        if (method === 'POST' && feedbackFinding) {
+          const [, projectId, feedbackId] = feedbackFinding;
+          const base = `/studio/projects/${projectId}`;
+          back = `${base}#feedback-${feedbackId}`;
+          const finding = store.workbench.addFeedbackFinding(projectId, feedbackId, await formData(request));
+          return redirect(response, `${base}/workbench/${finding}`);
         }
         if (workbenchTarget) {
           const [, projectId, id, action] = workbenchTarget;

@@ -167,9 +167,17 @@ async function setup(t, native) {
   }
 
   async function exerciseBrowserQa(baseline) {
-    const finding = randomUUID();
-    store.workbench.add(project, baseline, { id: finding, title: 'Verify channel controls', observed: 'Channel 3 loses a pulse.',
-      expected: 'Channel 7 can restore the signal.' }, null);
+    store.review(project, baseline, { reviewer: 'Fixture creator', decision: 'accepted', evidence: 'Checked the initial playable build.' });
+    await post(`${base}/revisions/${baseline}/publish`, {});
+    const initialRelease = store.projectDetails(project).listing.release_id;
+    const feedback = { kind: 'friction', note: 'A pulse is lost when starting on the wrong channel.',
+      steps: 'Open the release, then send a pulse on channel 3.', expected: 'Channel 7 can restore the signal.' };
+    assert.equal((await send(`/releases/${initialRelease}/feedback`, feedback, true)).status, 303);
+    const [reportFromPlayer] = store.projectDetails(project).feedback;
+    const savedFinding = await post(`${base}/feedback/${reportFromPlayer.id}/finding`,
+      { title: 'Verify channel controls', observed: `${feedback.note} ${feedback.steps}`, expected: feedback.expected });
+    const finding = savedFinding.split('/').at(-1);
+    assert.equal(store.workbench.finding(project, finding).revision_id, baseline);
     await post(`${base}/revisions`, { ...fieldsForRevision, label: 'Later browser revision' });
     const [later] = store.projectDetails(project).revisions;
     store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
@@ -371,6 +379,14 @@ async function setup(t, native) {
     assert.equal(store.workbench.list(project, '', 1).rows.find(row => row.id === regressionId).last_result, 'browser-passed');
     assert.equal(store.browserQaJobs.get(project, failed.id).outcome, 'failed');
     assert.equal((await send(base + '/revisions/' + fixed.id + '/publish', {})).status, 409);
+    store.review(project, fixed.id, { reviewer: 'Fixture creator', decision: 'accepted', evidence: 'Checked the passing five-step replay.' });
+    await post(`${base}/revisions/${fixed.id}/publish`, {});
+    const updated = store.projectDetails(project);
+    assert.notEqual(updated.listing.release_id, initialRelease);
+    assert.equal(store.release(updated.listing.release_id).revision_id, fixed.id);
+    assert.equal(updated.feedback[0].finding_id, finding);
+    assert.equal(store.workbench.finding(project, finding).revision_id, baseline);
+    assert.equal((await send(`/releases/${initialRelease}`, undefined, true)).status, 200);
     const reopened = openStudio(join(studioState, 'studio.sqlite'));
     try {
       const saved = reopened.workbench.details(project, regressionId);
@@ -379,7 +395,7 @@ async function setup(t, native) {
     } finally {
       reopened.close();
     }
-    t.diagnostic('A failed report became a finding, and the original five-step replay passed on a staged candidate and a separately built revision.');
+    t.diagnostic('Published feedback led to QA on a later revision. The staged candidate and the replacement release passed the original five-step replay.');
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);

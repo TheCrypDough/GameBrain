@@ -98,4 +98,59 @@ test('stores a verified private finding on the observed revision and tracks its 
   for (const path of [`/releases/${release}`, `/releases/${release}/export`]) {
     assert.doesNotMatch(await (await send(path, { auth: false })).text(), /Signal button lacks feedback|workbench|screenshot\.png/u);
   }
+
+  await t.test('audience feedback can become a private finding on an older release', async () => {
+    const accepted = { reviewer: 'Fixture reviewer', decision: 'accepted', evidence: 'Checked the candidate.' };
+    store.review(first, later, accepted);
+    const currentRelease = store.publish(first, later);
+    const releasePath = `/releases/${release}`;
+    const visitor = { kind: 'friction', note: 'The dial reads <off> after I turn it.',
+      steps: 'Select channel 7 and press Pulse twice.', expected: 'The dial should show channel 7.' };
+    await post(`${releasePath}/feedback`, { auth: false, fields: visitor });
+    await post(`${releasePath}/feedback`, { auth: false, fields: { note: 'An older plain note.' } });
+    assert.equal((await send(`${releasePath}/feedback`, { auth: false, fields: { ...visitor, kind: 'unknown' } })).status, 400);
+    const [legacy, report] = store.projectDetails(first).feedback;
+    assert.equal(legacy.kind, 'general');
+    assert.equal(report.kind, 'friction');
+    assert.equal(report.steps, visitor.steps);
+    assert.equal(report.expected, visitor.expected);
+    assert.equal(report.label, 'Observed');
+
+    const ownerPage = await (await send(project)).text();
+    assert.match(ownerPage, /Observed · Problem or friction[\s\S]*The dial reads &lt;off&gt;[\s\S]*Select channel 7/u);
+    for (const publicPath of [releasePath, `${releasePath}/export`, `/releases/${currentRelease}`]) {
+      assert.doesNotMatch(await (await send(publicPath, { auth: false })).text(), /The dial reads|An older plain note|press Pulse twice/u);
+    }
+    const promote = `${project}/feedback/${report.id}/finding`;
+    const summary = { title: 'Channel dial stuck',
+      observed: `${visitor.note}\n${visitor.steps}`, expected: visitor.expected };
+    assert.equal((await send(promote, { auth: false, fields: summary })).status, 401);
+    assert.equal((await send(`/studio/projects/${second}/feedback/${report.id}/finding`, { fields: summary })).status, 404);
+    const findingPath = await post(promote, { fields: summary });
+    assert.equal(await post(promote, { fields: summary }), findingPath);
+    const findingId = findingPath.split('/').at(-1);
+    const saved = store.workbench.finding(first, findingId);
+    assert.equal(saved.revision_id, observedRevision);
+    assert.equal(saved.feedback_id, report.id);
+    assert.equal(store.projectDetails(first).feedback.find(item => item.id === report.id).finding_id, findingId);
+    assert.match(await (await send(findingPath)).text(), new RegExp(`#feedback-${report.id}"[^>]*>Original audience feedback`, 'u'));
+    assert.deepEqual(store.workbench.list(first, observedRevision, 1).rows.filter(item => item.title === summary.title)
+      .map(item => item.id), [findingId]);
+
+    const followUp = await post(`${findingPath}/mission`, { fields: request });
+    const followUpMission = store.missions.details(first, followUp.split('/').at(-1));
+    assert.equal(followUpMission.state, 'draft');
+    assert.equal(followUpMission.workbenchFinding.finding_id, findingId);
+    assert.ok(followUpMission.tasks[0].instructions.includes(observedRevision));
+    assert.match(followUpMission.tasks[0].instructions, /Verify the reported behavior[\s\S]*Select channel 7/u);
+    await post(`${findingPath}/retest`, { fields: { revisionId: later, result: 'passed', notes: 'The dial displays 7.' } });
+    assert.match(await (await send(findingPath)).text(), /The dial displays 7/u);
+    assert.equal(store.projectDetails(first).listing.release_id, currentRelease);
+
+    store.withdraw(first, currentRelease);
+    const legacyPath = `${project}/feedback/${legacy.id}/finding`;
+    assert.equal((await send(legacyPath, { fields: { ...summary, expected: '' } })).status, 400);
+    const legacyFinding = await post(legacyPath, { fields: { ...summary, observed: legacy.note } });
+    assert.match(await (await send(legacyFinding)).text(), /An older plain note/u);
+  });
 });
