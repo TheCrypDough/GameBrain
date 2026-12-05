@@ -43,6 +43,6 @@ export async function dispatchTask({ project, mission, taskId }, runner) {
   ].join('\n');
 
   const delivery = await runner.queue({ agentId: task.agentId, text, requestId, taskId, workspace: project.workspace, action: task.action,
-    context: { goal: mission.goal, instructions: task.instructions, previousReport: task.priorAnswer } });
+    input: task.input, context: { goal: mission.goal, instructions: task.instructions, previousReport: task.priorAnswer } });
   return { ...delivery, agentId: task.agentId, requestId };
 }

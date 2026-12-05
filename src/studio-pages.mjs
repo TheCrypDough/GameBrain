@@ -425,7 +425,15 @@ const runLabels = {
   'needs-evidence': 'Handoff report missing', 'closed-unconfirmed': 'Unconfirmed delivery closed'
 };
 
+function tuningChanges({ file, before, after }) {
+  return `<div class="review"><h4>Exact tuning changes</h4><p><code>${e(file)}</code></p>
+    <ul>${Object.keys(after).filter(name => before[name] !== after[name]).map(name =>
+      `<li>${e(name)} · ${e(before[name])} → ${e(after[name])}</li>`).join('')}</ul></div>`;
+}
+
 function taskCard(task, mission, path) {
+  const edit = task.input ? JSON.parse(task.input) : null;
+  const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
@@ -435,6 +443,9 @@ function taskCard(task, mission, path) {
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.local_model ? `<p class="muted">Local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+    ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
+      <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
+    ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">

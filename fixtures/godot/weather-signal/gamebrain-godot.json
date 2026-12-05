@@ -1,4 +1,11 @@
 {
   "smokeScript": "smoke.gd",
-  "startupMarker": "Weather Signal station panel ready."
+  "startupMarker": "Weather Signal station panel ready.",
+  "tuning": {
+    "file": "tuning.json",
+    "fields": {
+      "channel": { "description": "Frequency that restores the station", "choices": [3, 5, 7, 9] },
+      "pulses": { "description": "Correct consecutive pulses required to restore the station", "min": 2, "max": 6 }
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
+import { godotSpecialist } from './godot-runner.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const missionSchema = `
@@ -65,8 +66,8 @@ function workspaceKey(path) {
   return normalized.replace(/\/+$/u, '') + '/';
 }
 const reviewKey = (missionId, scopeId, steps) => createHash('sha256').update(JSON.stringify([
-  missionId, scopeId, steps.map(({ id, position, specialist, agent_id, action, instructions }) =>
-    [id, position, specialist, agent_id, action, instructions])
+  missionId, scopeId, steps.map(({ id, position, specialist, agent_id, action, instructions, input }) =>
+    [id, position, specialist, agent_id, action, instructions, input])
 ])).digest('hex');
 const findTask = job => `
   SELECT '${job}' AS job, t.*, m.project_id, m.goal, m.state AS mission_state, m.scope_id, m.approved_by, s.workspace, s.mode, s.agents, s.actions
@@ -88,7 +89,8 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
   function tasks(missionId) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
-        json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest
+        json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
+        json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
       WHERE t.mission_id = ? ORDER BY t.position
@@ -103,6 +105,23 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
     const active = scope(row.project_id);
     if (!active || active.id !== row.scope_id) throw new StudioError('This mission’s scope changed. Review it as a new draft before dispatching more work.', 409);
     return active;
+  }
+
+  function create(projectId, input) {
+    requireProject(projectId);
+    const brief = input.briefId ? projectBrief(projectId, input.briefId) : null;
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO mission (id, project_id, title, goal, state, created_at, brief_id) VALUES (?, ?, ?, ?, 'draft', ?, ?)
+    `).run(id, projectId, required(input.title, 'Mission title', 120), required(input.goal, 'Goal and acceptance criteria', 1800), now(), brief?.id ?? null);
+    return id;
+  }
+
+  function insertTask(missionId, position, input, metadata = null) {
+    db.prepare(`INSERT INTO mission_task (id, mission_id, position, specialist, agent_id, action, instructions, input)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), missionId, position, required(input.specialist, 'Specialist role', 80), input.agentId, input.action,
+        required(input.instructions, 'Task instructions', 2800), metadata && JSON.stringify(metadata));
   }
 
   return {
@@ -131,14 +150,22 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
         return id;
       });
     },
-    create(projectId, input) {
-      requireProject(projectId);
-      const brief = input.briefId ? projectBrief(projectId, input.briefId) : null;
-      const id = randomUUID();
-      db.prepare(`
-        INSERT INTO mission (id, project_id, title, goal, state, created_at, brief_id) VALUES (?, ?, ?, ?, 'draft', ?, ?)
-      `).run(id, projectId, required(input.title, 'Mission title', 120), required(input.goal, 'Goal and acceptance criteria', 1800), now(), brief?.id ?? null);
-      return id;
+    create,
+    draftTuning(projectId, missionId, taskId) {
+      return write(() => {
+        mission(projectId, missionId);
+        const source = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.tuning_proposal);
+        if (!source) throw new StudioError('Choose a completed Godot tuning proposal from this project.', 404);
+        const current = scope(projectId);
+        if (!current || current.workspace !== source.proposal_workspace || !current.agents.includes(godotSpecialist.id) || !current.actions.includes('improve')) {
+          throw new StudioError('Allow Improve for the local Godot worker in the proposal’s workspace before drafting the edit.', 409);
+        }
+        const tuning = JSON.parse(source.tuning_proposal);
+        const draft = create(projectId, { title: 'Apply Godot gameplay tuning', goal: 'Apply the reviewed tuning values and pass the project’s smoke test.' });
+        insertTask(draft, 1, { specialist: godotSpecialist.name, agentId: godotSpecialist.id, action: 'improve', instructions: source.answer },
+          { tuning, sourceMission: missionId, sourceTask: taskId, workspace: current.workspace });
+        return draft;
+      });
     },
     list(projectId) {
       return db.prepare(`
@@ -167,8 +194,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
           'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
         ).get(missionId);
         if (count >= 32) throw new StudioError('This mission already has 32 tasks.');
-        db.prepare('INSERT INTO mission_task VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), missionId, position + 1,
-          required(input.specialist, 'Specialist role', 80), agent, input.action, required(input.instructions, 'Task instructions', 2800));
+        insertTask(missionId, position + 1, { ...input, agentId: agent });
       });
     },
     removeTask(projectId, missionId, taskId) {
@@ -191,6 +217,9 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
         }
         if (!steps.length || steps.some(task => !current.agents.includes(task.agent_id) || !current.actions.includes(task.action))) {
           throw new StudioError('Add tasks whose agents and actions are all allowed by the current project scope.', 409);
+        }
+        if (steps.some(task => task.input && JSON.parse(task.input).workspace !== current.workspace)) {
+          throw new StudioError('The reviewed tuning proposal belongs to a different workspace.', 409);
         }
         db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
           .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);
@@ -296,7 +325,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
-            instructions: claim.instructions, priorAnswer: prior?.answer?.slice(0, 1500) }] },
+            instructions: claim.instructions, priorAnswer: prior?.answer?.slice(0, 1500), input: claim.input ? JSON.parse(claim.input) : undefined }] },
         taskId: claim.id
       };
     },

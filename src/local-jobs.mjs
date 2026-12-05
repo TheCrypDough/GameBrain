@@ -24,6 +24,12 @@ export const localJobSchema = `
   PRAGMA user_version = 9;
 `;
 
+export const localResultSchema = `
+  ALTER TABLE local_job ADD COLUMN result TEXT CHECK (result IS NULL OR json_valid(result));
+  ALTER TABLE mission_task ADD COLUMN input TEXT CHECK (input IS NULL OR json_valid(input));
+  PRAGMA user_version = 10;
+`;
+
 const lease = 120_000;
 
 export function createLocalJobStore(db, write, provider) {
@@ -68,11 +74,11 @@ export function createLocalJobStore(db, write, provider) {
       db.prepare(`UPDATE local_job SET lease_until = ? WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?`)
         .run(at + lease, id, provider, token, at);
     },
-    finish(id, token, { status, answer, outputDirectory = null, manifestHash = null }, at) {
+    finish(id, token, { status, answer, outputDirectory = null, manifestHash = null, data = null }, at) {
       db.prepare(`
-        UPDATE local_job SET status = ?, answer = ?, output_directory = ?, manifest_hash = ?, token = NULL, lease_until = 0
+        UPDATE local_job SET status = ?, answer = ?, output_directory = ?, manifest_hash = ?, result = ?, token = NULL, lease_until = 0
         WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?
-      `).run(status, answer, outputDirectory, manifestHash, id, provider, token, at);
+      `).run(status, answer, outputDirectory, manifestHash, data && JSON.stringify(data), id, provider, token, at);
     }
   };
 }
