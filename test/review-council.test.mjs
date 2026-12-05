@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -18,10 +19,12 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const sourceDirectory = join(workspace, 'exports');
   const storageDirectory = join(workspace, 'stored');
   await mkdir(sourceDirectory);
-  const html = '<!doctype html><title>Tide Gate</title><h1>Check the gate.</h1>';
+  const html = '<!doctype html><title>Tide Gate</title><h1>Check the gate.</h1>' +
+    '<button onclick="this.textContent=\'Clue discovered\'">Inspect</button>';
   await writeFile(join(sourceDirectory, 'index.html'), html);
   const webBuilds = createWebBuilds({ sourceDirectory, storageDirectory });
-  const store = openStudio(':memory:');
+  const database = join(workspace, 'studio.sqlite');
+  const store = openStudio(database);
   const model = 'council-fixture:7b';
   const chats = [];
   const qa = 'qa-scope-agent';
@@ -86,7 +89,8 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const project = store.createProject(fields);
   const other = store.createProject(fields);
   const base = `/studio/projects/${project}`;
-  const old = store.addRevision(project, { label: 'v0.1', destination: 'browser', url: 'https://example.test/game', notes: 'Earlier build.' });
+  const old = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html.replace('Clue discovered', 'Gate is shut')) }],
+    build => store.addRevision(project, { label: 'v0.1', destination: 'browser', notes: 'Earlier build.' }, null, null, build));
   store.review(project, old, { reviewer: 'Creator', evidence: 'Confirmed the opening.', decision: 'accepted' });
   const earlier = store.publish(project, old);
   store.addFeedback(earlier, 'Audience note for the earlier revision only.');
@@ -95,6 +99,70 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const revision = `${base}/revisions/${current}`;
   const councilPath = `${revision}/council`;
   const observations = 'A first-time player reached the gate without seeing the opening clue.';
+  const otherRevision = store.addRevision(other, { label: 'v0.1', destination: 'external',
+    url: 'https://example.test/other', notes: 'Unrelated project.' });
+  const compareIndex = base + '/comparisons';
+  const criterion = 'Show an opening clue when the player inspects the gate.';
+  const compareFields = { id: randomUUID(), baseline: old, candidate: current, criterion };
+  assert.equal((await send(compareIndex, { ...compareFields, candidate: old })).status, 400);
+  assert.equal((await send(compareIndex, { ...compareFields, candidate: otherRevision })).status, 404);
+  const creatorReview = { verdict: 'candidate', observations: 'Only the candidate revealed the clue on inspection.' };
+  let comparisonPath;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+      page.setDefaultTimeout(8000);
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + base);
+      await page.getByRole('link', { name: 'Compare revisions', exact: true }).click();
+      await page.getByLabel('Baseline').selectOption(old);
+      await page.getByLabel('Candidate').selectOption(current);
+      await page.getByLabel('What should both revisions do well?').fill(criterion);
+      await page.getByRole('button', { name: 'Open comparison' }).click();
+      await page.waitForURL(url => url.pathname.startsWith(compareIndex + '/'));
+      comparisonPath = new URL(page.url()).pathname;
+      const frames = page.locator('iframe');
+      assert.equal(await frames.count(), 2);
+      const [left, right] = await Promise.all([frames.first().boundingBox(), frames.last().boundingBox()]);
+      assert.ok(left.x + left.width < right.x);
+      await page.frameLocator('iframe').first().getByRole('button', { name: 'Inspect' }).click();
+      await page.frameLocator('iframe').first().getByText('Gate is shut', { exact: true }).waitFor();
+      await page.frameLocator('iframe').last().getByRole('button', { name: 'Inspect' }).click();
+      await page.frameLocator('iframe').last().getByText('Clue discovered', { exact: true }).waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const [top, bottom] = await Promise.all([frames.first().boundingBox(), frames.last().boundingBox()]);
+      assert.ok(top.y + top.height < bottom.y);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByLabel('Verdict').selectOption(creatorReview.verdict);
+      await page.getByLabel('What did you observe?').fill(creatorReview.observations);
+      await page.getByRole('button', { name: 'Record verdict' }).click();
+      await page.getByText(creatorReview.observations, { exact: true }).waitFor();
+    } finally {
+      await browser.close();
+    }
+  } else {
+    comparisonPath = await post(compareIndex, compareFields);
+    assert.equal(await post(compareIndex, compareFields), comparisonPath);
+    await post(comparisonPath, creatorReview);
+  }
+  const comparisonId = comparisonPath.split('/').at(-1);
+  assert.equal((await fetch(origin + comparisonPath, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(`/studio/projects/${other}/comparisons/${comparisonId}`)).status, 404);
+  assert.equal((await send(comparisonPath, { ...creatorReview, verdict: 'baseline' })).status, 409);
+  assert.equal(await post(comparisonPath, creatorReview), comparisonPath);
+  const reopened = openStudio(database);
+  try {
+    const saved = reopened.comparisons.get(project, comparisonId);
+    assert.equal(saved.baseline_id, old);
+    assert.equal(saved.candidate_id, current);
+    assert.equal(saved.observations, creatorReview.observations);
+    assert.deepEqual(reopened.comparisons.forCouncil(other, otherRevision), []);
+  } finally {
+    reopened.close();
+  }
+  assert.match(await (await send(councilPath)).text(), /Creator comparisons included in the next review/u);
   const { missions } = store;
   const scope = { mode: 'mission', workspace, agentIds: [councilSpecialist.id, qa, producer], actions: ['plan', 'test'] };
   assert.equal((await send(councilPath, { observations })).status, 409);
@@ -125,6 +193,9 @@ test('two blind readings assess one checked version and produce an unauthorized 
   assert.deepEqual(payloads[0], payloads[1]);
   assert.equal(payloads[0].evidence.revision.id, current);
   assert.equal(payloads[0].evidence.observations, observations);
+  assert.deepEqual(payloads[0].evidence.creatorComparisons, [{
+    id: comparisonId, baseline: { id: old, label: 'v0.1' }, candidate: { id: current, label: 'v0.2' }, criterion, ...creatorReview
+  }]);
   assert.equal(payloads[0].judges, undefined);
   assert.deepEqual(payloads[2].audienceNotes, []);
   assert.match(payloads[2].judges[0].report, /Judge 1/u);
@@ -148,6 +219,12 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const followupMission = missions.details(project, followup);
   assert.equal(followupMission.state, 'ready');
   assert.deepEqual(JSON.parse(followupMission.tasks[2].input).council.audienceNotes, ['Audience note on the selected v0.2.']);
+  const external = store.addRevision(project, { label: 'External proof', notes: 'Package outside Studio.', destination: 'external',
+    url: 'https://example.test/checked', missionId });
+  const nextComparison = await post(compareIndex, { ...compareFields, id: randomUUID(), candidate: external });
+  const withModel = await (await send(nextComparison)).text();
+  assert.match(withModel, /Open destination[\s\S]*Recorded mission models[\s\S]*council-fixture:7b/u);
+  assert.equal((withModel.match(/<iframe /gu) ?? []).length, 1);
 });
 
 test('a judge cannot rate a criterion with an unavailable basis', () => {

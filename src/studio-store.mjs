@@ -24,6 +24,7 @@ import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs
 import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
+import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -199,7 +200,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 34) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 35) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -234,6 +235,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 31) db.exec(applePublicationSchema);
       if (version <= 32) db.exec(steamInstallSchema);
       if (version <= 33) db.exec(playPublicationSchema);
+      if (version <= 34) db.exec(comparisonSchema);
     });
   } catch (error) {
     db.close();
@@ -295,6 +297,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   }
 
   const browserQa = createBrowserQaStore(db);
+  const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
   const library = createLibraryStore(db, write, project);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library);
@@ -334,6 +337,21 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
+    comparisons,
+    comparisonRevisions(projectId) {
+      return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
+    },
+    comparisonVariant(projectId, revisionId) {
+      const saved = revision(projectId, revisionId);
+      const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
+      const mission = saved.mission_id ? missions.details(projectId, saved.mission_id) : null;
+      const models = mission?.tasks.filter(task => task.run_state === 'completed' && task.local_model && task.model_digest)
+        .map(({ specialist, model_provider, local_model, model_digest }) =>
+          ({ specialist, provider: model_provider, name: local_model, digest: model_digest })) ?? [];
+      return { id: saved.id, label: saved.label, notes: saved.notes, url: saved.url,
+        mission: mission && { id: mission.id, title: mission.title }, models, media,
+        captions: captions(revisionId), build: webBuild(revisionId), nativeBuild: JSON.parse(saved.build_evidence) };
+    },
     councilSource(projectId, revisionId) {
       const saved = revision(projectId, revisionId);
       const version = { id: saved.id, label: saved.label, media: project(projectId).media };
@@ -345,7 +363,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
       return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
         editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
-        audienceNotes, findings: workbench.recentForCouncil(revisionId) };
+        audienceNotes, findings: workbench.recentForCouncil(revisionId), comparisons: comparisons.forCouncil(projectId, revisionId) };
     },
     revisionWebBuild(projectId, revisionId, { optional = false } = {}) {
       const { label } = revision(projectId, revisionId);

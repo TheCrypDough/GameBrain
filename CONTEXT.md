@@ -84,6 +84,10 @@ A project mode in which ready missions can run automatically under a scope a cre
 
 A specific state of a project's creative output that can be tested or reviewed.
 
+### Revision comparison
+
+A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.
+
 ### Build
 
 A specific playable or testable version of a project.

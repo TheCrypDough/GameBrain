@@ -22,6 +22,8 @@ import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
+import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
@@ -539,6 +541,77 @@ function revisionStatus(revision) {
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
 
+export function comparisonIndex(project, revisions, history) {
+  const base = projectPath(project.id);
+  const path = base + '/comparisons';
+  const versionOptions = options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])));
+  return layout('Compare revisions', `
+    <div class="hero"><a class="back" href="${base}#revisions">← ${e(project.title)}</a><h1>Compare revisions</h1></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>New comparison</h2>
+      ${revisions.length >= 2 ? `<form method="post" action="${path}">
+        <input type="hidden" name="id" value="${randomUUID()}">
+        <label>Baseline<select name="baseline" required><option value="">Choose a revision</option>${versionOptions}</select></label>
+        <label>Candidate<select name="candidate" required><option value="">Choose a revision</option>${versionOptions}</select></label>
+        ${area('criterion', 'What should both revisions do well?', comparisonLimits.criterion)}
+        <button class="action">Open comparison</button></form>` : `<p><a href="${base}#revisions">Save two revisions</a> to compare them.</p>`}
+    </section><section class="panel"><h2>Saved comparisons</h2>
+      ${history.rows.length ? `<ul class="index">${history.rows.map(saved => `<li>
+        <a href="${path}/${e(saved.id)}">${e(saved.baseline_label)} and ${e(saved.candidate_label)}</a>
+        <p class="prose">${e(saved.criterion)}</p><p class="muted">${e(comparisonVerdicts[saved.verdict] ?? 'Awaiting verdict')}</p></li>`).join('')}</ul>`
+        : '<p class="muted">No comparisons on this page.</p>'}
+      ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Comparison history pages">
+        ${history.page > 1 ? `<a href="${path}?page=${history.page - 1}">Newer comparisons</a>` : ''}
+        ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older comparisons</a>` : ''}</nav>` : ''}
+    </section></div>`, 'studio');
+}
+
+function comparisonVariant(base, variant, role) {
+  const revision = `${base}/revisions/${e(variant.id)}`;
+  return `<section class="panel comparison-version">
+    <h2>${role} <span class="muted">· ${e(variant.label)}</span></h2>
+    ${variant.src ? `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
+      sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`
+      : variant.videoAvailable ? `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
+        <source src="${revision}/preview/media" type="${e(variant.media.type)}">
+        ${captionTrack(variant.captions, revision + '/preview/captions')}
+      </video>` : ''}
+    <div class="row">
+      ${variant.src ? `<a class="quiet" href="${revision}/play">Open player</a>` : ''}
+      ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
+      ${variant.url ? `<a class="quiet" href="${e(variant.url)}" target="_blank" rel="noreferrer">Open destination ↗</a>` : ''}
+      <a class="quiet" href="${base}#revision-${e(variant.id)}">Revision evidence</a>
+    </div>
+    <p class="prose">${e(variant.notes)}</p>
+    ${variant.build ? `<p class="muted">Web manifest SHA-256 <code class="preview-hash">${webBuildFingerprint(variant.build)}</code></p>` : ''}
+    ${variant.media ? `<p class="muted">Preview SHA-256 <code class="preview-hash">${e(variant.media.sha256)}</code></p>` : ''}
+    ${variant.nativeBuild ? `<p class="muted">${e([variant.nativeBuild.engine, variant.nativeBuild.version, variant.nativeBuild.platform]
+      .filter(Boolean).join(' · '))}</p>` : ''}
+    ${variant.mission ? `<p><a href="${base}/missions/${e(variant.mission.id)}">${e(variant.mission.title)}</a></p>` : ''}
+    ${variant.models.length ? `<details><summary>Recorded mission models</summary><ul class="artifact-list">
+      ${variant.models.map(model => `<li>${e(model.specialist)} · ${e(model.provider)} ${e(model.name)}<br>
+        <code>${e(model.digest)}</code></li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+export function comparisonPage(project, saved, [baseline, candidate]) {
+  const base = projectPath(project.id);
+  const path = `${base}/comparisons/${e(saved.id)}`;
+  return layout('Revision comparison', `
+    <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
+      <p>${e(project.title)}</p></div>
+    <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
+    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline')}${comparisonVariant(base, candidate, 'Candidate')}</div>
+    <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
+      ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p><p class="prose">${e(saved.observations)}</p>
+        <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
+        <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
+        : `<form method="post" action="${path}">
+          <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(comparisonVerdicts)}</select></label>
+          ${area('observations', 'What did you observe?', comparisonLimits.observations)}
+          <button class="action">Record verdict</button></form>`}
+    </section>`, 'studio');
+}
+
 function browserAssetEvidence(assets) {
   return `<ul class="artifact-list">${assets.map(asset => `<li><code>${e(asset.path)}</code> ·
     <a href="${assetPath(asset.asset_id)}#version-${e(asset.version_id)}">${e(asset.title)} · ${e(asset.label)}</a>
@@ -598,6 +671,8 @@ export function councilPage(project, source, runs, scope) {
     ${build ? `<a class="quiet" href="${revision}/play">Play this build</a>` : ''}</div></div>
     <div class="detail-grid"><section class="panel"><h2>Council of Judges</h2>
       <p>Two judges read the same evidence independently. The Improvement Council compares their findings and proposes a retest. Acceptance remains a separate creator decision.</p>
+      ${source.comparisons?.length ? `<p>Creator comparisons included in the next review</p>
+        ${creatorComparisons(source.comparisons, base)}` : ''}
       ${canConveneCouncil(scope) ? `<form class="review" method="post" action="${revision}/council">
         ${area('observations', 'Playtest or screening observations', councilNotesLimit)}
         <p class="muted">Include what you saw, how to reproduce it and what you could verify.</p>
@@ -909,7 +984,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <a href="/studio/library">Browse Library</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
-    <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
+    <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
+      ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
@@ -1780,11 +1856,19 @@ function councilRatings(ratings) {
         <p class="prose">${e(rating.observation)}</p></dd>`).join('')}</dl></div>`;
 }
 
-function councilEvidence(packet) {
+function creatorComparisons(comparisons, base) {
+  return `<ul class="index">${comparisons.map(comparison => `<li>
+    <a href="${base}/comparisons/${e(comparison.id)}">${e(comparison.baseline.label)} and ${e(comparison.candidate.label)}</a>
+    <p class="muted">${e(comparisonVerdicts[comparison.verdict])}</p>
+    <p class="prose">${e(comparison.observations)}</p></li>`).join('')}</ul>`;
+}
+
+function councilEvidence(packet, base) {
   return `<details class="review"><summary>Saved evidence for revision ${e(packet.revision.label)}</summary>
     <p class="prose">${e(packet.observations)}</p>
     <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
+    ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
     ${packet.qa?.browser?.length ? `<ul>${packet.qa.browser.map(check => `<li>Browser QA ${e(check.outcome)} · ${check.passed} of ${check.total} steps</li>`).join('')}</ul>` : ''}</details>`;
 }
 
@@ -1944,7 +2028,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
       ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
-      ${evidence ? councilEvidence(evidence) : ''}
+      ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
