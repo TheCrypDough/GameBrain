@@ -1,0 +1,242 @@
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+export const mediaTypes = { game: 'Game', film: 'Film', content: 'Other content' };
+export const destinations = { browser: 'Play in browser', watch: 'Watch', store: 'View storefront', download: 'Download', external: 'Visit release' };
+
+export class StudioError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function required(value, label, max) {
+  const result = typeof value === 'string' ? value.trim() : '';
+  if (!result || result.length > max) throw new StudioError(`${label} must be 1–${max} characters.`);
+  return result;
+}
+
+function choice(value, values, label) {
+  if (typeof value !== 'string' || !Object.hasOwn(values, value)) throw new StudioError(`Select a valid ${label}.`);
+  return value;
+}
+
+function destinationUrl(value) {
+  try {
+    const url = new URL(required(value, 'Destination URL', 2048));
+    const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    if ((!local && url.protocol !== 'https:') || url.username || url.password) throw new Error();
+    return url.href;
+  } catch {
+    throw new StudioError('Use an HTTPS destination or a local HTTP preview URL without credentials.');
+  }
+}
+
+const schema = `
+  CREATE TABLE project (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    media TEXT NOT NULL CHECK (media IN ('game', 'film', 'content')),
+    creator TEXT NOT NULL,
+    description TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE revision (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    label TEXT NOT NULL,
+    destination TEXT NOT NULL CHECK (destination IN ('browser', 'watch', 'store', 'download', 'external')),
+    url TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (project_id, label),
+    UNIQUE (project_id, id)
+  ) STRICT;
+  CREATE TABLE review (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    decision TEXT NOT NULL CHECK (decision IN ('accepted', 'changes')),
+    reviewer TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE release (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    withdrawn_at TEXT,
+    FOREIGN KEY (project_id, revision_id) REFERENCES revision(project_id, id),
+    UNIQUE (project_id, id)
+  ) STRICT;
+  CREATE TABLE listing (
+    project_id TEXT PRIMARY KEY,
+    release_id TEXT NOT NULL,
+    FOREIGN KEY (project_id, release_id) REFERENCES release(project_id, id)
+  ) STRICT;
+  CREATE TABLE feedback (
+    id TEXT PRIMARY KEY,
+    release_id TEXT NOT NULL REFERENCES release(id),
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX release_project ON release(project_id);
+  CREATE INDEX feedback_release ON feedback(release_id);
+  PRAGMA user_version = 1;
+`;
+
+const readRelease = `
+  SELECT r.id, r.project_id, r.created_at, p.title, p.creator, p.media,
+    p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current
+  FROM release r
+  JOIN listing l ON l.project_id = r.project_id
+  JOIN project p ON p.id = r.project_id
+  JOIN revision v ON v.id = r.revision_id
+`;
+
+const now = () => new Date().toISOString();
+
+export function openStudio(filename) {
+  const db = new DatabaseSync(filename);
+  db.exec('PRAGMA busy_timeout = 3000');
+
+  function write(operation) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = operation();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  try {
+    write(() => {
+      const { user_version: version } = db.prepare('PRAGMA user_version').get();
+      if (version === 0) db.exec(schema);
+      else if (version !== 1) throw new Error(`Unsupported Studio database version ${version}.`);
+    });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  function project(id) {
+    const value = db.prepare('SELECT * FROM project WHERE id = ?').get(id);
+    if (!value) throw new StudioError('Project not found.', 404);
+    return value;
+  }
+
+  function revision(projectId, revisionId) {
+    const value = db.prepare('SELECT * FROM revision WHERE project_id = ? AND id = ?').get(projectId, revisionId);
+    if (!value) throw new StudioError('Revision not found in this project.', 404);
+    return value;
+  }
+
+  return {
+    close: () => db.close(),
+    createProject(input) {
+      const id = randomUUID();
+      db.prepare('INSERT INTO project VALUES (?, ?, ?, ?, ?, ?)').run(id,
+        required(input.title, 'Title', 120), choice(input.media, mediaTypes, 'format'),
+        required(input.creator, 'Creator name', 100), required(input.description, 'Description', 1600), now());
+      return id;
+    },
+    projects() {
+      return db.prepare(`
+        SELECT p.*, l.release_id FROM project p LEFT JOIN listing l ON l.project_id = p.id
+        ORDER BY created_at DESC, p.id
+      `).all();
+    },
+    projectDetails(id) {
+      return {
+        project: project(id),
+        revisions: db.prepare(`
+          SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at,
+            (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
+          FROM revision v LEFT JOIN review w ON w.revision_id = v.id
+          WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
+        `).all(id),
+        listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
+        feedback: db.prepare(`
+          SELECT f.note, f.created_at, v.label FROM feedback f
+          JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id
+          WHERE r.project_id = ? ORDER BY f.created_at DESC, f.rowid DESC
+        `).all(id)
+      };
+    },
+    addRevision(projectId, input) {
+      const label = required(input.label, 'Revision label', 80);
+      return write(() => {
+        project(projectId);
+        if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
+          throw new StudioError('That revision label already exists in this project.', 409);
+        }
+        const id = randomUUID();
+        db.prepare('INSERT INTO revision VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, projectId, label,
+          choice(input.destination, destinations, 'destination type'), destinationUrl(input.url),
+          required(input.notes, 'Revision notes', 2400), now());
+        return id;
+      });
+    },
+    review(projectId, revisionId, input) {
+      write(() => {
+        revision(projectId, revisionId);
+        if (db.prepare('SELECT revision_id FROM review WHERE revision_id = ?').get(revisionId)) {
+          throw new StudioError('That revision has a recorded review. Submit a new revision for another decision.', 409);
+        }
+        db.prepare('INSERT INTO review VALUES (?, ?, ?, ?, ?)').run(revisionId,
+          choice(input.decision, { accepted: true, changes: true }, 'review decision'),
+          required(input.reviewer, 'Reviewer name', 100), required(input.evidence, 'Review evidence', 3000), now());
+      });
+    },
+    publish(projectId, revisionId) {
+      return write(() => {
+        revision(projectId, revisionId);
+        if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
+          throw new StudioError('Record acceptance of this revision before publishing.', 409);
+        }
+        const current = db.prepare(`
+          SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
+        `).get(projectId);
+        if (current?.revision_id === revisionId) return current.id;
+
+        const id = randomUUID();
+        db.prepare('INSERT INTO release (id, project_id, revision_id, created_at) VALUES (?, ?, ?, ?)').run(id, projectId, revisionId, now());
+        db.prepare(`
+          INSERT INTO listing VALUES (?, ?) ON CONFLICT (project_id) DO UPDATE SET release_id = excluded.release_id
+        `).run(projectId, id);
+        return id;
+      });
+    },
+    withdraw(projectId, expectedRelease) {
+      write(() => {
+        if (!db.prepare('DELETE FROM listing WHERE project_id = ? AND release_id = ?').run(projectId, expectedRelease).changes) {
+          throw new StudioError('The listing changed. Refresh Studio before withdrawing it.', 409);
+        }
+        db.prepare('UPDATE release SET withdrawn_at = ? WHERE project_id = ? AND withdrawn_at IS NULL').run(now(), projectId);
+      });
+    },
+    catalog({ filter = '', search = '', creator = '' } = {}) {
+      return db.prepare(`${readRelease}
+        WHERE r.id = l.release_id AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
+          AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
+        ORDER BY r.created_at DESC, r.rowid DESC LIMIT 100
+      `).all(filter, filter, creator, creator, search, search);
+    },
+    release(id) {
+      const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL`).get(id);
+      if (!entry) throw new StudioError('This release is unavailable.', 404);
+      return entry;
+    },
+    addFeedback(releaseId, note) {
+      const result = db.prepare(`
+        INSERT INTO feedback SELECT ?, r.id, ?, ? FROM release r
+        JOIN listing l ON l.project_id = r.project_id WHERE r.id = ? AND r.withdrawn_at IS NULL
+      `).run(randomUUID(), required(note, 'Feedback', 1600), now(), releaseId);
+      if (!result.changes) throw new StudioError('This release is unavailable.', 404);
+    }
+  };
+}

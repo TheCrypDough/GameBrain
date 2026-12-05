@@ -1,0 +1,181 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openStudio, StudioError } from './studio-store.mjs';
+import { catalogPage, errorPage, projectPage, publicRelease, signInPage, studioHome } from './studio-pages.mjs';
+
+const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
+const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
+const departments = roster.split('| Department lead |')[1].split('| Specialist |')[0].split('\n')
+  .filter(line => line.startsWith('| ') && !line.startsWith('| ---'))
+  .map(line => line.split('|').slice(1, 3).map(value => value.trim()))
+  .map(([lead, specialists]) => ({ lead, specialists }));
+const uuid = '[a-f0-9-]{36}';
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions)(?:/(${uuid})/(review|publish))?)?$`);
+const digest = value => createHash('sha256').update(value).digest();
+
+async function formData(request) {
+  if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+    throw new StudioError('Form submissions must be URL-encoded.', 415);
+  }
+  const limit = 64 * 1024;
+  if (Number(request.headers['content-length']) > limit) throw new StudioError('Form is too large.', 413);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > limit) throw new StudioError('Form is too large.', 413);
+    chunks.push(chunk);
+  }
+  return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+}
+
+function page(response, body, status = 200) {
+  response.statusCode = status;
+  response.setHeader('Content-Type', 'text/html; charset=utf-8');
+  response.end(body);
+}
+
+function redirect(response, location) {
+  response.writeHead(303, { Location: location });
+  response.end();
+}
+
+export function createStudioServer({ store, accessKey }) {
+  if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
+    throw new Error('The Studio access key must be 20–256 characters.');
+  }
+  const expectedKey = digest(accessKey);
+  let session = '';
+  const server = createServer(async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    const host = request.headers.host;
+    const port = server.address()?.port;
+    let back = '/';
+    try {
+      if (![ `127.0.0.1:${port}`, `localhost:${port}` ].includes(host)) {
+        throw new StudioError('Use the local GameBrain address.', 400);
+      }
+      const origin = `http://${host}`;
+      const url = new URL(request.url, origin);
+      if (url.origin !== origin) throw new StudioError('Invalid request address.', 400);
+      const path = url.pathname;
+      const { method } = request;
+      if (method !== 'GET' && method !== 'POST') throw new StudioError('Method not allowed.', 405);
+      if (method === 'POST' && request.headers.origin !== origin) throw new StudioError('Submit this form from GameBrain.', 403);
+
+      if (method === 'GET' && path === '/gamebrain.css') {
+        response.setHeader('Content-Type', 'text/css; charset=utf-8');
+        return response.end(stylesheet);
+      }
+      if (method === 'GET' && (path === '/' || path === '/creators')) {
+        const filters = {
+          filter: (url.searchParams.get('type') ?? '').slice(0, 20),
+          search: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
+          creator: path === '/creators' ? (url.searchParams.get('name') ?? '').slice(0, 100) : ''
+        };
+        if (path === '/creators' && !filters.creator) throw new StudioError('Creator not found.', 404);
+        return page(response, catalogPage(store.catalog(filters), filters));
+      }
+
+      const release = path.match(releaseRoute);
+      if (release) {
+        const [, id, operation] = release;
+        back = `/releases/${id}`;
+        if (method === 'GET' && !operation) return page(response, publicRelease(store.release(id), origin, url.searchParams.get('feedback') === 'sent'));
+        if (method === 'GET' && operation === 'export') {
+          const entry = store.release(id);
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.setHeader('Content-Disposition', `attachment; filename="gamebrain-release-${id}.json"`);
+          return response.end(JSON.stringify({
+            title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
+            publishedAt: entry.created_at, description: entry.description,
+            releaseUrl: origin + back, destination: { type: entry.destination, url: entry.url }
+          }, null, 2));
+        }
+        if (method === 'POST' && operation === 'feedback') {
+          const { note } = await formData(request);
+          store.addFeedback(id, note);
+          return redirect(response, `${back}?feedback=sent`);
+        }
+      }
+
+      if (path === '/studio/sign-in') {
+        if (method === 'GET') return page(response, signInPage());
+        const { key = '' } = await formData(request);
+        if (!timingSafeEqual(digest(key), expectedKey)) return page(response, signInPage('That access key did not match.'), 401);
+        session = randomBytes(32).toString('hex');
+        response.setHeader('Set-Cookie', `gb_studio=${session}; Path=/studio; HttpOnly; SameSite=Strict`);
+        return redirect(response, '/studio');
+      }
+      if (path === '/studio' || path.startsWith('/studio/')) {
+        const signedIn = session && request.headers.cookie?.split(';').some(cookie => cookie.trim() === `gb_studio=${session}`);
+        if (!signedIn) {
+          if (method === 'GET') return redirect(response, '/studio/sign-in');
+          throw new StudioError('Open Studio and sign in before making changes.', 401);
+        }
+        back = '/studio';
+        if (method === 'POST' && path === '/studio/sign-out') {
+          session = '';
+          response.setHeader('Set-Cookie', 'gb_studio=; Path=/studio; HttpOnly; SameSite=Strict; Max-Age=0');
+          return redirect(response, '/');
+        }
+        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        if (method === 'POST' && path === '/studio/projects') {
+          const id = store.createProject(await formData(request));
+          return redirect(response, `/studio/projects/${id}`);
+        }
+        const target = path.match(studioRoute);
+        if (target) {
+          const [, projectId, resource, revisionId, operation] = target;
+          back = `/studio/projects/${projectId}`;
+          if (method === 'GET' && !resource) return page(response, projectPage(store.projectDetails(projectId)));
+          if (method === 'POST' && resource === 'withdraw' && !revisionId) {
+            const { releaseId = '' } = await formData(request);
+            store.withdraw(projectId, releaseId);
+            return redirect(response, back);
+          }
+          if (method === 'POST' && resource === 'revisions') {
+            if (!revisionId) store.addRevision(projectId, await formData(request));
+            else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
+            else if (operation === 'publish') store.publish(projectId, revisionId);
+            return redirect(response, back);
+          }
+        }
+      }
+      throw new StudioError('Page not found.', 404);
+    } catch (error) {
+      if (error instanceof StudioError) {
+        if (error.status === 413) request.resume();
+        return page(response, errorPage(error.message, back), error.status);
+      }
+      console.error(error);
+      return page(response, errorPage('GameBrain encountered an unexpected error.', back), 500);
+    }
+  });
+  return server;
+}
+
+async function start() {
+  const directory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? '.gamebrain');
+  const port = Number(process.env.GAMEBRAIN_PORT ?? 4390);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Set a valid GAMEBRAIN_PORT.');
+  const accessKey = process.env.GAMEBRAIN_STUDIO_KEY ?? randomBytes(24).toString('base64url');
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const store = openStudio(join(directory, 'studio.sqlite'));
+  const server = createStudioServer({ store, accessKey });
+  server.once('close', store.close);
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`GameBrain is running at http://127.0.0.1:${server.address().port}`);
+    if (!process.env.GAMEBRAIN_STUDIO_KEY) console.log(`Studio access key: ${accessKey}`);
+  });
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await start();

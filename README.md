@@ -1,6 +1,6 @@
 # GameBrain
 
-GameBrain is a proposed multi-agent studio that helps creators build, test, improve, ship and market games, films and other content. Creators bring an idea or an existing project, work with specialists, review a specific revision, and decide where to release it. Players and viewers discover the work and its creators and can send feedback tied to the version they experienced.
+GameBrain is a multi-agent studio in development for building, testing, improving, shipping and marketing games, films and other content. The local Studio records projects, reviews and release decisions. The discovery catalog gives players and viewers a link to the published revision and collects feedback for its creator.
 
 The studio, evidence and release workflow should be usable with projects from any engine, platform or medium. Live editing, build, capture, rendering and test operations depend on verified integrations for the engine, editor and version in use. Supported web builds can play in a browser. Native projects can direct players to their official destination. Films and other content can supply a reviewable cut or asset package, with distribution and marketing destinations appropriate to the format.
 
@@ -14,6 +14,12 @@ The studio, evidence and release workflow should be usable with projects from an
 - [Mission approval and YOLO](docs/adr/0001-project-execution-modes.md) records the execution authority decision.
 
 ## Development
+
+Run `npm start` from the repo with Node.js 24 or later. Open the printed local address and select **Studio**. Paste the access key printed in the terminal to open the single-operator workspace. Set `GAMEBRAIN_STUDIO_KEY` to a secret of 20–256 characters to supply your own key. Project data is saved in `.gamebrain/studio.sqlite`. Set `GAMEBRAIN_DATA_DIR` to use a different folder.
+
+Create a project, add an identified revision with a destination URL, record its review, and use **Publish** to add the accepted revision to Discover. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.
+
+The local service listens on loopback. Its access key is for one operator. The current catalog opens builds and media at the destination supplied by the creator. Public hosting, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
 
 With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The runtime also includes a client for the optional OpenBot Local scripts API. The tests exercise the documented API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and a dedicated agent opted into Local scripts.
 
