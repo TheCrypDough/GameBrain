@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+
+const runFile = promisify(execFile);
+const ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
+const ffprobe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
+const title = 'The Last Relay';
+const story = [
+  { id: 's1', label: 'The signal splits', color: '0x124e4a', pitch: '220', caption: 'Two lights. One chance.' },
+  { id: 's2', label: 'Keep the beacon lit', color: '0x285f23', pitch: '330', caption: 'Someone answers the relay.' },
+  { id: 's3', label: 'The echo carries', color: '0x4c3270', pitch: '490', caption: 'The echo reaches the ridge.' }
+];
+
+test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 120_000 }, async t => {
+  const tools = await Promise.all([runFile(ffmpeg, ['-encoders']), runFile(ffprobe, ['-version'])])
+    .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+  if (!tools || !/\blibx264\b/u.test(tools[0].stdout)) {
+    if (process.env.GAMEBRAIN_TEST_FFMPEG === '1') assert.fail('The playable film test requires FFmpeg with libx264 and ffprobe.');
+    return t.skip('FFmpeg with libx264 and ffprobe are required.');
+  }
+
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-playable-film-')));
+  const incoming = join(root, 'incoming');
+  const mediaStore = join(root, 'renders');
+  const webStore = join(root, 'web-builds');
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ sourceDirectory: incoming, storageDirectory: join(root, 'library') });
+  const reviewMedia = createReviewMedia({ storageDirectory: mediaStore });
+  const webBuilds = createWebBuilds({ storageDirectory: webStore });
+  const renderer = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'render-work'),
+    libraryFiles, reviewMedia, executable: ffmpeg, probe: ffprobe });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer });
+  const key = 'local-playable-film-fixture';
+  const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles });
+  let browser;
+  let clock = Date.now();
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
+  t.after(async () => {
+    await browser?.close();
+    await worker.stop();
+    await runner.stop();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  await mkdir(incoming);
+  for (const scene of story) {
+    await runFile(ffmpeg, ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=' + scene.color + ':s=320x180:r=24:d=1.2',
+      '-f', 'lavfi', '-i', 'sine=f=' + scene.pitch + ':r=44100:d=1.2', '-c:v', 'libx264', '-threads', '1',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(incoming, scene.id + '.mp4')], { timeout: 15000 });
+  }
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie;
+  const send = (path, fields, { auth = true, method, range } = {}) => fetch(origin + path, { redirect: 'manual',
+    method: method ?? (fields ? 'POST' : 'GET'), body: fields && new URLSearchParams(fields),
+    headers: { Origin: origin, ...(auth && cookie && { Cookie: cookie }), ...(range && { Range: range }) } });
+  const post = async (path, fields) => {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  };
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  const projectInput = { title, media: 'film', creator: 'Fixture', description: 'Two routes through a lost relay.' };
+  const project = store.createProject(projectInput);
+  const other = store.createProject({ ...projectInput, title: 'Unrelated project' });
+  const base = '/studio/projects/' + project;
+  const author = base + '/content/playable-film';
+  assert.match(await (await send(base + '/content')).text(), /Playable film/u);
+  assert.match(await (await send(author)).text(), /Render a cut/u);
+  store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
+
+  const renders = [];
+  for (const scene of story) {
+    const library = await post('/studio/library/assets', { title: scene.label, label: 'Camera original', file: scene.id + '.mp4' });
+    const [asset, versionId] = library.split('#version-');
+    await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
+    const cut = await post(base + '/content/cuts', { title: scene.label, format: 'landscape' });
+    await post(cut + '/clips', { versionId, start: '0', end: '1' });
+    await post(cut + '/captions', { label: 'English captions', language: 'en', cues: '00:00.050 --> 00:00.850\n' + scene.caption });
+    const mission = await post(cut + '/render', {});
+    const id = mission.split('/').at(-1);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, id).reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    clock += 4000;
+    assert.equal(await worker.tick(), true);
+    const task = store.missions.details(project, id).tasks[0];
+    assert.equal(task.run_state, 'completed', task.answer);
+    renders.push(store.content.renders(project, cut.split('/').at(-1))[0]);
+  }
+
+  const form = { version: '0', title, opening: 's1', revision: 'First branching cut', notes: 'Check both story choices.', intent: 'review',
+    'scene-s1-choice-0': 'Restore the beacon', 'scene-s1-target-0': 's2',
+    'scene-s1-choice-1': 'Follow the echo', 'scene-s1-target-1': 's3' };
+  for (const [index, scene] of story.entries()) {
+    form['scene-' + scene.id + '-label'] = scene.label;
+    form['scene-' + scene.id + '-render'] = renders[index].id;
+  }
+  assert.equal((await send(author, form, { auth: false })).status, 401);
+  assert.equal((await send(author, { ...form, 'scene-s1-target-1': 's2' })).status, 400);
+  const inaccessible = { ...form, 'scene-s1-choice-1': '', 'scene-s1-target-1': '', 'scene-s1-choice-2': 'Repeat', 'scene-s1-target-2': 's1' };
+  assert.match(await (await send(author, inaccessible)).text(), /Connect every scene/u);
+  const noEnding = { ...form, 'scene-s2-choice-0': 'Return', 'scene-s2-target-0': 's1', 'scene-s3-choice-0': 'Return', 'scene-s3-target-0': 's1' };
+  assert.match(await (await send(author, noEnding)).text(), /path to an ending/u);
+  assert.equal((await send(author.replace(project, other), form)).status, 404);
+
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  let page;
+  let privatePlay;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', error => t.diagnostic(error.message));
+    await page.goto(origin + '/studio/sign-in');
+    await page.getByLabel('Studio access key').fill(key);
+    await Promise.all([page.waitForURL('**/studio'), page.getByRole('button', { name: 'Open Studio' }).click()]);
+    await page.goto(origin + base + '/content');
+    await page.getByRole('link', { name: 'Playable film' }).click();
+    await page.getByRole('button', { name: 'Add scene' }).click();
+    await page.locator('[data-film-scene="s4"]').waitFor();
+    assert.equal(await page.locator('[data-film-scene]').count(), 4);
+    await page.locator('[data-film-scene="s4"]').getByRole('button', { name: 'Remove scene' }).click();
+    assert.equal(await page.locator('[data-film-scene]').count(), 3);
+    for (const [index, scene] of story.entries()) {
+      const row = page.locator('[data-film-scene="' + scene.id + '"]');
+      await row.getByLabel('Scene title').fill(scene.label);
+      await row.getByLabel('Finished render').selectOption(renders[index].id);
+    }
+    const opening = page.locator('[data-film-scene="s1"]');
+    await opening.getByText('Choices after this scene').click();
+    await opening.getByLabel('Choice 1', { exact: true }).fill(form['scene-s1-choice-0']);
+    await opening.getByLabel('Goes to').nth(0).selectOption('s2');
+    await opening.getByLabel('Choice 2', { exact: true }).fill(form['scene-s1-choice-1']);
+    await opening.getByLabel('Goes to').nth(1).selectOption('s3');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
+    assert.equal(await opening.getByLabel('Choice 2', { exact: true }).inputValue(), form['scene-s1-choice-1']);
+    await page.getByLabel('Revision label').fill(form.revision);
+    await Promise.all([page.waitForURL('**/revisions/*/play'), page.getByRole('button', { name: 'Create private revision' }).click()]);
+    privatePlay = new URL(page.url()).pathname;
+  } else {
+    assert.equal(await post(author, { ...form, intent: 'save' }), author);
+    privatePlay = await post(author, { ...form, version: '1' });
+  }
+  assert.equal(store.playableFilms.draft(project).version, 1);
+  assert.equal((await send(author, { ...form, intent: 'save' })).status, 409);
+  const [revision] = store.projectDetails(project).revisions;
+  const revisionPath = base + '/revisions/' + revision.id;
+  assert.equal(privatePlay, revisionPath + '/play');
+  assert.equal((await send(privatePlay, undefined, { auth: false })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(revisionPath + '/publish', {})).status, 409);
+  assert.equal(store.catalog().length, 0);
+  const { build } = store.revisionWebBuild(project, revision.id);
+  assert.deepEqual(build.playableFilm.sourceRenders, renders.map(render => render.id));
+  for (const render of renders) {
+    const file = build.files.find(item => item.path === 'media/' + render.preview.id + '.mp4');
+    assert.equal(file.sha256, render.preview.sha256);
+  }
+  assert.equal((await send(privatePlay + '/export', undefined, { auth: false })).status, 401);
+  const bundle = await send(privatePlay + '/export');
+  assert.equal(bundle.status, 200);
+  const zip = Buffer.from(await bundle.arrayBuffer());
+  assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  assert.ok(zip.includes(Buffer.from('player.js')));
+  if (chrome && process.platform === 'win32') {
+    const archive = join(root, 'playable-film.zip');
+    const extracted = join(root, 'extracted');
+    await mkdir(extracted);
+    await writeFile(archive, zip);
+    await runFile('tar.exe', ['-xf', archive, '-C', extracted]);
+    for (const file of build.files) {
+      const actual = await readFile(join(extracted, file.path));
+      assert.equal(createHash('sha256').update(actual).digest('hex'), file.sha256);
+    }
+  }
+  if (page) {
+    const screening = page.frameLocator('iframe');
+    await screening.getByRole('button', { name: 'Start film', exact: true }).click();
+    await screening.getByRole('button', { name: 'Restore the beacon' }).click();
+    await screening.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
+    await screening.getByRole('heading', { name: 'The end' }).waitFor();
+  }
+
+  await post(revisionPath + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Reviewed both branching scenes.' });
+  await post(revisionPath + '/publish', {});
+  const [published] = store.catalog({ filter: 'film' });
+  const release = '/releases/' + published.id;
+  assert.match(await (await send(release, undefined, { auth: false })).text(), /Play in browser/u);
+  const publicShare = await (await send(release + '/export', undefined, { auth: false })).json();
+  assert.equal(publicShare.destination.url, origin + release + '/play');
+  const copy = await post(base + '/marketing/assets', { revisionId: revision.id, channel: 'social',
+    title: 'Play The Last Relay', copy: 'Pick the beacon or the echo and watch how the story ends.' });
+  const copyId = copy.split('#asset-')[1];
+  await post(base + '/marketing/assets/' + copyId + '/approve', { version: '1' });
+  const kit = await send(base + '/marketing/releases/' + published.id + '/export?format=json');
+  assert.equal(kit.status, 200, kit.ok ? undefined : await kit.text());
+  const marketingKit = await kit.json();
+  assert.equal(marketingKit.destination.url, publicShare.destination.url);
+  const media = '/play-assets/' + published.id + '/media/' + renders[0].preview.id + '.mp4';
+  assert.equal((await send(media, undefined, { auth: false, method: 'HEAD' })).headers.get('content-length'), String(renders[0].preview.size));
+  const partial = await send(media, undefined, { auth: false, range: 'bytes=0-11' });
+  assert.equal(partial.status, 206);
+  assert.equal(Buffer.from(await partial.arrayBuffer()).toString('ascii', 4, 8), 'ftyp');
+  assert.equal((await send(media, undefined, { auth: false, range: 'bytes=999999999-' })).status, 416);
+  const webVtt = await (await send('/play-assets/' + published.id + '/media/' + renders[0].captions.sha256 + '.vtt',
+    undefined, { auth: false })).text();
+  assert.match(webVtt, /Two lights\. One chance\./u);
+
+  if (browser) {
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    visitor.setDefaultTimeout(8000);
+    visitor.on('pageerror', error => t.diagnostic(error.message));
+    await visitor.goto(origin + release + '/play');
+    const film = visitor.frameLocator('iframe');
+    await film.getByRole('button', { name: 'Start film', exact: true }).click();
+    await film.getByRole('button', { name: 'Restore the beacon' }).waitFor();
+    assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[0].caption);
+    await film.getByRole('button', { name: 'Restore the beacon' }).click();
+    await film.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
+    await film.getByRole('heading', { name: 'The end' }).waitFor();
+    assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[1].caption);
+    await film.getByRole('button', { name: 'Start over' }).click();
+    await film.getByRole('button', { name: 'Follow the echo' }).click();
+    await film.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
+    await film.getByRole('heading', { name: 'The end' }).waitFor();
+    assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[2].caption);
+  }
+
+  const sourceClip = join(mediaStore, renders[0].preview.id);
+  await writeFile(sourceClip, Buffer.alloc(renders[0].preview.size));
+  assert.equal((await send(author, { ...form, version: '1', revision: 'Corrupt draft' })).status, 409);
+  assert.equal((await readdir(webStore)).length, 1);
+  const after = Buffer.from(await (await send(media, undefined, { auth: false })).arrayBuffer());
+  assert.equal(createHash('sha256').update(after).digest('hex'), renders[0].preview.sha256);
+  await post(base + '/withdraw', { releaseId: published.id });
+  assert.equal((await send(media, undefined, { auth: false })).status, 404);
+});

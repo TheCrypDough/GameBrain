@@ -21,7 +21,7 @@ async function servePlaytest(webBuilds, build) {
   const server = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cache-Control', 'no-store');
-    if (request.method !== 'GET' || request.headers.host !== `127.0.0.1:${server.address()?.port}`) {
+    if (!['GET', 'HEAD'].includes(request.method) || request.headers.host !== `127.0.0.1:${server.address()?.port}`) {
       return response.writeHead(404).end();
     }
     try {
@@ -34,7 +34,7 @@ async function servePlaytest(webBuilds, build) {
           <style>html,body,iframe{margin:0;width:100%;height:100%;border:0}iframe{display:block}</style>
           <iframe title="Private browser playtest" sandbox="allow-scripts allow-pointer-lock" src="${assetPrefix}"></iframe>`);
       }
-      if (url.pathname.startsWith(assetPrefix)) return await webBuilds.serve(response, build, url.pathname.slice(assetPrefix.length), origin, assetPrefix);
+      if (url.pathname.startsWith(assetPrefix)) return await webBuilds.serve(request, response, build, url.pathname.slice(assetPrefix.length), origin, assetPrefix);
       return response.writeHead(404).end();
     } catch (error) {
       if (response.headersSent || response.destroyed) return response.destroy();

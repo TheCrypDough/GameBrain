@@ -1,0 +1,203 @@
+import { readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { ZipFile } from 'yazl';
+import { verifyCaptions, webVtt } from './captions.mjs';
+import { required, StudioError } from './studio-fields.mjs';
+
+export const playableFilmSchema = `
+  CREATE TABLE content_playable_film (
+    project_id TEXT PRIMARY KEY REFERENCES project(id),
+    version INTEGER NOT NULL CHECK(version > 0),
+    graph TEXT NOT NULL CHECK(json_valid(graph))
+  ) STRICT;
+  PRAGMA user_version = 27;
+`;
+
+export const filmSceneLimit = 16;
+export const filmChoiceLimit = 3;
+const sceneId = /^s(?:[1-9]|1[0-6])$/u;
+const playerScript = await readFile(new URL('./playable-film-player.js', import.meta.url));
+const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+function optional(value, label, max) {
+  return value?.trim() ? required(value, label, max) : '';
+}
+
+function readGraph(fields) {
+  const ids = Object.keys(fields).flatMap(key => {
+    const id = /^scene-(s\d+)-label$/u.exec(key)?.[1];
+    return id ? [id] : [];
+  });
+  if (!ids.length || ids.length > filmSceneLimit || ids.some(id => !sceneId.test(id))) {
+    throw new StudioError('Use between 1 and ' + filmSceneLimit + ' scenes.');
+  }
+  const target = value => {
+    if (value && !ids.includes(value)) throw new StudioError('Each choice must lead to a scene in this film.');
+    return value || '';
+  };
+  return { title: optional(fields.title, 'Film title', 100), opening: target(fields.opening), scenes: ids.map(id => {
+    const prefix = 'scene-' + id;
+    const choices = Array.from({ length: filmChoiceLimit }, (_, index) => {
+      const label = optional(fields[prefix + '-choice-' + index], 'Choice label', 100);
+      const next = target(fields[prefix + '-target-' + index]);
+      return { label, next };
+    }).filter(choice => choice.label || choice.next);
+    return { id, label: optional(fields[prefix + '-label'], 'Scene title', 100), renderId: fields[prefix + '-render'] || '', choices };
+  }) };
+}
+
+function reachable(start, neighbors) {
+  const found = new Set(start);
+  const pending = [...found];
+  while (pending.length) {
+    for (const next of neighbors(pending.pop())) {
+      if (found.has(next)) continue;
+      found.add(next);
+      pending.push(next);
+    }
+  }
+  return found;
+}
+
+function validateFilm(graph) {
+  required(graph.title, 'Film title', 100);
+  if (!graph.opening) throw new StudioError('Choose the opening scene.');
+  const scenes = new Map(graph.scenes.map(scene => [scene.id, scene]));
+  const incoming = new Map(graph.scenes.map(scene => [scene.id, []]));
+  for (const scene of graph.scenes) {
+    if (!scene.label || !scene.renderId) throw new StudioError('Give every scene a title and a finished render.');
+    const labels = new Set();
+    const targets = new Set();
+    for (const { label, next } of scene.choices) {
+      const key = label.toLowerCase();
+      if (!label || !next || labels.has(key) || targets.has(next)) {
+        throw new StudioError('Give each choice a distinct label and a different destination from the other choices in its scene.');
+      }
+      labels.add(key);
+      targets.add(next);
+      incoming.get(next).push(scene.id);
+    }
+  }
+  if (!graph.scenes.some(scene => scene.choices.length > 1)) {
+    throw new StudioError('Give at least one scene two choices so the viewer can change what plays next.');
+  }
+  const visited = reachable([graph.opening], id => scenes.get(id).choices.map(choice => choice.next));
+  if (visited.size !== scenes.size) throw new StudioError('Connect every scene to the film’s opening.');
+  const endings = graph.scenes.filter(scene => !scene.choices.length).map(scene => scene.id);
+  if (reachable(endings, id => incoming.get(id)).size !== scenes.size) {
+    throw new StudioError('Give every scene a path to an ending. Leave the choices empty on ending scenes.');
+  }
+}
+
+export function createPlayableFilmStore(db, write, getProject, content) {
+  const read = db.prepare('SELECT version, graph FROM content_playable_film WHERE project_id = ?');
+  function current(projectId) {
+    getProject(projectId);
+    return read.get(projectId);
+  }
+  function sameVersion(projectId, version) {
+    const stored = current(projectId);
+    if (String(stored?.version ?? 0) !== String(version)) {
+      throw new StudioError('The playable film draft changed. Open the latest draft before continuing.', 409);
+    }
+    return stored;
+  }
+  return {
+    draft(projectId) {
+      const saved = current(projectId);
+      return saved ? { version: saved.version, ...JSON.parse(saved.graph) } : null;
+    },
+    save(projectId, fields, forReview) {
+      const graph = readGraph(fields);
+      if (forReview) validateFilm(graph);
+      return write(() => {
+        const previous = sameVersion(projectId, fields.version);
+        const renders = new Map();
+        for (const { renderId } of graph.scenes) {
+          if (renderId && !renders.has(renderId)) renders.set(renderId, content.render(projectId, renderId));
+        }
+        const data = JSON.stringify(graph);
+        if (previous?.graph === data) return { graph, renders, version: previous.version };
+        const version = (previous?.version ?? 0) + 1;
+        db.prepare(`INSERT INTO content_playable_film VALUES (?, ?, ?)
+          ON CONFLICT(project_id) DO UPDATE SET version = excluded.version, graph = excluded.graph`).run(projectId, version, data);
+        return { graph, renders, version };
+      });
+    },
+    confirm: sameVersion
+  };
+}
+
+function playerHtml(film) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escape(film.title)}</title><style>
+:root{color-scheme:dark;background:#111816;color:#f1eee4;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:66rem;margin:auto;padding:clamp(1rem,3vw,2rem)}
+h1,h2{margin:.3rem 0 1rem;line-height:1.15;overflow-wrap:anywhere}
+h1{font-family:Georgia,serif;font-size:clamp(1.85rem,5vw,3rem);font-weight:normal}h2{font-size:1.12rem}
+video{width:100%;max-height:60vh;background:#080d0b;display:block;border-radius:.55rem;object-fit:contain}
+section{margin:1rem 0}p{margin:.4rem 0}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem}button{min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left;
+padding:.55rem .9rem;border:1px solid #bce0c8;border-radius:.4rem;background:#193c2e;color:#fff;font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #ebd88d;outline-offset:4px}
+</style><script src="player.js" defer></script></head>
+<body><main><h1>${escape(film.title)}</h1>
+<button type="button" id="start-film">Start film</button>
+<section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video controls playsinline preload="metadata"></video>
+<p id="playback-status" role="status"></p></section>
+<section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2><div class="actions"></div></section>
+<noscript>Enable JavaScript to make choices in this film.</noscript>
+</main><script type="application/json" id="film">${JSON.stringify(film).replaceAll('<', '\\u003c')}</script></body></html>`;
+}
+
+export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, save) {
+  const { graph, renders } = draft;
+  const mediaEntries = new Map();
+  const scenes = graph.scenes.map(({ id, label, renderId, choices }) => {
+    const render = renders.get(renderId);
+    const clip = 'media/' + render.preview.id + '.mp4';
+    if (!mediaEntries.has(clip)) {
+      mediaEntries.set(clip, { path: clip, source: render.preview, openVerified: reviewMedia.withVerified });
+    }
+    let captions;
+    if (render.captions) {
+      verifyCaptions(render.captions);
+      const { language, label, sha256 } = render.captions;
+      const path = 'media/' + sha256 + '.vtt';
+      mediaEntries.set(path, { path, content: Buffer.from(webVtt(render.captions)) });
+      captions = { path, language, label };
+    }
+    return { id, label, clip, choices, ...(captions && { captions }) };
+  });
+  const film = { title: graph.title, opening: graph.opening, scenes };
+  const files = [{ path: 'index.html', content: Buffer.from(playerHtml(film)) }, { path: 'player.js', content: playerScript }, ...mediaEntries.values()];
+  return webBuilds.assemble(files, build => save({ ...build, playableFilm: { title: film.title, scenes: film.scenes.length,
+    sourceRenders: [...renders.keys()] } }));
+}
+
+export async function downloadPlayableFilm(response, build, webBuilds) {
+  await webBuilds.verify(build);
+  const archive = new ZipFile();
+  const active = new Set();
+  archive.on('error', error => archive.outputStream.destroy(error));
+  for (const file of build.files) {
+    archive.addReadStreamLazy(file.path, { size: file.bytes, compress: false }, callback => {
+      const stream = Readable.from(webBuilds.archiveChunks(build, file), { objectMode: false });
+      active.add(stream);
+      stream.once('error', error => archive.outputStream.destroy(error));
+      stream.once('close', () => active.delete(stream));
+      callback(null, stream);
+    });
+  }
+  response.setHeader('Content-Type', 'application/zip');
+  response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-playable-film-' + build.id + '.zip"');
+  const output = pipeline(archive.outputStream, response);
+  try {
+    archive.end();
+    await output;
+  } finally {
+    for (const stream of active) stream.destroy();
+  }
+}

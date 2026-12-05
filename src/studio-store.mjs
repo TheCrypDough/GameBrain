@@ -18,6 +18,7 @@ import { createMarketingStore, marketingSchema, pressMediaSchema } from './marke
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
+import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -160,7 +161,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 26) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 27) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -187,6 +188,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (version <= 23) db.exec(communitySchema);
       if (version <= 24) db.exec(moderationSchema);
       if (version <= 25) db.exec(spotlightSchema);
+      if (version <= 26) db.exec(playableFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -236,6 +238,8 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   const library = createLibraryStore(db, write, project);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library);
   const browserQa = createBrowserQaStore(db);
+  const content = createContentStore(db, write, project);
+  const playableFilms = createPlayableFilmStore(db, write, project, content);
   return {
     missions,
     audience: createAudienceStore(db, write, project, release),
@@ -254,7 +258,8 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
-    content: createContentStore(db, write, project),
+    content,
+    playableFilms,
     editorTests: createEditorTestStore(db),
     library,
     marketing: createMarketingStore(db, write, project, revision),
@@ -273,10 +278,13 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
         editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
         audienceNotes, findings: workbench.recentForCouncil(revisionId) };
     },
-    revisionWebBuild(projectId, revisionId) {
+    revisionWebBuild(projectId, revisionId, { optional = false } = {}) {
       const { label } = revision(projectId, revisionId);
       const build = webBuild(revisionId);
-      if (!build) throw new StudioError('This revision has no web build.', 404);
+      if (!build) {
+        if (optional) return null;
+        throw new StudioError('This revision has no web build.', 404);
+      }
       return { label, build };
     },
     revisionBuildEvidence(projectId, revisionId) {
@@ -389,7 +397,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       };
     },
     addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
-      { hostVideo = false, captionTrack = null } = {}) {
+      { hostVideo = false, captionTrack = null, filmDraftVersion } = {}) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
       if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
@@ -405,6 +413,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       }
       return write(() => {
         project(projectId);
+        if (filmDraftVersion !== undefined) playableFilms.confirm(projectId, filmDraftVersion);
         const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
         if (mission && !mission.complete) throw new StudioError('Link a completed mission as revision evidence.', 409);
         if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
