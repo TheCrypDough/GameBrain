@@ -147,6 +147,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     sourceReviewConfigured: Boolean(sourceReview),
     browserBuildConfigured: Boolean(browserBuild),
     browserQaConfigured: Boolean(browserQa),
+    canPlanCanvas: Boolean(localText?.canPlanCanvas),
+    async canvasQaModel() { return localText.canvasModel(); },
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),

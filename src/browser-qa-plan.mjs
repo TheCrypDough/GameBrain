@@ -6,6 +6,7 @@ export const browserQaPlanLimit = 2400;
 export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
+const visualOperations = ['click', 'tap', 'press', 'expect pixel', 'expect log'];
 const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect pixel) (.+)$/u;
 const needsValue = new Set(['press', 'select', 'expect text', 'expect value', 'expect pixel']);
 
@@ -53,17 +54,31 @@ export function canPlanBrowserQa(scope, plannerId) {
     scope.actions.includes('test') && scope.actions.includes('plan'));
 }
 
-export function browserQaProposalFormat(controls) {
+export function browserQaProposalFormat(controls, visual) {
   return { type: 'object', additionalProperties: false, required: ['rationale', 'steps'], properties: {
     rationale: { type: 'string', minLength: 1, maxLength: 320 },
     steps: { type: 'array', minItems: 1, maxItems: 10, items: {
       type: 'object', additionalProperties: false, required: ['operation', 'target', 'value'], properties: {
-        operation: { type: 'string', enum: plannedOperations },
+        operation: { type: 'string', enum: visual ? controls[0].operations : plannedOperations },
         target: { type: 'integer', enum: controls.map(control => control.number) },
         value: { type: 'string', maxLength: 200 }
       }
     } }
   } };
+}
+
+function visualStep(planning, control, operation, value) {
+  if (!visualOperations.includes(operation)) throw new Error();
+  if (operation === 'expect log') {
+    if (!value || !planning.objective.includes(value)) throw new Error();
+    return 'expect log | ' + value;
+  }
+  if (operation !== 'press') {
+    const valid = operation === 'expect pixel' ? browserQaPixel(value) : /^\d{1,4},\d{1,4}$/u.test(value);
+    const [x, y] = value.split(',').map(Number);
+    if (!valid || x >= planning.frame.width || y >= planning.frame.height) throw new Error();
+  }
+  return operation + ' ' + control.selector + ' | ' + value;
 }
 
 export function browserQaProposal(planning, answer) {
@@ -73,16 +88,23 @@ export function browserQaProposal(planning, answer) {
     if (!Array.isArray(result.steps) || !result.steps.length || result.steps.length > 10) throw new Error();
     const lines = result.steps.map(({ target, operation, value }) => {
       const control = planning.controls.find(item => item.number === target);
-      if (!control || !plannedOperations.includes(operation) || !control.operations.includes(operation) ||
+      if (!control || !control.operations.includes(operation) ||
           typeof value !== 'string' || value.length > 200 || /[\u0000-\u001f\u007f]/u.test(value)) throw new Error();
-      if (operation === 'select' && !control.options?.some(option => option.value === value)) throw new Error();
       if (operation === 'press' && !/^[A-Za-z0-9+ -]{1,40}$/u.test(value)) throw new Error();
+      if (planning.visual) return visualStep(planning, control, operation, value);
+      if (!plannedOperations.includes(operation)) throw new Error();
+      if (operation === 'select' && !control.options?.some(option => option.value === value)) throw new Error();
       if (['click', 'tap', 'expect visible'].includes(operation) && value !== '') throw new Error();
       return operation + ' ' + control.selector + (value ? ' | ' + value : '');
     });
     const plan = browserQaPlan({ profile: planning.profile, plan: lines.join('\n') });
+    if (planning.visual) {
+      const input = plan.steps.findIndex(step => !step.operation.startsWith('expect '));
+      if (input < 0 || !plan.steps.slice(input + 1).some(step => step.operation.startsWith('expect '))) throw new Error();
+    }
     return { status: 'completed', answer: rationale, data: { browserQaProposal: { ...plan, rationale } } };
   } catch {
-    throw new Error('The QA Lead did not propose a valid test for the inspected controls. Request a new plan or write steps in Workbench.');
+    const subject = planning.visual ? 'canvas' : 'controls';
+    throw new Error(`The QA Lead did not propose a valid test for the inspected ${subject}. Request a new plan or write steps in Workbench.`);
   }
 }

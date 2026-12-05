@@ -70,6 +70,14 @@ export function createWorkbenchFiles(storageDirectory) {
         throw error;
       }
     },
+    async readImage(image) {
+      const details = snapshot(image);
+      if (!Number.isSafeInteger(details.size) || details.size < 1 || details.size > maxScreenshotBytes ||
+          !/^[a-f0-9]{64}$/u.test(details.digest)) throw new StudioError('The saved screenshot evidence is invalid.', 409);
+      const buffers = [];
+      for await (const chunk of stream.verifiedChunks(details)) buffers.push(chunk);
+      return Buffer.concat(buffers);
+    },
     serve: (request, response, image) => stream(request, response, snapshot(image)),
     verify: image => stream.verify(snapshot(image))
   };

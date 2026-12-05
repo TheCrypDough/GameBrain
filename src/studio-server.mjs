@@ -100,7 +100,7 @@ const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playab
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest))?)?$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|finding))?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -305,7 +305,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
-        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[3] === 'screenshot';
+        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
+        || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
         throw new StudioError('Method not allowed.', 405);
@@ -753,6 +754,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (reportAction === 'screenshot' && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
             return await workbenchFiles.serve(request, response, store.browserQaJobs.get(projectId, reportId).image);
           }
+          if (reportAction === 'inspection' && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
+            return await workbenchFiles.serve(request, response, store.browserQaJobs.inspectionFrame(projectId, reportId));
+          }
           if (reportAction === 'finding' && method === 'POST') {
             if (!workbenchFiles) throw new StudioError('Screenshot storage is unavailable on this host.', 409);
             const report = store.browserQaJobs.get(projectId, reportId);
@@ -777,21 +781,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
-              configured: runner.browserQaConfigured, scope: store.missions.scope(projectId) }));
+              configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas, scope: store.missions.scope(projectId) }));
           }
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
-            if (fields.intent === 'plan') {
+            if (['plan', 'visual-plan'].includes(fields.intent)) {
+              const visual = fields.intent === 'visual-plan';
               const scope = store.missions.scope(projectId);
               if (!canPlanBrowserQa(scope, specialistConsultant.id)) {
                 throw new StudioError('Allow Plan for local specialists and Test for the Browser Playtest Specialist.', 409);
               }
               const agents = await runner.listAgents().catch(() => []);
-              if (!agents.some(agent => agent.id === specialistConsultant.id) || !agents.some(agent => agent.id === browserQaSpecialist.id)) {
+              if (!agents.some(agent => agent.id === browserQaSpecialist.id) ||
+                  (!visual && !agents.some(agent => agent.id === specialistConsultant.id))) {
                 throw new StudioError('Check the availability of the local specialist model and browser playtest worker.', 409);
               }
-              const id = store.missions.draftBrowserQaPlanning(projectId, { ...fields, scopeId: scope.id });
+              const modelRef = visual && runner.canPlanCanvas && await runner.canvasQaModel().catch(() => null);
+              if (visual && !modelRef) throw new StudioError('Check the installed local Ollama vision model before drafting a canvas plan.', 409);
+              const id = store.missions.draftBrowserQaPlanning(projectId, { revisionId: fields.revisionId, findingId: fields.findingId,
+                profile: fields.profile, objective: fields.objective, readyLog: fields.readyLog, modelRef, scopeId: scope.id });
               return redirect(response, `${base}/missions/${id}`);
             }
             const plan = browserQaPlan(fields);
@@ -1718,12 +1727,17 @@ async function start() {
   const store = openStudio(join(directory, 'studio.sqlite'), { stateDirectory: directory });
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
+  const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const modelBackend = omarchyModel ? createOmarchyModel({ model: omarchyModel })
     : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   if (process.env.GAMEBRAIN_LIVE_NPCS === '1' && !modelBackend) throw new Error('Configure a local text model for live characters.');
   const npcPreview = process.env.GAMEBRAIN_LIVE_NPCS === '1' ? createNpcPreview(modelBackend) : undefined;
-  const localText = modelBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference,
-    backend: localTransport === 'codex' ? createOpenBotTextBackend({ backend: modelBackend, scratchRoot: join(directory, 'codex-work') }) : modelBackend });
+  const visionBackend = process.env.GAMEBRAIN_OLLAMA_VISION_MODEL ? createOllamaBackend({ vision: true,
+    model: process.env.GAMEBRAIN_OLLAMA_VISION_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const textBackend = modelBackend || visionBackend;
+  const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend,
+    loadQaFrame: workbenchFiles.readImage, backend: localTransport === 'codex'
+      ? createOpenBotTextBackend({ backend: textBackend, scratchRoot: join(directory, 'codex-work') }) : textBackend });
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
@@ -1747,7 +1761,6 @@ async function start() {
   const googlePlay = playKey ? createGooglePlayDistribution({ keyFile: playKey }) : undefined;
   const steamInstall = process.env.GAMEBRAIN_STEAMAPPS_DIR
     ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
-  const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
   const gameplay = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createGameplayIntake({
     scratchRoot: join(directory, 'gameplay-work'), libraryFiles
