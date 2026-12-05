@@ -377,6 +377,12 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL attached a real F
 
 The comparison keeps the exact baseline and candidate revision IDs, the shared criterion, and the creator's verdict and observations. Browser builds use independent private players. Film previews play their saved video and caption tracks. For external or native builds, the page links to the revision's destination and evidence. A linked mission can show recorded model provenance. The two most recent completed comparisons involving the selected revision accompany a new Council mission as creator observations.
 
+### Shared browser playtests
+
+One reviewed mission can run the same steps and browser profile on both saved revisions in a comparison. Each job verifies the exact build and runs in a fresh browser context. Accessible control names allow the same steps to target two builds with different HTML IDs. The comparison keeps both reports and leaves the verdict to the creator. A failed report can become a Workbench finding.
+
+Windows Chrome ran a 15-step phone-profile check on two separate *Beacon Lock* builds from the same approved LM Studio brief. The Qwen2.5 baseline passed six steps, then failed to restore the signal on the third press. The Qwen3 candidate passed all 15, including Restart and the second three-press sequence. Studio recorded the reports independently, saved the baseline failure as a finding, and served the separately accepted candidate bytes in the local catalog. [Live model trial and comparison test](../test/model-trial.test.mjs)
+
 On December 5, 2026, Windows Chrome played both private *Tide Gate* builds side by side. In the baseline, Inspect reported that the gate was shut. In the candidate, Inspect revealed the clue. At 390 CSS pixels the same two builds stacked, and the creator recorded the verdict. Both judges received the exact pair, criterion and verdict in fixture model calls. A separate Chrome check loaded two private film previews, including a cut rendered with native FFmpeg and its saved captions. Tests check project isolation, persistence, repeat submissions and the independent acceptance gate. Physical phone access and native Omarchy acceptance remain open. [Council and browser checks](../test/review-council.test.mjs) · [Film comparison checks](../test/content.test.mjs)
 
 ### Comparison video exports
