@@ -75,5 +75,14 @@ export async function checkUnrealDesktopPackage(output, platform, artifacts, des
   }
   const architecture = await inspectDesktopLauncher(platform, join(output, ...binary.split('/'))).catch(() => null);
   if (architecture !== 'x64') throw new Error('Unreal did not produce an x86-64 player for the selected desktop platform.');
-  return { path: launcher, architecture, ...(!windows && { binary }) };
+  if (windows) {
+    const names = [project + '-Win64-Shipping.exe', project + '.exe', 'UnrealGame-Win64-Shipping.exe', 'UnrealGame.exe'];
+    const paths = [root + project + '/Binaries/Win64/', root + 'Engine/Binaries/Win64/']
+      .flatMap(folder => names.map(name => folder + name));
+    binary = paths.find(path => artifacts.some(file => file.path === path && file.bytes > 0));
+    if (binary && await inspectDesktopLauncher(platform, join(output, ...binary.split('/'))).catch(() => null) !== architecture) {
+      throw new Error('The packaged Unreal player architecture differs from the Windows launcher.');
+    }
+  }
+  return { path: launcher, architecture, ...(binary && { binary }) };
 }

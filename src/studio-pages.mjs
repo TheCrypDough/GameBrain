@@ -9,6 +9,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
+import { desktopStartupMarkerLimit, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -779,7 +780,24 @@ function releaseDetailsEditor(revision, target) {
   </form></details>`;
 }
 
-function revisionCard(revision, path, canRecordGameplay) {
+function desktopStartupPanel(revision, path, target, platform, canRun) {
+  const checks = revision.desktopStartupChecks ?? [];
+  const eligible = desktopStartupTarget(revision.buildEvidence, platform);
+  if (!checks.length && !eligible) return '';
+  return `<details><summary>Desktop startup${checks.length ? ' · ' + (checks[0].outcome === 'passed' ? 'Passed' : 'Failed') : ''}</summary>
+    ${checks.length ? `<ul class="artifact-list">${checks.map(check => `<li>
+      <a href="${path}/missions/${e(check.missionId)}">${check.outcome === 'passed' ? 'Passed' : 'Failed'} startup check</a>
+      · <code class="preview-hash">${e(check.marker)}</code>
+      ${check.reason ? `<p>${e(check.reason)}</p>` : ''}</li>`).join('')}</ul>` : ''}
+    ${eligible && canRun ? `<form method="post" action="${target}/desktop-startup">
+      <p>Run a temporary copy on this host. Test mode must log the expected line and exit within 30 seconds.</p>
+      ${input('expectedLog', 'Expected startup log line', desktopStartupMarkerLimit)}
+      <button class="action">Draft desktop startup check</button>
+    </form>` : eligible ? `<a href="${path}/missions">Allow Test for the desktop startup tester in Missions</a>` : ''}
+    </details>`;
+}
+
+function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -809,6 +827,7 @@ function revisionCard(revision, path, canRecordGameplay) {
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
+    ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup)}
     ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -1213,7 +1232,7 @@ function audienceFeedbackRow(base, item) {
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured } = {}) {
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1245,7 +1264,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
-      ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild))).join('')
+      ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
+        desktopStartupPlatform, canRunDesktopStartup)).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
@@ -2238,6 +2258,18 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   </div>`;
 }
 
+function desktopStartupCard(task, plan, project) {
+  const result = task.desktop_startup && JSON.parse(task.desktop_startup);
+  return `<div class="review"><h4>Desktop startup check</h4>
+    <p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(plan.target.path)}</code></p>
+    <p>Package SHA-256 <code class="preview-hash">${e(plan.packageSha256)}</code></p>
+    <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
+    ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
+      ${result.exitCode === null ? '' : ` · Exit code ${e(result.exitCode)}`}</p>
+      ${result.log ? `<details><summary>Startup log excerpt</summary><pre class="prose">${e(result.log)}</pre></details>` : ''}` : ''}
+  </div>`;
+}
+
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
@@ -2257,6 +2289,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.godotDesktop || edit?.godotPackage ? packagedCheckCard(task, edit, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) : ''}
     ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines, testedBuildEngines) : ''}
+    ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
@@ -2411,7 +2444,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -2444,7 +2477,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

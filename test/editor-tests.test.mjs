@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createEditorTestRunner, evaluateUnityReport, evaluateUnrealReport } from '../src/editor-tests.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -217,8 +218,11 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
         const output = command.find(arg => arg.startsWith('-archivedirectory=')).slice(18);
         await mkdir(join(output, 'Relay', 'Content', 'Paks'), { recursive: true });
         await writeFile(join(output, 'Relay', 'Content', 'Paks', 'Relay.pak'), source);
-        if (windows) await writeFile(join(output, 'Relay.exe'), binary);
-        else {
+        if (windows) {
+          await mkdir(join(output, 'Relay', 'Binaries', 'Win64'), { recursive: true });
+          await writeFile(join(output, 'Relay', 'Binaries', 'Win64', 'Relay-Win64-Shipping.exe'), binary);
+          await writeFile(join(output, 'Relay.exe'), binary);
+        } else {
           await mkdir(join(output, 'Relay', 'Binaries', 'Linux'), { recursive: true });
           await writeFile(join(output, 'Relay', 'Binaries', 'Linux', 'Relay-Linux-Shipping'), binary, { mode: 0o755 });
           await writeFile(join(output, 'Relay.sh'), '#!/bin/sh\nexec "./Relay/Binaries/Linux/Relay-Linux-Shipping" "$@"\n', { mode: 0o755 });
@@ -287,7 +291,25 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
       return { files: [selected.file], question, model: 'source-fixture', digest: 'f'.repeat(64), proposeChange: true };
     }
   };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview, portableEngine });
+  const marker = 'Relay station ready';
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state,
+    async execute(file, args, { cwd }) {
+      if (args.includes('--gamebrain-startup-check')) {
+        assert.deepEqual(args.slice(0, 3), ['-batchmode', '-nographics', '-logFile']);
+        assert.equal(cwd, dirname(file));
+        assert.equal(await readFile(join(cwd, 'Game_Data', 'scene'), 'utf8'), 'int pulses = 4;\n');
+        await writeFile(args[3], `Engine initialization finished\n${marker}\n`);
+      } else {
+        assert.deepEqual(args.slice(0, 4), ['-nullrhi', '-nosound', '-unattended', '-stdout']);
+        assert.equal(args.at(-1), '-GameBrainStartupCheck');
+        assert.equal(file, windows ? join(cwd, 'Relay', 'Binaries', 'Win64', 'Relay-Win64-Shipping.exe')
+          : join(cwd, 'Relay', 'Binaries', 'Linux', 'Relay-Linux-Shipping'));
+        assert.equal(await readFile(join(cwd, 'Relay', 'Content', 'Paks', 'Relay.pak'), 'utf8'), 'int pulses = 4;\n');
+        await writeFile(args[4].slice('-abslog='.length), `[2026.12.05][  0]LogRelay: Display: ${marker}\n`);
+      }
+      return { code: 0, consoleText: '' };
+    } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview, portableEngine, desktopStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'editor-repair-fixture-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -398,7 +420,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal((await send(packageRoute, {}, false)).status, 401);
     assert.equal((await send(packageRoute, {})).status, 409);
     store.missions.saveScope(project, { workspace, mode: 'mission',
-      agentIds: [`gamebrain-${engine}`, `gamebrain-${engine}-build`, sourceSpecialist.id], actions: ['test', 'plan', 'build'] });
+      agentIds: [`gamebrain-${engine}`, `gamebrain-${engine}-build`, sourceSpecialist.id, desktopStartupSpecialist.id], actions: ['test', 'plan', 'build'] });
     assert.match(await (await send(repair)).text(), /Draft desktop build from tested source/u);
     assert.equal((await send(`${baseline}/tasks/${failed.id}/editor-build`, {})).status, 404);
     const report = join(passing.output_directory, passing.evidence.reportFile);
@@ -461,6 +483,14 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal(revision.buildEvidence.inputs.sha256, revision.editorTest.candidateSha256);
     assert.match(await (await send(route)).text(), /source verified by the attached editor report/u);
     const revisionRoute = `${route}/revisions/${revision.id}`;
+    const startup = await post(revisionRoute + '/desktop-startup', { expectedLog: marker });
+    assert.equal(await worker.tick(), false);
+    await approve(startup);
+    await runTask();
+    const [check] = store.projectDetails(project).revisions[0].desktopStartupChecks;
+    assert.equal(check.outcome, 'passed');
+    assert.equal(check.profile, engine);
+    assert.equal(check.buildId, result.id);
     assert.equal((await send(revisionRoute + '/package', undefined, false)).status, 401);
     assert.equal((await send(revisionRoute + '/publish', {})).status, 409);
     await post(revisionRoute + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the reviewed package.' });
