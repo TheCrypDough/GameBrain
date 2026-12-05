@@ -13,7 +13,8 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
-import { createGodotRunner } from './godot-runner.mjs';
+import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
+import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
@@ -68,7 +69,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -889,7 +890,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const briefId = url.searchParams.get('brief');
             const brief = briefId ? store.projectBrief(projectId, briefId) : null;
-            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief, runner.canBuildAndroid));
+            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief,
+              { canBuildAndroid: runner.canBuildAndroid, godotConfigured: runner.godotConfigured }));
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
@@ -914,6 +916,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!runner.canBuildAndroid) throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
             const draft = missions.draftAndroidBuild(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
             return redirect(response, `${index}/${draft}`);
+          }
+          if (method === 'POST' && resource === 'godot-scene') {
+            if (!runner.godotConfigured) throw new StudioError('Enable the local Godot worker to draft scene placements.', 409);
+            const scope = missions.scope(projectId);
+            if (!scope?.agents.includes(godotSpecialist.id) || !scope.actions.includes('improve')) {
+              throw new StudioError('Allow Improve for the local Godot worker in the current project scope.', 409);
+            }
+            const edit = await draftGodotScenePlacement(scope.workspace, await formData(request));
+            const id = missions.draftScenePlacement(projectId, scope.id, edit, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
           }
           if (resource === 'browser-assets') {
             back = `${index}/browser-assets`;

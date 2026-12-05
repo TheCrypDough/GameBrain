@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
+import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
@@ -20,6 +21,17 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     const { value: settings } = await readGodotSettings(job.workspace);
     const entry = required(settings.smokeScript, 'Godot smoke script', 500);
     const smokeTest = () => runGodotSmoke({ directory: job.workspace, entry, executable });
+    if (job.action === 'improve' && job.input.scenePlacement) {
+      const edit = job.input.scenePlacement;
+      const result = await applyGodotScenePlacement(job.workspace, edit, { executable, smokeTest });
+      return { status: 'completed', answer: [
+        'Moved ' + edit.node + ' in ' + edit.file + ' from (' + edit.before.join(', ') + ') to (' + edit.after.join(', ') + ').',
+        'Godot ' + result.version + ' verified the scene position and passed the smoke test ' + result.resource + '.',
+        'Scene SHA-256 before ' + edit.baseHash,
+        'Scene SHA-256 after ' + result.updatedHash,
+        result.output.slice(0, 3000)
+      ].join('\n') };
+    }
     if (job.action === 'test' || job.action === 'improve') {
       const tuning = job.action === 'improve' ? job.input.tuning : null;
       if (job.action === 'improve' && !tuning) throw new Error('Use a reviewed Godot tuning proposal to draft an edit.');

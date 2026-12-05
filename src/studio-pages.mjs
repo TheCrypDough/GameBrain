@@ -1217,7 +1217,7 @@ function missionProgress(mission) {
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
 }
 
-export function missionIndex(project, missions, scope, discovered = null, brief = null, canBuildAndroid = false) {
+export function missionIndex(project, missions, scope, discovered = null, brief = null, { canBuildAndroid, godotConfigured } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
@@ -1240,6 +1240,15 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         <form method="post" action="${path}/godot-android">
           <label>Godot Android export preset<input name="preset" value="Android" maxlength="100" required></label>
           <button class="action">Draft Godot Android build</button>
+        </form></section>` : ''}
+    ${godotConfigured && scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('improve') ? `
+      <section class="panel feedback"><h2>Move a Godot scene node</h2>
+        <form method="post" action="${path}/godot-scene">
+          <label>Scene file<input name="scene" placeholder="levels/relay.tscn" maxlength="240" required></label>
+          <label>Node path inside the scene<input name="node" placeholder="Props/Beacon" maxlength="240" required></label>
+          <label>New local position<input name="position" placeholder="12, -3 or 12, -3, 5" maxlength="80" required></label>
+          <p class="muted">Use two coordinates for a Node2D or three for a Node3D. Enter a period for the scene root.</p>
+          <button class="action">Draft scene placement</button>
         </form></section>` : ''}
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
       <p class="muted">Use dedicated OpenBot agents or an enabled local worker for this workspace.
@@ -1518,7 +1527,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
-          ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
+          ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build, Test and Improve.</p>' : ''}
           ${scope?.agents.includes(browserBuildSpecialist.id) ? '<p class="muted">Browser builds use the workspace’s npm lockfile and installed Vite.</p>' : ''}
           ${canConsultSpecialists(scope) ? '<p class="muted">For a written deliverable, select the role, Local named specialist, and Plan.</p>' : ''}
           ${canConsultSpecialists(scope) && references.length ? `<label>Library reference for a named local specialist<select name="referenceId">
