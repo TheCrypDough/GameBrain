@@ -321,6 +321,12 @@ The Windows test compiled a native fixture player and used it in a portable base
 
 Godot 4.7.2 exported the original and repaired *Weather Signal* on Windows and Ubuntu under WSL. Both players exited cleanly. The original reported three pulses and failed the shared four-pulse assertion. The repaired revision reported four and passed. Studio displayed both results under the saved comparison, and the original tuning file stayed byte-for-byte identical. Run the same test with `GAMEBRAIN_TEST_GODOT_DESKTOP_REPAIR` set to a Godot editor with matching desktop export templates. Graphical gameplay and native Omarchy acceptance remain open. [Native comparison verification](../test/godot-desktop-repair.test.mjs) · [Godot release](https://github.com/godotengine/godot/releases/tag/4.7.2-stable)
 
+### Desktop startup findings and retests
+
+Save a completed failed desktop startup report as a private Workbench finding. It links to the exact original revision and mission task, including the recorded assertion. Use Source Review or a follow-up mission to investigate. A desktop retest selects a later saved package for the same platform, CPU architecture and startup profile. It checks the original log line under the current execution scope. Both reports remain available for release review.
+
+Windows Chrome at 390 CSS pixels drafted a retest from the failed portable baseline of a mixed desktop comparison. The baseline emitted the line and exited unsuccessfully. The later portable build passed the same assertion. The test rejected older and incompatible packages, repeated submissions with altered scope, private writes from a signed-out session, and a stale approval. [Desktop finding and retest verification](../test/desktop-startup.test.mjs)
+
 ### Unreal desktop builds
 
 An approved Unreal mission checks the project's editor version and the installed `Build.version` fingerprint, stages selected project folders, and runs Automation Tool to cook and archive a Shipping build. Studio verifies the x86-64 player and cooked package files. On Linux it records the packaged launch script and the native player it references. The same archive can enter private revision review, become a Discover download, or supply an accepted SteamPipe depot. [Epic packaging operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine)

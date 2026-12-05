@@ -163,7 +163,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         COALESCE(json_extract(j.result, '$.godotPackage'), json_extract(j.result, '$.godotDesktop')) AS desktop_check,
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
         json_extract(j.result, '$.editorCheck') AS editor_check,
-        json_extract(j.result, '$.desktopStartup') AS desktop_startup,
+        json_extract(j.result, '$.desktopStartup') AS desktop_startup, d.finding_id AS desktop_finding_id,
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -176,6 +176,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
         AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal', 'desktop-startup')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
+      LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -505,15 +506,34 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftDesktopStartup(projectId, scopeId, plan) {
+    draftDesktopStartup(projectId, scopeId, plan, retest) {
+      if (retest && !batchIdPattern.test(retest.requestId ?? '')) throw new StudioError('Refresh the desktop retest form before submitting.');
       return write(() => {
         const current = scope(projectId);
         if (!current || current.id !== scopeId || !current.agents.includes(desktopStartupSpecialist.id) || !current.actions.includes('test')) {
           throw new StudioError('Allow Test for the desktop startup tester in this project.', 409);
         }
-        const missionId = create(projectId, { title: `${plan.run.evidence.engine} packaged startup check`,
+        let extra;
+        if (retest) {
+          const source = workbench.desktopBaseline(projectId, retest.findingId);
+          const [revision] = workbench.desktopRetestRevisions(projectId, source, plan.run.evidence.platform, plan.revisionId);
+          if (!source || source.marker !== plan.marker || !revision) {
+            throw new StudioError('Select a later compatible desktop revision to replay the original startup assertion.', 409);
+          }
+          const signature = createHash('sha256').update(JSON.stringify([source.id, scopeId, plan.revisionId, plan.packageSha256])).digest('hex');
+          const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.desktopRetest.signature') AS signature
+            FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            WHERE m.project_id = ? AND json_extract(t.input, '$.desktopRetest.requestId') = ?`).get(projectId, retest.requestId);
+          if (existing) {
+            if (existing.signature !== signature) throw new StudioError('Open the finding again to draft a different desktop retest.', 409);
+            return existing.id;
+          }
+          extra = { desktopStartupBaselineReport: source.id, desktopRetest: { requestId: retest.requestId, signature } };
+        }
+        const missionId = create(projectId, { title: retest ? 'Retest desktop startup' : `${plan.run.evidence.engine} packaged startup check`,
           goal: 'Observe the expected startup line and a clean exit from the checked desktop package.' });
-        addDesktopStartup(missionId, 1, current, plan);
+        addDesktopStartup(missionId, 1, current, plan, extra);
+        if (retest) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, retest.findingId);
         return missionId;
       });
     },

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
+import { desktopStartupTarget } from './desktop-startup.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const workbenchSchema = `
@@ -33,6 +34,7 @@ export const workbenchSchema = `
 export const findingLimits = { title: 90, observed: 1300, expected: 400 };
 export const retestResults = { passed: 'Passed', failed: 'Still reproducible' };
 export const browserRetestResults = { passed: 'Browser QA passed', failed: 'Browser QA failed' };
+export const desktopRetestResults = { passed: 'Desktop startup passed', failed: 'Desktop startup failed' };
 export const workbenchBrowserSchema = `
   CREATE TABLE workbench_browser_finding (
     finding_id TEXT PRIMARY KEY REFERENCES workbench_finding(id),
@@ -51,20 +53,44 @@ export const feedbackDetailSchema = `
   ) STRICT;
   PRAGMA user_version = 38;
 `;
+export const workbenchDesktopSchema = `
+  CREATE TABLE workbench_desktop_finding (
+    finding_id TEXT PRIMARY KEY REFERENCES workbench_finding(id),
+    report_id TEXT NOT NULL UNIQUE REFERENCES local_job(id)
+  ) STRICT;
+  PRAGMA user_version = 42;
+`;
 const now = () => new Date().toISOString();
 const findingId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const fromFinding = `
   FROM workbench_finding f JOIN revision v ON v.id = f.revision_id
 `;
 
+const desktopReceipts = `
+  SELECT j.id, m.project_id, m.id AS mission_id, t.id AS task_id, v.id AS revision_id,
+    j.result -> '$.desktopStartup' AS report, t.input -> '$.desktopStartup' AS plan,
+    json_extract(t.input, '$.desktopStartupBaselineReport') AS baseline_report, r.updated_at, r.rowid AS recent
+  FROM local_job j
+  JOIN mission_run r ON r.task_id = j.task_id AND r.delivery_id = j.id AND r.state = 'completed'
+  JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+  JOIN revision v ON v.id = json_extract(t.input, '$.desktopStartup.revisionId') AND v.project_id = m.project_id
+  WHERE j.provider = 'desktop-startup' AND j.status = 'completed'
+    AND json_extract(j.result, '$.desktopStartup.revisionId') = v.id
+    AND json_extract(j.result, '$.desktopStartup.buildId') = json_extract(t.input, '$.desktopStartup.run.id')
+    AND json_extract(j.result, '$.desktopStartup.packageSha256') = json_extract(t.input, '$.desktopStartup.packageSha256')
+    AND json_extract(j.result, '$.desktopStartup.marker') = json_extract(t.input, '$.desktopStartup.marker')
+    AND json_extract(j.result, '$.desktopStartup.outcome') IN ('passed', 'failed')
+`;
+
 const retestHistory = `
-  SELECT id, finding_id, revision_id, result, notes, created_at, NULL AS report_id, rowid AS recent
+  SELECT id, finding_id, revision_id, result, notes, created_at,
+    NULL AS report_id, rowid AS recent, 'manual' AS kind, NULL AS mission_id, NULL AS task_id
   FROM workbench_retest
   UNION ALL
   SELECT j.id, f.finding_id, json_extract(j.input, '$.browserQa.revisionId'),
     json_extract(j.result, '$.browserQa.outcome'),
     printf('%d of %d steps passed.', json_extract(j.result, '$.browserQa.passed'), json_extract(j.result, '$.browserQa.total')),
-    strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'), j.id, r.rowid
+    strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'), j.id, r.rowid, 'browser', NULL, NULL
   FROM workbench_browser_finding f
   JOIN mission_task t ON json_extract(t.input, '$.browserQa.baselineReport') = f.report_id
   JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
@@ -73,6 +99,13 @@ const retestHistory = `
     AND json_extract(j.input, '$.browserQa.revisionId') = json_extract(j.result, '$.browserQa.revisionId')
     AND json_extract(j.input, '$.browserQa.manifestSha256') = json_extract(j.result, '$.browserQa.manifestSha256')
     AND json_extract(j.result, '$.browserQa.outcome') IN ('passed', 'failed')
+  UNION ALL
+  SELECT c.id, f.finding_id, c.revision_id, json_extract(c.report, '$.outcome'),
+    coalesce(json_extract(c.report, '$.reason'), 'Expected startup line observed and player exited cleanly.'),
+    strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at / 1000.0, 'unixepoch'), c.id, c.recent, 'desktop', c.mission_id, c.task_id
+  FROM workbench_desktop_finding f
+  JOIN workbench_mission w ON w.finding_id = f.finding_id
+  JOIN (${desktopReceipts}) c ON c.baseline_report = f.report_id AND c.mission_id = w.mission_id
 `;
 
 export function createWorkbenchStore(db, write, project, revision, browserQa) {
@@ -95,9 +128,32 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     return row ? browserQa.get(projectId, row.report_id) : null;
   }
 
+  function desktopBaseline(projectId, id) {
+    finding(projectId, id);
+    const source = db.prepare(`SELECT c.* FROM workbench_desktop_finding f
+      JOIN (${desktopReceipts}) c ON c.id = f.report_id WHERE f.finding_id = ? AND c.project_id = ?`).get(id, projectId);
+    if (!source) return null;
+    const plan = JSON.parse(source.plan);
+    return { id: source.id, missionId: source.mission_id, taskId: source.task_id, revisionId: source.revision_id,
+      marker: plan.marker, platform: plan.run.evidence.platform, profile: plan.target.profile, architecture: plan.target.architecture };
+  }
+
+  function desktopRetestRevisions(projectId, baseline, platform, revisionId) {
+    if (!baseline || baseline.platform !== platform) return [];
+    return db.prepare(`SELECT id, label, build_evidence FROM revision WHERE project_id = ? AND build_evidence IS NOT NULL
+      AND rowid > (SELECT rowid FROM revision WHERE id = ?) AND (? IS NULL OR id = ?)
+      ORDER BY rowid DESC`).all(projectId, baseline.revisionId, revisionId ?? null, revisionId ?? null)
+      .filter(row => {
+        const target = desktopStartupTarget(JSON.parse(row.build_evidence), platform);
+        return target?.profile === baseline.profile && target.architecture === baseline.architecture;
+      }).map(({ id, label }) => ({ id, label }));
+  }
+
   return {
     finding,
     baseline,
+    desktopBaseline,
+    desktopRetestRevisions,
     browserRetestFindings(projectId, revisionId) {
       return db.prepare(`
         SELECT f.id, f.title, f.expected, v.label AS revision_label ${fromFinding}
@@ -153,6 +209,28 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
         return id;
       });
     },
+    addDesktopFinding(projectId, missionId, taskId) {
+      return write(() => {
+        const source = db.prepare(`SELECT * FROM (${desktopReceipts})
+          WHERE project_id = ? AND mission_id = ? AND task_id = ?`).get(projectId, missionId, taskId);
+        if (!source) throw new StudioError('Desktop startup report not found in this mission.', 404);
+        const report = JSON.parse(source.report);
+        if (report.outcome !== 'failed') throw new StudioError('Choose a failed desktop startup report.', 409);
+        const saved = db.prepare('SELECT finding_id FROM workbench_desktop_finding WHERE report_id = ?').get(source.id);
+        if (saved) return saved.finding_id;
+        const observedRevision = revision(projectId, source.revision_id);
+        const { target, run } = JSON.parse(source.plan);
+        const title = ('Desktop startup · ' + observedRevision.label).slice(0, findingLimits.title);
+        const observed = [`${run.evidence.platform} · ${target.architecture} · ${target.profile}`,
+          report.reason, report.exitCode === null ? null : `Exit code ${report.exitCode}`, report.log].filter(Boolean).join('\n');
+        const expected = `Report the exact startup line “${report.marker}” and exit cleanly.`;
+        const id = randomUUID();
+        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
+          .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed), expected, now());
+        db.prepare('INSERT INTO workbench_desktop_finding (finding_id, report_id) VALUES (?, ?)').run(id, source.id);
+        return id;
+      });
+    },
     add(projectId, revisionId, input, image) {
       if (!findingId.test(input.id ?? '')) throw new StudioError('Refresh the finding form before saving.');
       const title = required(input.title, 'Finding title', findingLimits.title);
@@ -180,7 +258,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       const rows = db.prepare(`
         WITH retest_history AS (${retestHistory})
         SELECT f.id, f.title, f.revision_id, v.label AS revision_label,
-          (SELECT CASE WHEN report_id IS NOT NULL THEN 'browser-' || result ELSE result END
+          (SELECT CASE WHEN kind = 'manual' THEN result ELSE kind || '-' || result END
            FROM retest_history WHERE finding_id = f.id ORDER BY created_at DESC, recent DESC LIMIT 1) AS last_result
         ${fromFinding} WHERE v.project_id = ? AND (? = '' OR v.id = ?) ORDER BY f.rowid DESC LIMIT 26 OFFSET ?
       `).all(projectId, revisionId, revisionId, offset);
@@ -207,7 +285,8 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       const retests = db.prepare(`WITH retest_history AS (${retestHistory})
         SELECT t.*, v.label FROM retest_history t JOIN revision v ON v.id = t.revision_id
         WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
-      return { item, missions, retests, baseline: original, candidates: laterRevisions(projectId, item.revision_id) };
+      return { item, missions, retests, baseline: original, desktopBaseline: desktopBaseline(projectId, id),
+        candidates: laterRevisions(projectId, item.revision_id) };
     },
     retest(projectId, id, input) {
       return write(() => {

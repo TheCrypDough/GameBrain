@@ -36,7 +36,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
-import { browserRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
+import { browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -1047,6 +1047,7 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
       ${rows.length ? `<ul class="index">${rows.map(row => `<li class="device-row"><div>
         <a href="${path}/${e(row.id)}">${e(row.title)}</a><p class="muted">${e(row.revision_label)}</p></div>
         <span class="type">${e(row.last_result?.startsWith('browser-') ? browserRetestResults[row.last_result.slice(8)]
+          : row.last_result?.startsWith('desktop-') ? desktopRetestResults[row.last_result.slice(8)]
           : retestResults[row.last_result] ?? 'Awaiting retest')}</span></li>`).join('')}</ul>`
         : '<p class="muted">No findings on these revisions.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Workbench pages">
@@ -1064,8 +1065,8 @@ function browserReportLink(base, revisionId, reportId) {
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
 
-export function findingPage(project, { item, missions, retests, candidates, baseline }, scope, groups,
-  { browserRevisions, browserQaConfigured, browserRepair }) {
+export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
+  { browserRevisions, browserQaConfigured, browserRepair, desktopRevisions }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1078,6 +1079,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
       ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
+      ${desktopBaseline ? `<p><a href="${base}/missions/${e(desktopBaseline.missionId)}#task-${e(desktopBaseline.taskId)}">Original failed desktop report</a></p>` : ''}
       <div class="review"><h2>Follow-up missions</h2>
         ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
           <a href="${base}/missions/${e(mission.id)}">${e(mission.title)}</a>
@@ -1111,11 +1113,18 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <label>Browser revision<select name="revisionId">${options(Object.fromEntries(browserRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
           <p>Replay the original steps using ${e(browserQaProfiles[baseline.profile])}.</p>
           <button class="action">Draft browser retest</button></form>` : ''}
-      ${candidates.length ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
+      ${desktopRevisions.length && scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test') ? `
+        <form method="post" action="${path}/desktop-retest">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+          <label>Desktop revision<select name="revisionId">${options(Object.fromEntries(desktopRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
+          <p>Replay the original startup assertion on this saved package.</p>
+          <button class="action">Draft desktop retest</button></form>` : ''}
+      ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
-        ${retest.report_id ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>` : ''}</div>
-        <span class="type">${e((retest.report_id ? browserRetestResults : retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
+        ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>` : ''}
+        ${retest.kind === 'desktop' ? `<a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open desktop retest report</a>` : ''}</div>
+        <span class="type">${e((retest.kind === 'desktop' ? desktopRetestResults : retest.kind === 'browser' ? browserRetestResults : retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
       ${candidates.length ? `<form method="post" action="${path}/retest">
         <label>Retested revision<select name="revisionId">${options(Object.fromEntries(candidates.map(candidate => [candidate.id, candidate.label])))}</select></label>
         <label>Result<select name="result">${options(retestResults, 'failed')}</select></label>
@@ -2330,7 +2339,7 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   </div>`;
 }
 
-function desktopStartupCard(task, plan, project) {
+function desktopStartupCard(task, plan, project, missionPath) {
   const result = task.desktop_startup && JSON.parse(task.desktop_startup);
   return `<div class="review"><h4>Desktop startup check</h4>
     <p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(plan.target.path)}</code></p>
@@ -2338,7 +2347,10 @@ function desktopStartupCard(task, plan, project) {
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
     ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
       ${result.exitCode === null ? '' : ` · Exit code ${e(result.exitCode)}`}</p>
-      ${result.log ? `<details><summary>Startup log excerpt</summary><pre class="prose">${e(result.log)}</pre></details>` : ''}` : ''}
+      ${result.log ? `<details><summary>Startup log excerpt</summary><pre class="prose">${e(result.log)}</pre></details>` : ''}
+      ${task.desktop_finding_id ? `<a href="${project}/workbench/${e(task.desktop_finding_id)}">Open Workbench finding</a>`
+        : task.run_state === 'completed' && result.outcome === 'failed' ? `<form method="post" action="${missionPath}/tasks/${e(task.id)}/desktop-finding">
+          <button class="quiet">Save as Workbench finding</button></form>` : ''}` : ''}
   </div>`;
 }
 
@@ -2361,7 +2373,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.godotDesktop || edit?.godotPackage ? packagedCheckCard(task, edit, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) : ''}
     ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines, testedBuildEngines) : ''}
-    ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project) : ''}
+    ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project, path) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
