@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,8 +8,12 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { createEditorTestRunner, evaluateUnityReport, evaluateUnrealReport } from '../src/editor-tests.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -152,4 +157,177 @@ test('runs documented editor commands through missions and privately attaches th
   assert.deepEqual(commands[2].args, ['-version']);
   assert.ok(commands[3].args.includes(`-ExecCmds=Automation RunTest ${suite};Quit`));
   assert.ok(commands[3].args[0].endsWith('Project Sample.uproject'));
+});
+
+test('approved Unity and Unreal repairs preserve the project and replay the pinned suite', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain editor repair-')));
+  const state = join(root, 'studio');
+  const outputRoot = join(state, 'editor-tests');
+  await mkdir(state);
+  const store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
+  const unityPath = join(root, 'Unity.exe');
+  const engineRoot = join(root, 'Engine');
+  const unrealPath = join(engineRoot, 'Binaries', 'Host', 'UnrealEditor-Cmd');
+  await mkdir(join(engineRoot, 'Build'), { recursive: true });
+  await mkdir(join(engineRoot, 'Binaries', 'Host'), { recursive: true });
+  await Promise.all([
+    writeFile(unityPath, ''), writeFile(unrealPath, ''),
+    writeFile(join(engineRoot, 'Build', 'Build.version'), '{"MajorVersion":5,"MinorVersion":9,"PatchVersion":1}')
+  ]);
+  const sourceNames = { unity: 'Assets/Relay.cs', unreal: 'Source/Relay.cpp' };
+  const stagedCompiles = new Set();
+  const alteredSuites = new Set();
+  const fixture = join(root, 'report.mjs');
+  await writeFile(fixture, `
+    import { readFile, writeFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    const [engine, source, folder, changed] = process.argv.slice(2);
+    const passed = (await readFile(source, 'utf8')).includes('pulses = 4');
+    const name = '${suite}.' + (changed === 'yes' ? 'Other' : 'Smoke');
+    if (engine === 'unity') {
+      const status = passed ? 'Passed' : 'Failed';
+      await writeFile(join(folder, 'results.xml'),
+        '<test-run result="' + status + '" total="1" passed="' + Number(passed) + '" failed="' + Number(!passed) + '"><test-suite>' +
+        '<test-case fullname="' + name + '" result="' + status + '">' +
+        (passed ? '' : '<failure><message><![CDATA[Expected 4 pulses]]></message></failure>') + '</test-case></test-suite></test-run>');
+    } else {
+      await writeFile(join(folder, 'index.json'), JSON.stringify({
+        succeeded: Number(passed), succeededWithWarnings: 0, failed: Number(!passed), notRun: 0, inProcess: 0,
+        tests: [{ fullTestPath: name, state: passed ? 'Success' : 'Fail', warnings: 0, errors: Number(!passed),
+          entries: passed ? [] : [{ event: { type: 'Error', message: 'Expected 4 pulses' } }] }]
+      }));
+    }
+    process.exitCode = passed ? 0 : 2;
+  `);
+  const runners = Object.fromEntries(Object.entries({ unity: unityPath, unreal: unrealPath }).map(([engine, executable]) => [
+    engine, createEditorTestRunner({ engine, executable, outputRoot, studioState: state, jobs: store[`${engine}Jobs`],
+      async execute(file, args, options) {
+        if (args[0] === '-version') return { stdout: '6000.3.8f1', stderr: '' };
+        assert.match(options.cwd, /\.editor-work-/u);
+        if (file !== executable) {
+          assert.equal(engine, 'unreal');
+          assert.match(args.join(' '), /RelayEditor.*Development.*-Project=.*Relay\.uproject/u);
+          stagedCompiles.add(options.cwd);
+          return { stdout: '', stderr: '' };
+        }
+        if (engine === 'unreal') assert.ok(stagedCompiles.has(options.cwd), 'The same staged source must compile before automation.');
+        const folder = engine === 'unity' ? join(args[args.indexOf('-testResults') + 1], '..')
+          : args.find(arg => arg.startsWith('-ReportExportPath=')).slice(18);
+        return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder,
+          alteredSuites.has(engine) ? 'yes' : 'no'], options);
+      } })
+  ]));
+  const sourceReview = {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
+      const { files, repair } = job.input.sourceReview;
+      assert.match(JSON.stringify(repair), /Expected 4 pulses/u);
+      const [selected] = await readSelected(job.workspace, [files[0].path], true);
+      const pulses = repair.tried.length ? 4 : 5;
+      return sourceChangeProposal(selected, JSON.stringify({ before: 'pulses = 3', after: `pulses = ${pulses}`,
+        summary: `Use ${pulses} pulses.`, check: 'Run the original suite.' }));
+    } }),
+    async ready() { return true; },
+    validate() {},
+    async draft(workspace, { paths, question }) {
+      const [selected] = await readSelected(workspace, [paths], true);
+      return { files: [selected.file], question, model: 'source-fixture', digest: 'f'.repeat(64), proposeChange: true };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview });
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  const key = 'editor-repair-fixture-key';
+  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
+  const send = (path, fields) => fetch(origin + path, { method: fields ? 'POST' : 'GET',
+    body: fields && new URLSearchParams(fields), headers: { Origin: origin, Cookie: cookie }, redirect: 'manual' });
+  const post = async (path, fields) => {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  };
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  async function runTask() {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+  }
+  for (const [engine, source] of Object.entries(sourceNames)) {
+    const workspace = join(root, engine);
+    await mkdir(join(workspace, source.split('/')[0]), { recursive: true });
+    if (engine === 'unity') {
+      await mkdir(join(workspace, 'ProjectSettings'));
+      await writeFile(join(workspace, 'ProjectSettings', 'ProjectVersion.txt'), 'm_EditorVersion: 6000.3.8f1\n');
+    } else {
+      await writeFile(join(workspace, 'Relay.uproject'), '{"EngineAssociation":"5.9"}');
+      await writeFile(join(workspace, 'Source', 'RelayEditor.Target.cs'), 'class RelayEditorTarget {}\n');
+    }
+    await writeFile(join(workspace, source), 'int pulses = 3;\n');
+    await writeFile(join(workspace, `gamebrain-${engine}.json`), JSON.stringify({ testSuite: suite,
+      ...(engine === 'unreal' && { project: 'Relay.uproject', editorVersion: '5.9.1' }) }));
+    const project = store.createProject({ title: 'Relay', creator: 'Fixture', media: 'game', description: 'Editor repair.' });
+    const route = `/studio/projects/${project}`;
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    const approve = path => post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
+    const scopeId = store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [`gamebrain-${engine}`, sourceSpecialist.id],
+      actions: ['test', 'plan', 'improve'] });
+    assert.match(await (await send(route + '/missions')).text(), /editor check/u);
+    const baseline = await post(route + '/missions/editor-check', { engine });
+    await approve(baseline);
+    await runTask();
+    const [failed] = details(baseline).tasks;
+    assert.equal(failed.editor_outcome, 'failed', failed.answer);
+    assert.deepEqual(store.editorTests.list(project), []);
+    assert.match(await (await send(baseline)).text(), /Expected 4 pulses/u);
+    const repairRoute = `${baseline}/tasks/${failed.id}/editor-repair`;
+    const fields = { scopeId, requestId: randomUUID(), file: source, attempts: '2', minutes: '15', question: 'Set pulses to four.' };
+    assert.equal((await send(repairRoute, { ...fields, file: engine === 'unity' ? 'Assets/Tests/Relay.cs' : 'Source/RelayTests.cpp' })).status, 400);
+    const repair = await post(repairRoute, fields);
+    assert.equal(await post(repairRoute, fields), repair);
+    assert.equal(await worker.tick(), false);
+    if (engine === 'unreal') {
+      const differentSuite = await post(repairRoute, { ...fields, requestId: randomUUID() });
+      await approve(differentSuite);
+      await runTask();
+      alteredSuites.add(engine);
+      await runTask();
+      alteredSuites.delete(engine);
+      assert.match(details(differentSuite).tasks.at(-1).answer, /different set of tests/u);
+    } else {
+      const stale = await post(repairRoute, { ...fields, requestId: randomUUID() });
+      await approve(stale);
+      await runTask();
+      const path = join(workspace, source);
+      await writeFile(path, 'int pulses = 3;\n// An intervening workspace edit.\n');
+      await runTask();
+      assert.match(details(stale).tasks.at(-1).answer, /no longer matches the repair baseline/u);
+      await writeFile(path, 'int pulses = 3;\n');
+    }
+    await approve(repair);
+    for (let index = 0; index < 4; index += 1) {
+      assert.equal(await worker.tick(), true, JSON.stringify(details(repair).tasks.map(task => [task.run_state, task.answer, task.last_error])));
+      await runner.stop();
+      assert.equal(await worker.tick(), true);
+    }
+    const finished = details(repair);
+    assert.equal(finished.editorRepair.status, 'Passed', JSON.stringify(finished.tasks.map(task => task.answer)));
+    assert.deepEqual(finished.tasks.filter(task => task.editor_outcome).map(task => task.editor_outcome), ['failed', 'passed']);
+    assert.match(await (await send(repair)).text(), /Use editor report in a revision/u);
+    assert.equal((await send(`${repair}/tasks/${finished.tasks[0].id}/source-change`, {})).status, 409);
+    const [passing] = store.editorTests.list(project);
+    assert.equal(passing.evidence.outcome, 'passed');
+    assert.equal(passing.evidence.stagedChange.file.path, source);
+    assert.equal(await readFile(join(workspace, source), 'utf8'), 'int pulses = 3;\n');
+    assert.match(await (await send(`${route}?editorTest=${passing.id}`)).text(), new RegExp(passing.id + '" selected', 'u'));
+    await post(route + '/revisions', { label: 'Review staged check', destination: 'store', url: 'https://example.test/game',
+      notes: 'Private test evidence.', editorTestId: passing.id });
+    assert.match(await (await send(route)).text(), /Tested staged replacement/u);
+  }
 });

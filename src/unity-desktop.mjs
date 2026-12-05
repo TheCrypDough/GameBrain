@@ -11,7 +11,7 @@ export const unityDesktopTargets = {
 };
 export const unityVersion = /\b[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+[a-z0-9]*\b/u;
 export const unityVersionFile = 'ProjectSettings/ProjectVersion.txt';
-const unitySources = ['Assets', 'Packages', 'ProjectSettings'];
+export const unitySourceFolders = ['Assets', 'Packages', 'ProjectSettings'];
 
 async function readUnityFile(workspace, name, limit, optional = false) {
   const path = join(workspace, name);
@@ -56,19 +56,23 @@ async function checkPackagePaths(workspace, name, optional) {
     if (typeof version !== 'string' || !version.startsWith('file:')) continue;
     const local = version.slice(5).replaceAll('\\', '/');
     const relative = posix.normalize('Packages/' + local);
-    if (!local || /[:%]/u.test(local) || local.startsWith('/') || !unitySources.some(root => relative.startsWith(root + '/'))) {
+    if (!local || /[:%]/u.test(local) || local.startsWith('/') || !unitySourceFolders.some(root => relative.startsWith(root + '/'))) {
       throw new StudioError('Place local Unity packages under Assets, Packages or ProjectSettings before drafting a build.');
     }
   }
 }
 
+export async function validateUnityPackages(workspace, required = true) {
+  await checkPackagePaths(workspace, 'Packages/manifest.json', !required);
+  await checkPackagePaths(workspace, 'Packages/packages-lock.json', true);
+}
+
 export async function unityDesktopPlan(workspace, platform) {
   const { flag, target, launcher } = unityDesktopTargets[platform];
   const version = await readUnityProjectVersion(workspace);
-  await checkPackagePaths(workspace, 'Packages/manifest.json', false);
-  await checkPackagePaths(workspace, 'Packages/packages-lock.json', true);
+  await validateUnityPackages(workspace);
   return {
-    unityDesktop: true, engine: 'Unity', version, inputs: unitySources,
+    unityDesktop: true, engine: 'Unity', version, inputs: unitySourceFolders,
     probe: { tool: 'unity', args: ['-version'], line: version },
     commands: { build: [{ tool: 'unity', args: ['-batchmode', '-nographics', '-quit',
       '-projectPath', '{project}', '-buildTarget', target, '-standaloneBuildSubtarget', 'Player',

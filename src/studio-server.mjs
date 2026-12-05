@@ -12,7 +12,7 @@ import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
-import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
+import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -111,7 +111,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|android-repair|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|android-repair|editor-repair|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1427,6 +1427,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, missionIndex(project, missions.list(projectId), scope, discovered, brief,
               { canBuildAndroid: runner.canBuildAndroid, canBuildGodotWeb: runner.canBuildGodotWeb, godotConfigured: runner.godotConfigured,
                 godotDesktopPlatform: runner.godotDesktopPlatform, canCheckAndroid: runner.canCheckAndroid,
+                stagedEditors: runner.stagedEditors,
                 portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity, canBuildUnreal: runner.canBuildUnreal,
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
@@ -1437,6 +1438,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               godotDesktopRepairPlatform: runner.sourceReviewConfigured && runner.godotDesktopPlatform,
               canRepairAndroid: runner.sourceReviewConfigured && runner.canCheckAndroid,
+              editorRepairEngines: runner.sourceReviewConfigured ? runner.stagedEditors : [],
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
@@ -1475,6 +1477,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const plan = await draftGodotPackageCheck(scope.workspace, platform, await formData(request));
             return redirect(response, `${index}/${missions.draftGodotPackageCheck(projectId, scope.id, plan)}`);
+          }
+          if (method === 'POST' && resource === 'editor-check') {
+            const { engine } = await formData(request);
+            const scope = missions.scope(projectId);
+            if (!['unity', 'unreal'].includes(engine) || !runner.stagedEditors?.includes(engine) ||
+                !scope?.agents.includes(editorSpecialists[engine].id) || !scope.actions.includes('test')) {
+              throw new StudioError('Allow the configured editor Test worker in the current project scope.', 409);
+            }
+            const plan = await runner.draftEditorCheck(engine, scope.workspace);
+            return redirect(response, `${index}/${missions.draftEditorCheck(projectId, scope.id, plan)}`);
           }
           if (method === 'POST' && resource === 'godot-scene') {
             if (!runner.godotConfigured) throw new StudioError('Enable the local Godot worker to draft scene placements.', 409);
@@ -1603,6 +1615,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const draft = missions.draftGodotPackageRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId });
               return redirect(response, `${index}/${draft}`);
             }
+            if (operation === 'tasks' && taskAction === 'editor-repair') {
+              const { current, editorCheck } = missions.editorRepairSource(projectId, missionId, taskId);
+              if (!runner.stagedEditors?.includes(editorCheck.engine) || !runner.sourceReviewConfigured) {
+                throw new StudioError('Enable the original editor and Source Review on this host.', 409);
+              }
+              const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
+              if (current.id !== scopeId) throw new StudioError('Reopen the check under the current project scope.', 409);
+              const source = editorRepairFile(required(file, 'Gameplay source file', 300), editorCheck.engine);
+              const review = await runner.draftSourceReview(current.workspace, { paths: source, question, proposeChange: 'yes' });
+              const draft = missions.draftEditorRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId });
+              return redirect(response, `${index}/${draft}`);
+            }
             if (operation === 'tasks' && taskAction === 'qa-playtest') {
               if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
               const draftId = missions.acceptBrowserQaPlan(projectId, missionId, taskId);
@@ -1662,6 +1686,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
               godotBuilds: store.godotJobs.builds(projectId), selectedNativeBuild: url.searchParams.get('nativeBuild'), editorTests: store.editorTests.list(projectId),
+              selectedEditorTest: url.searchParams.get('editorTest'),
               portableResults: store.portableEngines.list(projectId),
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
@@ -1908,9 +1933,9 @@ async function start() {
       ? createOpenBotTextBackend({ backend: textBackend, scratchRoot: join(directory, 'codex-work') }) : textBackend });
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
-    executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
+    executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot, studioState: directory }) : undefined;
   const unreal = process.env.GAMEBRAIN_UNREAL_EDITOR ? createEditorTestRunner({ engine: 'unreal', jobs: store.unrealJobs,
-    executable: process.env.GAMEBRAIN_UNREAL_EDITOR, outputRoot }) : undefined;
+    executable: process.env.GAMEBRAIN_UNREAL_EDITOR, outputRoot, studioState: directory }) : undefined;
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });

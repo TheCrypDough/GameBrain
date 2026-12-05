@@ -1,21 +1,32 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, realpath } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
+import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { readUnityProjectVersion, unityVersion, unityVersionFile } from './unity-desktop.mjs';
+import { readUnityProjectVersion, unitySourceFolders, unityVersion, unityVersionFile, validateUnityPackages } from './unity-desktop.mjs';
+import { unrealInvocation } from './unreal-command.mjs';
 
 const runFile = promisify(execFile);
 const unrealVersion = /^\d+\.\d+\.\d+$/u;
 const maxReportBytes = 4 * 1024 * 1024;
+export const unrealSourceFolders = ['Build', 'Config', 'Content', 'Platforms', 'Plugins', 'Shaders', 'Source'];
 
 export const editorSpecialists = {
   unity: { id: 'gamebrain-unity', name: 'Local Unity test worker', actions: ['test'] },
   unreal: { id: 'gamebrain-unreal', name: 'Local Unreal test worker', actions: ['test'] }
 };
+
+export function editorRepairFile(path, engine) {
+  const allowed = engine === 'unity' ? /^Assets\/.+\.cs$/u : /^Source\/.+\.(?:cpp|h|hpp|inl)$/u;
+  if (typeof path !== 'string' || !allowed.test(path) || /(?:^|[\/._-])tests?(?:[\/._-]|$)/iu.test(path) || /Tests?\.[^.]+$/u.test(path)) {
+    throw new StudioError('Choose a gameplay source file outside the editor test suite and build settings.');
+  }
+  return path;
+}
 
 async function boundedRead(path, label, limit = maxReportBytes) {
   const opened = await regularFile(path).catch(() => { throw new Error(`Missing or unreadable ${label}.`); });
@@ -57,7 +68,19 @@ function suiteMatches(name, suite) {
   return typeof name === 'string' && (name === suite || name.startsWith(`${suite}.`) || name.startsWith(`${suite}(`));
 }
 
-export function evaluateUnityReport(text, suite) {
+function checkedCases(cases, suite, label) {
+  if (!cases.length || !cases.every(item => suiteMatches(item.name, suite)) ||
+      new Set(cases.map(item => item.name)).size !== cases.length) {
+    throw new Error(`${label} did not report a non-empty passing run or a complete failure for the configured test suite.`);
+  }
+  const failures = cases.filter(item => item.failed);
+  return { outcome: failures.length ? 'failed' : 'passed', failed: failures.length,
+    testsSha256: createHash('sha256').update(JSON.stringify(cases.map(item => item.name).sort())).digest('hex'),
+    failures: failures.slice(0, 5).map(item => ({ name: item.name.slice(0, 240),
+      ...(item.message && { message: item.message.trim().slice(0, 240) }) })) };
+}
+
+export function evaluateUnityReport(text, suite, includeFailures = false) {
   const xml = text.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/gu, '');
   const root = /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*)?<test-run(\s[^>]+)>/u.exec(xml);
   if (!root || !/<\/test-run>\s*$/u.test(xml) || /<!DOCTYPE|<!ENTITY/u.test(xml)) throw new Error('Unity did not produce a complete NUnit test report.');
@@ -66,6 +89,19 @@ export function evaluateUnityReport(text, suite) {
   const passed = xmlCount(stats, 'passed');
   const failed = xmlCount(stats, 'failed');
   const cases = [...xml.matchAll(/<test-case(\s[^>]+)>/gu)].map(match => attrs(match[1]));
+  if (includeFailures && !/<!DOCTYPE|<!ENTITY/u.test(text)) {
+    const observed = [...text.replace(/<!--[\s\S]*?-->/gu, '').matchAll(/<test-case(\s[^>]*?)(?:\s*\/>|>([\s\S]*?)<\/test-case>)/gu)]
+      .map(([, tag, body]) => ({ values: attrs(tag), message: /<message>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/message>/u.exec(body ?? '')?.[1] }));
+    const results = observed.map(({ values, message }) => ({
+      name: values.get('fullname'), result: values.get('result'), failed: values.get('result') === 'Failed', message
+    }));
+    if (total && total === passed + failed && cases.length === total && results.length === total &&
+        results.every(item => item.result === 'Failed' || item.result === 'Passed') &&
+        results.filter(item => item.failed).length === failed && stats.get('result') === (failed ? 'Failed' : 'Passed')) {
+      return { passed, warnings: 0, ...checkedCases(results, suite, 'Unity') };
+    }
+    throw new Error('Unity did not report a complete pass or failure for the configured test suite.');
+  }
   if (!total || total !== passed || failed || stats.get('result') !== 'Passed' || cases.length !== total
     || !cases.every(item => item.get('result') === 'Passed' && suiteMatches(item.get('fullname'), suite))) {
     throw new Error('Unity did not report a non-empty passing run for the configured test suite.');
@@ -73,10 +109,24 @@ export function evaluateUnityReport(text, suite) {
   return { passed, warnings: 0 };
 }
 
-export function evaluateUnrealReport(text, suite) {
+export function evaluateUnrealReport(text, suite, includeFailures = false) {
   const report = JSON.parse(text.replace(/^\uFEFF/u, ''));
   const passed = count(report.succeeded) + count(report.succeededWithWarnings);
   const warnings = report.succeededWithWarnings;
+  if (includeFailures) {
+    const failed = count(report.failed);
+    if (count(report.notRun) || count(report.inProcess) || !Array.isArray(report.tests) || report.tests.length !== passed + failed ||
+        !report.tests.every(item => Number.isSafeInteger(item.warnings) && item.warnings >= 0 &&
+          (item.state === 'Success' && item.errors === 0 || item.state === 'Fail' && Number.isSafeInteger(item.errors) && item.errors > 0)) ||
+        report.tests.filter(item => item.state === 'Success' && item.warnings > 0).length !== warnings ||
+        report.tests.filter(item => item.state === 'Fail').length !== failed) {
+      throw new Error('Unreal did not report a complete pass or failure for the configured automation suite.');
+    }
+    const cases = report.tests.map(item => ({ name: item.fullTestPath, failed: item.state === 'Fail',
+      message: Array.isArray(item.entries) ? item.entries.map(entry => entry?.event)
+        .find(event => event?.type === 'Error' && typeof event.message === 'string')?.message : undefined }));
+    return { passed, warnings, ...checkedCases(cases, suite, 'Unreal') };
+  }
   if (count(report.failed) || count(report.notRun) || count(report.inProcess) || !passed || !Array.isArray(report.tests)
     || report.tests.length !== passed || !report.tests.every(item => suiteMatches(item.fullTestPath, suite)
       && item.state === 'Success' && item.errors === 0 && Number.isSafeInteger(item.warnings) && item.warnings >= 0)
@@ -123,15 +173,35 @@ export async function readUnrealProject(workspace, executable, settings) {
 }
 
 async function unrealPlan(workspace, executable, folder, settings) {
-  const { descriptor, version } = await readUnrealProject(workspace, executable, settings);
+  const { descriptor, version, versionFile, versionSha256 } = await readUnrealProject(workspace, executable, settings);
   const suite = required(settings.testSuite, 'Unreal automation suite', 160);
   if (!/^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/u.test(suite)) throw new Error('Use a single named Unreal automation suite or test.');
-  return { descriptor, mode: 'Editor automation', suite, version, reportFile: 'index.json', verify: evaluateUnrealReport,
+  return { descriptor, mode: 'Editor automation', suite, version, versionFile, versionSha256, reportFile: 'index.json', verify: evaluateUnrealReport,
     args: [join(workspace, descriptor), '-unattended', '-nop4', '-NullRHI', '-nosound', '-NoSplash',
       `-ExecCmds=Automation RunTest ${suite};Quit`, `-ReportExportPath=${folder}`, `-abslog=${join(folder, 'editor.log')}`] };
 }
 
-export function createEditorTestRunner({ engine, executable, jobs, outputRoot, execute = runFile, clock = Date.now }) {
+async function compileStagedUnreal(workspace, plan, settings, execute, options) {
+  const hasSource = await lstat(join(workspace, 'Source')).then(info => info.isDirectory(), error => {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  });
+  if (!hasSource) return;
+  const target = settings.editorTarget ?? plan.descriptor.replace(/\.uproject$/u, 'Editor');
+  if (typeof target !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(target)) {
+    throw new Error('Set editorTarget to the staged Unreal Editor target name.');
+  }
+  await boundedRead(join(workspace, 'Source', target + '.Target.cs'), 'Unreal Editor target', 64 * 1024);
+  const windows = process.platform === 'win32';
+  const platform = windows ? 'windows' : 'linux';
+  const host = windows ? 'Win64' : process.platform === 'darwin' ? 'Mac' : 'Linux';
+  const script = join(dirname(plan.versionFile), 'BatchFiles', windows ? 'Build.bat' : join(host, 'Build.sh'));
+  const command = unrealInvocation(platform, script, [target, host, 'Development',
+    `-Project=${join(workspace, plan.descriptor)}`, '-NoHotReloadFromIDE'], process.env);
+  await execute(command.file, command.args, { ...options, windowsVerbatimArguments: command.windowsVerbatimArguments });
+}
+
+export function createEditorTestRunner({ engine, executable, jobs, outputRoot, studioState, execute = runFile, clock = Date.now }) {
   const engineInfo = editorSpecialists[engine];
   if (!engineInfo || typeof executable !== 'string' || !isAbsolute(executable)) {
     throw new Error('Set the editor executable to an absolute file path.');
@@ -142,33 +212,96 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, e
     await handle.close();
     return path;
   }
-  async function perform(job) {
-    if (job.action !== 'test' || await realpath(job.workspace) !== job.workspace) throw new Error('Confirm the approved editor test workspace.');
-    const editor = await installedEditor();
-    const settings = await readJson(join(job.workspace, `gamebrain-${engine}.json`), `gamebrain-${engine}.json`, 4096);
-    const folder = join(outputRoot, job.id);
-    const plan = await (engine === 'unity' ? unityPlan(job.workspace, editor, folder, settings, execute) : unrealPlan(job.workspace, editor, folder, settings));
-    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+  const settingsName = `gamebrain-${engine}.json`;
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  async function performTest(job, workspace, editor, folder, files, settingsSha256) {
+    const settings = await readJson(join(workspace, settingsName), settingsName, 4096);
+    const plan = await (engine === 'unity' ? unityPlan(workspace, editor, folder, settings, execute) : unrealPlan(workspace, editor, folder, settings));
+    const recipe = job.input.editorCheck;
+    const candidate = job.input.editorCandidate;
+    if (recipe && (settingsSha256 !== recipe.settingsSha256 || editor !== recipe.editor ||
+      plan.version !== recipe.version || plan.versionSha256 !== recipe.versionSha256)) {
+      throw new Error('The editor test settings or executable changed after review.');
+    }
+    const sourceSha256 = files && sourceFilesDigest(files);
+    const original = recipe?.baseline;
+    if (original && (plan.version !== original.version || plan.suite !== original.suite ||
+        plan.mode !== original.mode || plan.versionSha256 !== original.versionSha256)) {
+      throw new Error('The editor version or test suite differs from the original run.');
+    }
+    const stagedChange = candidate && await stageSourceReplacement(workspace, files, candidate, nativeArtifactLimits);
+    const options = { cwd: workspace, windowsHide: true, timeout: 20 * 60_000, maxBuffer: 4 * 1024 * 1024 };
+    if (recipe && engine === 'unity') await validateUnityPackages(workspace, false);
+    if (recipe && engine === 'unreal') await compileStagedUnreal(workspace, plan, settings, execute, options);
     await mkdir(folder, { mode: 0o700 });
+    let exit;
     try {
-      await execute(editor, plan.args, { cwd: job.workspace, windowsHide: true, timeout: 20 * 60_000, maxBuffer: 4 * 1024 * 1024 });
+      await execute(editor, plan.args, options);
     } catch (error) {
-      throw new Error(`${engineInfo.name} exited without completing successfully. Inspect its editor log in ${folder}.`, { cause: error });
+      if (!recipe || !Number.isInteger(error.code) || error.killed || error.signal) {
+        throw new Error(`${engineInfo.name} exited without completing successfully. Inspect its editor log in ${folder}.`, { cause: error });
+      }
+      exit = error;
     }
     let report;
     let counts;
     try {
       report = await boundedRead(join(folder, plan.reportFile), 'editor test report');
-      counts = plan.verify(report.toString('utf8'), plan.suite);
+      counts = plan.verify(report.toString('utf8'), plan.suite, Boolean(recipe));
+      if (exit && counts.outcome !== 'failed') throw new Error('The editor exited unsuccessfully despite its report.');
+      if (original && counts.testsSha256 !== original.testsSha256) throw new Error('The candidate ran a different set of tests.');
     } catch (error) {
       throw new Error(`${error.message} Inspect the editor evidence in ${folder}.`, { cause: error });
     }
     const result = { engine, version: plan.version, descriptor: plan.descriptor, suite: plan.suite, mode: plan.mode, ...counts,
-      reportFile: plan.reportFile, sha256: createHash('sha256').update(report).digest('hex') };
+      reportFile: plan.reportFile, sha256: sha(report),
+      ...(recipe && { settingsSha256, editor, sourceSha256, candidateSha256: sourceFilesDigest(files), versionSha256: plan.versionSha256,
+        ...(stagedChange && { stagedChange }) }) };
+    if (counts.outcome === 'failed') return { status: 'completed', answer: `${engineInfo.name} recorded ${counts.failed} failed test(s) in ${plan.suite}.`,
+      outputDirectory: folder, data: { editorCheck: result } };
     return { status: 'completed', answer: `${engineInfo.name} ${plan.version} passed ${counts.passed} test(s) in ${plan.suite}.`,
-      outputDirectory: folder, data: { engineTest: result } };
+      outputDirectory: folder, data: { engineTest: result, ...(recipe && { editorCheck: result }) } };
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), async ready() { await installedEditor(); return true; } };
+  async function perform(job) {
+    if (job.action !== 'test' || await realpath(job.workspace) !== job.workspace) throw new Error('Confirm the approved editor test workspace.');
+    const editor = await installedEditor();
+    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+    const folder = join(outputRoot, job.id);
+    const recipe = job.input.editorCheck;
+    if (!recipe) return performTest(job, job.workspace, editor, folder);
+    if (!studioState) throw new Error('Configure Studio state for staged editor tests.');
+    const state = await realpath(studioState);
+    const scratchRoot = join(state, 'editor-test-work');
+    await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+    const scratch = await mkdtemp(join(await realpath(scratchRoot), '.editor-work-'));
+    try {
+      const workspace = join(scratch, 'project');
+      const roots = engine === 'unity' ? unitySourceFolders : [...unrealSourceFolders, recipe.descriptor];
+      const files = await stageWorkspace(job.workspace, workspace, state,
+        (name, parent) => !parent.length && name !== settingsName && !roots.includes(name)
+          || name === '.git' || engine === 'unreal' && parent.length === 2 && parent[0] === 'Plugins' &&
+            ['Intermediate', 'Saved', 'DerivedDataCache'].includes(name), nativeArtifactLimits);
+      const settingsSha256 = files.find(file => file.path === settingsName)?.sha256;
+      return await performTest(job, workspace, editor, folder, files, settingsSha256);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+  return { ...createLocalWorker({ jobs, perform, clock }), async ready() { await installedEditor(); return true; },
+    canStage: Boolean(studioState),
+    async draft(workspace) {
+      try {
+        const editor = await installedEditor();
+        const bytes = await boundedRead(join(workspace, settingsName), settingsName, 4096);
+        const settings = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/u, ''));
+        const plan = engine === 'unreal' ? await unrealPlan(workspace, editor, outputRoot, settings)
+          : await unityPlan(workspace, editor, outputRoot, settings, execute);
+        const { descriptor, version, versionSha256, suite, mode } = plan;
+        return { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, suite, mode };
+      } catch (error) {
+        throw new StudioError('Could not draft the editor check. Confirm the configured editor, project and test suite. ' + error.message, 409);
+      }
+    } };
 }
 
 export async function verifyEditorReport(directory, test) {

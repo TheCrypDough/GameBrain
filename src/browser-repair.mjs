@@ -8,7 +8,7 @@ import { StudioError } from './studio-fields.mjs';
 export const repairAttempts = { 1: '1 attempt', 2: '2 attempts', 3: '3 attempts' };
 export const repairMinutes = { 5: '5 minutes', 15: '15 minutes', 30: '30 minutes' };
 export const repairTimeout = 'The repair time limit was reached.';
-export const isPackageRepair = repair => repair?.kind === 'desktop' || repair?.kind === 'android';
+export const isTwoStepRepair = repair => ['desktop', 'android', 'editor'].includes(repair?.kind);
 
 const repairBuilders = {
   vite: { id: browserBuildSpecialist.id, label: 'Vite' },
@@ -67,7 +67,7 @@ export function repairTimeEnded(readyAt, minutes, at) {
 export function repairStatus(steps, limits) {
   const last = steps.at(-1);
   if (last.run_state === 'completed') {
-    if ((last.browser_qa_outcome ?? last.desktop_outcome) === 'passed') return 'Passed';
+    if ((last.browser_qa_outcome ?? last.desktop_outcome ?? last.editor_outcome) === 'passed') return 'Passed';
     return JSON.parse(last.input).repair.attempt === limits.attempts ? 'Attempt limit reached' : 'Time limit reached';
   }
   if (steps.some(task => [repairTimeout, 'The browser repair time limit was reached.'].includes(task.last_error))) return 'Time limit reached';
