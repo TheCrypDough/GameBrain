@@ -3,8 +3,8 @@
 import { spawn } from 'node:child_process';
 import { JsonLineDecoder } from './json-lines.mjs';
 
-export function openCodexStdio(executable, args, { cwd, timeoutMs }) {
-  const child = spawn(executable, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+export function openCodexStdio(executable, args, { cwd, timeoutMs, env, onNotification, onFailure }) {
+  const child = spawn(executable, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const decoder = new JsonLineDecoder();
   const pending = new Map();
   let nextId = 1;
@@ -13,12 +13,14 @@ export function openCodexStdio(executable, args, { cwd, timeoutMs }) {
   let closing = false;
 
   function fail(error) {
-    failure ??= error;
+    if (failure) return;
+    failure = error;
     for (const request of pending.values()) {
       clearTimeout(request.timer);
       request.reject(failure);
     }
     pending.clear();
+    onFailure?.(error);
   }
 
   function write(message) {
@@ -30,7 +32,8 @@ export function openCodexStdio(executable, args, { cwd, timeoutMs }) {
   function handle(messages) {
     for (const message of messages) {
       if ('method' in message) {
-        if ('id' in message) throw new Error('Codex requested an action during the readiness check.');
+        if ('id' in message) throw new Error('Codex requested an action.');
+        onNotification?.(message);
         continue;
       }
       const request = pending.get(message.id);
@@ -75,7 +78,7 @@ export function openCodexStdio(executable, args, { cwd, timeoutMs }) {
     notify(method) { write({ method }); },
     async stop() {
       closing = true;
-      fail(new Error('Codex readiness check ended.'));
+      fail(new Error('Codex session ended.'));
       child.stdin.end();
       const terminate = setTimeout(() => child.kill('SIGTERM'), 700);
       const kill = setTimeout(() => child.kill('SIGKILL'), 2000);

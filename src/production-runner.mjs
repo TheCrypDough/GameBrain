@@ -5,11 +5,12 @@ import { ffmpegSpecialist } from './film-runner.mjs';
 import { studioLead } from './lead-review.mjs';
 import { localTextSpecialists } from './local-text-runner.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
+import { sourceSpecialist } from './source-review.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, voice }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -17,6 +18,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [ffmpegSpecialist.id, { specialist: ffmpegSpecialist, runner: ffmpeg }],
     [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
+    [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
@@ -37,6 +39,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Draft the Blender task from a pinned shot in Content Studio.');
     }
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
+    if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
@@ -51,16 +54,21 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
 
   return {
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices] = await Promise.all([
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices, sourceReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
-        blender?.ready().catch(() => false), voice?.options()
+        blender?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
-        ...(blenderReady ? [blenderSpecialist] : []), ...(voices?.length ? [voiceSpecialist] : []),
+        ...(blenderReady ? [blenderSpecialist] : []), ...(voices?.length ? [voiceSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...agents];
+    },
+    sourceReviewConfigured: Boolean(sourceReview),
+    draftSourceReview(workspace, input) {
+      if (!sourceReview) throw new StudioError('Local source review is unavailable on this host.', 409);
+      return sourceReview.draft(workspace, input);
     },
     voiceOptions() { return voice?.options() ?? []; },
     draftVoice(input) {
@@ -75,6 +83,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     async pending(agentId) {
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
-    async stop() { await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), voice?.stop()]); }
+    async stop() {
+      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), voice?.stop(), sourceReview?.stop()]);
+    }
   };
 }

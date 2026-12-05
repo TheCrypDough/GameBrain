@@ -1,7 +1,7 @@
 import { localModelPort, localModelRequest } from './local-model-http.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 
-export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11434', clock = Date.now }) {
+export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' }) {
   const port = localModelPort(address, '/');
   if (!port) throw new Error('Set GAMEBRAIN_OLLAMA_ORIGIN to a local 127.0.0.1 HTTP origin.');
   if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) || /cloud/i.test(model)) {
@@ -29,5 +29,9 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
     return { complete: result?.done === true && result.done_reason === 'stop', message: result?.message };
   }
 
-  return createLocalTextRunner({ jobs, backend: { provider: 'ollama', model, installedDigest, complete }, clock });
+  return { provider: 'ollama', model, port, installedDigest, complete };
+}
+
+export function createOllamaRunner({ jobs, model, address, clock = Date.now }) {
+  return createLocalTextRunner({ jobs, backend: createOllamaBackend({ model, address }), clock });
 }
