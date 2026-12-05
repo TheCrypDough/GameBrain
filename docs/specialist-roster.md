@@ -17,7 +17,7 @@ The studio owner sets direction. The main studio agent orchestrates work across 
 | Audio & Performance | Casting Director, Voice Specialist, Narrator, Dialogue Performance Director, Lip-Sync Timing Specialist, Score Composer, Music Specialist, Sound Effects Designer, Audio Mixer. |
 | UI/UX & Accessibility | UI/UX Designer, Menu and HUD Specialist, Onboarding Designer, Input and Readability Specialist, Accessibility Specialist. |
 | Engineering | Unreal Specialist, Unity Specialist, Godot Specialist, Three.js Specialist, Custom Engine Specialist, Editor Automation Specialist, Gameplay Systems Engineer, NPC Behavior Engineer, Live AI Character Engineer, Physics Engineer, Debugging Specialist, Database Engineer, Multiplayer Engineer, Online Services Engineer. |
-| QA & Playtest | Test Engineer, Playability Specialist, Accessibility QA Specialist, Performance QA Specialist, Player Researcher, Independent Evidence Reviewer. QA reports through its lead independently of the team that made the change. |
+| QA & Playtest | Test Engineer, Playability Specialist, Accessibility QA Specialist, Performance QA Specialist, Player Researcher, Independent Evidence Reviewer. |
 | Release & Distribution | Browser Release Specialist, Steam Release Specialist, iOS Release Specialist, Android Release Specialist, Desktop Release Specialist, Console Release Specialist, Platform Integration Specialist, Film Delivery Specialist, Packaging Specialist, Publishing Coordinator. |
 | Marketing & Audience | Audience Researcher, Positioning Strategist, Launch Producer, Trailer and Shorts Producer, Social Media Specialist, Store Copywriter, Creator Relations Specialist, Community Lead, Campaign Analyst, Growth Strategist. |
 

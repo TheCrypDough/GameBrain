@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -74,7 +75,7 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     const revision = migrated.prepare('SELECT label, mission_id FROM revision WHERE id = ?').get('legacy-revision');
     assert.equal(revision.label, 'First cut');
     assert.equal(revision.mission_id, null);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 3);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 4);
   } finally {
     migrated.close();
   }
@@ -142,13 +143,28 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   const project = created.headers.get('location');
   const index = `${project}/missions`;
   const projectId = project.split('/').at(-1);
+  const brief = 'Improve the tuning cue without replacing the first level. <Keep the original pacing.>';
+  const briefId = randomUUID();
+  const briefForm = { id: briefId, brief };
+  assert.equal((await post(`${project}/conversation`, briefForm)).headers.get('location'), `${project}#brief-${briefId}`);
+  assert.equal((await post(`${project}/conversation`, briefForm)).status, 303);
+  assert.equal((await post(`${project}/conversation`, { ...briefForm, brief: 'Different text' })).status, 409);
+  assert.equal(store.conversation(projectId).recent.length, 1);
+  assert.match(await markup(project), /&lt;Keep the original pacing\.&gt;/);
+  assert.match(await markup(`${index}?brief=${briefId}`), /&lt;Keep the original pacing\.&gt;/);
+  const otherProjectId = store.createProject({ ...projectFields, title: 'Another private project' });
+  const otherMissions = `/studio/projects/${otherProjectId}/missions`;
+  assert.equal((await post(otherMissions, { ...missionFields, briefId })).status, 404);
+  assert.doesNotMatch(await markup(`${otherMissions}?brief=${briefId}`), /original pacing/);
   assert.match(await markup(`${index}?agents=1`), /reviewer \(reviewer\)/);
   assert.equal((await post(`${index}/scope`, {
     workspace: scopePath, agents: 'planner,builder,reviewer', mode: 'mission',
     'allow-plan': 'yes', 'allow-build': 'yes', 'allow-test': 'yes'
   })).status, 303);
-  const missionPath = (await post(index, missionFields)).headers.get('location');
+  const missionPath = (await post(index, { ...missionFields, briefId })).headers.get('location');
   const missionId = missionPath.split('/').at(-1);
+  assert.match(await markup(missionPath), /Original project brief/);
+  assert.match(await markup(missionPath), /<option value="Worldbuilding Specialist">/);
   assert.equal((await post(`${missionPath}/tasks`, taskFields)).status, 303);
   const staleKey = store.missions.details(projectId, missionId).reviewKey;
   assert.equal((await post(`${missionPath}/tasks`, { agentId: 'builder', action: 'build', specialist: 'Engineering', instructions: 'Build the cue.' })).status, 303);
@@ -182,9 +198,15 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   assert.match(outbound[1].text, /Previous specialist report \(JSON string\): "Playtest the channel cue\."/u);
   assert.match(outbound[2].text, /Build v0\.2 contains the cue\./u);
   assert.equal(store.missions.details(projectId, missionId).complete, true);
+  const canvas = await markup(project);
+  assert.match(canvas, /Improve the tuning cue without replacing the first level/);
+  assert.match(canvas, /The cue passed revision 0.2 QA\./);
+  assert.match(canvas, /Completed · 3 of 3 tasks complete/);
+  assert.doesNotMatch(await markup(`/studio/projects/${otherProjectId}`), /original pacing|passed revision/);
   assert.equal(store.catalog().length, 0);
   const revision = store.addRevision(projectId, { label: '0.2', destination: 'browser', url: 'https://example.com/0.2', notes: 'Cue updated', missionId });
   assert.equal(store.projectDetails(projectId).revisions[0].mission_id, missionId);
+  assert.match(await markup(project), /Open latest revision/);
   assert.throws(() => store.publish(projectId, revision), { status: 409 });
 });
 

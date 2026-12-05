@@ -135,7 +135,12 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
   store.addRevision(projectId, first);
   store.close();
   const legacy = new DatabaseSync(filename);
-  legacy.exec('ALTER TABLE revision DROP COLUMN build_evidence; PRAGMA user_version = 2');
+  legacy.exec(`
+    ALTER TABLE mission DROP COLUMN brief_id;
+    DROP TABLE project_brief;
+    ALTER TABLE revision DROP COLUMN build_evidence;
+    PRAGMA user_version = 2;
+  `);
   legacy.close();
   store = openStudio(filename);
   assert.equal(store.projectDetails(projectId).revisions[0].buildEvidence, null);

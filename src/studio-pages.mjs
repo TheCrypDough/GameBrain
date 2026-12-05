@@ -1,4 +1,5 @@
-import { destinations, mediaTypes } from './studio-store.mjs';
+import { randomUUID } from 'node:crypto';
+import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -7,6 +8,7 @@ const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
 const creatorPath = creator => `/creators?name=${encodeURIComponent(creator)}`;
 const formatBytes = new Intl.NumberFormat('en');
+const formatPostTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
 const actionLabels = Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
@@ -28,12 +30,18 @@ function options(labels, selected) {
   ).join('');
 }
 
+function roleOptions(groups) {
+  const roles = names => options(Object.fromEntries(names.map(name => [name, name])));
+  return `<optgroup label="Project leadership">${roles(['Producer / Coordinator', 'Main studio agent', 'Project Lead', 'Creative Director'])}</optgroup>
+    ${groups.map(group => `<optgroup label="${e(group.lead)}">${roles([`${group.lead} Lead`, ...group.roles])}</optgroup>`).join('')}`;
+}
+
 function input(name, label, max, type = 'text') {
   return `<label>${label}<input name="${name}" type="${type}" maxlength="${max}" required></label>`;
 }
 
-function area(name, label, max) {
-  return `<label>${label}<textarea name="${name}" maxlength="${max}" rows="3" required></textarea></label>`;
+function area(name, label, max, value = '') {
+  return `<label>${label}<textarea name="${name}" maxlength="${max}" rows="3" required>${e(value)}</textarea></label>`;
 }
 
 function releaseRow(entry) {
@@ -147,12 +155,15 @@ function buildEvidencePanel(build) {
   </details>`;
 }
 
+function revisionStatus(revision) {
+  return revision.current ? 'Current public revision' :
+    ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
+}
+
 function revisionCard(revision, path) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
-  const state = revision.current ? 'Current public revision' :
-    ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
   return `<article class="revision panel">
-    <header><h3>${e(revision.label)}</h3><span class="type">${e(state)}</span></header>
+    <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
     <p class="prose">${e(revision.notes)}</p>
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>
@@ -168,18 +179,54 @@ function revisionCard(revision, path) {
   </article>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions = []) {
+function projectCanvas(path, conversation, groups, missions, revision) {
+  const { recent, page, hasOlder } = conversation;
+  return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
+    <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
+      <details class="canvas-team"><summary>Studio team</summary>
+        <p>Main studio agent, Project Lead, Producer and Creative Director</p>
+        <ul>${groups.map(({ lead }) => `<li>${e(lead)} lead</li>`).join('')}</ul></details>
+      ${page > 1 || hasOlder ? `<nav class="row" aria-label="Conversation pages">
+        ${hasOlder ? `<a href="${path}?chat=${page + 1}#conversation">Older posts</a>` : ''}
+        ${page > 1 ? `<a href="${path}?chat=${page - 1}#conversation">Newer posts</a>` : ''}</nav>` : ''}
+      ${recent.length ? `<ol class="conversation-posts" tabindex="0" aria-label="Conversation history">${recent.map(post => {
+        const handoff = post.kind === 'handoff';
+        return `<li id="${e(post.kind)}-${e(post.id)}"><header class="row">
+          <strong>${e(post.author)}</strong><time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></header>
+          ${handoff ? `<a href="${path}/missions/${e(post.mission_id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
+          <p class="prose">${e(post.body)}</p>
+          ${handoff ? '' : `<a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>`}</li>`;
+      }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
+      <form method="post" action="${path}/conversation" class="conversation-composer">
+        <input type="hidden" name="id" value="${randomUUID()}">
+        ${area('brief', 'Brief or direction', briefLimit)}
+        <button class="action">Post to project</button></form>
+    </section>
+    <aside class="canvas-side" aria-label="Project work">
+      <section class="panel"><h3>Latest revision</h3>
+        ${revision ? `<p><strong>${e(revision.label)}</strong> · ${e(revisionStatus(revision))}</p>
+          <p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
+        <p><a href="#revisions">Manage revisions</a></p></section>
+      <section class="panel"><h3>Missions</h3>
+        ${missions.length ? `<ul class="canvas-missions">${missions.slice(0, 5).map(mission => `<li>
+          <a href="${path}/missions/${e(mission.id)}">${e(mission.title)}</a>
+          <p class="muted">${e(missionProgress(mission))}</p></li>`).join('')}</ul>` : '<p class="muted">There are no missions yet.</p>'}
+        <p><a href="${path}/missions">Open mission queue</a></p></section>
+    </aside></div></section>`;
+}
+
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      <p><a class="quiet" href="${path}/missions">Missions</a></p>
       ${listing ? `<div class="row"><a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form></div>` : ''}
     </div>
-    <div class="detail-grid studio-grid"><section><h2>Revisions</h2>
+    ${projectCanvas(path, conversation, groups, missions, revisions[0])}
+    <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
@@ -200,7 +247,13 @@ export function projectPage({ project, revisions, listing, feedback }, missions 
     </section>`, 'studio');
 }
 
-export function missionIndex(project, missions, scope, discovered = null) {
+function missionProgress(mission) {
+  const state = mission.tasks && mission.completed === mission.tasks ? 'Completed' :
+    ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
+  return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
+}
+
+export function missionIndex(project, missions, scope, discovered = null, brief = null) {
   const path = `${projectPath(project.id)}/missions`;
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
@@ -209,12 +262,12 @@ export function missionIndex(project, missions, scope, discovered = null) {
     <div class="detail-grid studio-grid"><section><h2>Project missions</h2>
       ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="project-row"><div>
         <h3><a href="${path}/${e(mission.id)}">${e(mission.title)}</a></h3>
-        <p class="muted">${mission.tasks && mission.completed === mission.tasks ? 'Completed' : e(mission.state)} ·
-          ${e(mission.completed)} of ${e(mission.tasks)} tasks complete</p></div></li>`).join('')}</ul>`
+        <p class="muted">${e(missionProgress(mission))}</p></div></li>`).join('')}</ul>`
         : '<p class="empty">Draft a mission to plan the work and assign specialists.</p>'}
-    </section><section class="panel"><h2>New mission</h2>
+    </section><section class="panel" id="new-mission"><h2>New mission</h2>
       <form method="post" action="${path}">${input('title', 'Mission title', 120)}
-        ${area('goal', 'Goal and acceptance criteria', 1800)}<button class="action">Create draft</button></form>
+        ${brief ? `<input type="hidden" name="briefId" value="${e(brief.id)}">` : ''}
+        ${area('goal', 'Goal and acceptance criteria', briefLimit, brief?.body)}<button class="action">Create draft</button></form>
     </section></div>
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
       <p class="muted">Use dedicated OpenBot agents configured with permissions for this workspace.
@@ -262,18 +315,18 @@ function taskCard(task, mission, path) {
 export function missionPage(project, mission, scope, groups) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
-  const getSpecialists = Object.fromEntries(['Creative Director', 'Producer / Coordinator', ...groups.map(group => `${group.lead} specialist`)]
-    .map(role => [role, role]));
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
+      ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
+        <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' ? `<section class="panel feedback"><h2>Add specialist task</h2>
-        <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${options(getSpecialists)}</select></label>
+        <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>OpenBot agent<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
             : input('agentId', 'OpenBot agent ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
