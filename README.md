@@ -31,6 +31,14 @@ To run the Godot fixture, provide a Godot console executable on `PATH` or set `G
 
 For a standalone Windows build, install the export templates for your Godot editor version. Create a separate output directory, then run `godot --headless --path fixtures/godot/weather-signal --export-release "Windows Desktop" <absolute-output-path>/weather-signal.exe`. Keep the executable and its accompanying `.pck` together. [Godot Windows exports](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html)
 
+On Windows, GameBrain can run the project smoke test, export the release, and verify the packaged scene in one command. Use a new output directory outside the project with an existing parent. The startup marker is a line your main scene prints after it initializes. Supply a preset name as the final argument to override `Windows Desktop`.
+
+```powershell
+npm run build:godot-windows -- fixtures/godot/weather-signal smoke.gd ../weather-signal-windows "Weather Signal station panel ready."
+```
+
+The command writes `gamebrain-release.json` after the packaged startup passes. It identifies the editor version, package architecture, checks, and SHA-256 hashes of the exported files. Failed attempts may leave files in the new output directory for inspection. Use a new directory when retrying.
+
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
 
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.
