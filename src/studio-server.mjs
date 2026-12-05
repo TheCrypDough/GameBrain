@@ -42,6 +42,7 @@ import { required } from './studio-fields.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
+import { createAndroidBundles } from './android-bundle.mjs';
 import { musicPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -64,6 +65,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
+const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
@@ -193,7 +195,7 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -238,6 +240,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
+      const androidBundle = path.match(androidBundleRoute);
       const portablePackage = path.match(portablePackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const workbenchTarget = path.match(workbenchRoute);
@@ -251,7 +254,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const publicAssets = path.match(publicAssetsRoute);
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
-      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
@@ -480,6 +483,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const file = evidence.artifacts.find(artifact => artifact.path === 'game.apk');
           return await streamApk(request, response, { path: join(output, 'game.apk'), size: file.bytes, digest: file.sha256,
             type: 'application/vnd.android.package-archive', disposition: `attachment; filename="gamebrain-${revisionId}.apk"` });
+        }
+        if (androidBundle && (method === 'GET' || method === 'HEAD')) {
+          const [, projectId, revisionId] = androidBundle;
+          back = `/studio/projects/${projectId}#revision-${revisionId}`;
+          if (!androidBundles) throw new StudioError('Private Android bundles are unavailable on this host.', 404);
+          return await androidBundles.serve(request, response, store.revisionBuildEvidence(projectId, revisionId));
         }
         if (method === 'POST' && path === '/studio/sign-out') {
           sessions.revoke(session.id);
@@ -1185,7 +1194,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
-              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
+              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canImportAndroidBundle: androidBundles?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               portableResults: store.portableEngines.list(projectId),
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
@@ -1212,6 +1221,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
+              const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim());
+              if (wantsAndroidBundle) {
+                if (!androidBundles?.canImport) throw new StudioError('Android App Bundle import is unavailable on this host.', 409);
+                if (fields.destination !== 'store' || fields.browserBuildId || fields.webBuildFolder?.trim() ||
+                    fields.nativeBuildId || fields.portableResultId || fields.buildDirectory?.trim()) {
+                  throw new StudioError('Choose View storefront and attach the Android App Bundle as the only build.');
+                }
+              }
               const selectedCharacters = npcSelection(fields);
               if (selectedCharacters.length && (!npcPreview || !(fields.browserBuildId || fields.webBuildFolder?.trim()))) {
                 throw new StudioError('Enable live characters and select a browser build to preview them.', 409);
@@ -1260,15 +1277,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 await reviewMedia.verify(filmRender.preview);
                 fields.missionId ||= filmRender.mission_id;
               }
-              const attachRevision = build => {
-                const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest,
+              const attachRevision = (build, buildEvidence = evidence) => {
+                const save = media => store.addRevision(projectId, fields, buildEvidence, media, build, editorTest,
                   { hostVideo, captionTrack: filmRender?.captions, liveCharacters });
                 if (filmRender) return save(filmRender.preview);
                 if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
               };
-              if (browserBuild) await attachRevision(browserBuild.build);
+              if (wantsAndroidBundle) await androidBundles.attach(fields, bundle => attachRevision(null, bundle));
+              else if (browserBuild) await attachRevision(browserBuild.build);
               else if (fields.webBuildFolder?.trim()) {
                 if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
                 await webBuilds.attach(fields.webBuildFolder, attachRevision);
@@ -1278,6 +1296,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
             else if (operation === 'publish') {
               const evidence = store.revisionBuildEvidence(projectId, revisionId);
+              if (evidence?.kind === 'android-bundle') {
+                if (!androidBundles) throw new StudioError('The saved Android bundle is unavailable on this host.', 409);
+                await androidBundles.verify(evidence);
+              }
               if (evidence?.hostedPackage) {
                 await verifyPortableResult(store.portableEngines.get(projectId, evidence.jobId), evidence);
               }
@@ -1347,6 +1369,9 @@ async function start() {
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
+  const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
+    storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
+    java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
     jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
@@ -1375,7 +1400,7 @@ async function start() {
     voice, music, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+    workbenchFiles, npcPreview, androidBundles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {

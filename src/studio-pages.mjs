@@ -470,6 +470,14 @@ export function sessionsPage(sessions, currentId) {
 }
 
 function buildEvidencePanel(build) {
+  if (build.kind === 'android-bundle') {
+    return `<details><summary>Verified Android App Bundle</summary>
+      <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
+      <p>Bundletool ${e(build.bundletoolVersion)} · ${e(formatBytes.format(build.bundle.size))} bytes</p>
+      <p>Upload certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
+      <p>Bundle SHA-256 <code class="preview-hash">${e(build.bundle.sha256)}</code></p>
+    </details>`;
+  }
   if (build.kind === 'portable-engine') {
     return `<details><summary>${e(build.engine)} ${e(build.version)} · Portable ${e(build.action)} evidence</summary>
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
@@ -529,6 +537,8 @@ function revisionCard(revision, path) {
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.buildEvidence?.platform === 'android' && revision.buildEvidence.jobId ?
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
+    ${revision.buildEvidence?.kind === 'android-bundle' ?
+      `<a class="quiet" href="${target}/android-bundle">Download private Android App Bundle</a>` : ''}
     ${revision.buildEvidence?.kind === 'portable-engine' && revision.buildEvidence.artifacts.length ?
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
@@ -828,7 +838,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
-  { canImportPreview, canImportWeb, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canImportAndroidBundle, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -860,6 +870,12 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, destination)}</select></label>
       <label>Destination URL<input name="url" type="url" maxlength="2048"></label>${area('notes', 'Revision notes', 2400)}
+      ${canImportAndroidBundle ? `<details><summary>Attach a signed Android App Bundle</summary>
+        <label>AAB file<input name="androidBundleFile" maxlength="1024" placeholder="release/game.aab"></label>
+        <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>
+        <label>Upload certificate SHA-256<input name="androidUploadCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
+        <p>Choose View storefront and use a file from the configured Android bundle folder. You can add the storefront URL later.</p>
+      </details>` : ''}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
         <p id="preview-file-help">Enter an MP4 or WebM path relative to the host preview source folder. You can add a release URL later.</p>
