@@ -7,8 +7,9 @@ import { productionActions } from './dispatch-task.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
+import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { catalogPage, errorPage, missionIndex, missionPage, projectPage, publicRelease, signInPage, studioHome } from './studio-pages.mjs';
+import { catalogPage, errorPage, missionIndex, missionPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
@@ -20,6 +21,7 @@ const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation)(?:/(${uuid})/(review|publish))?)?$`);
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
+const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
 async function formData(request) {
@@ -49,12 +51,20 @@ function redirect(response, location) {
   response.end();
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient() }) {
+function studioOrigin(value) {
+  if (value === undefined) return null;
+  const url = URL.parse(value);
+  if (url?.protocol === 'https:' && [url.origin, `${url.origin}/`].includes(value)) return url;
+  throw new Error('Set GAMEBRAIN_PRIVATE_ORIGIN to an HTTPS origin without a path, such as https://studio.example.com.');
+}
+
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
-  let session = '';
+  const trustedAddress = studioOrigin(privateOrigin);
+  const sessions = createStudioSessions();
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -64,10 +74,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     const port = server.address()?.port;
     let back = '/';
     try {
-      if (![ `127.0.0.1:${port}`, `localhost:${port}` ].includes(host)) {
-        throw new StudioError('Use the local GameBrain address.', 400);
-      }
-      const origin = `http://${host}`;
+      const isLoopback = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+      const origin = trustedAddress && trustedAddress.host === host ? trustedAddress.origin : isLoopback ? `http://${host}` : null;
+      if (!origin) throw new StudioError('Use a configured GameBrain address.', 400);
       const url = new URL(request.url, origin);
       if (url.origin !== origin) throw new StudioError('Invalid request address.', 400);
       const path = url.pathname;
@@ -113,23 +122,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 
       if (path === '/studio/sign-in') {
         if (method === 'GET') return page(response, signInPage());
-        const { key = '' } = await formData(request);
+        const { key = '', device } = await formData(request);
         if (!timingSafeEqual(digest(key), expectedKey)) return page(response, signInPage('That access key did not match.'), 401);
-        session = randomBytes(32).toString('hex');
-        response.setHeader('Set-Cookie', `gb_studio=${session}; Path=/studio; HttpOnly; SameSite=Strict`);
+        const previous = sessions.find(origin, request.headers.cookie);
+        if (previous) sessions.revoke(previous.id);
+        response.setHeader('Set-Cookie', sessions.create(origin, device));
         return redirect(response, '/studio');
       }
       if (path === '/studio' || path.startsWith('/studio/')) {
-        const signedIn = session && request.headers.cookie?.split(';').some(cookie => cookie.trim() === `gb_studio=${session}`);
-        if (!signedIn) {
+        const session = sessions.find(origin, request.headers.cookie);
+        if (!session) {
           if (method === 'GET') return redirect(response, '/studio/sign-in');
           throw new StudioError('Open Studio and sign in before making changes.', 401);
         }
         back = '/studio';
         if (method === 'POST' && path === '/studio/sign-out') {
-          session = '';
-          response.setHeader('Set-Cookie', 'gb_studio=; Path=/studio; HttpOnly; SameSite=Strict; Max-Age=0');
+          sessions.revoke(session.id);
+          response.setHeader('Set-Cookie', sessions.clearCookie(origin));
           return redirect(response, '/');
+        }
+        if (method === 'GET' && path === '/studio/sessions') return page(response, sessionsPage(sessions.list(), session.id));
+        const revokeSession = path.match(revokeSessionRoute);
+        if (method === 'POST' && revokeSession) {
+          const [, id] = revokeSession;
+          if (id === session.id) throw new StudioError('Use Sign out for this browser.', 409);
+          sessions.revoke(id);
+          return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
         if (method === 'POST' && path === '/studio/projects') {
@@ -236,7 +254,7 @@ async function start() {
   const store = openStudio(join(directory, 'studio.sqlite'));
   const runner = createOpenBotClient();
   const worker = createMissionWorker({ missions: store.missions, runner });
-  const server = createStudioServer({ store, accessKey, runner });
+  const server = createStudioServer({ store, accessKey, runner, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
     worker.start();

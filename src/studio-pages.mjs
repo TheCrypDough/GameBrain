@@ -111,6 +111,7 @@ export function signInPage(message = '') {
       <p>Use the Studio access key from the terminal where GameBrain is running.</p>
       <form action="/studio/sign-in" method="post">
         <label>Studio access key<input name="key" type="password" maxlength="256" autocomplete="current-password" required></label>
+        <label>Device name (optional)<input name="device" type="text" maxlength="60" placeholder="e.g. Phone"></label>
         <button class="action">Open Studio</button>
       </form>
     </section>`, 'studio');
@@ -126,7 +127,8 @@ function organization(groups) {
 export function studioHome(projects, groups) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
-      <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form>
+      <div class="row"><a class="quiet" href="/studio/sessions">Signed-in devices</a>
+      <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
     <div class="detail-grid studio-grid">
       <section><h2>Projects</h2>
@@ -142,6 +144,24 @@ export function studioHome(projects, groups) {
         <button class="action">Create project</button></form>
       </section></div>
     ${organization(groups)}`, 'studio');
+}
+
+function sessionTime(value) {
+  const date = new Date(value);
+  return `<time datetime="${e(date.toISOString())}">${e(formatPostTime.format(date))}</time>`;
+}
+
+export function sessionsPage(sessions, currentId) {
+  return layout('Signed-in devices', `
+    <div class="hero"><a class="back" href="/studio">← Studio</a><h1>Signed-in devices</h1>
+    <p>Each browser has its own session. Sign out a device to end its current access.</p></div>
+    <ul class="index">${sessions.map(session => {
+      const current = session.id === currentId;
+      const action = current ? '/studio/sign-out' : `/studio/sessions/${e(session.id)}/revoke`;
+      return `<li class="device-row"><div><h3>${e(session.device)}</h3>
+      <p class="muted">${current ? 'This browser · ' : ''}Signed in ${sessionTime(session.startedAt)} · Expires ${sessionTime(session.expiresAt)}</p></div>
+      <form method="post" action="${action}"><button class="quiet" aria-label="Sign out ${e(session.device)}">Sign out</button></form></li>`;
+    }).join('')}</ul>`, 'studio');
 }
 
 function buildEvidencePanel(build) {
