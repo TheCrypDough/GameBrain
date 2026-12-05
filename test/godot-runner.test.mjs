@@ -59,6 +59,7 @@ test('Godot job receipts survive migration and stale jobs stay interrupted', asy
       DROP TABLE release_activity_daily;
       DROP TABLE release_campaign;
       DROP TABLE library_flow;
+      DROP TABLE workbench_desktop_finding;
       DROP TABLE workbench_browser_finding;
       DROP TABLE release_apple_check;
       DROP TABLE release_play_check;

@@ -56,6 +56,7 @@ test('upgrading Studio preserves review, release history and version-bound legac
       DROP TABLE creator_profile;
       DROP TABLE feedback_detail;
       DROP TABLE specialist_guide;
+      DROP TABLE workbench_desktop_finding;
       PRAGMA user_version = 37;
     `);
   } finally {
@@ -265,6 +266,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
     DROP TABLE creator_follow;
     DROP TABLE creator_profile;
     DROP TABLE feedback_detail;
+    DROP TABLE workbench_desktop_finding;
     DROP TABLE workbench_browser_finding;
     DROP TABLE release_apple_check;
     DROP TABLE release_play_check;
