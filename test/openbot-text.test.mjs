@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -12,8 +13,10 @@ import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const nativeModel = process.env.GAMEBRAIN_TEST_OPENBOT_TEXT_MODEL;
+const lmStudioModel = process.env.GAMEBRAIN_TEST_OPENBOT_LM_STUDIO_MODEL;
 const testModel = 'fixture-local:7b';
 const fixtureDigest = 'e'.repeat(64);
 const roles = [
@@ -63,11 +66,19 @@ const simulatedCodex = `
   }
 `;
 
-async function exercise(t, live) {
+async function exercise(t, native) {
+  const live = Boolean(native);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-openbot-task-')));
   const workspace = join(root, 'workspace-private');
   const scratchRoot = join(root, 'codex-work');
+  const incoming = join(root, 'incoming');
+  const exportDirectory = join(incoming, 'relay');
+  const webBuilds = createWebBuilds({ sourceDirectory: incoming, storageDirectory: join(root, 'web-builds') });
   await mkdir(workspace);
+  await mkdir(exportDirectory, { recursive: true });
+  const game = '<!doctype html><meta charset="utf-8"><title>Relay</title><button>Restore relay</button><output></output>' +
+    '<script>document.querySelector("button").onclick = () => document.querySelector("output").textContent = "Signal restored";</script>';
+  await writeFile(join(exportDirectory, 'index.html'), game);
   await writeFile(join(workspace, 'gamebrain-godot.json'), JSON.stringify({
     tuning: { file: 'tuning.json', fields: {
       channel: { description: 'Relay target channel', choices: [3, 7] },
@@ -75,11 +86,12 @@ async function exercise(t, live) {
     } }
   }));
   await writeFile(join(workspace, 'tuning.json'), '{"channel":7,"pulses":3}');
-  const model = live ? nativeModel : testModel;
-  const native = live && createOllamaBackend({ model });
+  const model = native?.model ?? testModel;
+  const provider = native?.provider ?? 'ollama';
+  const providerLabel = provider === 'lm-studio' ? 'OpenBot transport / LM Studio' : 'OpenBot transport / Ollama';
   const calls = [];
   const installedDigest = native ? native.installedDigest : async () => fixtureDigest;
-  const backend = { provider: 'ollama', model, installedDigest,
+  const backend = { provider, model, installedDigest,
     async complete(request) {
       assert.equal(request.digest, await installedDigest());
       assert.ok(request.signal instanceof AbortSignal);
@@ -113,7 +125,7 @@ async function exercise(t, live) {
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, localText });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'gamebrain-openbot-text-test-key';
-  const studio = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  const studio = createStudioServer({ store, runner, accessKey: key, webBuilds }).listen(0, '127.0.0.1');
   t.after(async () => {
     await worker.stop();
     await runner.stop();
@@ -129,7 +141,8 @@ async function exercise(t, live) {
   const login = await send('/studio/sign-in', { key });
   cookie = login.headers.get('set-cookie').split(';')[0];
   const project = store.createProject({ title: 'Relay', creator: 'GameBrain', media: 'game', description: 'Restore the signal.' });
-  const index = '/studio/projects/' + project + '/missions';
+  const projectPath = '/studio/projects/' + project;
+  const index = projectPath + '/missions';
   const agents = [...roles, tuning].map(item => item[1]).join(', ');
   const scoped = await send(index + '/scope', { workspace, agents, mode: 'mission', 'allow-plan': 'yes', 'allow-prepare-marketing': 'yes' });
   assert.equal(scoped.status, 303, await scoped.text());
@@ -154,7 +167,7 @@ async function exercise(t, live) {
       await runner.stop();
       clock += 4000;
     }
-    return { path, tasks: store.missions.details(project, id).tasks };
+    return { id, path, tasks: store.missions.details(project, id).tasks };
   }
 
   const team = await runTeam('Relay playtest handoffs', roles);
@@ -163,13 +176,58 @@ async function exercise(t, live) {
   for (const task of team.tasks) {
     assert.equal(task.run_state, 'completed', task.answer);
     assert.equal(task.local_model, model);
-    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    assert.equal(task.model_provider, providerLabel);
     assert.equal(task.model_digest, await installedDigest());
   }
   assert.equal(JSON.parse(calls[1].messages[1].content).previousReport, team.tasks[0].answer);
   assert.equal(JSON.parse(calls[2].messages[1].content).previousReport, team.tasks[1].answer);
   assert.equal(store.marketing.source(project, team.tasks[2].id).answer, team.tasks[2].answer);
-  assert.match(await (await send(team.path)).text(), /OpenBot transport \/ Ollama local model/u);
+  assert.ok((await (await send(team.path)).text()).includes(`${providerLabel} local model`));
+
+  const savedRevision = await send(projectPath + '/revisions', { label: 'Relay playtest', destination: 'browser',
+    webBuildFolder: 'relay', missionId: team.id, notes: 'Playable relay rehearsal.' });
+  assert.equal(savedRevision.status, 303, await savedRevision.text());
+  const [revision] = store.projectDetails(project).revisions;
+  assert.equal(revision.mission_id, team.id);
+  const revisionPath = `${projectPath}/revisions/${revision.id}`;
+  assert.equal((await send(revisionPath + '/publish', {})).status, 409);
+  const marketing = `${projectPath}/marketing`;
+  const report = team.tasks[2];
+  const copyTitle = 'Relay playtest invitation';
+  const draftCopy = await send(`${marketing}/assets`, { revisionId: revision.id, sourceTaskId: report.id,
+    channel: 'social', title: copyTitle, copy: report.answer });
+  assert.equal(draftCopy.status, 303, await draftCopy.text());
+  const assetId = draftCopy.headers.get('location').split('#asset-')[1];
+  assert.ok(assetId);
+
+  const proof = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if (proof) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: proof, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + revisionPath + '/play');
+      const relay = page.frameLocator('iframe');
+      await relay.getByRole('button', { name: 'Restore relay' }).tap();
+      await relay.getByText('Signal restored', { exact: true }).waitFor();
+    } finally { await browser.close(); }
+  }
+  assert.equal((await send(revisionPath + '/review', { decision: 'accepted', reviewer: 'Fixture owner',
+    evidence: proof ? 'The browser playtest restored the signal.' : 'Reviewed the relay export.' })).status, 303);
+  assert.equal((await send(revisionPath + '/publish', {})).status, 303);
+  const [release] = store.catalog();
+  const kit = `${marketing}/releases/${release.id}/export?format=json`;
+  assert.equal((await send(kit)).status, 404);
+  assert.equal((await send(`${marketing}/assets/${assetId}/approve`, { version: '1' })).status, 303);
+  const approvedKit = await send(kit);
+  assert.equal(approvedKit.status, 200, approvedKit.status === 200 ? undefined : await approvedKit.text());
+  const exported = await approvedKit.json();
+  assert.equal(exported.revision, 'Relay playtest');
+  assert.deepEqual(exported.copy, [{ title: copyTitle, channel: 'social', copy: report.answer }]);
+  assert.equal(await (await fetch(`${origin}/play-assets/${release.id}/`)).text(), game);
+
   const proposal = await runTeam('Structured Godot tuning handoff', [tuning]);
   assert.equal(proposal.tasks[0].run_state, 'completed', proposal.tasks[0].answer);
   assert.deepEqual(JSON.parse(proposal.tasks[0].tuning_proposal).after, { channel: 7, pulses: 4 });
@@ -185,7 +243,14 @@ async function exercise(t, live) {
   }
 }
 
-test('embedded Studio teams retain approved handoffs, structured proposals and transport provenance', t => exercise(t, false));
+test('embedded Studio teams retain approved handoffs, structured proposals and transport provenance', t => exercise(t));
 test('native Codex and Ollama run separate Studio specialist turns through the OpenBot transport', {
   skip: !nativeModel && 'Set GAMEBRAIN_TEST_OPENBOT_TEXT_MODEL to an installed Ollama model.', timeout: 180_000
-}, t => exercise(t, true));
+}, t => exercise(t, createOllamaBackend({ model: nativeModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN })));
+test('native Codex and LM Studio run separate Studio specialist turns through the OpenBot transport', {
+  skip: !lmStudioModel && 'Set GAMEBRAIN_TEST_OPENBOT_LM_STUDIO_MODEL to a loaded LM Studio text instance.', timeout: 180_000
+}, async t => {
+  const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const key = tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined;
+  await exercise(t, createLmStudioModel({ model: lmStudioModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN, key }));
+});
