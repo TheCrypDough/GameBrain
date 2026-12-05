@@ -8,6 +8,7 @@ import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
+import { portableSpecialist } from './portable-engine.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
@@ -215,6 +216,26 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    draftPortableEngine(projectId, scopeId, portable, validateTask) {
+      const actions = Object.keys(portable.commands);
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.agents.includes(portableSpecialist.id)
+            || !actions.every(action => current.actions.includes(action))) {
+          throw new StudioError('Allow the selected Test and Build actions for the portable engine worker.', 409);
+        }
+        const id = create(projectId, { title: portable.engine + ' pipeline',
+          goal: 'Verify the tool version and declared source files, run the approved commands, and keep evidence for revision review.' });
+        for (const [index, action] of actions.entries()) {
+          const task = { specialist: action === 'test' ? 'Portable engine tests' : 'Portable engine build', agentId: portableSpecialist.id, action,
+            instructions: (action === 'test' ? 'Test ' : 'Build ') + portable.engine + ' ' + portable.version + ' on ' + portable.platform + '.' };
+          const input = { workspace: current.workspace, portable };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        return id;
+      });
+    },
     draftScenePlacement(projectId, scopeId, edit, validateTask) {
       return write(() => {
         const current = scope(projectId);

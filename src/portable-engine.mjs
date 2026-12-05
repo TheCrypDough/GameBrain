@@ -1,0 +1,319 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstat, mkdir, mkdtemp, opendir, realpath, rename, rm } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { isDeepStrictEqual, promisify } from 'node:util';
+import { ZipFile } from 'yazl';
+import { createLocalWorker } from './local-worker.mjs';
+import { createPrivateStreamer } from './private-media.mjs';
+import { required, StudioError } from './studio-fields.mjs';
+import { inside, readChunks, regularFile } from './studio-files.mjs';
+
+const execute = promisify(execFile);
+const configName = 'gamebrain-pipeline.json';
+const artifactLimit = 8 * 1024 ** 3;
+const fileLimit = 4096;
+const digest = value => createHash('sha256').update(value).digest('hex');
+const toolName = /^[a-z][a-z0-9-]{0,31}$/u;
+const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };
+export const portableSpecialist = { id: 'gamebrain-portable-engine', name: 'Portable engine worker', actions: ['test', 'build'] };
+export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], build: ['build'] };
+const streamFile = createPrivateStreamer();
+const zipTimestamp = new Date('2000-01-01T00:00:00.000Z');
+
+function fileParts(value) {
+  const path = required(value, 'Relative pipeline path', 1024);
+  const parts = path.split('/');
+  if (parts.length > 32 || parts.some(part => !part || part === '.' || part === '..' || part.length > 255
+      || /[\x00-\x1f\x7f\\:<>"|?*]|[. ]$/u.test(part)
+      || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(part))) {
+    throw new StudioError('Use ordinary paths inside the workspace and package, with forward slashes.');
+  }
+  return parts;
+}
+
+function object(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function readPortableTools(json) {
+  let tools;
+  try { tools = JSON.parse(json); } catch { /* Invalid configuration is reported below. */ }
+  if (!object(tools) || !Object.keys(tools).length || Object.keys(tools).length > 24 ||
+      Object.entries(tools).some(([name, path]) => !toolName.test(name) || typeof path !== 'string' || !isAbsolute(path))) {
+    throw new Error('Set GAMEBRAIN_PORTABLE_TOOLS to a JSON map of tool IDs and absolute executable paths.');
+  }
+  return new Map(Object.entries(tools));
+}
+
+async function localFile(workspace, path) {
+  const location = join(workspace, ...fileParts(path));
+  if (!inside(workspace, location) || await realpath(location).catch(() => null) !== location) {
+    throw new StudioError('A pipeline input or output is missing or is a linked path.', 409);
+  }
+  return location;
+}
+
+async function readPipeline(workspace) {
+  const path = await localFile(workspace, configName).catch(() => {
+    throw new StudioError('Add ' + configName + ' to this workspace before drafting a pipeline.', 409);
+  });
+  const { handle, info } = await regularFile(path);
+  try {
+    if (info.size > 32 * 1024) throw new StudioError('Keep the pipeline configuration within 32 KiB.');
+    const chunks = [];
+    for await (const chunk of readChunks(handle, 0, info.size - 1)) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    let value;
+    try { value = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/u, '')); } catch { /* Report below. */ }
+    if (!object(value)) throw new StudioError('Use a JSON object in ' + configName + '.');
+    return { value, hash: digest(bytes) };
+  } finally {
+    await handle.close();
+  }
+}
+
+function step(value, needsCheck = false) {
+  if (!object(value) || !toolName.test(value.tool ?? '') || !Array.isArray(value.args) || value.args.length > 40
+      || value.args.some(arg => typeof arg !== 'string' || arg.length > 2048 || /[\x00\r\n]/u.test(arg))) {
+    throw new StudioError('Give each pipeline command a registered tool ID and a list of arguments.');
+  }
+  const line = needsCheck || value.line ? required(value.line, 'Expected output line', 240) : null;
+  if (line && /[\x00-\x1f\x7f]/u.test(line)) throw new StudioError('Use a single plain-text line for the command check.');
+  return { tool: value.tool, args: value.args, ...(line && { line }) };
+}
+
+function selectedPlan(settings, platform, actions) {
+  const { engine, version, inputs, profiles } = settings;
+  if (!Array.isArray(inputs) || !inputs.length || inputs.length > fileLimit ||
+    inputs.some(path => typeof path !== 'string' || path === configName) || new Set(inputs).size !== inputs.length) {
+    throw new StudioError('List the distinct source files or folders used by the pipeline in inputs.');
+  }
+  for (const path of inputs) fileParts(path);
+  const profile = profiles && Object.hasOwn(profiles, platform) ? profiles[platform] : null;
+  if (!object(profile)) throw new StudioError('Add a pipeline profile for this Studio host (' + platform + ').', 409);
+  const probe = step(profile.probe, true);
+  const expectedVersion = required(version, 'Engine version', 80);
+  if (!probe.line.includes(expectedVersion) || probe.args.some(arg => arg.includes('{output}'))) {
+    throw new StudioError('The version probe must report the selected engine version and run without a build folder.');
+  }
+  const commands = Object.fromEntries(actions.map(action => {
+    const steps = profile[action];
+    if (!Array.isArray(steps) || !steps.length || steps.length > 8) throw new StudioError('Configure one to eight ' + action + ' commands.');
+    return [action, steps.map((item, index) => step(item, action === 'test' && index === steps.length - 1))];
+  }));
+  return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands };
+}
+
+async function fileRecord(path, name, available = artifactLimit) {
+  const { handle, info } = await regularFile(path);
+  try {
+    if (info.size > available) throw new StudioError('A pipeline file set exceeds 8 GiB.', 413);
+    const hash = createHash('sha256');
+    for await (const chunk of readChunks(handle, 0, info.size - 1)) hash.update(chunk);
+    const current = await handle.stat();
+    if (current.size !== info.size || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs) {
+      throw new StudioError('A pipeline file changed while being checked.', 409);
+    }
+    return { path: name, bytes: info.size, sha256: hash.digest('hex'), executable: Boolean(info.mode & 0o111) };
+  } finally {
+    await handle.close();
+  }
+}
+
+async function collectFiles(root, paths) {
+  const files = [];
+  const seen = new Map();
+  let remaining = artifactLimit;
+  async function inspect(path) {
+    const key = path.normalize('NFC').toLowerCase();
+    if (seen.get(key) === path) return;
+    if (seen.has(key) || seen.size >= fileLimit) throw new StudioError('Use up to 4096 distinct files and directories in the pipeline file set.');
+    seen.set(key, path);
+    const location = await localFile(root, path);
+    const entry = await lstat(location);
+    if (entry.isDirectory()) await inspectChildren(location, path + '/');
+    else if (entry.isFile()) {
+      const file = await fileRecord(location, path, remaining);
+      files.push(file);
+      remaining -= file.bytes;
+    } else throw new StudioError('A pipeline file set must contain regular files or directories.');
+  }
+  async function inspectChildren(directory, prefix) {
+    for await (const entry of await opendir(directory)) await inspect(prefix + entry.name);
+  }
+  if (paths) {
+    for (const path of paths) await inspect(path);
+  } else {
+    await inspectChildren(root, '');
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+}
+
+function commandEnvironment() {
+  const env = {};
+  for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'LANG', 'LC_ALL',
+    'APPDATA', 'LOCALAPPDATA', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME',
+    'XDG_CACHE_HOME']) {
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  }
+  return env;
+}
+
+export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Date.now }) {
+  const platform = platformNames[process.platform];
+  if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
+  async function registeredTools(plan) {
+    const names = new Set([plan.probe.tool, ...Object.values(plan.commands).flat().map(command => command.tool)]);
+    const registered = {};
+    for (const name of names) {
+      const configured = tools.get(name);
+      const path = configured && await realpath(configured).catch(() => null);
+      if (!path || (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) {
+        throw new StudioError('Register an installed executable for tool ' + name + ' on this Studio host.', 409);
+      }
+      const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
+      await handle.close();
+      registered[name] = { path, versionKey: [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':') };
+    }
+    return registered;
+  }
+  async function draft(workspace, actions) {
+    const settings = await readPipeline(workspace);
+    const plan = selectedPlan(settings.value, platform, actions);
+    const [files, selectedTools] = await Promise.all([collectFiles(workspace, plan.inputs), registeredTools(plan)]);
+    if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
+    const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
+    return { platform, configSha256: settings.hash, inputs, inputPaths: plan.inputs, selectedTools,
+      engine: plan.engine, version: plan.version, probe: plan.probe, commands: plan.commands };
+  }
+
+  async function perform(job) {
+    const approved = job.input.portable;
+    if (!approved || !portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
+        || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
+    async function confirm() {
+      const current = await draft(job.workspace, Object.keys(approved.commands));
+      if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
+    }
+    await confirm();
+    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(outputRoot);
+    const staging = await mkdtemp(join(root, 'pending-'));
+    const output = join(staging, 'build');
+    const env = commandEnvironment();
+    let retained = false;
+    const run = async (command, timeout) => {
+      const args = command.args.map(arg => arg.replaceAll('{output}', output));
+      try {
+        const { stdout, stderr } = await execute(approved.selectedTools[command.tool].path, args,
+          { cwd: job.workspace, env, windowsHide: true, timeout, maxBuffer: 256 * 1024 });
+        if (command.line && ![stdout, stderr].some(text => text.split(/\r?\n/u).includes(command.line))) {
+          throw new Error('Expected a line in the command output: ' + command.line);
+        }
+        return { tool: command.tool, ...(command.line && { line: command.line }), outputSha256: digest(stdout + '\x00' + stderr) };
+      } catch (error) {
+        const reason = String(error.stderr?.trim() || error.message).replaceAll(staging, '{output}').slice(0, 1400);
+        throw new Error('Pipeline tool ' + command.tool + ' failed. ' + reason);
+      }
+    };
+    try {
+      await mkdir(output, { mode: 0o700 });
+      const probe = await run(approved.probe, 30_000);
+      const checks = [];
+      for (const command of approved.commands[job.action]) checks.push(await run(command, 10 * 60_000));
+      await confirm();
+      const artifacts = job.action === 'build' ? await collectFiles(output) : [];
+      if (job.action === 'build' && !artifacts.some(file => file.bytes > 0)) {
+        throw new Error('The build placed no package files in {output}.');
+      }
+      const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
+        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts };
+      let outputDirectory;
+      if (artifacts.length) {
+        const final = join(root, job.id);
+        await rename(staging, final);
+        retained = true;
+        outputDirectory = join(final, 'build');
+      }
+      const answer = [
+        approved.engine + ' ' + approved.version + ' · ' + platform,
+        'Verified version output: ' + probe.line,
+        'Declared source files checked: ' + approved.inputs.count,
+        ...checks.map(check => check.line ? check.tool + ' reported ' + check.line : check.tool + ' exited successfully.'),
+        ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : [])
+      ].join('\n');
+      return { status: 'completed', answer, outputDirectory, data: { portableEngine: evidence } };
+    } finally {
+      if (!retained) await rm(staging, { recursive: true, force: true });
+    }
+  }
+  return { ...createLocalWorker({ jobs, perform, clock }), draft };
+}
+
+export function createPortableResultStore(db) {
+  const complete = `SELECT j.id, j.output_directory, j.result, t.action, m.id AS mission_id, m.title AS mission_title
+    FROM local_job j
+    JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+    JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+    WHERE m.project_id = ? AND j.provider = 'portable-engine' AND j.status = 'completed'
+      AND json_extract(j.result, '$.portableEngine.kind') = 'portable-engine'
+      AND NOT EXISTS (SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
+        WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed'))`;
+  const result = ({ result: raw, ...fields }) => ({ ...fields, evidence: JSON.parse(raw).portableEngine });
+  return {
+    list(projectId) {
+      return db.prepare(complete + " ORDER BY j.created_at DESC, j.rowid DESC").all(projectId).map(result);
+    },
+    get(projectId, id) {
+      const item = db.prepare(complete + ' AND j.id = ?').get(projectId, id);
+      if (!item) throw new StudioError('Choose a completed portable pipeline result from this project.', 404);
+      return result(item);
+    }
+  };
+}
+
+export async function verifyPortableResult(run, evidence = run.evidence) {
+  const { jobId, hostedPackage, ...record } = evidence;
+  if ((jobId && jobId !== run.id) || !isDeepStrictEqual(record, run.evidence)) {
+    throw new StudioError('The pipeline receipt no longer matches the selected revision.', 409);
+  }
+  if (!evidence.artifacts.length) return;
+  const current = await collectFiles(run.output_directory).catch(() => null);
+  if (!isDeepStrictEqual(current, evidence.artifacts)) {
+    throw new StudioError('Restore the reviewed package files or attach a new build.', 409);
+  }
+}
+
+export async function downloadPortablePackage(response, run, evidence) {
+  if (!evidence.artifacts.length) throw new StudioError('This pipeline result has no package.', 404);
+  await verifyPortableResult(run, evidence);
+  const archive = new ZipFile();
+  const active = new Set();
+  archive.on('error', error => archive.outputStream.destroy(error));
+  const { engine, version, platform, artifacts } = evidence;
+  archive.addBuffer(Buffer.from(JSON.stringify({ engine, version, platform, artifacts }, null, 2) + '\n'), 'build-evidence.json',
+    { mtime: zipTimestamp });
+  for (const file of artifacts) {
+    archive.addReadStreamLazy('build/' + file.path, { size: file.bytes, compress: false,
+      mtime: zipTimestamp, mode: file.executable ? 0o100755 : 0o100644 }, callback => {
+      const input = { path: join(run.output_directory, ...fileParts(file.path)), size: file.bytes, digest: file.sha256 };
+      const stream = Readable.from(streamFile.verifiedChunks(input), { objectMode: false });
+      active.add(stream);
+      stream.once('error', error => archive.outputStream.destroy(error));
+      stream.once('close', () => active.delete(stream));
+      callback(null, stream);
+    });
+  }
+  response.setHeader('Content-Type', 'application/zip');
+  response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-package-' + run.id.slice(0, 12) + '.zip"');
+  const streamed = pipeline(archive.outputStream, response);
+  try {
+    archive.end();
+    await streamed;
+  } finally {
+    for (const stream of active) stream.destroy();
+  }
+}

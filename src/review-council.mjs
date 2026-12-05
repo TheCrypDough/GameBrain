@@ -60,7 +60,8 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     }));
   }
   if (nativeBuild) {
-    artifacts.push({ kind: 'Recorded native build manifest', engine: nativeBuild.engine, version: nativeBuild.version,
+    artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
+      engine: nativeBuild.engine, version: nativeBuild.version,
       platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
       verifiedNow: false });
   }

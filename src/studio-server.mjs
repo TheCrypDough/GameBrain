@@ -27,6 +27,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, downloadPlayableFilm } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
+import { createPortableEngineRunner, downloadPortablePackage, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
@@ -48,7 +49,7 @@ const releaseActivityScript = await readFile(new URL('./release-activity.js', im
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|download|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
@@ -59,6 +60,7 @@ const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,1
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
+const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -74,7 +76,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -119,6 +121,7 @@ function scopedAssignments(runner, agents, scope) {
 
 function releaseDestination(entry, origin) {
   if (entry.hasHostedVideo) return `${origin}/releases/${entry.id}/watch`;
+  if (entry.hasHostedPackage) return `${origin}/releases/${entry.id}/download`;
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
 }
 
@@ -218,6 +221,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
+      const portablePackage = path.match(portablePackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
@@ -228,7 +232,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const studioPlay = path.match(studioPlayRoute);
       const publicAssets = path.match(publicAssetsRoute);
       const privateAssets = path.match(privateAssetsRoute);
-      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
@@ -321,6 +325,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision,
             src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback' });
         }
+        if (method === 'GET' && operation === 'download') {
+          const entry = store.release(id);
+          if (!entry.hasHostedPackage) throw new StudioError('This release has no hosted package.', 404);
+          const evidence = store.revisionBuildEvidence(entry.project_id, entry.revision_id);
+          return await downloadPortablePackage(response, store.portableEngines.get(entry.project_id, evidence.jobId), evidence);
+        }
         if ((method === 'GET' || (method === 'HEAD' && publicMedia)) && (operation === 'watch' || publicMedia)) {
           const entry = store.release(id);
           if (!reviewMedia || !entry.hasHostedVideo) throw new StudioError('This release has no hosted video.', 404);
@@ -406,6 +416,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        if (method === 'GET' && portablePackage) {
+          const [, projectId, revisionId] = portablePackage;
+          const evidence = store.revisionBuildEvidence(projectId, revisionId);
+          if (evidence?.kind !== 'portable-engine') throw new StudioError('This revision has no portable package.', 404);
+          return await downloadPortablePackage(response, store.portableEngines.get(projectId, evidence.jobId), evidence);
+        }
         if (androidApk && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId] = androidApk;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
@@ -932,7 +948,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const briefId = url.searchParams.get('brief');
             const brief = briefId ? store.projectBrief(projectId, briefId) : null;
             return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief,
-              { canBuildAndroid: runner.canBuildAndroid, godotConfigured: runner.godotConfigured }));
+              { canBuildAndroid: runner.canBuildAndroid, godotConfigured: runner.godotConfigured,
+                portableEngineConfigured: runner.portableEngineConfigured }));
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
@@ -966,6 +983,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const edit = await draftGodotScenePlacement(scope.workspace, await formData(request));
             const id = missions.draftScenePlacement(projectId, scope.id, edit, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
+          }
+          if (method === 'POST' && resource === 'portable-engine') {
+            if (!runner.portableEngineConfigured) throw new StudioError('Register this engine’s native tools on the Studio host.', 409);
+            const { plan } = await formData(request);
+            if (!Object.hasOwn(portablePlans, plan ?? '')) throw new StudioError('Choose which pipeline actions to draft.');
+            const actions = portablePlans[plan];
+            const scope = missions.scope(projectId);
+            if (!scope?.agents.includes(portableSpecialist.id) || !actions.every(action => scope.actions.includes(action))) {
+              throw new StudioError('Allow the selected actions for the portable engine worker in this project.', 409);
+            }
+            const input = await runner.draftPortableEngine(scope.workspace, actions);
+            const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }
           if (resource === 'browser-assets') {
@@ -1060,6 +1090,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
+              portableResults: store.portableEngines.list(projectId),
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
@@ -1093,6 +1124,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId = browserBuild.mission_id;
               }
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
+              const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
+              const hostedPackage = fields.hostedPackage === 'yes';
+              if (hostedPackage && !portable) throw new StudioError('Choose a completed portable build to host a package.');
+              if (portable) {
+                if (fields.buildDirectory?.trim() || nativeBuild || (fields.missionId && fields.missionId !== portable.mission_id)) {
+                  throw new StudioError('Select one build result and its own mission as revision evidence.');
+                }
+                await verifyPortableResult(portable);
+                fields.missionId = portable.mission_id;
+              }
               if (nativeBuild) {
                 if (fields.buildDirectory?.trim() || (fields.missionId && fields.missionId !== nativeBuild.mission_id)) {
                   throw new StudioError('Select the Godot mission build as the revision’s build evidence.');
@@ -1100,7 +1141,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId = nativeBuild.mission_id;
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
-              const evidence = buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
+              const evidence = portable ? { ...portable.evidence, jobId: portable.id, ...(hostedPackage && { hostedPackage }) }
+                : buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
               if (evidence && nativeBuild) evidence.jobId = nativeBuild.id;
               const editorTest = fields.editorTestId ? store.editorTests.get(projectId, fields.editorTestId) : null;
               if (editorTest) {
@@ -1132,6 +1174,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
             else if (operation === 'publish') {
+              const evidence = store.revisionBuildEvidence(projectId, revisionId);
+              if (evidence?.hostedPackage) {
+                await verifyPortableResult(store.portableEngines.get(projectId, evidence.jobId), evidence);
+              }
               const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
               if (savedWebBuild?.playableFilm) {
                 if (!webBuilds) throw new StudioError('The playable film is unavailable.', 409);
@@ -1216,7 +1262,10 @@ async function start() {
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa });
+  const portableEngine = process.env.GAMEBRAIN_PORTABLE_TOOLS ? createPortableEngineRunner({ jobs: store.portableEngines,
+    outputRoot: join(directory, 'portable-packages'), tools: readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS) }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
+    voice, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

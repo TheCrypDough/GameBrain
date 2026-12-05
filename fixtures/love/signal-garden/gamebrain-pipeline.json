@@ -1,0 +1,23 @@
+{
+  "engine": "LÖVE",
+  "version": "11.5",
+  "inputs": ["main.lua", "conf.lua", "package.py"],
+  "profiles": {
+    "windows": {
+      "probe": { "tool": "love", "args": ["--version"], "line": "LOVE 11.5 (Mysterious Mysteries)" },
+      "test": [{ "tool": "love", "args": [".", "--verify"], "line": "Signal Garden: the relay route passed." }],
+      "build": [
+        { "tool": "python", "args": ["package.py", "{output}/signal-garden.love"] },
+        { "tool": "love", "args": ["{output}/signal-garden.love", "--verify"], "line": "Signal Garden: the relay route passed." }
+      ]
+    },
+    "linux": {
+      "probe": { "tool": "love", "args": ["--version"], "line": "LOVE 11.5 (Mysterious Mysteries)" },
+      "test": [{ "tool": "love", "args": [".", "--verify"], "line": "Signal Garden: the relay route passed." }],
+      "build": [
+        { "tool": "python", "args": ["package.py", "{output}/signal-garden.love"] },
+        { "tool": "love", "args": ["{output}/signal-garden.love", "--verify"], "line": "Signal Garden: the relay route passed." }
+      ]
+    }
+  }
+}
