@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { openCodexStdio } from '../src/openbot-source/codex-stdio.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -15,6 +16,7 @@ import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review
 import { sourceChangeProposal } from '../src/source-changes.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const fakeModel = 'editor-fixture:7b';
 const source = 'func next_channel(current: int) -> int:\n\treturn (current + 1) % 4\n';
@@ -151,9 +153,11 @@ async function exercise(t, live) {
         : openCodexStdio(executable, ['--input-type=module', '-e', appServer, scenario, baseUrl], options);
     }
   });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, sourceReview });
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, studioState: root, scratchRoot: join(root, 'browser-work'), webBuilds });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, sourceReview, browserBuild });
   const key = 'source-review-fixture-studio-key';
-  const studio = createStudioServer({ store, runner, accessKey: key });
+  const studio = createStudioServer({ store, runner, accessKey: key, webBuilds });
   t.after(async () => {
     if (studio.listening) await new Promise(resolve => studio.close(resolve));
     await runner.stop();
@@ -267,6 +271,40 @@ async function exercise(t, live) {
   if (live) {
     return;
   }
+
+  await mkdir(join(workspace, 'node_modules', 'vite', 'bin'), { recursive: true });
+  await writeFile(join(workspace, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/vite': { version: '1.0.0' } } }));
+  await writeFile(join(workspace, 'node_modules', 'vite', 'package.json'), '{"name":"vite","version":"1.0.0","type":"module"}');
+  await writeFile(join(workspace, 'node_modules', 'vite', 'bin', 'vite.js'), `
+    import { mkdir, readFile, writeFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    const output = process.argv.at(-1);
+    await mkdir(output);
+    await writeFile(join(output, 'index.html'), '<h1>Linked browser build</h1>');
+    await writeFile(join(output, 'controls.mjs'), await readFile('scenes/controls.mjs'));
+  `);
+  store.missions.saveScope(project, { workspace, mode: 'mission',
+    agentIds: [sourceSpecialist.id, browserBuildSpecialist.id], actions: ['plan', 'improve', 'build'] });
+  const buildEndpoint = `${apply}/tasks/${applied.id}/browser-build`;
+  const linkedBuild = await dispatch(await draftApplication(buildEndpoint));
+  assert.equal(linkedBuild.run_state, 'failed');
+  assert.match(linkedBuild.answer, /regular project source file at external/u);
+  await rm(join(workspace, 'external'));
+  const buildDraft = await draftApplication(buildEndpoint);
+  assert.equal(await draftApplication(buildEndpoint), buildDraft);
+  assert.match(await (await send(buildDraft)).text(), new RegExp(change.resultHash, 'u'));
+  const buildTask = await dispatch(buildDraft);
+  assert.equal(buildTask.run_state, 'completed', buildTask.answer);
+  const receipt = store.browserBuildJobs.get(project, buildTask.delivery_id);
+  assert.equal(receipt.build.provenance.from.file.sha256, change.resultHash);
+  assert.equal(receipt.build.provenance.from.missionId, apply.split('/').at(-1));
+  assert.equal(store.missions.details(project, receipt.mission_id).workbenchFinding.finding_id, finding);
+  const staleBuild = await draftApplication(buildEndpoint);
+  await writeFile(browserFile, browserSource);
+  const rejectedBuild = await dispatch(staleBuild);
+  assert.equal(rejectedBuild.run_state, 'failed');
+  assert.match(rejectedBuild.answer, /changed file no longer matches the completed source edit/u);
+  assert.equal(store.browserBuildJobs.list(project).length, 1);
 
   await writeFile(browserFile, browserSource);
   scenario = 'invalid-syntax';

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
+import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -49,7 +50,7 @@ const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${u
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -632,6 +633,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const draftId = missions.draftSourceChange(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
+            if (operation === 'tasks' && taskAction === 'browser-build') {
+              runner.validateTask?.({ agentId: browserBuildSpecialist.id, action: 'build' });
+              const draftId = missions.draftBrowserBuild(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
             if (operation === 'tasks' && taskAction === 'proposal') {
               const { option } = await formData(request);
               const draftId = missions.draftProposal(projectId, missionId, taskId, option, task => runner.validateTask?.(task));
@@ -666,6 +672,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
+              browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(store.missions.scope(projectId))
             }));
@@ -687,6 +694,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
+              const browserBuild = fields.browserBuildId ? store.browserBuildJobs.get(projectId, fields.browserBuildId) : null;
+              if (browserBuild) {
+                if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
+                if (fields.webBuildFolder?.trim() || (fields.missionId && fields.missionId !== browserBuild.mission_id)) {
+                  throw new StudioError('Select the browser build and its own mission as revision evidence.');
+                }
+                await webBuilds.verify(browserBuild.build);
+                fields.missionId = browserBuild.mission_id;
+              }
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
               if (nativeBuild) {
                 if (fields.buildDirectory?.trim() || (fields.missionId && fields.missionId !== nativeBuild.mission_id)) {
@@ -714,7 +730,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
               };
-              if (fields.webBuildFolder?.trim()) {
+              if (browserBuild) await attachRevision(browserBuild.build);
+              else if (fields.webBuildFolder?.trim()) {
                 if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
                 await webBuilds.attach(fields.webBuildFolder, attachRevision);
               } else await attachRevision(null);
@@ -777,7 +794,9 @@ async function start() {
   const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview });
+  const browserBuild = process.env.GAMEBRAIN_LOCAL_VITE === '1' ? createBrowserBuildRunner({ jobs: store.browserBuildJobs,
+    scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

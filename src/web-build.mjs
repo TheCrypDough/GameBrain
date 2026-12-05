@@ -127,6 +127,42 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     }
   }
 
+  async function snapshot(directory, save) {
+    const source = await realpath(directory);
+    const id = randomUUID();
+    await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+    const storage = await realpath(storageDirectory);
+    if (source === storage || inside(source, storage) || inside(storage, source)) {
+      throw new StudioError('Choose a web export folder separate from the Studio web build storage.');
+    }
+    const target = join(storage, id);
+    await mkdir(target, { mode: 0o700 });
+    let retained = false;
+    try {
+      const files = [];
+      let entries = 0;
+      let bytes = 0;
+      for await (const { parts, location, folder } of walk(source)) {
+        if (++entries > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
+        if (folder) continue;
+        const path = parts.join('/');
+        if (!mime(path)) throw new StudioError(`Unsupported web build file ${path}.`);
+        const actual = await realpath(location);
+        if (!inside(source, actual) || actual !== location) throw new StudioError('The export contains a linked file.');
+        const copied = await copyFile(actual, join(target, ...parts), limit - bytes);
+        files.push({ path, ...copied });
+        bytes += copied.bytes;
+      }
+      if (!files.some(file => file.path === topPage && file.bytes > 0)) throw new StudioError('Include an index.html entry point in the web export.');
+      files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+      const result = await save({ id, files, bytes });
+      retained = true;
+      return result;
+    } finally {
+      if (!retained) await rm(target, { recursive: true, force: true });
+    }
+  }
+
   return {
     canImport: sourceDirectory !== undefined,
     async verify(build) {
@@ -136,41 +172,8 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
         finally { await handle.close(); }
       }
     },
-    async attach(value, save) {
-      const source = await sourceFolder(value);
-      const id = randomUUID();
-      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
-      const storage = await realpath(storageDirectory);
-      if (source === storage || inside(source, storage) || inside(storage, source)) {
-        throw new StudioError('Choose a web export folder separate from the Studio web build storage.');
-      }
-      const target = join(storage, id);
-      await mkdir(target, { mode: 0o700 });
-      let retained = false;
-      try {
-        const files = [];
-        let entries = 0;
-        let bytes = 0;
-        for await (const { parts, location, folder } of walk(source)) {
-          if (++entries > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
-          if (folder) continue;
-          const path = parts.join('/');
-          if (!mime(path)) throw new StudioError(`Unsupported web build file ${path}.`);
-          const actual = await realpath(location);
-          if (!inside(source, actual) || actual !== location) throw new StudioError('The export contains a linked file.');
-          const copied = await copyFile(actual, join(target, ...parts), limit - bytes);
-          files.push({ path, ...copied });
-          bytes += copied.bytes;
-        }
-        if (!files.some(file => file.path === topPage && file.bytes > 0)) throw new StudioError('Include an index.html entry point in the web export.');
-        files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
-        const result = await save({ id, files, bytes });
-        retained = true;
-        return result;
-      } finally {
-        if (!retained) await rm(target, { recursive: true, force: true });
-      }
-    },
+    async attach(value, save) { return snapshot(await sourceFolder(value), save); },
+    snapshot,
     async serve(response, build, path, origin, prefix) {
       const relativePath = path || topPage;
       const type = mime(relativePath);

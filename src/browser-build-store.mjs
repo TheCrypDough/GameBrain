@@ -1,0 +1,29 @@
+import { StudioError } from './studio-fields.mjs';
+
+const buildFields = 'j.id, m.id AS mission_id, m.title, t.position, j.created_at';
+const completedBuild = `FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+  JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+  WHERE m.project_id = ? AND j.provider = 'vite' AND j.action = 'build' AND j.status = 'completed'
+    AND json_extract(j.result, '$.browserBuild.id') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
+      WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed')
+    )
+`;
+
+const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(snapshot) });
+
+export function createBrowserBuildStore(db) {
+  return {
+    list(projectId) {
+      return db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild.provenance.version') AS version
+        ${completedBuild} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
+    },
+    get(projectId, id) {
+      const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
+        ${completedBuild} AND j.id = ?`).get(projectId, id);
+      if (!result) throw new StudioError('Select a completed browser build from this project.', 404);
+      return record(result);
+    }
+  };
+}
