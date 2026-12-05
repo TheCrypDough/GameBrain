@@ -1,33 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
-import { extname, isAbsolute, join, relative, sep } from 'node:path';
+import { mkdir, open, realpath, unlink } from 'node:fs/promises';
+import { extname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { required, StudioError } from './studio-fields.mjs';
+import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 const maxBytes = 512 * 1024 * 1024;
-const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 const types = new Map([['.mp4', 'video/mp4'], ['.webm', 'video/webm']]);
 const mediaId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-
-function inside(directory, file) {
-  const path = relative(directory, file);
-  return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
-}
-
-async function regularFile(path) {
-  const before = await lstat(path);
-  if (!before.isFile()) throw new Error('Expected a regular media file');
-  const handle = await open(path, readFlags);
-  try {
-    const info = await handle.stat();
-    if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino) throw new Error('Media file changed');
-    return { handle, info };
-  } catch (error) {
-    await handle.close();
-    throw error;
-  }
-}
 
 function byteRange(value, size) {
   const match = /^bytes=(\d*)-(\d*)$/iu.exec(value ?? '');
@@ -37,16 +17,6 @@ function byteRange(value, size) {
   const start = Number(first);
   const end = last ? Math.min(Number(last), size - 1) : size - 1;
   return start <= end ? { start, end } : false;
-}
-
-async function* readChunks(handle, start, end) {
-  for (let offset = start; offset <= end;) {
-    const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, end - offset + 1));
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
-    if (!bytesRead) throw new StudioError('The preview file changed while reading.', 409);
-    yield buffer.subarray(0, bytesRead);
-    offset += bytesRead;
-  }
 }
 
 export function createReviewMedia({ sourceDirectory, storageDirectory }) {

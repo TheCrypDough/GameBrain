@@ -91,7 +91,7 @@ export function publicRelease(entry, origin, submitted) {
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
       ${entry.current ? '' : '<p class="muted">This is an earlier release. Find the current release on the creator profile.</p>'}
-      <a class="action" href="${e(entry.url)}" rel="noreferrer" target="_blank">${e(destinations[entry.destination])} ↗</a>
+      <a class="action" href="${e(entry.url)}"${entry.hasWebBuild ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${entry.hasWebBuild ? '' : ' ↗'}</a>
     </section>
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
@@ -187,7 +187,8 @@ function revisionCard(revision, path) {
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
     <p class="prose">${e(revision.notes)}</p>
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
-    <div class="row">${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
+    <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>` : ''}
+    ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}</div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
@@ -196,10 +197,10 @@ function revisionCard(revision, path) {
         ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
         <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
         <button class="quiet">Record review</button></form></details>`}
-    ${!revision.url ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
+    ${!revision.url && !revision.hasWebBuild ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
-    ${revision.url && revision.decision === 'accepted' && !revision.current ?
+    ${(revision.url || revision.hasWebBuild) && revision.decision === 'accepted' && !revision.current ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
 }
@@ -219,6 +220,19 @@ export function previewPage(project, revisionId, label, media) {
         <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
       <a class="quiet" href="${path}#${revision}">Return to revision review</a>
     </section>`, 'studio');
+}
+
+export function playPage({ title, label, src, back, backLabel, build }) {
+  return layout(`Play ${title}`, `
+    <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
+      <h1>${e(title)}</h1><p>${e(label)}</p></div>
+    <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
+      allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
+    ${build ? `<section class="panel feedback"><h2>Web build files</h2>
+      <p>${e(formatBytes.format(build.bytes))} bytes in ${e(build.files.length)} files.</p>
+      <details><summary>View SHA-256 hashes</summary><ul class="artifact-list">${build.files.map(file =>
+        `<li>${e(file.path)} · <code>${e(file.sha256)}</code></li>`).join('')}</ul></details>
+      </section>` : ''}`, build ? 'studio' : 'discovery');
 }
 
 function projectCanvas(path, conversation, groups, missions, revision) {
@@ -247,8 +261,9 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     <aside class="canvas-side" aria-label="Project work">
       <section class="panel"><h3>Latest revision</h3>
         ${revision ? `<p><strong>${e(revision.label)}</strong> · ${e(revisionStatus(revision))}</p>
-          ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` :
-            `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>`}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
+          ${revision.hasWebBuild ? `<p><a href="${path}/revisions/${e(revision.id)}/play">Play latest web build</a></p>` : ''}
+          ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` : ''}
+          ${revision.url ? `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : ''}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
         <p><a href="#revisions">Manage revisions</a></p></section>
       <section class="panel"><h3>Missions</h3>
         ${missions.length ? `<ul class="canvas-missions">${missions.slice(0, 5).map(mission => `<li>
@@ -258,7 +273,7 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     </aside></div></section>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, canImportPreview = false) {
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, { canImportPreview, canImportWeb } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
@@ -275,11 +290,15 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
-      ${canImportPreview ? '<label>Destination URL<input name="url" type="url" maxlength="2048" aria-describedby="preview-file-help"></label>'
+      ${canImportPreview || canImportWeb ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
         : input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
         <p id="preview-file-help">Enter an MP4 or WebM path relative to the host preview source folder. You can add a release URL later.</p>
+      </details>` : ''}
+      ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
+        <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
+        <p id="web-build-help">Use the folder path relative to the configured source directory. Choose Play in browser and leave Destination URL empty.</p>
       </details>` : ''}
       <details><summary>Attach local build evidence</summary>
         <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
