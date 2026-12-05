@@ -4,6 +4,7 @@ import { contentSchema, createContentStore } from './content-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
+import { createWorkbenchStore, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, librarySchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
@@ -150,7 +151,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 16) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 17) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -167,6 +168,7 @@ export function openStudio(filename) {
       if (version <= 13) db.exec(leadReviewSchema);
       if (version <= 14) db.exec(specialistConversationSchema);
       if (version <= 15) db.exec(reviewCouncilSchema);
+      if (version <= 16) db.exec(workbenchSchema);
     });
   } catch (error) {
     db.close();
@@ -196,9 +198,11 @@ export function openStudio(filename) {
     return brief;
   }
 
-  const missions = createMissionStore(db, write, project, projectBrief);
+  const workbench = createWorkbenchStore(db, write, project, revision);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench);
   return {
     missions,
+    workbench,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
     unityJobs: createLocalJobStore(db, write, 'unity'),
@@ -220,7 +224,7 @@ export function openStudio(filename) {
         WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
       return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
-        editorTest: test && JSON.parse(test.evidence), audienceNotes };
+        editorTest: test && JSON.parse(test.evidence), audienceNotes, findings: workbench.recentForCouncil(revisionId) };
     },
     revisionWebBuild(projectId, revisionId) {
       const { label } = revision(projectId, revisionId);

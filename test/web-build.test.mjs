@@ -64,11 +64,13 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   assert.equal((await send(`${path}/play`)).headers.get('location'), '/studio/sign-in');
 
   const screening = await send(`${path}/play`, { cookie: phone });
+  assert.equal(screening.headers.get('referrer-policy'), 'same-origin');
   const screenHtml = await screening.text();
   const privateAssets = screenHtml.match(/src="(\/screen-assets\/[A-Za-z0-9_-]+\/)"/u)?.[1];
   assert.ok(privateAssets);
   assert.match(screenHtml, /sandbox="allow-scripts allow-pointer-lock"/u);
   assert.match(screenHtml, /View SHA-256 hashes/u);
+  assert.match(screenHtml, /Record a finding/u);
   assert.equal((await send(privateAssets)).headers.get('cache-control'), 'no-store');
   assert.equal(await (await send(`${privateAssets}assets/game.js`, { opaque: true })).text(), script);
   await send('/studio/sign-out', { cookie: phone, fields: {} });
@@ -82,9 +84,11 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   const assets = `/play-assets/${first}/`;
   const publicRelease = await (await send(`/releases/${first}`)).text();
   assert.ok(publicRelease.includes(`/releases/${first}/play`));
-  const player = await (await send(`/releases/${first}/play`)).text();
+  const publicPlayer = await send(`/releases/${first}/play`);
+  assert.equal(publicPlayer.headers.get('referrer-policy'), 'no-referrer');
+  const player = await publicPlayer.text();
   assert.ok(player.includes(assets));
-  assert.doesNotMatch(player, /hashes|screen-assets|studio\/projects/u);
+  assert.doesNotMatch(player, /hashes|screen-assets|studio\/projects|Record a finding/u);
   const entry = await send(assets);
   assert.equal(await entry.text(), game);
   assert.match(entry.headers.get('content-security-policy'), /^sandbox allow-scripts allow-pointer-lock;/u);

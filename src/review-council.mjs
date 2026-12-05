@@ -55,6 +55,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     revision: { id: version.id, label: version.label, media: version.media },
     observations: notes,
     artifacts,
+    findings: source.findings,
     qa: {
       ...(nativeBuild?.smoke?.passed && { smokePassed: true }),
       ...(nativeBuild?.boot?.passed && { packagedHeadlessBootPassed: true }),

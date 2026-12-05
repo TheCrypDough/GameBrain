@@ -79,7 +79,7 @@ const findTask = job => `
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
 
-export function createMissionStore(db, write, requireProject, projectBrief) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -175,6 +175,36 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       });
     },
     create,
+    draftFinding(projectId, findingId, fields, validateTask) {
+      return write(() => {
+        const item = workbench.finding(projectId, findingId);
+        const current = scope(projectId);
+        const { agentId, action } = fields;
+        if (!current?.agents.includes(agentId) || !current.actions.includes(action)) {
+          throw new StudioError('Select a specialist and action allowed by the current project scope.', 409);
+        }
+        const specialist = required(fields.specialist, 'Specialist role', 80);
+        const work = required(fields.instructions, 'Follow-up instructions', 520);
+        const instructions = [
+          `Source revision ${item.revision_label} (${item.revision_id}). Finding ${item.id}.`,
+          ...(item.frame_ms === null ? [] : [`Captured at ${(item.frame_ms / 1000).toFixed(3)} seconds.`]),
+          `Observed: ${item.observed}`, `Expected: ${item.expected}`,
+          `Follow-up: ${work}`, 'Report how a later revision can be retested against the expected result.'
+        ].join('\n');
+        validateTask({ agentId, action });
+        const existing = db.prepare(`
+          SELECT m.id FROM workbench_mission w JOIN mission m ON m.id = w.mission_id JOIN mission_task t ON t.mission_id = m.id
+          WHERE w.finding_id = ? AND m.state = 'draft' AND t.agent_id = ? AND t.action = ? AND t.specialist = ?
+            AND t.instructions = ? AND json_extract(t.input, '$.workspace') = ?
+          ORDER BY m.rowid DESC LIMIT 1
+        `).get(findingId, agentId, action, specialist, instructions, current.workspace);
+        if (existing) return existing.id;
+        const draft = create(projectId, { title: `Follow up · ${item.title}`, goal: item.expected });
+        insertTask(draft, 1, { specialist, agentId, action, instructions }, { workspace: current.workspace });
+        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, findingId);
+        return draft;
+      });
+    },
     revisionCouncils(projectId, revisionId) {
       return db.prepare(`
         SELECT m.id, m.state, m.created_at,
@@ -300,10 +330,11 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
         LEFT JOIN revision_council c ON c.mission_id = t.mission_id WHERE p.mission_id = ?
       `).get(missionId);
       const council = db.prepare('SELECT revision_id FROM revision_council WHERE mission_id = ?').get(missionId);
+      const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
-        consultation: consultations.byMission(missionId), council,
+        consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
