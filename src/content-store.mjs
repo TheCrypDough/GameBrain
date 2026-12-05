@@ -76,6 +76,9 @@ const completedVoice = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'voice' AND json_extract(j.result, '$.audio') IS NOT NULL
 `;
+const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'blender-model' AND j.status = 'completed'
+    AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
 
 function renderRecord({ result, ...row }) {
   return { ...row, ...JSON.parse(result) };
@@ -94,10 +97,15 @@ function optionalName(value, label) {
 
 export function createContentStore(db, write, project) {
   const blenderVersions = `
-    SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title
+    SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title, v.credit, v.rights, v.source
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND lower(v.filename) LIKE '%.blend'
   `;
+  function blenderSource(projectId, versionId) {
+    const source = db.prepare(`${blenderVersions} AND v.id = ?`).get(projectId, versionId ?? '');
+    if (!source) throw new StudioError('Pin the .blend file version to this project before using it.', 409);
+    return source;
+  }
   function cut(projectId, id) {
     const row = db.prepare('SELECT * FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!row) throw new StudioError('Cut not found in this project.', 404);
@@ -135,9 +143,9 @@ export function createContentStore(db, write, project) {
     blenderSources(projectId) {
       return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
     },
+    blenderSource,
     blenderShot(projectId, input) {
-      const source = db.prepare(`${blenderVersions} AND v.id = ?`).get(projectId, input.versionId ?? '');
-      if (!source) throw new StudioError('Pin the .blend file version to this project before rendering.', 409);
+      const source = blenderSource(projectId, input.versionId);
       const startFrame = frameNumber(input.startFrame);
       const endFrame = frameNumber(input.endFrame);
       if (endFrame < startFrame || endFrame - startFrame + 1 > maxBlenderFrames) {
@@ -150,6 +158,22 @@ export function createContentStore(db, write, project) {
     },
     blenderRenders(projectId) {
       return db.prepare(`${completedRender} AND j.provider = 'blender' ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
+    },
+    blenderModelRequest(projectId, input) {
+      return {
+        projectId, source: blenderSource(projectId, input.versionId), title: required(input.title, 'Model title', 100),
+        scene: optionalName(input.scene, 'Scene name'),
+        collection: required(optionalName(input.collection, 'Collection name'), 'Collection name', 128),
+        animations: input.animations === 'yes'
+      };
+    },
+    blenderModels(projectId) {
+      return db.prepare(`${completedBlenderModel} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
+    },
+    blenderModel(projectId, jobId) {
+      const row = db.prepare(`${completedBlenderModel} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('This Blender model export is unavailable in this project.', 404);
+      return renderRecord(row);
     },
     voiceTakes(projectId) {
       return db.prepare(`${completedVoice} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);

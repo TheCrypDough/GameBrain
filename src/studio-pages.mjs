@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
@@ -415,8 +416,10 @@ function assetVersion(asset, version, projects, pins) {
     <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
-    ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${version.source_kind === 'handoff'
-      ? 'Source specialist handoff' : version.source_kind === 'voice' ? 'Source voice mission' : 'Source render mission'}</a></p>` : ''}
+    ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
+      ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', 'blender-model': 'Source Blender model mission' })[version.source_kind]
+      ?? 'Source render mission'}</a></p>` : ''}
+    ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     <dl class="asset-metadata">
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
@@ -872,6 +875,7 @@ export function contentPage(project, cuts) {
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${path}/content/shots">Blender shots</a>
+        <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -942,6 +946,42 @@ export function blenderShotsPage(project, sources, renders, scope) {
         <a class="quiet" href="${base}#${render.revision_id ? `revision-${e(render.revision_id)}` : 'revisions'}">${render.revision_id ? 'Open revision' : 'Add to revision queue'}</a>
         <form method="post" action="${base}/content/renders/${e(render.id)}/library"><button class="quiet">Pin shot to Library</button></form></div>
       </article>`).join('')}</section>` : ''}`, 'studio');
+}
+
+function blenderSourceLink(source) {
+  return `<a href="${assetPath(source.asset_id)}#version-${e(source.version_id)}">${e(source.title)} · ${e(source.label)}</a>`;
+}
+
+export function blenderModelsPage(project, sources, models, scope) {
+  const base = projectPath(project.id);
+  const path = `${base}/content/models`;
+  const enabled = scope?.agents.includes(blenderModelSpecialist.id) && scope.actions.includes('build');
+  return layout('Blender models', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Blender models</h1><p>Export a collection from a pinned Blender version as one portable GLB.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Draft a model export</h2>
+      ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Blender Build Specialist</a>.</p>`
+        : sources.length ? `<form method="post" action="${path}">
+          ${input('title', 'Model title', 100)}
+          <label>Pinned Blender version<select name="versionId" required>${options(Object.fromEntries(sources.map(source =>
+            [source.version_id, `${source.title} · ${source.label}`])))}</select></label>
+          <label>Scene name (optional)<input name="scene" maxlength="128" placeholder="Saved active scene"></label>
+          ${input('collection', 'Collection name', 128)}
+          <div class="scope-actions"><label><input type="checkbox" value="yes" name="animations" checked> Export supported animation</label></div>
+          <p class="muted">Pack external assets and include the model’s parents and armatures in the collection.</p>
+          <button class="action">Draft Blender model export</button></form>`
+          : '<p><a href="/studio/library">Pin a packed .blend version from Library</a>.</p>'}
+    </section><section class="panel"><h2>Finished exports</h2>
+      ${models.length ? `<ul class="index">${models.map(model => `<li class="project-row" id="model-${e(model.id)}"><div>
+        <h3>${e(model.title)}</h3><p class="muted">${e(model.blender.scene)} · ${e(model.blender.collection)} · Blender ${e(model.blender.version)}</p>
+        <p>${formatBytes.format(model.blender.meshes)} ${model.blender.meshes === 1 ? 'mesh' : 'meshes'} ·
+          ${formatBytes.format(model.blender.triangles)} ${model.blender.triangles === 1 ? 'triangle' : 'triangles'} ·
+          ${formatBytes.format(model.blender.animations)} ${model.blender.animations === 1 ? 'animation' : 'animations'}</p>
+        <p>Blender source ${blenderSourceLink(model.source)}</p></div>
+        <div class="row"><a class="quiet" href="${path}/${e(model.id)}/download">Download GLB</a>
+          <a class="quiet" href="${base}/missions/${e(model.mission_id)}">Build mission</a>
+          <form method="post" action="${path}/${e(model.id)}/library"><button class="quiet">Pin model to Library</button></form></div></li>`).join('')}</ul>`
+        : '<p class="muted">Completed model exports appear here.</p>'}
+    </section></div>`, 'studio');
 }
 
 function trimFields(clip = { start_ms: 0, end_ms: 1000 }) {
@@ -1364,6 +1404,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
         · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(cutFormats[edit.blenderShot.format])}</p>
       <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a></div>` : ''}
+    ${edit?.blenderModel ? `<div class="review"><h4>Blender model</h4>
+      <p>${blenderSourceLink(edit.blenderModel.source)}</p>
+      <p>Source SHA-256 <code class="preview-hash">${e(edit.blenderModel.source.sha256)}</code></p>
+      <p>${e(edit.blenderModel.scene || 'Saved active scene')} · ${e(edit.blenderModel.collection)} · ${edit.blenderModel.animations ? 'Include animation' : 'Static export'}</p>
+      <a href="${projectPath(mission.project_id)}/content/models">Open Blender models</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>

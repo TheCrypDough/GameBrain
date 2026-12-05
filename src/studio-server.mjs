@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaSpecialist } from './browser-qa-plan.mjs';
@@ -31,7 +32,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -55,6 +56,7 @@ const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
+const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
@@ -207,13 +209,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
+      const blenderModelsTarget = path.match(blenderModelsRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
-      const privateMedia = preview?.[3] || androidApk || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
+      const privateMedia = preview?.[3] || androidApk || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia))) {
         throw new StudioError('Method not allowed.', 405);
@@ -645,6 +649,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
         }
+        if (blenderModelsTarget) {
+          const [, projectId, modelId, operation] = blenderModelsTarget;
+          back = `/studio/projects/${projectId}/content/models`;
+          if (method === 'GET' && !operation) {
+            return page(response, blenderModelsPage(store.project(projectId), store.content.blenderSources(projectId),
+              store.content.blenderModels(projectId), store.missions.scope(projectId)));
+          }
+          if (!libraryFiles) throw new StudioError('Blender model storage is unavailable on this host.', 409);
+          if (method === 'POST' && !operation) {
+            if (!runner.validateTask) throw new StudioError('Configure the native Blender Build Specialist on this host.', 409);
+            const input = store.content.blenderModelRequest(projectId, await formData(request));
+            runner.validateTask({ agentId: blenderModelSpecialist.id, action: 'build' }, { blenderModel: input });
+            const id = store.missions.draftBlenderModel(projectId, input);
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+          }
+          if (operation === 'download' && (method === 'GET' || method === 'HEAD')) {
+            const model = store.content.blenderModel(projectId, modelId);
+            return await libraryFiles.serve(request, response, model.snapshot, false);
+          }
+          if (method === 'POST' && operation === 'library') {
+            const model = store.content.blenderModel(projectId, modelId);
+            await libraryFiles.verify(model.snapshot);
+            const { credit, rights, source } = model.source;
+            const saved = store.library.saveRender(projectId, model.id, model.snapshot,
+              { title: model.title, label: 'GLB export', tool: `Blender ${model.blender.version}`, credit, rights, source }, model.snapshot);
+            return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+          }
+        }
         const blenderTarget = path.match(blenderShotsRoute);
         if (blenderTarget) {
           const [, projectId] = blenderTarget;
@@ -1066,6 +1098,9 @@ async function start() {
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
+  const blenderModel = process.env.GAMEBRAIN_BLENDER ? createBlenderModelRunner({ jobs: store.blenderModelJobs,
+    executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles,
+    loadSource: store.content.blenderSource }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
@@ -1076,7 +1111,7 @@ async function start() {
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild, browserQa });
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

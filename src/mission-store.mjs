@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
+import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -445,6 +446,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
           instructions: 'Render this saved clip order and trim times. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace });
+        return draft;
+      });
+    },
+    draftBlenderModel(projectId, model) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(blenderModelSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Blender Build Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Export Blender model · ${model.title}`,
+          goal: 'Export the selected collection from the reviewed Blender version and verify a self-contained glTF 2.0 model.' });
+        insertTask(draft, 1, { specialist: blenderModelSpecialist.name, agentId: blenderModelSpecialist.id, action: 'build',
+          instructions: `Export the ${model.collection} collection as a GLB and verify the embedded mesh geometry.` },
+        { workspace: current.workspace, blenderModel: model });
         return draft;
       });
     },

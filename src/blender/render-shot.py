@@ -4,19 +4,9 @@ import sys
 
 import bpy
 
-
-def is_bundled_asset(path, datafiles):
-    if datafiles is None:
-        return False
-    source = Path(path)
-    if source.resolve().is_relative_to(datafiles):
-        return True
-    # Blender records weak brush references relative to the original .blend path.
-    return (
-        source.parts[-3:-1] == ("assets", "brushes")
-        and source.name.startswith("essentials_brushes-")
-        and (datafiles / "assets" / "brushes" / source.name).is_file()
-    )
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from packed_source import open_packed_source
 
 
 def render_shot():
@@ -24,15 +14,7 @@ def render_shot():
     spec = json.loads(request.read_text(encoding="utf-8"))
     work = request.parent
 
-    bpy.ops.wm.open_mainfile(filepath=str(work / "source.blend"), load_ui=False, use_scripts=False)
-    bundled = bpy.utils.system_resource("DATAFILES")
-    trusted = Path(bundled).resolve() if bundled else None
-    external = [
-        path for path in bpy.utils.blend_paths(absolute=True, packed=False, local=False)
-        if path and not is_bundled_asset(path, trusted)
-    ]
-    if external or bpy.data.libraries:
-        raise RuntimeError("Pack the external assets and make linked libraries local before importing this .blend.")
+    open_packed_source(work / "source.blend")
 
     scene = bpy.data.scenes.get(spec["scene"]) if spec["scene"] else bpy.context.scene
     if scene is None:

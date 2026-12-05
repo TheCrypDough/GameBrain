@@ -1,4 +1,5 @@
 import { blenderSpecialist } from './blender-runner.mjs';
+import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -12,13 +13,14 @@ import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild, browserQa }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
     [editorSpecialists.unreal.id, { specialist: editorSpecialists.unreal, runner: unreal }],
     [ffmpegSpecialist.id, { specialist: ffmpegSpecialist, runner: ffmpeg }],
     [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
+    [blenderModelSpecialist.id, { specialist: blenderModelSpecialist, runner: blenderModel }],
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
@@ -45,6 +47,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === blenderSpecialist.id && action === 'render' && !input?.blenderShot?.source?.version_id) {
       throw new StudioError('Draft the Blender task from a pinned shot in Content Studio.');
     }
+    if (agentId === blenderModelSpecialist.id && action === 'build' && !input?.blenderModel?.source?.version_id) {
+      throw new StudioError('Draft the Blender Build Specialist’s task from a pinned model source.');
+    }
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
@@ -67,15 +72,16 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   return {
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices, sourceReady, browserQaReady] = await Promise.all([
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, sourceReady, browserQaReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
-        blender?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
+        blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
-        ...(blenderReady ? [blenderSpecialist] : []), ...(voices?.length ? [voiceSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
+        ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
+        ...(voices?.length ? [voiceSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
@@ -98,7 +104,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
     async stop() {
-      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), voice?.stop(),
+      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(),
         sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop()]);
     }
   };

@@ -146,7 +146,11 @@ export function createLibraryStore(db, write, project) {
     details(id) {
       return { asset: asset(id),
         versions: db.prepare(`SELECT v.*, t.id AS task_id, m.id AS mission_id, m.project_id,
-          CASE WHEN h.task_id IS NOT NULL THEN 'handoff' ELSE j.provider END AS source_kind
+          CASE WHEN h.task_id IS NOT NULL THEN 'handoff' ELSE j.provider END AS source_kind,
+          json_extract(j.input, '$.blenderModel.source.asset_id') AS blender_source_asset,
+          json_extract(j.input, '$.blenderModel.source.version_id') AS blender_source_version,
+          json_extract(j.input, '$.blenderModel.source.title') AS blender_source_title,
+          json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
