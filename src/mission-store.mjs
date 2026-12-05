@@ -4,7 +4,7 @@ import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
-import { browserQaSpecialist } from './browser-qa-plan.mjs';
+import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -127,6 +127,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
+        json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
         json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
@@ -140,6 +142,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkDraft(projectId, missionId) {
     if (mission(projectId, missionId).state !== 'draft') throw new StudioError('Approved task lists are fixed. Use a new mission for different work.', 409);
+  }
+
+  function browserQaSnapshot(projectId, revisionId, findingId, profile) {
+    const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+      WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+    if (!selected) throw new StudioError('Choose a saved browser revision from this project.', 404);
+    if (findingId) {
+      const finding = workbench.finding(projectId, findingId);
+      const original = db.prepare('SELECT rowid AS position FROM revision WHERE id = ?').get(finding.revision_id);
+      if (selected.position <= original.position) throw new StudioError('Select a later browser revision for this finding.', 409);
+    }
+    const build = JSON.parse(selected.build);
+    return { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile };
+  }
+
+  function createBrowserQaDraft(projectId, current, plan, findingId) {
+    if (!current?.agents.includes(browserQaSpecialist.id) || !current.actions.includes('test')) {
+      throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
+    }
+    const id = create(projectId, { title: `Playtest ${plan.revisionLabel}`, goal: 'Run the reviewed checks against this saved browser revision.' });
+    insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+      instructions: 'Play the exact saved build and record the result and final frame.' }, { workspace: current.workspace, browserQa: plan });
+    if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+    return id;
   }
 
   function checkEditableTasks(projectId, missionId) {
@@ -402,25 +428,46 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     draftBrowserQa(projectId, { revisionId, findingId, profile, steps }) {
+      return write(() => createBrowserQaDraft(projectId, scope(projectId),
+        { ...browserQaSnapshot(projectId, revisionId, findingId, profile), steps }, findingId));
+    },
+    draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId }) {
       return write(() => {
         const current = scope(projectId);
-        if (!current?.agents.includes(browserQaSpecialist.id) || !current.actions.includes('test')) {
-          throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
+        if (current?.id !== scopeId || !canPlanBrowserQa(current, specialistConsultant.id)) {
+          throw new StudioError('Allow Plan for local specialists and Test for the Browser Playtest Specialist.', 409);
         }
-        const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
-          WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
-        if (!selected) throw new StudioError('Choose a saved browser revision from this project.', 404);
-        if (findingId) {
-          const finding = workbench.finding(projectId, findingId);
-          const original = db.prepare('SELECT rowid AS position FROM revision WHERE id = ?').get(finding.revision_id);
-          if (selected.position <= original.position) throw new StudioError('Select a later browser revision for this finding.', 409);
+        const revision = browserQaSnapshot(projectId, revisionId, findingId, choice(profile, browserQaProfiles, 'browser profile'));
+        const goal = required(objective, 'Playtest objective', qaObjectiveLimit);
+        const draft = create(projectId, { title: 'Plan playtest · ' + revision.revisionLabel, goal });
+        insertTask(draft, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Open the saved build and identify the visible controls and status displays.' },
+        { workspace: current.workspace, browserQa: { ...revision, inspect: true } });
+        insertTask(draft, 2, { specialist: findSpecialist(qaPlanningRole).name, agentId: specialistConsultant.id, action: 'plan',
+          instructions: 'Use the observed controls to propose one executable scenario with an expected result.' },
+        { workspace: current.workspace, qaPlanning: { ...revision, objective: goal, ...(findingId && { findingId }) } });
+        if (current.mode === 'yolo') startReady(draft, current);
+        return draft;
+      });
+    },
+    acceptBrowserQaPlan(projectId, missionId, taskId) {
+      return write(() => {
+        mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === specialistConsultant.id &&
+          task.run_state === 'completed' && task.browser_qa_proposal);
+        if (!step) throw new StudioError('Choose a completed QA Lead proposal from this project.', 404);
+        const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = 0').get(taskId);
+        if (existing) return existing.mission_id;
+        const saved = JSON.parse(step.input).qaPlanning;
+        const current = scope(projectId);
+        if (!saved || current?.workspace !== step.proposal_workspace) throw new StudioError('Reopen the playtest planning workspace to use this proposal.', 409);
+        const exact = browserQaSnapshot(projectId, saved.revisionId, saved.findingId, saved.profile);
+        if (exact.buildId !== saved.buildId || exact.manifestSha256 !== saved.manifestSha256) {
+          throw new StudioError('The inspected browser revision changed. Request a new playtest plan.', 409);
         }
-        const build = JSON.parse(selected.build);
-        const id = create(projectId, { title: `Playtest ${selected.label}`, goal: 'Run the reviewed checks against this saved browser revision.' });
-        insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-          instructions: 'Play the exact saved build and record the result and final frame.' }, { workspace: current.workspace,
-          browserQa: { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile, steps } });
-        if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+        const { steps } = JSON.parse(step.browser_qa_proposal);
+        const id = createBrowserQaDraft(projectId, current, { ...exact, steps }, saved.findingId);
+        db.prepare('INSERT INTO mission_proposal_draft VALUES (?, ?, ?)').run(taskId, 0, id);
         return id;
       });
     },
@@ -831,6 +878,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.qaPlanning) {
+        const row = db.prepare(`
+          SELECT json_extract(j.result, '$.browserQaInventory') AS inventory
+          FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+          JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
+          WHERE t.mission_id = ? AND t.position = ?
+        `).get(claim.mission_id, claim.position - 1);
+        const inventory = row?.inventory && JSON.parse(row.inventory);
+        input.qaPlanning.controls = inventory?.manifestSha256 === input.qaPlanning.manifestSha256 ? inventory.controls : [];
+      }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;

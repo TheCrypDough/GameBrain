@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { isAbsolute } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { createLocalWorker } from './local-worker.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -76,10 +77,10 @@ async function runStep(frame, step) {
   }
 }
 
-async function playtest(chromium, executable, origin, plan) {
+async function usePlaytest(chromium, executable, origin, profile, use) {
   const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true, timeout: 15_000 });
   try {
-    const context = await browser.newContext({ ...profiles[plan.profile], serviceWorkers: 'block', acceptDownloads: false });
+    const context = await browser.newContext({ ...profiles[profile], serviceWorkers: 'block', acceptDownloads: false });
     await context.route('**/*', route => {
       const target = route.request().url();
       return target === origin.shell || target.startsWith(origin.assets) ? route.continue() : route.abort();
@@ -94,6 +95,67 @@ async function playtest(chromium, executable, origin, plan) {
     ]);
     const frame = page.frames().find(candidate => candidate.parentFrame() === page.mainFrame() && candidate.url() === origin.assets);
     if (!opening?.ok() || !gameResponse.ok() || !frame) throw new Error('The saved browser revision did not open in the playtest frame.');
+    return await use({ frame, page, errors, browserVersion: browser.version() });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function inspectControls(frame, profile) {
+  const abort = new AbortController();
+  try {
+    return await Promise.race([
+      scanControls(frame, profile === 'phone'),
+      wait(timeout, null, { signal: abort.signal }).then(() => { throw new Error('The browser control inspection did not finish.'); })
+    ]);
+  } finally {
+    abort.abort();
+  }
+}
+
+function scanControls(frame, useTouch) {
+  return frame.evaluate(useTouch => {
+    const interactive = 'button, [role="button"], a[href], select, canvas, input[type="range"], input[type="checkbox"], input[type="radio"]';
+    const elements = Array.from(document.querySelectorAll('[id]')).slice(0, 256).filter(element =>
+      /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/.test(element.id) &&
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }) &&
+      document.querySelectorAll('#' + element.id).length === 1 && !element.matches('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, iframe, script, style'));
+    const controls = [...elements.filter(element => element.matches(interactive)), ...elements.filter(element => !element.matches(interactive))]
+      .slice(0, 24).map((element, index) => {
+        const operations = ['expect visible'];
+        const text = element.innerText?.trim().slice(0, 120);
+        const label = (element.getAttribute('aria-label') || element.labels?.[0]?.innerText)?.trim().slice(0, 100);
+        const kind = element.tagName.toLowerCase();
+        const role = element.getAttribute('role')?.trim().slice(0, 40);
+        if (text) operations.push('expect text');
+        const select = kind === 'select';
+        const value = (select || element.matches('input[type="range"]')) ? element.value.slice(0, 120) : undefined;
+        if (value !== undefined) operations.push('expect value');
+        const options = select ? [...element.options].filter(option => !option.disabled && option.value.trim() &&
+          option.value.length <= 100 && !/[\u0000-\u001f\u007f]/.test(option.value)).slice(0, 16)
+          .map(option => ({ value: option.value, label: option.text.trim().slice(0, 100) })) : undefined;
+        if (!element.matches(':disabled, [aria-disabled="true"]') && element.matches(interactive)) {
+          if (select) {
+            if (options.length) operations.push('select');
+          } else {
+            operations.push('click', 'press');
+            if (useTouch) operations.push('tap');
+          }
+        }
+        return { number: index + 1, selector: '#' + element.id, kind, operations,
+          ...(label && { label }), ...(role && { role }), ...(text && { text }), ...(value !== undefined && { value }), ...(options && { options }) };
+      });
+    let size = 0;
+    const encoder = new TextEncoder();
+    return controls.filter(control => {
+      size += encoder.encode(JSON.stringify(control)).length;
+      return size <= 8000;
+    });
+  }, useTouch);
+}
+
+async function playtest(chromium, executable, origin, plan) {
+  return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
     for (const step of plan.steps) {
       try { await runStep(frame, step); } catch { break; }
@@ -102,10 +164,8 @@ async function playtest(chromium, executable, origin, plan) {
     }
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
-      total: plan.steps.length, errors, browserVersion: browser.version(), screenshot };
-  } finally {
-    await browser.close();
-  }
+      total: plan.steps.length, errors, browserVersion, screenshot };
+  });
 }
 
 export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, executable }) {
@@ -123,9 +183,19 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     const { chromium } = await import('playwright-core');
     const server = await servePlaytest(webBuilds, build);
     let result;
-    try { result = await playtest(chromium, executable, server, plan); }
+    try {
+      result = plan.inspect ? await usePlaytest(chromium, executable, server, plan.profile, async ({ frame, errors }) => {
+        const controls = await inspectControls(frame, plan.profile);
+        if (errors.length || !controls.length) throw new Error('The build did not expose testable controls. Use manual steps for this revision.');
+        return controls;
+      }) : await playtest(chromium, executable, server, plan);
+    }
     finally { await server.stop(); }
     await webBuilds.verify(build);
+    if (plan.inspect) {
+      return { status: 'completed', answer: 'Observed ' + result.length + ' visible elements or controls in the saved build.',
+        data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
+    }
     const { screenshot, ...evidence } = result;
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
     const firstFailed = plan.steps[evidence.passed];

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
-import { browserQaPlan, browserQaSpecialist } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaSpecialist, canPlanBrowserQa } from './browser-qa-plan.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { productionActions } from './dispatch-task.mjs';
@@ -90,7 +90,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -655,6 +655,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.intent === 'plan') {
+              const scope = store.missions.scope(projectId);
+              if (!canPlanBrowserQa(scope, specialistConsultant.id)) {
+                throw new StudioError('Allow Plan for local specialists and Test for the Browser Playtest Specialist.', 409);
+              }
+              const agents = await runner.listAgents().catch(() => []);
+              if (!agents.some(agent => agent.id === specialistConsultant.id) || !agents.some(agent => agent.id === browserQaSpecialist.id)) {
+                throw new StudioError('Check the availability of the local specialist model and browser playtest worker.', 409);
+              }
+              const id = store.missions.draftBrowserQaPlanning(projectId, { ...fields, scopeId: scope.id });
+              return redirect(response, `${base}/missions/${id}`);
+            }
             const plan = browserQaPlan(fields);
             const id = store.missions.draftBrowserQa(projectId, { ...plan, revisionId: fields.revisionId, findingId: fields.findingId });
             return redirect(response, `${base}/missions/${id}`);
@@ -1224,6 +1236,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'tasks' && taskAction === 'browser-build') {
               runner.validateTask?.({ agentId: browserBuildSpecialist.id, action: 'build' });
               const draftId = missions.draftBrowserBuild(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'qa-playtest') {
+              if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+              const draftId = missions.acceptBrowserQaPlan(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'proposal') {

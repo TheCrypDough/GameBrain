@@ -10,11 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetSelection } from '../src/browser-assets.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
-import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { browserQaPlan, browserQaProposal, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilPacket } from '../src/review-council.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -23,6 +26,7 @@ import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 const runShell = promisify(exec);
 const realVite = process.env.GAMEBRAIN_TEST_VITE === '1';
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const testModel = process.env.GAMEBRAIN_TEST_QA_OLLAMA;
 const viteFixture = new URL('../fixtures/three/weather-signal/', import.meta.url);
 const version = '1.0.0';
 const mockTool = `
@@ -54,7 +58,32 @@ async function setup(t, native) {
   const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, scratchRoot, studioState, webBuilds });
   const browserQa = native && testChromium ? createBrowserQaRunner({ jobs: store.browserQaJobs, executable: testChromium,
     getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild, browserQa });
+  const modelInputs = [];
+  let modelOutput;
+  const liveBackend = browserQa && testModel && createOllamaBackend({ model: testModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
+  const localText = browserQa && createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: liveBackend?.provider ?? 'ollama', model: liveBackend?.model ?? 'qa-fixture',
+    installedDigest: liveBackend?.installedDigest ?? (() => 'c'.repeat(64)),
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      modelInputs.push(packet);
+      if (liveBackend) {
+        const result = await liveBackend.complete(request);
+        modelOutput = result.message?.content;
+        return result;
+      }
+      const channel = packet.controls.find(control => control.options?.some(option => option.value === '7')).number;
+      const pulse = packet.controls.find(control => control.initialText === 'Send a pulse').number;
+      const status = packet.controls.find(control => control.initialText === 'Signal charge 0 / 3').number;
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify({
+        rationale: 'Channel 7 and three pulses should restore the signal on a phone.',
+        steps: [{ operation: 'select', target: channel, value: '7' },
+          ...Array.from({ length: 3 }, () => ({ operation: 'tap', target: pulse, value: '' })),
+          { operation: 'expect text', target: status, value: 'Signal restored.' }]
+      }) } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild, browserQa, localText });
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles });
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -109,9 +138,9 @@ async function setup(t, native) {
       action: 'build', instructions: 'Use the installed version of Vite.' });
     return mission;
   }
-  async function run(mission) {
+  async function run(mission, mode = 'mission') {
     const id = mission.split('/').at(-1);
-    await post(`${mission}/authorize`, { mode: 'mission', reviewed: store.missions.details(project, id).reviewKey });
+    await post(`${mission}/authorize`, { mode, reviewed: store.missions.details(project, id).reviewKey });
     assert.equal(await worker.tick(), true);
     await runner.stop();
     assert.deepEqual(store.browserBuildJobs.list(project).filter(build => build.mission_id === id), []);
@@ -161,6 +190,67 @@ async function setup(t, native) {
     const [failed] = store.browserQaJobs.list(project, later.id);
     assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed.value], ['failed', 0, '9']);
     assert.equal((await send(`${base}/revisions/${later.id}/publish`, {})).status, 409);
+
+    const planningFields = { ...fields, intent: 'plan',
+      objective: 'Verify that on a phone selecting channel 7 and tapping Send a pulse three times changes the main signal status to exactly "Signal restored.".' };
+    assert.equal((await send(path, planningFields)).status, 409);
+    store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id, specialistConsultant.id], actions: ['plan', 'test'] });
+    const { chromium } = await import('playwright-core');
+    const operator = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    let planning;
+    try {
+      const context = await operator.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await context.addCookies([{ name, value, url: origin }]);
+      const page = await context.newPage();
+      await page.goto(origin + path + '?finding=' + finding + '&revision=' + later.id);
+      await page.getByLabel('Planning profile').selectOption('phone');
+      await page.getByLabel('What should the QA Lead check?', { exact: true }).fill(planningFields.objective);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.getByRole('button', { name: 'Ask the QA Lead to plan' }).click();
+      await page.getByRole('heading', { name: 'Plan playtest · Later browser revision' }).waitFor();
+      planning = page.url().slice(origin.length);
+    } finally {
+      await operator.close();
+    }
+    const planningId = planning.split('/').at(-1);
+    const planned = () => store.missions.details(project, planningId);
+    assert.equal((await send(`${planning}/tasks/${planned().tasks[0].id}/remove`, {})).status, 409);
+    assert.equal(await worker.tick(), false);
+    assert.equal(modelInputs.length, 0);
+    await run(planning);
+    assert.equal(planned().tasks[0].run_state, 'completed', planned().tasks[0].answer);
+    for (let count = 0; count < 2; count++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      time += 4000;
+    }
+    const proposalTask = planned().tasks[1];
+    assert.equal(proposalTask.run_state, 'completed', proposalTask.answer + (modelOutput ? '\nModel response: ' + modelOutput : ''));
+    assert.equal(proposalTask.specialist, 'QA & Playtest Lead');
+    assert.equal(modelInputs[0].objective, planningFields.objective);
+    assert.ok(modelInputs[0].controls.some(control => control.initialText === 'Send a pulse'));
+    assert.ok(modelInputs[0].controls.every(control => !control.selector));
+    const proposal = JSON.parse(proposalTask.browser_qa_proposal);
+    assert.ok(proposal.steps.some(step => step.selector === '#status' && step.value === 'Signal restored.'));
+    assert.match(await (await send(planning)).text(), /Proposed browser playtest[\s\S]*Signal restored/u);
+    const use = `${planning}/tasks/${proposalTask.id}/qa-playtest`;
+    assert.equal((await send(use.replace(project, other), {})).status, 404);
+    store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    assert.equal((await send(use, {})).status, 409);
+    store.missions.saveScope(project, { workspace, mode: 'yolo', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    const playback = await post(use, {});
+    assert.equal(await post(use, {}), playback);
+    assert.equal(await worker.tick(), false);
+    assert.equal(store.browserQaJobs.list(project, later.id).length, 2);
+    const executed = await run(playback, 'yolo');
+    assert.equal(executed.run_state, 'completed', executed.answer);
+    const replay = store.browserQaJobs.list(project, later.id)[0];
+    assert.equal(replay.outcome, 'passed', JSON.stringify(proposal));
+    assert.deepEqual(replay.steps, proposal.steps);
+    assert.equal(replay.manifestSha256, report.manifestSha256);
+    assert.equal(store.missions.details(project, playback.split('/').at(-1)).proposal.mission_id, planningId);
+    t.diagnostic(`The ${liveBackend?.model ?? 'fixture'} QA Lead proposed a scenario Chromium passed on the saved phone-width build.`);
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);
@@ -223,6 +313,21 @@ test('browser playtest plans require an assertion and keep browser actions scope
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'click canvas' }), /at least one expected result/u);
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'tap canvas\nexpect visible #status' }), /step 1/u);
   assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'expect text div >> text=example | Ready' }), /step 1/u);
+});
+
+test('QA Lead proposals can only replay inspected targets and offered control values', () => {
+  const planning = { profile: 'phone', controls: [
+    { number: 1, selector: '#frequency', operations: ['select', 'expect value'], options: [{ value: '7' }] },
+    { number: 2, selector: '#status', operations: ['expect text'] }
+  ] };
+  const select = { target: 1, operation: 'select', value: '7' };
+  const expect = { target: 2, operation: 'expect text', value: 'Signal restored.' };
+  const proposal = steps => browserQaProposal(planning, JSON.stringify({ rationale: 'Check the station status.', steps }));
+  assert.deepEqual(proposal([select, expect]).data.browserQaProposal.steps.map(step => step.selector), ['#frequency', '#status']);
+  for (const rejected of [[select], [{ ...select, value: '9' }, expect], [{ ...select, target: 20 }, expect],
+    [{ ...select, operation: 'click', value: '' }, expect], [select, { ...expect, value: 'A\nclick #elsewhere' }]]) {
+    assert.throws(() => proposal(rejected), /valid test for the inspected controls/u);
+  }
 });
 
 test('browser asset bindings keep media under portable paths and reject collisions or executable files', () => {
