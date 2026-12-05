@@ -1,0 +1,75 @@
+import * as THREE from 'three';
+
+function createStationPreview(container) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#0b1512');
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 30);
+  camera.position.set(4, 4, 6);
+  camera.lookAt(0, 0.8, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+  container.prepend(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight('#e0ffef', '#263a33', 3.2));
+  const key = new THREE.DirectionalLight('#eefdfa', 2.5);
+  key.position.set(2, 6, 4);
+  scene.add(key);
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.7), new THREE.MeshStandardMaterial({ color: '#40564d' }));
+  hull.position.y = 0.3;
+  scene.add(hull);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.6), new THREE.MeshStandardMaterial({ color: '#809484' }));
+  antenna.position.set(-0.72, 1.2, -0.45);
+  scene.add(antenna);
+  const rings = Array.from({ length: 3 }, (_, index) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.047, 12, 32), new THREE.MeshBasicMaterial({ color: '#556361' }));
+    ring.position.set(index * 0.65 - 0.65, 0.65, 0.48);
+    ring.rotation.x = -Math.PI / 2;
+    scene.add(ring);
+    return ring;
+  });
+
+  function render() {
+    const { clientWidth: width, clientHeight: height } = container;
+    if (!width || !height) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, true);
+    renderer.render(scene, camera);
+  }
+
+  new ResizeObserver(render).observe(container);
+  render();
+  return charge => {
+    for (const [index, ring] of rings.entries()) ring.material.color.set(index < charge ? '#9dfab7' : '#556361');
+    renderer.render(scene, camera);
+  };
+}
+
+let charge = 0;
+let showCharge = () => {};
+const frequency = document.querySelector('#frequency');
+const status = document.querySelector('#status');
+try {
+  showCharge = createStationPreview(document.querySelector('#scene'));
+} catch (error) {
+  const notice = document.querySelector('#renderer-status');
+  notice.hidden = false;
+  notice.textContent = '3D preview unavailable. You can still play with the station controls.';
+  console.warn(error);
+}
+
+function update() {
+  status.textContent = charge === 3 ? 'Signal restored.' : `Signal charge ${charge} / 3`;
+  showCharge(charge);
+}
+
+document.querySelector('#pulse').addEventListener('click', () => {
+  charge = Number(frequency.value) === 7 ? Math.min(charge + 1, 3) : 0;
+  update();
+});
+document.querySelector('#reset').addEventListener('click', () => {
+  frequency.value = '3';
+  charge = 0;
+  update();
+});
