@@ -115,6 +115,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return row;
   }
 
+  function proposalSelection(projectId, missionId, taskId, option) {
+    const source = mission(projectId, missionId);
+    const step = tasks(missionId).find(task => task.id === taskId && [studioLead.id, councilSpecialist.id].includes(task.agent_id)
+      && task.run_state === 'completed' && task.lead_proposal);
+    if (!step) throw new StudioError('Choose a completed proposal from this project.', 404);
+    const index = Number(choice(option, { 0: true, 1: true }, 'mission option'));
+    const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = ?')
+      .get(taskId, index);
+    if (existing) return { existing: existing.mission_id };
+    const selected = JSON.parse(step.lead_proposal).options[index];
+    const current = scope(projectId);
+    if (!current || current.workspace !== step.proposal_workspace || selected.tasks.some(task =>
+      !current.agents.includes(task.agentId) || !current.actions.includes(task.action))) {
+      throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
+    }
+    return { selected, index, current, briefId: source.brief_id };
+  }
+
   function tasks(missionId) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
@@ -567,30 +585,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftProposal(projectId, missionId, taskId, option, validateTask) {
+    proposalSelection,
+    draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const source = mission(projectId, missionId);
-        const step = tasks(missionId).find(task => task.id === taskId && [studioLead.id, councilSpecialist.id].includes(task.agent_id)
-          && task.run_state === 'completed' && task.lead_proposal);
-        if (!step) throw new StudioError('Choose a completed proposal from this project.', 404);
-        const index = Number(choice(option, { 0: true, 1: true }, 'mission option'));
-        const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = ?')
-          .get(taskId, index);
-        if (existing) return existing.mission_id;
-        const selected = JSON.parse(step.lead_proposal).options[index];
-        const current = scope(projectId);
-        if (!current || current.workspace !== step.proposal_workspace || selected.tasks.some(task =>
-          !current.agents.includes(task.agentId) || !current.actions.includes(task.action))) {
-          throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
+        const { existing, selected, index, current, briefId } = proposalSelection(projectId, missionId, taskId, option);
+        if (existing) return existing;
+        if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
+          prepared.inputs.some(input => input.workspace !== current.workspace))) {
+          throw new StudioError('The project scope changed while preparing the proposal. Open the option again.', 409);
         }
-        const assignments = selected.tasks.map(task => {
+        const assignments = selected.tasks.map((task, position) => {
           const metadata = task.roleId
-            ? specialistWork(projectId, source.brief_id, findSpecialist(task.roleId), current)
-            : { workspace: current.workspace };
+            ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current)
+            : prepared?.inputs[position] ?? { workspace: current.workspace };
           validateTask(task, metadata);
           return { task, metadata };
         });
-        const draft = create(projectId, { briefId: source.brief_id, title: selected.title, goal: selected.goal });
+        const draft = create(projectId, { briefId, title: selected.title, goal: selected.goal });
         for (const [position, { task, metadata }] of assignments.entries()) {
           insertTask(draft, position + 1, task, metadata);
         }

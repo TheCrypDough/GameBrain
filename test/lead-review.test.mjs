@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { ffmpegSpecialist } from '../src/film-runner.mjs';
 import { departmentAdvice, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant, specialistTeams } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -46,15 +47,25 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     } else if (intake.assignments) {
       const { assignments } = intake;
       const task = (agentId, action, instructions) => ({ assignment: assignments.find(entry => entry.agentId === agentId).number, action, instructions });
-      content = JSON.stringify({ recommendation: 1, rationale: 'Test the relay early before dressing the room.', options: [
-        { title: 'Test the station relay', goal: 'The input correctly restores the relay.', tradeoff: 'Fast feedback before art.',
-          tasks: [task(qa, 'test', 'Verify the correct input and wrong input outcomes.')] },
-        { title: 'Plan the starlight mystery', goal: 'Document two ways to reveal the room.', tradeoff: 'More time for atmosphere.',
-          tasks: intake.roundtable ? [
-            task(producer, 'plan', 'Outline the opening sequence.'),
-            task(specialistConsultant.id, 'plan', 'Write the opening beat and its acceptance check.')
-          ] : [task(producer, 'plan', 'Write the opening beat and its acceptance check.')] }
-      ] });
+      if (assignments.some(entry => entry.agentId === portableSpecialist.id)) {
+        const build = { ...task(portableSpecialist.id, 'build', 'Package the checked relay for review.'),
+          commands: ['unreviewed-model-command'] };
+        content = JSON.stringify({ recommendation: 1, rationale: 'A smoke test gives the build more evidence.', options: [
+          { title: 'Test and package the relay', goal: 'Produce a relay package with test evidence.', tradeoff: 'Run the test first.',
+            tasks: [task(portableSpecialist.id, 'test', 'Verify the relay output.'), build] },
+          { title: 'Package the relay alone', goal: 'Produce a relay package.', tradeoff: 'Skip the smoke test.', tasks: [build] }
+        ] });
+      } else {
+        content = JSON.stringify({ recommendation: 1, rationale: 'Test the relay early before dressing the room.', options: [
+          { title: 'Test the station relay', goal: 'The input correctly restores the relay.', tradeoff: 'Fast feedback before art.',
+            tasks: [task(qa, 'test', 'Verify the correct input and wrong input outcomes.')] },
+          { title: 'Plan the starlight mystery', goal: 'Document two ways to reveal the room.', tradeoff: 'More time for atmosphere.',
+            tasks: intake.roundtable ? [
+              task(producer, 'plan', 'Outline the opening sequence.'),
+              task(specialistConsultant.id, 'plan', 'Write the opening beat and its acceptance check.')
+            ] : [task(producer, 'plan', 'Write the opening beat and its acceptance check.')] }
+        ] });
+      }
     } else if (intake.missionGoal) {
       if (!chat.messages[0].content.includes('Use at most 80 words.')) {
         return response.end(JSON.stringify({ done: true, done_reason: 'length',
@@ -68,10 +79,13 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   let at = Date.now();
   const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, clock: () => at,
     address: `http://127.0.0.1:${modelServer.address().port}` });
+  const outputRoot = join(workspace, 'outputs');
+  const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, clock: () => at,
+    tools: new Map([['node', process.execPath]]) });
   const runner = createProductionRunner({ openBot: {
     async listAgents() { return [{ id: qa, name: 'QA Lead', actions: ['test'] }, { id: 'unscoped', name: 'Unscoped' }]; },
     async queue(request) { dispatched.push(request); return { deliveryId: 'fixture-qa-job', status: 'queued' }; }
-  }, localText: ollama, ffmpeg: { async ready() { return true; }, async stop() {} } });
+  }, localText: ollama, portableEngine, ffmpeg: { async ready() { return true; }, async stop() {} } });
   const studio = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {
@@ -104,7 +118,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   store.postBrief(project, { id: randomUUID(), brief: 'Later direction that should stay out of this review.' });
   const base = `/studio/projects/${project}`;
   const reviewRoute = `${base}/missions/lead-review`;
-  const testScope = { workspace, mode: 'mission', agentIds: [...team, qa, ffmpegSpecialist.id], actions: ['plan', 'test', 'render'] };
+  const testScope = { workspace, mode: 'mission', agentIds: [...team, qa, ffmpegSpecialist.id, portableSpecialist.id],
+    actions: ['plan', 'test', 'render', 'build'] };
   const roundtableScope = { ...testScope, agentIds: [...testScope.agentIds, specialistConsultant.id] };
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   assert.equal((await send(reviewRoute, { briefId })).status, 409);
@@ -136,7 +151,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     { specialist: 'Producer', report: 'Use a one-room relay test.' },
     { specialist: 'Creative Director', report: 'Preserve the starlight mystery.' }
   ]);
-  assert.ok(!intake.assignments.some(item => [studioLead.id, ffmpegSpecialist.id, 'unscoped'].includes(item.agentId)));
+  assert.ok(!intake.assignments.some(item => [studioLead.id, ffmpegSpecialist.id, portableSpecialist.id, 'unscoped'].includes(item.agentId)));
   assert.ok(!JSON.stringify(modelRequests).includes(workspace));
   assert.equal(modelRequests[2].tools, undefined);
   assert.match(await (await send(base)).text(), /Compare mission options[\s\S]*Test the station relay/u);
@@ -207,6 +222,88 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   await post(`${manual}/tasks`, { ...plan, specialist: 'Dialogue Specialist' });
   const manualTask = missions.details(project, manual.split('/').at(-1)).tasks[0];
   assert.equal(JSON.parse(manualTask.input).specialistWork.roleId, 'dialogue-specialist');
+
+  await writeFile(join(workspace, 'source.txt'), 'Reviewed relay package');
+  await writeFile(join(workspace, 'relay.mjs'), "import { copyFile } from 'node:fs/promises';\n" +
+    "import { join } from 'node:path';\n" +
+    "if (process.argv[2]) await copyFile('source.txt', join(process.argv[2], 'relay.dat'));\n" +
+    "else console.log('Relay verified');\n");
+  const profile = { probe: { tool: 'node', args: ['--version'], line: process.version },
+    test: [{ tool: 'node', args: ['relay.mjs'], line: 'Relay verified' }],
+    build: [{ tool: 'node', args: ['relay.mjs', '{output}'] }] };
+  await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Relay', version: process.version.slice(1),
+    inputs: ['source.txt', 'relay.mjs'], profiles: { windows: profile, linux: profile, macos: profile } }));
+  const buildReviewPath = await post(reviewRoute, { briefId });
+  const buildReviewId = buildReviewPath.split('/').at(-1);
+  await post(buildReviewPath + '/authorize', { mode: 'mission', reviewed: missions.details(project, buildReviewId).reviewKey });
+  for (let index = 0; index < 6; index++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  const buildReview = missions.details(project, buildReviewId);
+  assert.equal(buildReview.complete, true);
+  const buildIntake = modelRequests.at(-1).messages[1].content;
+  const portableAssignments = JSON.parse(buildIntake).assignments.filter(assignment => assignment.agentId === portableSpecialist.id);
+  assert.deepEqual(portableAssignments.map(assignment => assignment.actions), [['build', 'test']]);
+  assert.doesNotMatch(buildIntake, /relay\.mjs|source\.txt/u);
+  const buildProposalPath = buildReviewPath + '/tasks/' + buildReview.tasks.at(-1).id + '/proposal';
+  let buildPath;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + base);
+      const form = page.locator('form[action="' + buildProposalPath + '"]');
+      const proposal = page.locator('details').filter({ has: form });
+      await proposal.getByText('Compare mission options', { exact: true }).click();
+      await proposal.getByRole('button', { name: 'Draft this mission' }).first().click();
+      await page.waitForURL(url => url.pathname.startsWith(base + '/missions/'));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      buildPath = new URL(page.url()).pathname;
+    } finally {
+      await browser.close();
+    }
+  } else {
+    buildPath = await post(buildProposalPath, { option: '0' });
+  }
+  const buildId = buildPath.split('/').at(-1);
+  const buildDraft = missions.details(project, buildId);
+  assert.equal(buildDraft.state, 'draft');
+  assert.deepEqual(buildDraft.tasks.map(task => task.action), ['test', 'build']);
+  assert.deepEqual(JSON.parse(buildDraft.tasks[1].input).portable.commands.build, profile.build);
+  assert.doesNotMatch(JSON.stringify(buildDraft), /unreviewed-model-command/u);
+  assert.match(await (await send(buildPath)).text(), /Review pipeline commands and inputs/u);
+  assert.equal(await post(buildProposalPath, { option: '0' }), buildPath);
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(store.portableEngines.list(project), []);
+  await post(buildPath + '/authorize', { mode: 'mission', reviewed: buildDraft.reviewKey });
+  for (let index = 0; index < 4; index++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  const completedBuild = missions.details(project, buildId);
+  assert.equal(completedBuild.complete, true, JSON.stringify(completedBuild.tasks.map(task => task.answer)));
+  assert.match(completedBuild.tasks[0].answer, /Relay verified/u);
+  const [packageResult] = store.portableEngines.list(project).filter(result => result.action === 'build');
+  assert.equal(await readFile(join(packageResult.output_directory, 'relay.dat'), 'utf8'), 'Reviewed relay package');
+
+  const stalePath = await post(buildProposalPath, { option: '1' });
+  const staleId = stalePath.split('/').at(-1);
+  const staleDraft = missions.details(project, staleId);
+  await writeFile(join(workspace, 'source.txt'), 'Updated after review');
+  await post(stalePath + '/authorize', { mode: 'mission', reviewed: staleDraft.reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  const staleTask = missions.details(project, staleId).tasks[0];
+  assert.equal(staleTask.run_state, 'failed');
+  assert.match(staleTask.answer, /changed after review/u);
+  assert.equal(store.portableEngines.list(project).filter(result => result.action === 'build').length, 1);
 
   missions.saveScope(project, { ...testScope, actions: ['plan'] });
   assert.equal((await send(proposalPath, { option: '0' })).status, 409);

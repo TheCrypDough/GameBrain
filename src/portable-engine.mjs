@@ -11,8 +11,8 @@ import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
-import { checkUnityDesktopPackage, removeUnityDebugBackups, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
-import { checkUnrealDesktopPackage, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
+import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
+import { checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
@@ -250,6 +250,14 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
 
+  async function checkProposal(agentId, workspace, action) {
+    let plan;
+    if (agentId === unityBuildSpecialist.id) plan = await unityDesktopPlan(workspace, platform);
+    else if (agentId === unrealBuildSpecialist.id) plan = await unrealDesktopPlan(workspace, platform, unrealEditor);
+    else plan = selectedPlan((await readPipeline(workspace)).value, platform, [action]);
+    await registeredTools(plan);
+  }
+
   async function perform(job) {
     const approved = job.input.portable;
     if (!approved || !portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
@@ -348,7 +356,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, canBuildUnity, canBuildUnreal,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, checkProposal, canBuildUnity, canBuildUnreal,
     hasPortableTools: tools.size > 0 };
 }
 
