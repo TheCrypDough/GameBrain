@@ -736,6 +736,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const revision = store.revision(projectId, revisionId);
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           if (method === 'GET') {
+            if (gameplay && project.media === 'game') response.setHeader('Permissions-Policy', 'display-capture=(self)');
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'; media-src blob:`);
             return page(response, gameplayPage(project, revision, store.library.gameplayFootage(projectId, revisionId), Boolean(gameplay)));
           }

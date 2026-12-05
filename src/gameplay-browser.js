@@ -6,10 +6,13 @@ const start = panel.querySelector('[data-record]');
 const stop = panel.querySelector('[data-stop]');
 const status = panel.querySelector('[role="status"]');
 const game = document.querySelector('.web-player');
+const windowCapture = panel.dataset.captureMode === 'window';
+const surface = windowCapture ? 'window' : 'browser';
 const limit = Number(panel.dataset.byteLimit);
 const recordingSeconds = Number(panel.dataset.recordingSeconds);
 const types = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9'];
-const recorderType = game && navigator.mediaDevices?.getDisplayMedia && window.CropTarget?.fromElement && window.MediaRecorder
+const recorderType = (windowCapture || (game && window.CropTarget?.fromElement))
+  && navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder
   && types.find(type => MediaRecorder.isTypeSupported(type));
 let clip;
 let clipType;
@@ -54,16 +57,17 @@ if (recorderType && start && stop) {
     start.disabled = true;
     upload.disabled = true;
     save.disabled = true;
-    status.textContent = 'Choose this GameBrain tab in the browser picker.';
+    status.textContent = windowCapture ? 'Choose the game window in the browser picker.' : 'Choose this GameBrain tab in the browser picker.';
     try {
-      game.scrollIntoView({ block: 'center' });
+      if (!windowCapture) game.scrollIntoView({ block: 'center' });
       stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'browser', frameRate: { max: 30 } }, audio: false,
-        preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude'
+        video: { displaySurface: surface, frameRate: { max: 30 } }, audio: false,
+        preferCurrentTab: !windowCapture, selfBrowserSurface: windowCapture ? 'exclude' : 'include',
+        surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude'
       });
       const [track] = stream.getVideoTracks();
-      if (!track?.cropTo || track.getSettings().displaySurface !== 'browser') throw new Error();
-      await track.cropTo(await CropTarget.fromElement(game));
+      if (track?.getSettings().displaySurface !== surface) throw new Error();
+      if (!windowCapture) await track.cropTo(await CropTarget.fromElement(game));
       if (track.readyState !== 'live') throw new Error();
       const recorder = new MediaRecorder(stream, { mimeType: recorderType, videoBitsPerSecond: 4_000_000 });
       let bytes = 0;
@@ -75,7 +79,7 @@ if (recorderType && start && stop) {
       };
       recorder.addEventListener('dataavailable', ({ data }) => {
         bytes += data.size;
-        if (bytes > limit) {
+        if (bytes > limit || (track.readyState === 'live' && track.getSettings().displaySurface !== surface)) {
           failed = true;
           finish();
         } else if (data.size) chunks.push(data);
@@ -102,13 +106,15 @@ if (recorderType && start && stop) {
       timer = setTimeout(finish, recordingSeconds * 1000);
       recording = finish;
       stop.hidden = false;
-      status.textContent = 'Recording the player. Stop when you have the clip you want.';
+      status.textContent = windowCapture ? 'Recording the game window. Return here to stop and preview.'
+        : 'Recording the player. Stop when you have the clip you want.';
     } catch {
       releaseStream();
       start.disabled = false;
       upload.disabled = false;
       save.disabled = !clip;
-      status.textContent = 'Recording needs this tab and a browser that can crop it. You can also upload footage.';
+      status.textContent = windowCapture ? 'Choose a game window in a browser that supports window capture. You can also upload footage.'
+        : 'Recording needs this tab and a browser that can crop it. You can also upload footage.';
     }
   });
   stop.addEventListener('click', () => recording?.());
