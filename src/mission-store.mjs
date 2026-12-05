@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
+import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const missionSchema = `
@@ -91,7 +92,8 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
-        json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace
+        json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace,
+        json_extract(j.result, '$.leadProposal') AS lead_proposal
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
       WHERE t.mission_id = ? ORDER BY t.position
@@ -100,6 +102,13 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
 
   function checkDraft(projectId, missionId) {
     if (mission(projectId, missionId).state !== 'draft') throw new StudioError('Approved task lists are fixed. Use a new mission for different work.', 409);
+  }
+
+  function checkEditableTasks(projectId, missionId) {
+    checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
+      throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
+    }
   }
 
   function checkCurrentScope(row) {
@@ -152,6 +161,52 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       });
     },
     create,
+    draftLeadReview(projectId, { briefId, scopeId, assignments }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConveneLeads(current)) {
+          throw new StudioError('Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.', 409);
+        }
+        if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
+        const brief = projectBrief(projectId, briefId);
+        const { title, media, description } = requireProject(projectId);
+        const draft = create(projectId, { briefId, title: 'Review the next milestone',
+          goal: 'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
+        for (const [index, role] of leadReviewTeam.entries()) {
+          insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions: role.instructions },
+            { workspace: current.workspace, leadReview: { project: { title, media, description }, brief: brief.body,
+              ...(role.id === studioLead.id ? { assignments } : {}) } });
+        }
+        if (current.mode === 'yolo') db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, ready_at = ? WHERE id = ?")
+          .run(current.id, now(), draft);
+        return draft;
+      });
+    },
+    draftProposal(projectId, missionId, taskId, option, validateTask) {
+      return write(() => {
+        const source = mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === studioLead.id
+          && task.run_state === 'completed' && task.lead_proposal);
+        if (!step) throw new StudioError('Choose an option from a completed lead review in this project.', 404);
+        const index = Number(choice(option, { 0: true, 1: true }, 'mission option'));
+        const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = ?')
+          .get(taskId, index);
+        if (existing) return existing.mission_id;
+        const selected = JSON.parse(step.lead_proposal).options[index];
+        const current = scope(projectId);
+        if (!current || current.workspace !== step.proposal_workspace || selected.tasks.some(task =>
+          !current.agents.includes(task.agentId) || !current.actions.includes(task.action))) {
+          throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
+        }
+        selected.tasks.forEach(task => validateTask(task));
+        const draft = create(projectId, { briefId: source.brief_id, title: selected.title, goal: selected.goal });
+        for (const [position, task] of selected.tasks.entries()) {
+          insertTask(draft, position + 1, task, { workspace: current.workspace });
+        }
+        db.prepare('INSERT INTO mission_proposal_draft VALUES (?, ?, ?)').run(taskId, index, draft);
+        return draft;
+      });
+    },
     draftRender(projectId, recipe) {
       return write(() => {
         const current = scope(projectId);
@@ -195,8 +250,13 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       const row = mission(projectId, missionId);
       const steps = tasks(missionId);
       const active = scope(projectId);
+      const proposal = db.prepare(`
+        SELECT t.mission_id, t.id AS task_id FROM mission_proposal_draft p
+        JOIN mission_task t ON t.id = p.source_task_id WHERE p.mission_id = ?
+      `).get(missionId);
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
+        leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -204,7 +264,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       const agent = required(input.agentId, 'OpenBot agent ID', 128);
       if (!allowedAgent.test(agent) || !productionActions.includes(input.action)) throw new StudioError('Select a valid agent ID and supported action.');
       write(() => {
-        checkDraft(projectId, missionId);
+        checkEditableTasks(projectId, missionId);
         const { position, count } = db.prepare(
           'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
         ).get(missionId);
@@ -214,7 +274,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
     },
     removeTask(projectId, missionId, taskId) {
       write(() => {
-        checkDraft(projectId, missionId);
+        checkEditableTasks(projectId, missionId);
         if (!db.prepare('DELETE FROM mission_task WHERE mission_id = ? AND id = ?').run(missionId, taskId).changes) {
           throw new StudioError('Task not found in this mission.', 404);
         }
@@ -330,17 +390,20 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id).changes);
     },
     dispatchInput(claim) {
+      const input = claim.input ? JSON.parse(claim.input) : undefined;
       const prior = db.prepare(`
-        SELECT r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+        SELECT t.specialist, r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
-        ORDER BY t.position DESC LIMIT 1
-      `).get(claim.mission_id, claim.position);
+        ORDER BY t.position DESC LIMIT ?
+      `).all(claim.mission_id, claim.position, input?.leadReview ? leadReviewTeam.length - 1 : 1);
       return {
         project: { id: claim.project_id, workspace: claim.workspace, executionMode: claim.mode,
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
-            instructions: claim.instructions, priorAnswer: prior?.answer?.slice(0, 1500), input: claim.input ? JSON.parse(claim.input) : undefined }] },
+            instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
+            ...(input?.leadReview && { priorReports: prior.toReversed().map(report =>
+              ({ specialist: report.specialist, report: report.answer.slice(0, 900) })) }) }] },
         taskId: claim.id
       };
     },

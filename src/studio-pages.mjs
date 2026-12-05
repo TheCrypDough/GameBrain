@@ -328,7 +328,7 @@ export function playPage({ title, label, src, back, backLabel, build }) {
       </section>` : ''}`, build ? 'studio' : 'discovery');
 }
 
-function projectCanvas(path, conversation, groups, missions, revision) {
+function projectCanvas(path, conversation, groups, missions, revision, leadReviewConfigured) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -342,14 +342,21 @@ function projectCanvas(path, conversation, groups, missions, revision) {
         const handoff = post.kind === 'handoff';
         return `<li id="${e(post.kind)}-${e(post.id)}"><header class="row">
           <strong>${e(post.author)}</strong><time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></header>
-          ${handoff ? `<a href="${path}/missions/${e(post.mission_id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
+          ${handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           <p class="prose">${e(post.body)}</p>
-          ${handoff ? '' : `<a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>`}</li>`;
+          ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
+            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions/${e(post.mission_id)}/tasks/${e(post.id)}/proposal`)}
+          </details>` : ''}
+          ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
+            ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review">
+              <input type="hidden" name="briefId" value="${e(post.id)}"><button class="quiet">Ask studio leads</button></form>` : ''}
+            </div>`}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
       <form method="post" action="${path}/conversation" class="conversation-composer">
         <input type="hidden" name="id" value="${randomUUID()}">
         ${area('brief', 'Brief or direction', briefLimit)}
         <button class="action">Post to project</button></form>
+      ${leadReviewConfigured ? '' : `<p><a href="${path}/missions?agents=1#scope">Configure studio lead review</a></p>`}
     </section>
     <aside class="canvas-side" aria-label="Project work">
       <section class="panel"><h3>Latest revision</h3>
@@ -367,7 +374,7 @@ function projectCanvas(path, conversation, groups, missions, revision) {
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups,
-  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [], filmRenders = [] } = {}) {
+  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -380,7 +387,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, groups, missions, revisions[0])}
+    ${projectCanvas(path, conversation, groups, missions, revisions[0], leadReviewConfigured)}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -603,6 +610,17 @@ function tuningChanges({ file, before, after }) {
       `<li>${e(name)} · ${e(before[name])} → ${e(after[name])}</li>`).join('')}</ul></div>`;
 }
 
+function proposalCard(proposal, path) {
+  return `<div class="review">
+    ${proposal.options.map((option, index) => `<section class="panel revision">
+      <h4>${e(option.title)}</h4>${index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : ''}
+      <p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+      <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
+        <p class="prose">${e(task.instructions)}</p></li>`).join('')}</ol>
+      <form method="post" action="${path}"><input type="hidden" name="option" value="${index}">
+        <button class="quiet">Draft this mission</button></form></section>`).join('')}</div>`;
+}
+
 function taskCard(task, mission, path) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -615,6 +633,8 @@ function taskCard(task, mission, path) {
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.local_model ? `<p class="muted">Local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+    ${task.lead_proposal && task.run_state === 'completed'
+      ? proposalCard(JSON.parse(task.lead_proposal), `${path}/tasks/${e(task.id)}/proposal`) : ''}
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
@@ -627,7 +647,7 @@ function taskCard(task, mission, path) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -639,12 +659,13 @@ export function missionPage(project, mission, scope, groups) {
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
+      ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">Source lead review</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}

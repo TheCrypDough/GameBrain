@@ -7,6 +7,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
+import { canConveneLeads, leadReviewTeam, reviewAssignments } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles } from './library-files.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
@@ -36,7 +37,7 @@ const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/rende
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -398,9 +399,37 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes') });
             return redirect(response, index);
           }
+          if (method === 'POST' && resource === 'lead-review') {
+            const { briefId } = await formData(request);
+            store.projectBrief(projectId, briefId ?? '');
+            const scope = missions.scope(projectId);
+            if (!canConveneLeads(scope)) {
+              throw new StudioError('Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.', 409);
+            }
+            if (typeof runner.validateTask !== 'function') {
+              throw new StudioError('The local lead team is unavailable. Start Studio with a configured Ollama model.', 409);
+            }
+            const agents = await runner.listAgents().catch(() => []);
+            if (!Array.isArray(agents) || leadReviewTeam.some(role => !agents.some(agent => agent?.id === role.id))) {
+              throw new StudioError('The local lead team is unavailable. Check the configured Ollama model and available specialists.', 409);
+            }
+            const assignments = reviewAssignments(agents, scope, task => {
+              try { runner.validateTask(task); return true; } catch (error) {
+                if (error instanceof StudioError) return false;
+                throw error;
+              }
+            });
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments });
+            return redirect(response, `${index}/${id}`);
+          }
           if (method === 'POST' && missionId && operation) {
             if (operation === 'tasks' && taskAction === 'tuning') {
               const draftId = missions.draftTuning(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'proposal') {
+              const { option } = await formData(request);
+              const draftId = missions.draftProposal(projectId, missionId, taskId, option, task => runner.validateTask?.(task));
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'remove') missions.removeTask(projectId, missionId, taskId);
@@ -432,7 +461,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
-              libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId)
+              libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
+              leadReviewConfigured: canConveneLeads(store.missions.scope(projectId))
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
