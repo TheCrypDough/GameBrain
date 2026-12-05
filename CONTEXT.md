@@ -28,6 +28,10 @@ The agent accountable for coordinating one project's work across department lead
 
 The shared project conversation among the owner, main studio agent, Project Lead, Producer, Creative Director and department heads.
 
+### Specialist conversation
+
+A project-specific thread with one roster role. The thread keeps its own questions and replies. The owner can share a completed reply with the Studio group chat.
+
 ### Canvas
 
 The project workspace where the brief, references, proposed work, current preview and review evidence can be seen together.

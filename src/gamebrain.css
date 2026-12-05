@@ -98,6 +98,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .error { color: var(--danger); }
 .notice { padding: 9px 12px; border-left: 2px solid var(--accent); color: var(--accent); }
 .departments details { padding: 10px 0; border-top: 1px solid var(--rule); }
+.role-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 20px; list-style: none; padding: 0; }
+.role-links a { display: inline-block; padding-block: 4px; overflow-wrap: anywhere; }
 details p { margin-top: 7px; color: var(--muted); }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }

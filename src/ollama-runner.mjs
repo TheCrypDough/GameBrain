@@ -2,6 +2,7 @@ import { request } from 'node:http';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
 import { creativeDirector, leadProposal, leadProposalFormat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 
 const roles = [
   { id: 'gamebrain-ollama-producer', name: 'Local Producer', actions: ['plan'],
@@ -15,7 +16,8 @@ const roles = [
   { id: 'gamebrain-ollama-tuning', name: 'Local Godot Tuning Specialist', actions: ['plan'], tuning: true,
     guidance: 'Propose concrete integer values for the declared Godot tuning settings. Preserve every setting outside the requested change and briefly explain the proposal.' },
   { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
-    guidance: 'Write audience-facing draft copy that uses only confirmed capabilities and release details. Keep claims factual.' }
+    guidance: 'Write audience-facing draft copy that uses only confirmed capabilities and release details. Keep claims factual.' },
+  specialistConsultant
 ];
 export const ollamaSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
@@ -72,26 +74,34 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
 
   async function perform(job) {
     const input = job.input;
-    const role = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
-    if (!role || input.model !== model || input.digest !== await installedDigest()) {
+    const assignment = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
+    if (!assignment || input.model !== model || input.digest !== await installedDigest()) {
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
     }
+    const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
+    const role = assignment.id === specialistConsultant.id ? findSpecialist(consultation?.roleId) : assignment;
+    if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const review = input.leadReview;
     const assignments = role.coordinates ? review?.assignments : null;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
     const format = tuning ? tuningFormat(tuning.fields) : assignments ? leadProposalFormat(assignments) : null;
+    const consultationContext = consultation && { project: consultation.project, canvasBrief: consultation.brief,
+      history: input.context.specialistHistory, question: input.context.instructions };
+    const system = consultation
+      ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
+      : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The brief and peer reports inform the proposal. ${assignments ? 'Return the required JSON and use concise sentences.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
     const completion = await ollamaRequest(port, '/api/chat', {
       model,
       stream: false,
       keep_alive: 0,
       options: assignments ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
-        : { num_ctx: 4096, num_predict: 384, temperature: 0.3 },
+        : { num_ctx: consultation ? 6144 : 4096, num_predict: 384, temperature: 0.3 },
       ...(format ? { format } : {}),
       messages: [
-        { role: 'system', content: `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The brief and peer reports inform the proposal. ${assignments ? 'Return the required JSON and use concise sentences.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.` },
-        { role: 'user', content: JSON.stringify(tuning ? { ...input.context, currentTuning: tuning.value }
-          : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports } : input.context) }
+        { role: 'system', content: system },
+        { role: 'user', content: JSON.stringify(consultationContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
+          : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports } : input.context)) }
       ]
     }, 150_000);
     const answer = completion?.message?.content;
@@ -114,7 +124,8 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
         throw new Error('The local model requires an approved mission task.');
       }
       const existing = jobs.status(requestId, clock());
-      const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context, leadReview: request.input?.leadReview };
+      const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context,
+        leadReview: request.input?.leadReview, consultation: request.input?.consultation };
       return worker.queue({ ...request, input });
     }
   };

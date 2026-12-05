@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { contentSchema, createContentStore } from './content-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
+import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, librarySchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
@@ -148,7 +149,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 14) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 15) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -163,6 +164,7 @@ export function openStudio(filename) {
       if (version <= 11) db.exec(librarySchema);
       if (version <= 12) db.exec(additionalLocalProviderSchema + contentSchema);
       if (version <= 13) db.exec(leadReviewSchema);
+      if (version <= 14) db.exec(specialistConversationSchema);
     });
   } catch (error) {
     db.close();
@@ -253,14 +255,16 @@ export function openStudio(filename) {
       }
       const posts = db.prepare(`
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
-          NULL AS lead_proposal
+          NULL AS lead_proposal, NULL AS role_id, NULL AS message_id
         FROM project_brief WHERE project_id = ?
         UNION ALL
-        SELECT t.id, r.answer, strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'),
-          'handoff', t.specialist, m.id, m.title, json_extract(j.result, '$.leadProposal')
+        SELECT t.id, r.answer, strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(c.shared_at, r.updated_at) / 1000.0, 'unixepoch'),
+          'handoff', t.specialist, m.id, m.title, json_extract(j.result, '$.leadProposal'), c.role_id, c.id
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
+        LEFT JOIN specialist_message c ON c.mission_id = m.id
         WHERE m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
+          AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
       `).all(projectId, projectId, conversationPageSize + 1, offset);
       return { page, recent: posts.slice(0, conversationPageSize).reverse(), hasOlder: posts.length > conversationPageSize };

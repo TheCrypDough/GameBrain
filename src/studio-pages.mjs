@@ -4,6 +4,8 @@ import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
+import { specialistMessageLimit } from './specialist-conversations.mjs';
+import { canConsultSpecialists, leadershipNames, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -36,7 +38,7 @@ function options(labels, selected) {
 
 function roleOptions(groups) {
   const roles = names => options(Object.fromEntries(names.map(name => [name, name])));
-  return `<optgroup label="Project leadership">${roles(['Producer / Coordinator', 'Main studio agent', 'Project Lead', 'Creative Director'])}</optgroup>
+  return `<optgroup label="Project leadership">${roles(leadershipNames)}</optgroup>
     ${groups.map(group => `<optgroup label="${e(group.lead)}">${roles([`${group.lead} Lead`, ...group.roles])}</optgroup>`).join('')}`;
 }
 
@@ -328,13 +330,11 @@ export function playPage({ title, label, src, back, backLabel, build }) {
       </section>` : ''}`, build ? 'studio' : 'discovery');
 }
 
-function projectCanvas(path, conversation, groups, missions, revision, leadReviewConfigured) {
+function projectCanvas(path, conversation, missions, revision, leadReviewConfigured) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
-      <details class="canvas-team"><summary>Studio team</summary>
-        <p>Main studio agent, Project Lead, Producer and Creative Director</p>
-        <ul>${groups.map(({ lead }) => `<li>${e(lead)} lead</li>`).join('')}</ul></details>
+      <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${hasOlder ? `<a href="${path}?chat=${page + 1}#conversation">Older posts</a>` : ''}
         ${page > 1 ? `<a href="${path}?chat=${page - 1}#conversation">Newer posts</a>` : ''}</nav>` : ''}
@@ -342,7 +342,8 @@ function projectCanvas(path, conversation, groups, missions, revision, leadRevie
         const handoff = post.kind === 'handoff';
         return `<li id="${e(post.kind)}-${e(post.id)}"><header class="row">
           <strong>${e(post.author)}</strong><time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></header>
-          ${handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
+          ${post.role_id ? `<a href="${path}/team/${e(post.role_id)}#message-${e(post.message_id)}">Shared specialist reply</a>`
+            : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           <p class="prose">${e(post.body)}</p>
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions/${e(post.mission_id)}/tasks/${e(post.id)}/proposal`)}
@@ -373,7 +374,7 @@ function projectCanvas(path, conversation, groups, missions, revision, leadRevie
     </aside></div></section>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups,
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -382,12 +383,12 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
-      <a class="quiet" href="${path}/marketing">Marketing</a>
+      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/marketing">Marketing</a>
       ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, groups, missions, revisions[0], leadReviewConfigured)}
+    ${projectCanvas(path, conversation, missions, revisions[0], leadReviewConfigured)}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -604,6 +605,71 @@ const runLabels = {
   'needs-evidence': 'Handoff report missing', 'closed-unconfirmed': 'Unconfirmed delivery closed'
 };
 
+export function specialistDirectory(project, query, enabled) {
+  const base = projectPath(project.id);
+  const path = `${base}/team`;
+  const needle = query.toLowerCase();
+  const matches = role => !needle || `${role.name} ${role.team}`.toLowerCase().includes(needle);
+  const memberList = members => `<ul class="role-links">${members.map(role =>
+    `<li><a href="${path}/${e(role.id)}">${e(role.name)}</a></li>`).join('')}</ul>`;
+  const leadership = studioLeadership.filter(matches);
+  const teams = specialistTeams.map(team => ({ ...team, specialists: team.specialists.filter(matches) }))
+    .filter(team => matches(team.lead) || team.specialists.length);
+  return layout('Studio team', `<div class="hero"><a class="back" href="${base}#conversation">← Project conversation</a>
+    <h1>Studio team</h1><p>${e(project.title)}</p>
+    <form class="search" method="get" action="${path}">
+      <label>Find a specialist or department<input name="q" type="search" maxlength="120" value="${e(query)}"></label>
+      <button class="quiet">Search</button>${query ? `<a href="${path}">Clear</a>` : ''}</form>
+    ${enabled ? '' : `<p><a href="${base}/missions?agents=1#scope">Configure specialist conversations</a></p>`}
+    </div>
+    ${leadership.length ? `<section class="panel"><h2>Project leadership</h2>${memberList(leadership)}</section>` : ''}
+    ${teams.length ? `<section class="panel feedback"><h2>Departments</h2><div class="departments">
+      ${teams.map(team => `<details${needle ? ' open' : ''}><summary>${e(team.name)}</summary>
+        <p><a href="${path}/${e(team.lead.id)}">${e(team.lead.name)}</a></p>
+        ${team.specialists.length ? memberList(team.specialists) : ''}</details>`).join('')}
+      </div></section>` : ''}
+    ${leadership.length || teams.length ? '' : '<p class="empty">No specialists match your search.</p>'}`, 'studio');
+}
+
+export function specialistConversationPage(project, role, history, scope) {
+  const base = projectPath(project.id);
+  const path = `${base}/team/${e(role.id)}`;
+  return layout(role.name, `
+    <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
+      <p>${e(role.team)} · ${e(project.title)}</p><a class="quiet" href="${base}#conversation">Project conversation</a></div>
+    <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
+      ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
+        ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
+        ${history.page > 1 ? `<a href="${path}?page=${history.page - 1}">Newer messages</a>` : ''}</nav>` : ''}
+      ${history.messages.length ? `<ol class="conversation-posts" aria-label="Specialist conversation history" tabindex="0">
+        ${history.messages.map(message => {
+          const anchor = `message-${e(message.id)}`;
+          const finished = message.run_state === 'completed' && message.answer;
+          const stale = message.scope_id && message.scope_id !== scope?.id;
+          const status = message.run_state ? runLabels[message.run_state]
+            : message.state === 'draft' ? 'Awaiting approval' : message.state === 'paused' ? 'Paused' : 'Waiting for the specialist';
+          return `<li id="${anchor}"><header class="row"><strong>You</strong>
+            <time datetime="${e(message.created_at)}">${e(formatPostTime.format(new Date(message.created_at)))}</time></header>
+            <p class="prose">${e(message.body)}</p>
+            ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
+              ${message.shared_at === null ? `<form method="post" action="${path}/${e(message.id)}/share">
+                <button class="quiet">Share reply to Canvas</button></form>`
+              : `<a href="${base}#conversation">Shared to Canvas</a>`}</div>`
+            : `<p class="muted">${stale ? 'Project scope changed' : e(status)}</p>
+              ${message.last_error || message.answer ? `<p class="error">${e(message.last_error || message.answer)}</p>` : ''}`}
+            <a href="${base}/missions/${e(message.mission_id)}">${message.state === 'draft' ? 'Review and authorize' : 'Open mission'}</a></li>`;
+        }).join('')}</ol>` : '<p class="muted">Ask about this project to start the conversation.</p>'}
+      ${history.messages.some(message => (message.state === 'ready' && !message.run_state)
+        || ['sending', 'queued', 'starting', 'running'].includes(message.run_state))
+        ? `<p><a class="quiet" href="${path}">Refresh replies</a></p>` : ''}
+      ${canConsultSpecialists(scope) ? `<form class="conversation-composer" method="post" action="${path}">
+        <input type="hidden" name="id" value="${randomUUID()}">
+        ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit)}
+        <button class="action">${scope.mode === 'yolo' ? 'Ask specialist' : 'Draft question for approval'}</button>
+      </form>` : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialist conversations</a></p>`}
+    </section>`, 'studio');
+}
+
 function tuningChanges({ file, before, after }) {
   return `<div class="review"><h4>Exact tuning changes</h4><p><code>${e(file)}</code></p>
     <ul>${Object.keys(after).filter(name => before[name] !== after[name]).map(name =>
@@ -647,7 +713,7 @@ function taskCard(task, mission, path) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -660,12 +726,13 @@ export function missionPage(project, mission, scope, groups) {
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
       ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">Source lead review</a></p>` : ''}
+      ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}
@@ -690,7 +757,7 @@ export function missionPage(project, mission, scope, groups) {
         <form class="review" method="post" action="${path}/${mission.state === 'paused' ? 'resume' : 'pause'}">
         <button class="quiet">${mission.state === 'paused' ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
-      ${mission.complete ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+      ${mission.complete && !mission.consultation ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
     </section></div>`, 'studio');
 }
 
