@@ -4,6 +4,10 @@ import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 const nonemptyText = value => typeof value === 'string' && value.trim().length > 0;
+const platformArchitectures = new Map([
+  ['windows', ['x86', 'x64', 'arm64']],
+  ['linux', ['x86', 'x64', 'arm32', 'arm64', 'ppc64', 'rv64', 'loongarch64']]
+]);
 
 export async function verifyRevisionBuild(directory) {
   const localPath = required(directory, 'Local build folder', 2048);
@@ -21,12 +25,13 @@ export async function verifyRevisionBuild(directory) {
     throw new StudioError(`Open a local export folder with a readable ${releaseManifestName} of up to 1 MiB.`);
   }
 
-  if (build?.engine !== 'godot' || build.platform !== 'windows' || !['x86', 'x64', 'arm64'].includes(build.architecture)
+  const launcher = typeof build?.executable === 'string' && (build.platform === 'linux' ? build.executable === 'game' : build.executable.endsWith('.exe'));
+  if (build?.engine !== 'godot' || !platformArchitectures.get(build.platform)?.includes(build.architecture)
     || !nonemptyText(build.version) || !nonemptyText(build.preset) || build.smoke?.passed !== true || !nonemptyText(build.smoke.resource)
     || build.boot?.passed !== true || build.boot.headless !== true || !nonemptyText(build.boot.marker)
     || !Number.isSafeInteger(build.boot.frameLimit) || build.boot.frameLimit < 1
-    || typeof build.executable !== 'string' || !build.executable.endsWith('.exe') || !Array.isArray(build.artifacts)) {
-    throw new StudioError('Select a GameBrain Godot Windows export with completed smoke and startup checks.');
+    || !launcher || !Array.isArray(build.artifacts)) {
+    throw new StudioError('Select a GameBrain Godot desktop export with completed smoke and startup checks.');
   }
 
   const expected = new Map();

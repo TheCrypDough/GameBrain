@@ -127,7 +127,7 @@ test('normal HTTP routes keep studio actions gated and export only the published
   assert.equal((await get('/studio', true)).headers.get('location'), '/studio/sign-in');
 });
 
-test('a Windows build attaches private, byte-checked evidence to a Studio revision', async t => {
+async function checkRevisionBuild(t, { platform, label, launcher }) {
   const dir = await mkdtemp(join(tmpdir(), 'gamebrain-build-review-'));
   const filename = join(dir, 'studio.sqlite');
   let store = openStudio(filename);
@@ -147,17 +147,17 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
 
   const folder = join(dir, 'build');
   await mkdir(folder);
-  const executable = Buffer.from('fixture Windows launcher');
+  const executable = Buffer.from(`fixture ${label} launcher`);
   const pack = Buffer.from('original game data');
   const artifact = (path, data) => ({ path, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') });
   const report = {
-    engine: 'godot', version: '4.7.2.stable.official.ed1daf0bf', platform: 'windows', architecture: 'x64', preset: 'Windows Desktop',
+    engine: 'godot', version: '4.7.2.stable.official.ed1daf0bf', platform, architecture: 'x64', preset: `${label} Desktop`,
     smoke: { resource: 'res://smoke.gd', passed: true }, boot: { headless: true, frameLimit: 30, marker: '<station ready>', passed: true },
-    executable: 'game.exe', artifacts: [artifact('game.exe', executable), artifact('game.pck', pack)]
+    executable: launcher, artifacts: [artifact(launcher, executable), artifact('game.pck', pack)]
   };
   await Promise.all([
     writeFile(join(folder, releaseManifestName), JSON.stringify(report)),
-    writeFile(join(folder, 'game.exe'), executable),
+    writeFile(join(folder, launcher), executable),
     writeFile(join(folder, 'game.pck'), 'modified game data')
   ]);
 
@@ -175,7 +175,7 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
   const post = (route, fields) => fetch(origin + route, {
     method: 'POST', redirect: 'manual', headers: { Origin: origin, Cookie: cookie }, body: new URLSearchParams(fields)
   });
-  const candidate = { ...first, label: 'Windows 0.2', destination: 'download', buildDirectory: folder };
+  const candidate = { ...first, label: `${label} 0.2`, destination: 'download', buildDirectory: folder };
   assert.equal((await post(`${path}/revisions`, candidate)).status, 401);
   const signIn = await post('/studio/sign-in', { key: loginKey });
   cookie = signIn.headers.get('set-cookie').split(';')[0];
@@ -185,9 +185,9 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
   assert.equal(store.projectDetails(projectId).revisions.length, 1);
 
   await writeFile(join(folder, 'game.pck'), pack);
-  await writeFile(join(folder, 'unexpected.dll'), 'extra file');
+  await writeFile(join(folder, 'unexpected-file'), 'extra file');
   assert.equal((await post(`${path}/revisions`, candidate)).status, 409);
-  await rm(join(folder, 'unexpected.dll'));
+  await rm(join(folder, 'unexpected-file'));
   assert.equal((await post(`${path}/revisions`, candidate)).status, 303);
   const revision = store.projectDetails(projectId).revisions.find(item => item.label === candidate.label);
   const stored = openStudio(filename);
@@ -198,6 +198,7 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
   }
   const privatePage = await (await fetch(origin + path, { headers: { Cookie: cookie } })).text();
   assert.match(privatePage, /Build files matched the manifest/);
+  assert.ok(privatePage.includes(`${label} x64`));
   assert.match(privatePage, /&lt;station ready&gt;/);
   assert.ok(privatePage.includes(report.artifacts[1].sha256));
   assert.ok(!privatePage.includes(folder));
@@ -211,4 +212,10 @@ test('a Windows build attaches private, byte-checked evidence to a Studio revisi
     assert.ok(!text.includes(report.artifacts[1].sha256));
     assert.ok(!text.includes(report.version));
   }
-});
+}
+
+test('a Windows build attaches private, byte-checked evidence to a Studio revision', t =>
+  checkRevisionBuild(t, { platform: 'windows', label: 'Windows', launcher: 'game.exe' }));
+
+test('a Linux build attaches private, byte-checked evidence to a Studio revision', t =>
+  checkRevisionBuild(t, { platform: 'linux', label: 'Linux', launcher: 'game' }));

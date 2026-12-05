@@ -42,7 +42,13 @@ On Windows, GameBrain can run the project smoke test, export the release, and ve
 npm run build:godot-windows -- fixtures/godot/weather-signal smoke.gd ../weather-signal-windows "Weather Signal station panel ready."
 ```
 
-The command writes `gamebrain-release.json` after the packaged startup passes. It identifies the editor version, package architecture, checks, and SHA-256 hashes of the exported files. Failed attempts may leave files in the new output directory for inspection. Use a new directory when retrying.
+On Omarchy or another Linux host, install the Linux export templates for your Godot editor version and run the Linux command with the native editor. It uses the `Linux Desktop` preset by default. You can supply another Linux preset as the final argument.
+
+```sh
+npm run build:godot-linux -- fixtures/godot/weather-signal smoke.gd ../weather-signal-linux "Weather Signal station panel ready."
+```
+
+Both desktop commands write `gamebrain-release.json` after the packaged startup passes. It identifies the editor version, platform, package architecture, checks, and SHA-256 hashes of the exported files. Failed attempts may leave files in the new output directory for inspection. Use a new directory when retrying. [Godot Linux exports](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_linux.html)
 
 To attach the package to a Studio revision, open **Attach local build evidence** on the revision form and enter the absolute path to the export folder on the machine running Studio. Studio checks the folder against the manifest and saves the result with the revision. The local package evidence is private and the revision still requires review. The destination URL has its own release review.
 
