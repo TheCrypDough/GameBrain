@@ -209,4 +209,30 @@ test('Google Play confirms the exact bundle and completed production release bef
   try {
     assert.equal(reopened.catalog()[0].play_checked_at, new Date(clock).toISOString());
   } finally { reopened.close(); }
+
+  const steamUrl = 'https://store.steampowered.com/app/123456/Relay/';
+  const steam = store.addRevision(project, { label: 'Steam page', destination: 'store', url: steamUrl, notes: 'Reviewed store URL.' });
+  store.review(project, steam, { reviewer: 'QA', decision: 'accepted', evidence: 'Checked the store page.' });
+  const steamPublish = base + '/revisions/' + steam + '/publish';
+  const selection = { packageSelection: 'yes', expectedReleaseId: release.id, ['package-' + revision.id]: 'yes' };
+  assert.throws(() => store.publish(project, steam, { targetRevisionIds: [revision.id] }), /Confirm the reviewed bundle/u);
+  uploadHash = 'b'.repeat(64);
+  const groupedMismatch = await send(steamPublish, selection);
+  assert.equal(groupedMismatch.status, 409);
+  assert.match(await groupedMismatch.text(), /SHA-256 differs/u);
+  assert.equal(store.catalog()[0].id, release.id);
+  assert.equal(editOpen, false);
+  uploadHash = sha256.toUpperCase();
+  await post(steamPublish, selection);
+  const [grouped] = store.catalog();
+  assert.equal(grouped.revision_id, steam);
+  assert.equal(store.catalog({ platform: 'android' })[0].id, grouped.id);
+  const groupedExport = await (await send('/releases/' + grouped.id + '/export', undefined, false)).json();
+  assert.equal(groupedExport.destination.url, steamUrl);
+  const [androidTarget] = groupedExport.storefronts;
+  assert.deepEqual(androidTarget, { platform: 'android', channel: 'production', revision: fields.label, url: playUrl,
+    checkedAt: new Date(clock).toISOString(), releaseUrl: androidTarget.releaseUrl });
+  assert.equal(store.release(new URL(androidTarget.releaseUrl).pathname.split('/').at(-1)).revision_id, revision.id);
+  const child = await (await send(new URL(androidTarget.releaseUrl).pathname + '/export', undefined, false)).json();
+  assert.deepEqual(child.destination, exported.destination);
 });

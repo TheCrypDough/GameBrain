@@ -12,7 +12,7 @@ import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
-import { currentRelease, releaseDownloadSchema, releasePackageTarget } from './release-downloads.mjs';
+import { currentRelease, releaseDownloadSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
@@ -223,7 +223,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 43) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 44) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -270,6 +270,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 40) db.exec(specialistGuideSchema);
       if (version <= 41) db.exec(workbenchDesktopSchema);
       if (version <= 42) db.exec(releaseDownloadSchema);
+      if (version <= 43) db.exec(releaseTargetSchema);
     });
   } catch (error) {
     db.close();
@@ -289,17 +290,23 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return withReleaseDetails(entry);
   }
 
-  function releaseDownloads(id) {
-    return db.prepare(`SELECT r.id, v.label AS revision, v.build_evidence
-      FROM release_download d JOIN release r ON r.id = d.package_release_id JOIN revision v ON v.id = r.revision_id
+  function releaseTargets(id) {
+    return db.prepare(`SELECT r.id, v.label AS revision, v.destination, v.url, v.build_evidence,
+      (SELECT checked_at FROM release_apple_check WHERE release_id = r.id) AS apple_checked_at,
+      (SELECT checked_at FROM release_play_check WHERE release_id = r.id) AS play_checked_at
+      FROM release_target d JOIN release r ON r.id = d.target_release_id JOIN revision v ON v.id = r.revision_id
       WHERE d.release_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL`).all(id)
-      .map(({ build_evidence, ...entry }) => ({ ...entry, ...releasePackageTarget(JSON.parse(build_evidence)) }))
+      .flatMap(({ id: targetId, revision: label, build_evidence, destination, url, apple_checked_at, play_checked_at }) => {
+        const target = releaseTarget({ evidence: JSON.parse(build_evidence), destination, url });
+        return target ? [{ id: targetId, revision: label, ...target,
+          checkedAt: apple_checked_at ?? play_checked_at }] : [];
+      })
       .sort((a, b) => a.label.localeCompare(b.label));
   }
 
-  function packageParent(id) {
-    const parent = db.prepare(`SELECT r.id FROM release_download d JOIN release r ON r.id = d.release_id
-      WHERE d.package_release_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`).get(id);
+  function releaseParent(id) {
+    const parent = db.prepare(`SELECT r.id FROM release_target d JOIN release r ON r.id = d.release_id
+      WHERE d.target_release_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`).get(id);
     return parent?.id ?? null;
   }
 
@@ -335,22 +342,37 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     if (!saved.url && !webBuild(revisionId) && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
       throw new StudioError('Add a release destination before publishing.', 409);
     }
-    return { url: saved.url, evidence };
+    return { url: saved.url, evidence, destination: saved.destination };
   }
 
-  function publicationDownloads(projectId, primaryId, primaryEvidence, packageRevisionIds) {
-    const selected = new Map();
-    const primary = releasePackageTarget(primaryEvidence);
-    if (primary) selected.set(primary.label, { revisionId: primaryId });
-    for (const revisionId of packageRevisionIds) {
+  function publicationTargets(projectId, primaryId, primaryPublication, targetRevisionIds) {
+    const primary = releaseTarget(primaryPublication);
+    const selected = new Set(primary ? [primary.label] : []);
+    return targetRevisionIds.map(revisionId => {
       if (revisionId === primaryId) throw new StudioError('The main revision already has its own release action.', 409);
-      const { evidence } = publication(projectId, revisionId);
-      const target = releasePackageTarget(evidence);
-      if (!target) throw new StudioError('Choose a completed desktop package marked for hosting.', 409);
-      if (selected.has(target.label)) throw new StudioError('Choose one package per platform and architecture.', 409);
-      selected.set(target.label, { revisionId, evidence });
+      const value = publication(projectId, revisionId);
+      const target = releaseTarget(value);
+      if (!target) throw new StudioError('Choose an accepted hosted package or supported storefront revision.', 409);
+      if (selected.has(target.label)) throw new StudioError('Choose one revision for each download target or storefront channel.', 409);
+      selected.add(target.label);
+      return { revisionId, ...value, target };
+    });
+  }
+
+  function checkedPublication({ url, evidence }, { appleCheck, playCheck } = {}) {
+    const apple = evidence?.kind === 'apple-distribution';
+    if (apple && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
+        appleCheck.appId !== evidence.appId || appleCheck.buildId !== evidence.buildId || !appleCheck.distributionId ||
+        !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)))) {
+      throw new StudioError('Recheck the reviewed iOS build with App Store Connect before publishing.', 409);
     }
-    return [...selected.values()].filter(item => item.revisionId !== primaryId);
+    const play = evidence?.kind === 'android-bundle' && evidence.googlePlay;
+    if (play && (playCheck?.url !== url || playCheck.applicationId !== evidence.applicationId ||
+        playCheck.versionCode !== evidence.versionCode || playCheck.sha256 !== evidence.bundle.sha256 || playCheck.track !== 'production' ||
+        !Number.isFinite(Date.parse(playCheck.checkedAt)))) {
+      throw new StudioError('Confirm the reviewed bundle on the Google Play production track before publishing.', 409);
+    }
+    return { apple: apple ? appleCheck : null, play: play ? playCheck : null };
   }
 
   function projectBrief(projectId, id) {
@@ -388,9 +410,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   return {
     missions,
     publication,
-    publicationDownloads,
-    releaseDownloads,
-    packageParent,
+    publicationTargets,
+    releaseTargets,
+    releaseDownloads: id => releaseTargets(id).filter(item => item.kind === 'download'),
+    releaseParent,
     creators,
     audience: createAudienceStore(db, write, project, release),
     steamInstalls: createSteamInstallStore(db, write, project),
@@ -555,8 +578,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     projectDetails(id) {
       const saved = project(id);
-      const listedDownloads = db.prepare(`SELECT child.revision_id FROM listing l JOIN release_download d ON d.release_id = l.release_id
-        JOIN release child ON child.id = d.package_release_id WHERE l.project_id = ?`).all(id).map(row => row.revision_id);
+      const listedTargets = db.prepare(`SELECT child.revision_id FROM listing l JOIN release_target d ON d.release_id = l.release_id
+        JOIN release child ON child.id = d.target_release_id WHERE l.project_id = ?`).all(id).map(row => row.revision_id);
       return {
         project: saved,
         creatorProfileId: creators.byName(saved.creator).id,
@@ -581,7 +604,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
         `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
-          return { ...withReleaseDetails(revision), buildEvidence, listedDownload: listedDownloads.includes(revision.id),
+          return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
@@ -590,7 +613,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
-        listedDownloads,
+        listedTargets,
         feedback: db.prepare(`
           SELECT f.id, f.note, f.created_at, v.label, COALESCE(d.kind, 'general') AS kind,
             COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id FROM feedback f
@@ -712,53 +735,40 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           .run(Number(enabled), projectId, revisionId);
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck, packageRevisionIds, expectedReleaseId } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId } = {}) {
       return write(() => {
-        const { url, evidence } = publication(projectId, revisionId);
-        const appleRelease = evidence?.kind === 'apple-distribution';
-        if (appleRelease && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
-            appleCheck.appId !== evidence.appId || appleCheck.buildId !== evidence.buildId || !appleCheck.distributionId ||
-            !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)))) {
-          throw new StudioError('Recheck the reviewed iOS build with App Store Connect before publishing.', 409);
-        }
-        const playRelease = evidence?.kind === 'android-bundle' && evidence.googlePlay;
-        if (playRelease && (playCheck?.url !== url || playCheck.applicationId !== evidence.applicationId ||
-          playCheck.versionCode !== evidence.versionCode || playCheck.sha256 !== evidence.bundle.sha256 || playCheck.track !== 'production' ||
-          !Number.isFinite(Date.parse(playCheck.checkedAt)))) {
-          throw new StudioError('Confirm the reviewed bundle on the Google Play production track before publishing.', 409);
-        }
+        const primary = publication(projectId, revisionId);
+        const primaryChecks = checkedPublication(primary, { appleCheck, playCheck });
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
-        if (current?.revision_id === revisionId && packageRevisionIds === undefined) return current.id;
-        const packages = publicationDownloads(projectId, revisionId, evidence, packageRevisionIds ?? []);
+        if (current?.revision_id === revisionId && targetRevisionIds === undefined) return current.id;
+        const targets = publicationTargets(projectId, revisionId, primary, targetRevisionIds ?? []).map(item => ({
+          ...item, checks: checkedPublication(item, targetChecks?.get(item.revisionId))
+        }));
         if (current?.revision_id === revisionId) {
-          const saved = db.prepare(`SELECT r.revision_id FROM release_download d JOIN release r ON r.id = d.package_release_id
+          const saved = db.prepare(`SELECT r.revision_id FROM release_target d JOIN release r ON r.id = d.target_release_id
             WHERE d.release_id = ? ORDER BY r.revision_id`).all(current.id).map(row => row.revision_id);
-          if (isDeepStrictEqual(saved, packages.map(item => item.revisionId).sort())) return current.id;
+          if (isDeepStrictEqual(saved, targets.map(item => item.revisionId).sort())) return current.id;
         }
         if (expectedReleaseId !== undefined && expectedReleaseId !== (current?.id ?? '')) {
-          throw new StudioError('The current listing changed. Reopen the revision to review its downloads.', 409);
+          throw new StudioError('The current listing changed. Reopen the revision to review its release destinations.', 409);
         }
 
-        const id = randomUUID();
         const createdAt = now();
         const insert = db.prepare('INSERT INTO release (id, project_id, revision_id, created_at) VALUES (?, ?, ?, ?)');
-        insert.run(id, projectId, revisionId, createdAt);
-        const link = db.prepare('INSERT INTO release_download (release_id, package_release_id) VALUES (?, ?)');
-        for (const { revisionId: packageId } of packages) {
-          const packageReleaseId = randomUUID();
-          insert.run(packageReleaseId, projectId, packageId, createdAt);
-          link.run(id, packageReleaseId);
+        function addRelease(revisionId, { apple, play }) {
+          const id = randomUUID();
+          insert.run(id, projectId, revisionId, createdAt);
+          if (apple) db.prepare('INSERT INTO release_apple_check VALUES (?, ?, ?, ?)')
+            .run(id, apple.checkedAt, apple.distributionId, apple.state);
+          if (play) db.prepare('INSERT INTO release_play_check VALUES (?, ?, ?, ?, ?)')
+            .run(id, play.checkedAt, play.track, play.versionCode, play.sha256);
+          return id;
         }
-        if (appleRelease) {
-          db.prepare('INSERT INTO release_apple_check VALUES (?, ?, ?, ?)')
-            .run(id, appleCheck.checkedAt, appleCheck.distributionId, appleCheck.state);
-        }
-        if (playRelease) {
-          db.prepare('INSERT INTO release_play_check VALUES (?, ?, ?, ?, ?)')
-            .run(id, playCheck.checkedAt, playCheck.track, playCheck.versionCode, playCheck.sha256);
-        }
+        const id = addRelease(revisionId, primaryChecks);
+        const link = db.prepare('INSERT INTO release_target (release_id, target_release_id, platform) VALUES (?, ?, ?)');
+        for (const item of targets) link.run(id, addRelease(item.revisionId, item.checks), item.target.platform);
         db.prepare(`
           INSERT INTO listing VALUES (?, ?) ON CONFLICT (project_id) DO UPDATE SET release_id = excluded.release_id
         `).run(projectId, id);
@@ -780,9 +790,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         AND (? = '' OR json_extract(v.release_details, '$.genre') = ?)
         AND (? = '' OR EXISTS(SELECT 1 FROM json_each(v.release_details, '$.platforms') WHERE value = ?)
           OR (json_extract(v.build_evidence, '$.hostedPackage') = 1 AND json_extract(v.build_evidence, '$.platform') = ?)
-          OR EXISTS(SELECT 1 FROM release_download d JOIN release child ON child.id = d.package_release_id
+          OR EXISTS(SELECT 1 FROM release_target d JOIN release child ON child.id = d.target_release_id
             JOIN revision target ON target.id = child.revision_id WHERE d.release_id = r.id AND child.withdrawn_at IS NULL
-              AND ${activeHold('target.id')} IS NULL AND json_extract(target.build_evidence, '$.platform') = ?))
+              AND ${activeHold('target.id')} IS NULL AND d.platform = ?))
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
           WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))

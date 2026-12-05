@@ -104,9 +104,9 @@ A specific playable or testable version of a project.
 
 A public page about a released work. It gives people a way to reach that experience and discover who made it.
 
-### Additional desktop download
+### Additional release destination
 
-An accepted desktop package offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.
+An accepted desktop package or storefront offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.
 
 ### Release details
 
