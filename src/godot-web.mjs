@@ -16,8 +16,8 @@ const presetCheckMarker = 'GameBrain verified the Godot Web preset.';
 const excluded = new Set(['.git', '.godot', '.gamebrain', 'node_modules']);
 const outputFiles = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
 
-export async function draftGodotWeb(workspace, { preset }) {
-  const selected = required(preset ?? 'Web', 'Godot Web export preset', 100);
+export async function readGodotExportPlan(workspace, preset) {
+  const selected = required(preset, 'Godot export preset', 100);
   if (/[\x00-\x1f\x7f]/u.test(selected)) throw new StudioError('Enter the preset name on one line.');
   let handle;
   try {
@@ -40,7 +40,11 @@ export async function draftGodotWeb(workspace, { preset }) {
   }
 }
 
-async function runGodot(executable, args, directory, timeout) {
+export function draftGodotWeb(workspace, { preset }) {
+  return readGodotExportPlan(workspace, preset ?? 'Web');
+}
+
+export async function runGodot(executable, args, directory, timeout) {
   const { stdout, stderr } = await execute(executable, args, { cwd: directory, timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   const errors = /^(?:SCRIPT ERROR|ERROR):/mu;
   if (errors.test(stdout) || errors.test(stderr)) throw new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n').slice(0, 3500));

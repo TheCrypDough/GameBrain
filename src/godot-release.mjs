@@ -72,13 +72,19 @@ async function checkPackagedBoot(binary, output, marker) {
     const log = join(scratch, 'boot.log');
     const started = await runFile(binary, ['--headless', '--quit-after', String(frames), '--log-file', log], {
       cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes
+    }).catch(error => {
+      if (!Number.isInteger(error.code) || error.killed) throw error;
+      return error;
     });
-    const info = await lstat(log);
-    if (!info.isFile() || info.size > maxLogBytes) throw new Error('Godot did not produce a usable packaged startup log.');
-    const text = await readFile(log, 'utf8');
-    if ([started.stderr, started.stdout, text].some(value => godotError.test(value)) || !text.split(/\r?\n/u).includes(marker)) {
-      throw new Error('The packaged build reported a startup error or did not log the expected scene marker.');
-    }
+    const exitedWithError = Number.isInteger(started.code);
+    const info = await lstat(log).catch(error => {
+      if (exitedWithError && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (info && (!info.isFile() || info.size > maxLogBytes)) throw new Error('Godot did not produce a usable packaged startup log.');
+    const text = info ? await readFile(log, 'utf8') : [started.stderr, started.stdout].filter(Boolean).join('\n');
+    return { text, ready: text.split(/\r?\n/u).includes(marker),
+      errors: exitedWithError || [started.stderr, started.stdout, text].some(value => godotError.test(value)) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -100,7 +106,7 @@ export async function prepareGodotExport({ directory, entry, outputDirectory, re
 }
 
 export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
-  preset, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
+  preset, inspectBoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
   const target = targets.get(platform);
   if (!target) throw new Error('Choose a Windows or Linux desktop export.');
   if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
@@ -116,7 +122,9 @@ export async function buildGodotDesktopRelease(platform, { directory, entry, out
   }
   if (!(await lstat(binary)).isFile()) throw new Error(`Godot did not export a regular ${target.label} executable.`);
   const architecture = await target.architecture(binary);
-  await checkPackagedBoot(binary, output, readyMarker);
+  const boot = await checkPackagedBoot(binary, output, readyMarker);
+  inspectBoot?.(boot);
+  if (!boot.ready || boot.errors) throw new Error('The packaged build reported a startup error or did not log the expected scene marker.');
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform, architecture, preset,
     smoke: { resource: smoke.resource, passed: true },

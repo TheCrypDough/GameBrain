@@ -16,6 +16,7 @@ import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
+import { draftGodotDesktopCheck } from './godot-desktop-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
@@ -48,7 +49,7 @@ import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
-import { browserRepairBuilder, browserRepairFile, canRepairBrowser, validateGodotRepairPlan } from './browser-repair.mjs';
+import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
@@ -110,7 +111,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1425,6 +1426,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = missions.scope(projectId);
             return page(response, missionIndex(project, missions.list(projectId), scope, discovered, brief,
               { canBuildAndroid: runner.canBuildAndroid, canBuildGodotWeb: runner.canBuildGodotWeb, godotConfigured: runner.godotConfigured,
+                godotDesktopPlatform: runner.godotDesktopPlatform,
                 portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity, canBuildUnreal: runner.canBuildUnreal,
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
@@ -1433,6 +1435,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               canSaveDocuments: Boolean(libraryFiles),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
+              godotDesktopRepairPlatform: runner.sourceReviewConfigured && runner.godotDesktopPlatform,
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
@@ -1461,6 +1464,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const plan = await draftGodotWeb(scope.workspace, await formData(request));
             return redirect(response, `${index}/${missions.draftGodotWeb(projectId, scope.id, plan)}`);
+          }
+          if (method === 'POST' && resource === 'godot-desktop-check') {
+            if (!runner.godotDesktopPlatform) throw new StudioError('Enable staged Godot desktop checks on this host.', 409);
+            const scope = missions.scope(projectId);
+            if (!scope?.agents.includes(godotSpecialist.id) || !['build', 'test'].every(action => scope.actions.includes(action))) {
+              throw new StudioError('Allow Build and Test for Godot in the current project scope.', 409);
+            }
+            const plan = await draftGodotDesktopCheck(scope.workspace, runner.godotDesktopPlatform, await formData(request));
+            return redirect(response, `${index}/${missions.draftGodotDesktopCheck(projectId, scope.id, plan)}`);
           }
           if (method === 'POST' && resource === 'godot-scene') {
             if (!runner.godotConfigured) throw new StudioError('Enable the local Godot worker to draft scene placements.', 409);
@@ -1574,6 +1586,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const draftId = missions.draftBrowserCandidate(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
+            if (operation === 'tasks' && taskAction === 'desktop-repair') {
+              if (!runner.godotDesktopPlatform || !runner.sourceReviewConfigured) {
+                throw new StudioError('Enable Godot desktop checks and Source Review on this host.', 409);
+              }
+              const { current, godotDesktop } = missions.desktopRepairSource(projectId, missionId, taskId);
+              const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
+              if (current.id !== scopeId || godotDesktop.platform !== runner.godotDesktopPlatform) {
+                throw new StudioError('Reopen the desktop check on its original platform and project scope.', 409);
+              }
+              const source = godotRepairFile(required(file, 'Godot gameplay source file', 300), godotDesktop.script);
+              const review = await runner.draftSourceReview(current.workspace, { paths: source, question, proposeChange: 'yes' });
+              const draft = missions.draftGodotDesktopRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId });
+              return redirect(response, `${index}/${draft}`);
+            }
             if (operation === 'tasks' && taskAction === 'qa-playtest') {
               if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
               const draftId = missions.acceptBrowserQaPlan(projectId, missionId, taskId);
@@ -1632,7 +1658,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
-              godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
+              godotBuilds: store.godotJobs.builds(projectId), selectedNativeBuild: url.searchParams.get('nativeBuild'), editorTests: store.editorTests.list(projectId),
               portableResults: store.portableEngines.list(projectId),
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
@@ -1887,6 +1913,7 @@ async function start() {
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
+      desktopChecks: { studioState: directory, scratchRoot: join(directory, 'godot-desktop-work') },
       web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
   const modelTrialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
   const modelTrial = modelTrialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds,
