@@ -16,9 +16,12 @@ import { canConsultSpecialists, departmentNominees, findSpecialist, specialistCo
 import { sourceSpecialist } from './source-review.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
+import { musicSpecialist } from './lyria-runner.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
+const requiresMusicCredits = steps => steps.some(task => task.agent_id === musicSpecialist.id && task.input &&
+  JSON.parse(task.input).musicCue);
 
 export const missionSchema = `
   CREATE TABLE execution_scope (
@@ -144,6 +147,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, browserQaSpecialist.id)) {
       throw new StudioError('Draft a new browser playtest to change the saved steps.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
+      throw new StudioError('Draft a new music mission to change its prompt.', 409);
     }
   }
 
@@ -550,6 +556,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftMusicCue(projectId, musicCue) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(musicSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the Music and Score Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Compose ${musicCue.title}`, goal: 'Generate the reviewed music prompt as a verified private MP3.' });
+        insertTask(draft, 1, { specialist: musicSpecialist.name, agentId: musicSpecialist.id, action: 'render',
+          instructions: 'Send one approved prompt to Google Lyria and verify the returned music for review.' },
+        { workspace: current.workspace, musicCue });
+        return draft;
+      });
+    },
     draftTuning(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
@@ -592,6 +611,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
+        musicCredits: requiresMusicCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
@@ -659,7 +679,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (voiceCredits && providerCredits !== 'elevenlabs') {
           throw new StudioError('Approve the ElevenLabs credit use and script transfer for this take.', 409);
         }
-        startReady(missionId, current, voiceCredits);
+        const musicCredits = requiresMusicCredits(steps);
+        if (musicCredits && providerCredits !== 'lyria') {
+          throw new StudioError('Approve the Google API charge and prompt transfer for this music cue.', 409);
+        }
+        startReady(missionId, current, voiceCredits || musicCredits);
       });
     },
     setPaused(projectId, missionId, paused) {
