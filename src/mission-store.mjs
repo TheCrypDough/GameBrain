@@ -7,6 +7,10 @@ import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { voiceSpecialist } from './voice-runner.mjs';
+
+const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
+  JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
 
 export const missionSchema = `
   CREATE TABLE execution_scope (
@@ -142,9 +146,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         required(input.instructions, 'Task instructions', 2800), metadata && JSON.stringify(metadata));
   }
 
-  function startReady(missionId, current) {
+  function startReady(missionId, current, explicitApproval = false) {
     db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
-      .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);
+      .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
@@ -290,7 +294,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Render for the local FFmpeg worker in this project’s mission scope.', 409);
         }
         const draft = create(projectId, { title: `Render ${recipe.title}`,
-          goal: 'Assemble the selected video clips into a verified private MP4 preview.' });
+          goal: recipe.narration ? 'Assemble the selected clips and pinned narration into a verified private MP4.'
+            : 'Assemble the selected video clips into a verified private MP4 preview.' });
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
           instructions: 'Render this saved clip order and trim times. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace });
@@ -308,6 +313,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist: blenderSpecialist.name, agentId: blenderSpecialist.id, action: 'render',
           instructions: 'Render the reviewed shot and open the resulting preview for review.' },
         { workspace: current.workspace, blenderShot: shot });
+        return draft;
+      });
+    },
+    draftVoiceTake(projectId, voiceTake) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(voiceSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the Voice and Narration Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Record ${voiceTake.title}`, goal: 'Render the reviewed script and voice into a verified private MP3.' });
+        insertTask(draft, 1, { specialist: voiceSpecialist.name, agentId: voiceSpecialist.id, action: 'render',
+          instructions: 'Synthesize the reviewed script with the selected voice and verify the resulting MP3.' },
+        { workspace: current.workspace, voiceTake });
         return draft;
       });
     },
@@ -350,6 +368,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
+        voiceCredits: requiresVoiceCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
@@ -374,7 +393,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       });
     },
-    authorize(projectId, missionId, intent, reviewed) {
+    authorize(projectId, missionId, intent, reviewed, providerCredits) {
       write(() => {
         checkDraft(projectId, missionId);
         const current = scope(projectId);
@@ -390,7 +409,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (steps.some(task => task.input && JSON.parse(task.input).workspace !== current.workspace)) {
           throw new StudioError('This task was drafted for a different workspace.', 409);
         }
-        startReady(missionId, current);
+        const voiceCredits = requiresVoiceCredits(steps);
+        if (voiceCredits && providerCredits !== 'elevenlabs') {
+          throw new StudioError('Approve the ElevenLabs credit use and script transfer for this take.', 409);
+        }
+        startReady(missionId, current, voiceCredits);
       });
     },
     setPaused(projectId, missionId, paused) {

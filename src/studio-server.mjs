@@ -23,7 +23,8 @@ import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome, workbenchPage } from './studio-pages.mjs';
+import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
+import { createVoiceRunner, voiceProviders } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -36,7 +37,8 @@ const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,1
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/preview$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
@@ -132,6 +134,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const trustedAddress = studioOrigin(privateOrigin);
   const sessions = createStudioSessions();
   const screenings = new Map();
+
+  async function pinRender(projectId, renderId, media, provenance) {
+    const existing = store.library.savedRender(renderId, media);
+    if (existing) {
+      await libraryFiles.verify(store.library.version(existing.assetId, existing.versionId));
+      store.library.pin(projectId, existing.assetId, existing.versionId);
+      return existing;
+    }
+    return reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media,
+      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot)));
+  }
+
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -151,9 +165,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const preview = path.match(previewRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const renderPreview = path.match(renderPreviewRoute);
+      const voiceTarget = path.match(voiceRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
-      const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image';
+      const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview';
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && privateMedia)) {
         throw new StudioError('Method not allowed.', 405);
       }
@@ -367,11 +382,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/content/shots`;
           const render = store.content.render(projectId, renderId);
           if (!render.blender) throw new StudioError('Select a finished Blender shot.', 404);
-          const existing = store.library.savedShot(render);
-          const saved = existing ?? await reviewMedia.withVerified(render.preview, (handle, info) =>
-            libraryFiles.retainShot(handle, info, render.preview, snapshot => store.library.saveShot(projectId, render, snapshot)));
-          if (existing) store.library.pin(projectId, saved.assetId, saved.versionId);
+          const saved = await pinRender(projectId, render.id, render.preview, { title: render.title,
+            label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`, tool: `Blender ${render.blender.version}` });
           return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+        }
+        if (voiceTarget) {
+          const [, projectId, renderId, action] = voiceTarget;
+          const base = `/studio/projects/${projectId}`;
+          back = `${base}/content/voice`;
+          if (method === 'GET' && !renderId) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            return page(response, voiceTakesPage(store.project(projectId), await runner.voiceOptions?.() ?? [],
+              store.content.voiceTakes(projectId), store.missions.scope(projectId)));
+          }
+          if (method === 'POST' && !renderId) {
+            if (!runner.draftVoice || !reviewMedia) throw new StudioError('Voice rendering is unavailable on this host.', 409);
+            const draft = store.missions.draftVoiceTake(projectId, await runner.draftVoice(await formData(request)));
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
+            return await reviewMedia.serve(request, response, store.content.voiceTake(projectId, renderId).audio);
+          }
+          if (reviewMedia && libraryFiles && action === 'library' && method === 'POST') {
+            const take = store.content.voiceTake(projectId, renderId);
+            const saved = await pinRender(projectId, take.id, take.audio, { title: take.title, label: 'Voice take',
+              credit: take.voice.name, tool: voiceProviders[take.voice.provider] });
+            return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+          }
         }
         const blenderTarget = path.match(blenderShotsRoute);
         if (blenderTarget) {
@@ -408,6 +445,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const missionId = store.missions.draftRender(projectId, recipe);
             return redirect(response, `${projectPath}/missions/${missionId}`);
+          }
+          if (method === 'POST' && operation === 'narration' && !clipId) {
+            content.setNarration(projectId, cutId, await formData(request));
+            return redirect(response, back);
           }
           if (method === 'POST' && operation === 'clips') {
             if (!clipId) content.addClip(projectId, cutId, await formData(request));
@@ -581,8 +622,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             else if (taskId) throw new StudioError('Page not found.', 404);
             else if (operation === 'authorize') {
-              const { mode, reviewed } = await formData(request);
-              missions.authorize(projectId, missionId, mode, reviewed);
+              const { mode, reviewed, providerCredits } = await formData(request);
+              missions.authorize(projectId, missionId, mode, reviewed, providerCredits);
             } else missions.setPaused(projectId, missionId, operation === 'pause');
             return redirect(response, back);
           }
@@ -702,7 +743,10 @@ async function start() {
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender });
+  const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
+  const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
+    reviewMedia, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

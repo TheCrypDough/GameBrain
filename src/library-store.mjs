@@ -92,13 +92,13 @@ export function createLibraryStore(db, write, project) {
     db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now());
   }
 
-  function savedShot(render) {
+  function savedRender(renderId, media) {
     const version = db.prepare(`
-      SELECT v.id, v.asset_id, v.sha256 FROM library_shot s
+      SELECT v.id, v.asset_id, v.sha256 FROM library_render s
       JOIN library_version v ON v.id = s.version_id WHERE s.render_id = ?
-    `).get(render.id);
+    `).get(renderId);
     if (!version) return null;
-    if (version.sha256 !== render.preview.sha256) throw new StudioError('The Library version differs from this render.', 409);
+    if (version.sha256 !== media.sha256) throw new StudioError('The Library version differs from this render.', 409);
     return { assetId: version.asset_id, versionId: version.id };
   }
 
@@ -128,18 +128,17 @@ export function createLibraryStore(db, write, project) {
     save(assetId, input, snapshot) {
       return write(() => saveVersion(assetId, input, snapshot));
     },
-    savedShot,
-    saveShot(projectId, render, snapshot) {
+    savedRender,
+    saveRender(projectId, renderId, media, provenance, snapshot) {
       return write(() => {
         project(projectId);
-        const previous = savedShot(render);
+        const previous = savedRender(renderId, media);
         if (previous) {
           pinVersion(projectId, previous.versionId);
           return previous;
         }
-        const saved = saveVersion(null, { title: render.title, label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`,
-          tool: `Blender ${render.blender.version}` }, snapshot);
-        db.prepare('INSERT INTO library_shot VALUES (?, ?)').run(render.id, saved.versionId);
+        const saved = saveVersion(null, provenance, snapshot);
+        db.prepare('INSERT INTO library_render VALUES (?, ?)').run(renderId, saved.versionId);
         pinVersion(projectId, saved.versionId);
         return saved;
       });
