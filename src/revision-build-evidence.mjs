@@ -1,14 +1,34 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import { androidAbis } from './godot-android.mjs';
 import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 const nonemptyText = value => typeof value === 'string' && value.trim().length > 0;
 const platformArchitectures = new Map([
   ['windows', ['x86', 'x64', 'arm64']],
-  ['linux', ['x86', 'x64', 'arm32', 'arm64', 'ppc64', 'rv64', 'loongarch64']]
+  ['linux', ['x86', 'x64', 'arm32', 'arm64', 'ppc64', 'rv64', 'loongarch64']],
+  ['android', androidAbis]
 ]);
+
+function bootEvidence(build) {
+  const { boot, application, platform, executable } = build;
+  if (boot?.passed !== true || !nonemptyText(boot.marker)) return null;
+  if (platform === 'android') {
+    if (executable !== 'game.apk' || boot.target !== 'android-emulator' || !Number.isSafeInteger(boot.api) || boot.api < 21
+        || boot.abi !== build.architecture || application?.mode !== 'debug' || !nonemptyText(application.id)
+        || !nonemptyText(application.activity) || !/^[a-f0-9]{64}$/u.test(application.certificateSha256 ?? '')
+        || !Array.isArray(application.abis) || !application.abis.includes(boot.abi)
+        || application.abis.some(abi => !androidAbis.includes(abi))) return null;
+    return { boot: { target: boot.target, api: boot.api, abi: boot.abi, marker: boot.marker, passed: true },
+      application: { id: application.id, activity: application.activity, abis: application.abis,
+        mode: application.mode, certificateSha256: application.certificateSha256 } };
+  }
+  if (boot.headless !== true || !Number.isSafeInteger(boot.frameLimit) || boot.frameLimit < 1
+      || !(typeof executable === 'string' && (platform === 'linux' ? executable === 'game' : executable.endsWith('.exe')))) return null;
+  return { boot: { headless: true, frameLimit: boot.frameLimit, marker: boot.marker, passed: true } };
+}
 
 export async function verifyRevisionBuild(directory, expectedManifestHash) {
   const localPath = required(directory, 'Local build folder', 2048);
@@ -31,13 +51,11 @@ export async function verifyRevisionBuild(directory, expectedManifestHash) {
     throw new StudioError('The saved Godot build manifest changed after the mission.', 409);
   }
 
-  const launcher = typeof build?.executable === 'string' && (build.platform === 'linux' ? build.executable === 'game' : build.executable.endsWith('.exe'));
+  const startup = build && bootEvidence(build);
   if (build?.engine !== 'godot' || !platformArchitectures.get(build.platform)?.includes(build.architecture)
     || !nonemptyText(build.version) || !nonemptyText(build.preset) || build.smoke?.passed !== true || !nonemptyText(build.smoke.resource)
-    || build.boot?.passed !== true || build.boot.headless !== true || !nonemptyText(build.boot.marker)
-    || !Number.isSafeInteger(build.boot.frameLimit) || build.boot.frameLimit < 1
-    || !launcher || !Array.isArray(build.artifacts)) {
-    throw new StudioError('Select a GameBrain Godot desktop export with completed smoke and startup checks.');
+    || !startup || !Array.isArray(build.artifacts)) {
+    throw new StudioError('Select a GameBrain Godot export with completed smoke and startup checks.');
   }
 
   const expected = new Map();
@@ -63,7 +81,7 @@ export async function verifyRevisionBuild(directory, expectedManifestHash) {
   return {
     engine: build.engine, version: build.version, platform: build.platform, architecture: build.architecture, preset: build.preset,
     smoke: { resource: build.smoke.resource, passed: true },
-    boot: { headless: true, frameLimit: build.boot.frameLimit, marker: build.boot.marker, passed: true },
+    ...startup,
     executable: build.executable, artifacts, checkedAt: new Date().toISOString()
   };
 }

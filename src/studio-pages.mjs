@@ -4,6 +4,7 @@ import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { cutFormats } from './content-store.mjs';
+import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -460,10 +461,14 @@ export function sessionsPage(sessions, currentId) {
 }
 
 function buildEvidencePanel(build) {
+  const platform = { linux: 'Linux', windows: 'Windows', android: 'Android' }[build.platform];
   return `<details><summary>Build files matched the manifest</summary>
-    <p>Godot ${e(build.version)} · ${build.platform === 'linux' ? 'Linux' : 'Windows'} ${e(build.architecture)} · ${e(build.preset)}</p>
+    <p>Godot ${e(build.version)} · ${e(platform)} ${e(build.architecture)} · ${e(build.preset)}</p>
     <p>Files checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time>.</p>
-    <p>The export reported a passing smoke test (<code>${e(build.smoke.resource)}</code>) and a headless startup (${e(build.boot.frameLimit)}-frame limit).</p>
+    <p>Smoke test <code>${e(build.smoke.resource)}</code> passed.</p>
+    ${build.platform === 'android' ? `<p>Signed debug APK · <code>${e(build.application.id)}</code> · Emulator startup on Android API ${e(build.boot.api)}.</p>
+      <p>Certificate SHA-256 <code>${e(build.application.certificateSha256)}</code></p>`
+      : `<p>Headless packaged startup passed with a ${e(build.boot.frameLimit)}-frame limit.</p>`}
     <p>Startup marker <code>${e(build.boot.marker)}</code></p>
     <ul class="artifact-list">${build.artifacts.map(file => `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>
       SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>
@@ -495,6 +500,7 @@ function revisionCard(revision, path) {
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
+    ${revision.buildEvidence?.jobId ? `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
@@ -816,8 +822,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, destination)}</select></label>
-      ${canImportPreview || canImportWeb || browserBuilds.length || availableRenders.length ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
-        : input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
+      <label>Destination URL<input name="url" type="url" maxlength="2048"></label>${area('notes', 'Revision notes', 2400)}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
         <p id="preview-file-help">Enter an MP4 or WebM path relative to the host preview source folder. You can add a release URL later.</p>
@@ -841,7 +846,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         ${godotBuilds.length ? `<label>Completed Godot build<select name="nativeBuildId">
           <option value="">Choose a build</option>${options(Object.fromEntries(godotBuilds.map(build => [build.id,
             `${build.title} · Task ${build.position} · ${formatPostTime.format(build.created_at)}`])))}</select></label>` : ''}
-        <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
+        <label>Godot build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
         <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>
       </details>
       ${editorTests.length ? `<label>Editor test evidence<select name="editorTestId">
@@ -1134,7 +1139,7 @@ function missionProgress(mission) {
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
 }
 
-export function missionIndex(project, missions, scope, discovered = null, brief = null) {
+export function missionIndex(project, missions, scope, discovered = null, brief = null, canBuildAndroid = false) {
   const path = `${projectPath(project.id)}/missions`;
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
@@ -1150,6 +1155,13 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         ${brief ? `<input type="hidden" name="briefId" value="${e(brief.id)}">` : ''}
         ${area('goal', 'Goal and acceptance criteria', briefLimit, brief?.body)}<button class="action">Create draft</button></form>
     </section></div>
+    ${canBuildAndroid && scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') ? `
+      <section class="panel feedback"><h2>Android build</h2>
+        <p>Export and test a signed debug APK on the configured Android emulator.</p>
+        <form method="post" action="${path}/godot-android">
+          <label>Godot Android export preset<input name="preset" value="Android" maxlength="100" required></label>
+          <button class="action">Draft Godot Android build</button>
+        </form></section>` : ''}
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
       <p class="muted">Use dedicated OpenBot agents or an enabled local worker for this workspace.
         Scoped YOLO starts tasks when their mission is marked ready. Both modes retain any approval OpenBot asks for.</p>

@@ -72,7 +72,9 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     findings: source.findings,
     qa: {
       ...(nativeBuild?.smoke?.passed && { smokePassed: true }),
-      ...(nativeBuild?.boot?.passed && { packagedHeadlessBootPassed: true }),
+      ...(nativeBuild?.boot?.passed && nativeBuild.boot.headless && { packagedHeadlessBootPassed: true }),
+      ...(nativeBuild?.boot?.passed && nativeBuild.boot.target === 'android-emulator'
+        && { androidEmulatorBoot: { api: nativeBuild.boot.api, abi: nativeBuild.boot.abi } }),
       ...(browser.length && { browser }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,
         passed: editorTest.passed, warnings: editorTest.warnings } })

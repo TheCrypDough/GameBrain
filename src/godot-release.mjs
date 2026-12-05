@@ -80,12 +80,7 @@ async function checkPackagedBoot(binary, output, marker) {
   }
 }
 
-export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
-  preset, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
-  const target = targets.get(platform);
-  if (!target) throw new Error('Choose a Windows or Linux desktop export.');
-  if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
-  preset ??= target.preset;
+export async function prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset }) {
   if (!directory || !entry || !outputDirectory || !readyMarker?.trim() || /[\r\n]/u.test(readyMarker) || !preset.trim()) {
     throw new Error('Provide a Godot project, smoke script, new output directory and single-line startup marker.');
   }
@@ -97,7 +92,16 @@ export async function buildGodotDesktopRelease(platform, { directory, entry, out
     throw new Error('Choose a new output directory outside the Godot project.');
   }
   await mkdir(output);
+  return { project, output };
+}
 
+export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
+  preset, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
+  const target = targets.get(platform);
+  if (!target) throw new Error('Choose a Windows or Linux desktop export.');
+  if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
+  preset ??= target.preset;
+  const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
   const smoke = await runGodotSmoke({ directory: project, entry, executable });
   const binary = join(output, target.launcher);
   const exported = await runFile(executable, ['--headless', '--path', project, '--export-release', preset, binary], {

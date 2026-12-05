@@ -278,6 +278,10 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       if (!build) throw new StudioError('This revision has no web build.', 404);
       return { label, build };
     },
+    revisionBuildEvidence(projectId, revisionId) {
+      const { build_evidence: evidence } = revision(projectId, revisionId);
+      return evidence && JSON.parse(evidence);
+    },
     browserQaRevisions(projectId, finding) {
       project(projectId);
       return db.prepare(`SELECT v.id, v.label FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
@@ -378,7 +382,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       { hostVideo = false, captionTrack = null } = {}) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
-      if (!url && !preview && !hostedBuild) throw new StudioError('Add a destination URL, a video preview, or a web build.');
+      if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
       if (hostedBuild && (url || input.destination !== 'browser')) {
         throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
       }

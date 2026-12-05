@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
@@ -10,7 +11,8 @@ import { required } from './studio-fields.mjs';
 
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
 
-export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot', clock = Date.now }) {
+export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot',
+  android = androidWorkerTools(), clock = Date.now }) {
   const platform = process.platform === 'win32' ? 'windows' : process.platform;
   if (!['linux', 'windows'].includes(platform)) throw new Error('The local Godot worker runs on Linux or Windows.');
 
@@ -31,16 +33,19 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     const marker = required(settings.startupMarker, 'Godot packaged startup marker', 300);
     await mkdir(outputRoot, { recursive: true, mode: 0o700 });
     const outputDirectory = join(outputRoot, job.id);
-    const result = await buildGodotDesktopRelease(platform, { directory: job.workspace, entry,
-      outputDirectory, readyMarker: marker, executable });
+    const input = { directory: job.workspace, entry, outputDirectory, readyMarker: marker, executable };
+    const result = job.input.androidBuild
+      ? await buildGodotAndroid({ ...input, preset: job.input.androidBuild.preset, tools: android })
+      : await buildGodotDesktopRelease(platform, input);
     const manifestHash = createHash('sha256').update(releaseManifestText(result)).digest('hex');
     return { status: 'completed', outputDirectory, manifestHash, answer: [
       `Godot ${result.version} exported ${result.platform} ${result.architecture} using ${result.preset}.`,
-      `Source smoke and ${result.boot.frameLimit}-frame packaged startup passed.`,
+      result.platform === 'android' ? `Source smoke, APK signature, and Android API ${result.boot.api} emulator startup passed.`
+        : `Source smoke and ${result.boot.frameLimit}-frame packaged startup passed.`,
       `Verified artifact files: ${result.artifacts.length}.`,
       'Select this mission build when adding a Studio revision.'
     ].join('\n') };
   }
 
-  return createLocalWorker({ jobs, perform, clock });
+  return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android) };
 }

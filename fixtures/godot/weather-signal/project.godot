@@ -2,8 +2,13 @@ config_version=5
 
 [application]
 config/name="Weather Signal"
+config/icon="res://weather-signal.png"
 run/main_scene="res://station-panel.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[display]
+window/frame_pacing/android/enable_frame_pacing=false
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
