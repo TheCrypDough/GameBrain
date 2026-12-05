@@ -30,6 +30,39 @@ export const localResultSchema = `
   PRAGMA user_version = 10;
 `;
 
+export const editorTestSchema = `
+  DROP INDEX local_job_state;
+  ALTER TABLE local_job RENAME TO local_job_legacy;
+  CREATE TABLE local_job (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL CHECK(provider IN ('godot', 'ollama', 'unity', 'unreal')),
+    task_id TEXT NOT NULL REFERENCES mission_task(id),
+    workspace TEXT NOT NULL,
+    action TEXT NOT NULL,
+    input TEXT NOT NULL CHECK(json_valid(input)),
+    status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'completed', 'failed', 'interrupted')),
+    token TEXT,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    answer TEXT,
+    output_directory TEXT,
+    manifest_hash TEXT,
+    created_at INTEGER NOT NULL,
+    result TEXT CHECK(result IS NULL OR json_valid(result))
+  ) STRICT;
+  INSERT INTO local_job (id, provider, task_id, workspace, action, input, status, token,
+    lease_until, answer, output_directory, manifest_hash, created_at, result)
+    SELECT id, provider, task_id, workspace, action, input, status, token,
+      lease_until, answer, output_directory, manifest_hash, created_at, result FROM local_job_legacy;
+  DROP TABLE local_job_legacy;
+  CREATE INDEX local_job_state ON local_job(status, lease_until);
+  CREATE TABLE revision_editor_test (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    job_id TEXT NOT NULL REFERENCES local_job(id),
+    evidence TEXT NOT NULL CHECK(json_valid(evidence))
+  ) STRICT;
+  PRAGMA user_version = 11;
+`;
+
 const lease = 120_000;
 
 export function createLocalJobStore(db, write, provider) {

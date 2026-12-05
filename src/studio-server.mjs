@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
+import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
@@ -347,7 +348,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
-              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, godotBuilds: store.godotJobs.builds(projectId)
+              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
+              godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -371,8 +373,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
               const evidence = buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
+              const editorTest = fields.editorTestId ? store.editorTests.get(projectId, fields.editorTestId) : null;
+              if (editorTest) {
+                await verifyEditorReport(editorTest.output_directory, editorTest.evidence);
+                fields.missionId ||= editorTest.mission_id;
+              }
               const attachRevision = build => {
-                const save = media => store.addRevision(projectId, fields, evidence, media, build);
+                const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest);
                 if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
@@ -414,7 +421,12 @@ async function start() {
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
   const ollama = process.env.GAMEBRAIN_OLLAMA_MODEL ? createOllamaRunner({ jobs: store.ollamaJobs,
     model: process.env.GAMEBRAIN_OLLAMA_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama });
+  const outputRoot = join(directory, 'editor-tests');
+  const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
+    executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
+  const unreal = process.env.GAMEBRAIN_UNREAL_EDITOR ? createEditorTestRunner({ engine: 'unreal', jobs: store.unrealJobs,
+    executable: process.env.GAMEBRAIN_UNREAL_EDITOR, outputRoot }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
