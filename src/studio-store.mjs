@@ -264,6 +264,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     voiceJobs: createLocalJobStore(db, write, 'voice'),
     musicJobs: createLocalJobStore(db, write, 'lyria'),
     tripoJobs: createLocalJobStore(db, write, 'tripo', { resumePending: true }),
+    higgsfieldJobs: createLocalJobStore(db, write, 'higgsfield', { resumePending: true }),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },

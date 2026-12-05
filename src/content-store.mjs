@@ -100,6 +100,10 @@ const completedMusic = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'lyria' AND json_extract(j.result, '$.audio') IS NOT NULL
 `;
+const completedHiggsfield = `
+  SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  ${finishedInProject} AND j.provider = 'higgsfield' AND json_extract(j.result, '$.preview') IS NOT NULL
+`;
 const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'blender-model' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
@@ -233,6 +237,14 @@ export function createContentStore(db, write, project) {
     musicCue(projectId, jobId) {
       const row = db.prepare(`${completedMusic} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Generated music not found in this project.', 404);
+      return renderRecord(row);
+    },
+    higgsfieldShots(projectId) {
+      return db.prepare(`${completedHiggsfield} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    higgsfieldShot(projectId, jobId) {
+      const row = db.prepare(`${completedHiggsfield} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('This Higgsfield shot is unavailable in this project.', 404);
       return renderRecord(row);
     },
     list(projectId) {

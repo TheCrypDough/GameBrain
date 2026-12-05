@@ -35,7 +35,7 @@ export async function* readChunks(handle, start, end) {
   }
 }
 
-export async function readProviderKey(path, provider) {
+export async function readProviderKey(path, provider, pattern = /^[a-zA-Z0-9_-]{10,255}$/u) {
   let handle;
   try {
     const file = await regularFile(path);
@@ -45,7 +45,7 @@ export async function readProviderKey(path, provider) {
     const bytes = [];
     for await (const chunk of readChunks(handle, 0, file.info.size - 1)) bytes.push(chunk);
     const key = Buffer.concat(bytes).toString('utf8').trim();
-    if (!/^[a-zA-Z0-9_-]{10,255}$/u.test(key)) throw new Error();
+    if (!pattern.test(key)) throw new Error();
     return key;
   } catch {
     throw new Error(`Use a readable, owner-only ${provider} key file.`);

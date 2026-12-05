@@ -43,8 +43,9 @@ import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAs
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
+import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
-import { musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -75,6 +76,7 @@ const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
 const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?:/([a-f0-9]{64})/(download|library))?$`);
+const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfield(?:/([a-f0-9]{64})/(preview|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
@@ -212,7 +214,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
-  async function pinRender(projectId, renderId, media, provenance, audioFilename) {
+  async function pinRender(projectId, renderId, media, provenance, filename) {
     const existing = store.library.savedRender(renderId, media);
     if (existing) {
       await libraryFiles.verify(store.library.version(existing.assetId, existing.versionId));
@@ -220,7 +222,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       return existing;
     }
     return reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media,
-      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot), audioFilename));
+      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot), filename));
   }
 
   const server = createServer(async (request, response) => {
@@ -246,6 +248,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const portablePackage = path.match(portablePackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
+      const higgsfieldTarget = path.match(higgsfieldRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
@@ -258,7 +261,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || tripoModelsTarget?.[3] === 'download'
+        || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
@@ -834,6 +837,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await libraryFiles.verify(model.snapshot);
             const saved = store.library.saveRender(projectId, model.id, model.snapshot,
               { title: model.title, label: 'Tripo GLB', tool: 'Tripo ' + model.version }, model.snapshot);
+            return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
+          }
+        }
+        if (higgsfieldTarget) {
+          const [, projectId, shotId, action] = higgsfieldTarget;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/higgsfield';
+          if (method === 'GET' && !action) {
+            const project = store.project(projectId);
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            return page(response, higgsfieldShotsPage(project, await runner.higgsfieldReady?.() ?? false,
+              store.content.higgsfieldShots(projectId), store.missions.scope(projectId)));
+          }
+          if (method === 'POST' && !action) {
+            if (!runner.draftHiggsfield || !reviewMedia) throw new StudioError('Higgsfield footage is unavailable on this host.', 409);
+            store.project(projectId);
+            const draft = store.missions.draftHiggsfieldShot(projectId, await runner.draftHiggsfield(await formData(request)));
+            return redirect(response, base + '/missions/' + draft);
+          }
+          if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
+            return await reviewMedia.serve(request, response, store.content.higgsfieldShot(projectId, shotId).preview);
+          }
+          if (reviewMedia && libraryFiles && action === 'library' && method === 'POST') {
+            const shot = store.content.higgsfieldShot(projectId, shotId);
+            const saved = await pinRender(projectId, shot.id, shot.preview, { title: shot.title, label: 'Higgsfield shot',
+              tool: shot.model ? 'Higgsfield · ' + shot.model : 'Higgsfield API import' }, 'higgsfield-shot.mp4');
             return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
           }
         }
@@ -1419,6 +1448,9 @@ async function start() {
     reviewMedia, keyFile: process.env.GAMEBRAIN_LYRIA_KEY_FILE }) : undefined;
   const tripo = process.env.GAMEBRAIN_TRIPO_KEY_FILE ? createTripoRunner({ jobs: store.tripoJobs, scratchRoot: join(directory, 'render-work'),
     libraryFiles, keyFile: process.env.GAMEBRAIN_TRIPO_KEY_FILE }) : undefined;
+  const higgsfield = process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE ? createHiggsfieldRunner({ jobs: store.higgsfieldJobs,
+    scratchRoot: join(directory, 'render-work'), reviewMedia, keyFile: process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE,
+    mediaOrigin: process.env.GAMEBRAIN_HIGGSFIELD_MEDIA_ORIGIN }) : undefined;
   const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
@@ -1430,7 +1462,7 @@ async function start() {
   const portableEngine = process.env.GAMEBRAIN_PORTABLE_TOOLS ? createPortableEngineRunner({ jobs: store.portableEngines,
     outputRoot: join(directory, 'portable-packages'), tools: readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS) }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
-    voice, music, tripo, sourceReview, browserBuild, browserQa, portableEngine });
+    voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidBundles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
