@@ -20,9 +20,10 @@ import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './librar
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
-import { createOllamaRunner } from './ollama-runner.mjs';
+import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
 import { createOpenBotClient } from './openbot.mjs';
+import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createProductionRunner } from './production-runner.mjs';
@@ -1118,8 +1119,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 }
 
 async function start() {
-  const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel } = process.env;
+  const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel,
+    GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct' } = process.env;
   if (omarchyModel && ollamaModel) throw new Error('Set either GAMEBRAIN_OMARCHY_MODEL or GAMEBRAIN_OLLAMA_MODEL.');
+  if (!['direct', 'codex'].includes(localTransport)) throw new Error('Set GAMEBRAIN_LOCAL_TEXT_TRANSPORT to direct or codex.');
+  if (localTransport === 'codex' && !omarchyModel && !ollamaModel) {
+    throw new Error('Configure an Omarchy or Ollama text model for the Codex transport.');
+  }
   const directory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? process.env.STATE_DIRECTORY ?? '.gamebrain');
   const port = Number(process.env.GAMEBRAIN_PORT ?? 4390);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Set a valid GAMEBRAIN_PORT.');
@@ -1133,8 +1139,10 @@ async function start() {
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
-  const localText = omarchyModel ? createLocalTextRunner({ jobs: store.ollamaJobs, backend: createOmarchyModel({ model: omarchyModel }), loadReference })
-    : ollamaModel ? createOllamaRunner({ jobs: store.ollamaJobs, model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, loadReference }) : undefined;
+  const modelBackend = omarchyModel ? createOmarchyModel({ model: omarchyModel })
+    : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const localText = modelBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference,
+    backend: localTransport === 'codex' ? createOpenBotTextBackend({ backend: modelBackend, scratchRoot: join(directory, 'codex-work') }) : modelBackend });
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;

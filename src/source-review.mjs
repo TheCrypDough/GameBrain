@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
-import { reviewWithCodex } from './openbot-source/local-review-turn.mjs';
+import { reviewWithCodex } from './openbot-source/local-codex-turn.mjs';
 import { applySourceChange, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';

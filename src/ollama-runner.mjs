@@ -7,7 +7,7 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' 
   if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) || /cloud/i.test(model)) {
     throw new Error('Set GAMEBRAIN_OLLAMA_MODEL to an installed local model name.');
   }
-  const ollamaRequest = (path, fields, timeout) => localModelRequest({ port, path, label: 'Local Ollama', fields, timeout });
+  const ollamaRequest = (path, fields, timeout, signal) => localModelRequest({ port, path, label: 'Local Ollama', fields, timeout, signal });
 
   async function installedDigest() {
     const listed = await ollamaRequest('/api/tags', undefined, 2500);
@@ -20,12 +20,12 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' 
     return selected.digest;
   }
 
-  async function complete({ messages, structured, consultation, specialistWork, format }) {
+  async function complete({ messages, structured, consultation, specialistWork, format, signal }) {
     const result = await ollamaRequest('/api/chat', { model, messages, stream: false, keep_alive: 0,
       options: structured ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
         : { num_ctx: consultation || specialistWork ? 6144 : 4096, num_predict: specialistWork ? 700 : 384, temperature: 0.3 },
       ...(format ? { format } : {})
-    }, 150_000);
+    }, 150_000, signal);
     return { complete: result?.done === true && result.done_reason === 'stop',
       truncated: result?.done === true && result.done_reason === 'length', message: result?.message };
   }

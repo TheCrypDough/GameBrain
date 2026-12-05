@@ -106,7 +106,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
-        CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' WHEN 'codex-local' THEN 'Codex / Ollama' ELSE 'Ollama' END AS model_provider,
+        CASE json_extract(j.input, '$.provider')
+          WHEN 'omarchy' THEN 'Omarchy'
+          WHEN 'codex-local' THEN 'Codex / Ollama'
+          WHEN 'openbot-ollama' THEN 'OpenBot transport / Ollama'
+          WHEN 'openbot-omarchy' THEN 'OpenBot transport / Omarchy'
+          ELSE 'Ollama'
+        END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
