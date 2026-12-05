@@ -409,7 +409,7 @@ The loop can use a GameBrain Godot Web export as the baseline. Each attempt chec
 
 Phone-width Windows Chrome approved a repair on *Weather Signal* using Godot 4.7.2. The fixture proposals changed the required pulse count to five and then four. The first candidate failed the saved check, and the second passed all 14 steps, including playing the canvas until the signal was restored. The test covered a changed preset, edits to smoke or build settings, and a mismatched editor version. [Godot Web repair tests](../test/godot-web.test.mjs) · [Godot 4.7.2 release](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable)
 
-A separate rehearsal used native Codex CLI 0.146.0 and local Qwen 2.5 7B to propose the tuning edit. Godot passed the original project smoke test and exported the candidate, and Chrome passed all 14 original steps. Other Godot targets, other engines, native Omarchy and physical-device acceptance remain open.
+A separate rehearsal used native Codex CLI 0.146.0 and local Qwen 2.5 7B to propose the tuning edit. Source replacements use Ollama's schema-constrained output. When a model reformats a JSON snippet, Studio can anchor a single verified value change to the original text and preserve the file's layout. Godot passed the original project smoke test and exported the candidate, and Chrome passed all 14 original steps. After acceptance, Discover served the exact candidate project pack. Other Godot targets, other engines, native Omarchy and physical-device acceptance remain open. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
 
 ### OpenBot mission handoffs
 
