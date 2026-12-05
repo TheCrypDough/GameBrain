@@ -882,7 +882,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
-  { canImportPreview, canImportWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -912,6 +912,14 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     <div class="detail-grid studio-grid" id="revisions"><section><h2>Revisions</h2>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
+      ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
+        <form method="post" action="${path}/web-import" enctype="multipart/form-data">
+          ${input('label', 'Revision label', 80)}
+          <label>Browser export<input type="file" name="build" accept=".html,.zip" required></label>
+          <p class="muted">Choose a self-contained HTML file or a ZIP with index.html at the top of its export folder. Use relative links to bundled assets.</p>
+          ${area('notes', 'Revision notes', 2400)}
+          <button class="action">Upload to review queue</button>
+        </form></details>` : ''}
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, destination)}</select></label>
       <label>Destination URL<input name="url" type="url" maxlength="2048"></label>${area('notes', 'Revision notes', 2400)}

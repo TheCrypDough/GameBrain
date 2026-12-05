@@ -69,7 +69,7 @@ const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -1368,7 +1368,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
-              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canImportAndroidBundle: androidBundles?.canImport,
+              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
+              canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               portableResults: store.portableEngines.list(projectId),
@@ -1392,6 +1393,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { versionId = '' } = await formData(request);
             store.library.unpin(projectId, versionId);
             return redirect(response, `${back}#project-assets`);
+          }
+          if (method === 'POST' && resource === 'web-import' && !revisionId) {
+            if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.', 409);
+            store.project(projectId);
+            back += '#revisions';
+            const id = await webBuilds.upload(request, (fields, build) => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                throw new StudioError('Sign in again before uploading a build.', 401);
+              }
+              return store.addRevision(projectId, fields, null, null, build);
+            });
+            return redirect(response, `/studio/projects/${projectId}#revision-${id}`);
           }
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {

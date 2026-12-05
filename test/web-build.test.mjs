@@ -4,7 +4,9 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
+import { ZipFile } from 'yazl';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -119,4 +121,108 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   assert.equal((await send(`${project}/withdraw`, { cookie: desktop, fields: { releaseId: nextRelease } })).status, 303);
   assert.equal((await send(assets)).status, 404);
   assert.equal((await send(`/releases/${nextRelease}/play`)).status, 404);
+});
+
+test('an export uploaded from a browser becomes a private playable revision before publication', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-web-upload-'));
+  const webBuilds = createWebBuilds({ storageDirectory: root });
+  const store = openStudio(':memory:');
+  const accessKey = 'studio-fixture-web-upload-key';
+  const server = createStudioServer({ store, accessKey, webBuilds }).listen(0, '127.0.0.1');
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const projectId = store.createProject({ title: 'Signal Switch', creator: 'GameBrain', media: 'game', description: 'Find the signal.' });
+  const base = '/studio/projects/' + projectId;
+  const login = await fetch(origin + '/studio/sign-in', { method: 'POST', headers: { Origin: origin },
+    body: new URLSearchParams({ key: accessKey }), redirect: 'manual' });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const send = (path, body, key = cookie, from = origin) => fetch(origin + path, {
+    ...(body && { method: 'POST', body }), headers: { Origin: from, Cookie: key }, redirect: 'manual'
+  });
+  const upload = (name, bytes, label) => {
+    const form = new FormData();
+    form.append('label', label);
+    form.append('build', new Blob([bytes]), name);
+    form.append('notes', 'Play and verify the switch.');
+    return form;
+  };
+  async function zip(entries, options) {
+    const archive = new ZipFile();
+    const bytes = buffer(archive.outputStream);
+    for (const [path, source] of entries) archive.addBuffer(Buffer.from(source), path, options);
+    archive.end();
+    return bytes;
+  }
+  const html = '<!doctype html><title>Signal Switch</title><button id="pulse">Pulse</button><output id="state">Ready</output>' +
+    '<script type="module" src="./assets/game.js"></script>';
+  const script = "document.querySelector('#pulse').onclick = () => { document.querySelector('#state').textContent = 'Signal found'; };";
+  const files = [['dist/index.html', html], ['dist/assets/game.js', script]];
+  const build = await zip(files);
+  const path = base + '/web-import';
+  assert.equal((await send(path, upload('dist.zip', build, 'Private ZIP'), '')).status, 401);
+  assert.equal((await send(path, upload('dist.zip', build, 'Private ZIP'), cookie, 'https://elsewhere.invalid')).status, 403);
+  assert.equal((await send(path, upload('dist.zip', Buffer.from('Incomplete archive'), 'Invalid'))).status, 400);
+  const duplicates = await zip([...files, ['dist/assets/Game.js', 'Different case']]);
+  assert.equal((await send(path, upload('case.zip', duplicates, 'Invalid'))).status, 400);
+  const noEntry = await zip([['dist/assets/game.js', script]]);
+  assert.equal((await send(path, upload('missing.zip', noEntry, 'Invalid'))).status, 400);
+  const corrupted = await zip(files, { compress: false });
+  const offset = corrupted.indexOf(script);
+  assert.ok(offset > 0);
+  corrupted[offset] ^= 1;
+  const crcFailure = await send(path, upload('corrupted.zip', corrupted, 'Invalid'));
+  assert.equal(crcFailure.status, 400);
+  assert.match(await crcFailure.text(), /failed its integrity check/u);
+  assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(store.projectDetails(projectId).revisions, []);
+
+  let page;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+    await page.goto(origin + base);
+    await page.getByText('Upload a browser build', { exact: true }).click();
+    const form = page.locator('form[action="' + path + '"]');
+    await form.getByLabel('Revision label').fill('Private ZIP');
+    await form.getByLabel('Revision notes').fill('Play and verify the switch.');
+    await form.getByLabel('Browser export').setInputFiles({ name: 'dist.zip', mimeType: 'application/zip', buffer: build });
+    await Promise.all([page.waitForURL(url => url.pathname === base && url.hash.startsWith('#revision-')),
+      form.getByRole('button', { name: 'Upload to review queue' }).click()]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  } else {
+    assert.equal((await send(path, upload('dist.zip', build, 'Private ZIP'))).status, 303);
+  }
+  const [revision] = store.projectDetails(projectId).revisions;
+  assert.equal(revision.label, 'Private ZIP');
+  const revisionPath = base + '/revisions/' + revision.id;
+  assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 409);
+  assert.deepEqual(store.catalog(), []);
+  assert.equal((await send(revisionPath + '/play', null, '')).headers.get('location'), '/studio/sign-in');
+  if (page) {
+    await page.goto(origin + revisionPath + '/play');
+    const game = page.frameLocator('iframe');
+    await game.getByRole('button', { name: 'Pulse' }).click();
+    await game.getByText('Signal found', { exact: true }).waitFor();
+  }
+  assert.equal((await send(path, upload('dist.zip', build, 'Private ZIP'))).status, 409);
+  assert.equal((await readdir(root)).length, 1);
+  const single = '<!doctype html><title>Single file build</title><p>Waiting for signal.</p>';
+  assert.equal((await send(path, upload('signal.html', single, 'HTML upload'))).status, 303);
+  assert.equal((await readdir(root)).length, 2);
+
+  const review = new URLSearchParams({ decision: 'accepted', reviewer: 'Owner', evidence: 'Played the checked export.' });
+  assert.equal((await send(revisionPath + '/review', review)).status, 303);
+  assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 303);
+  const release = store.catalog()[0].id;
+  assert.equal(await (await send('/play-assets/' + release + '/', null, '')).text(), html);
+  assert.equal(await (await send('/play-assets/' + release + '/assets/game.js', null, '')).text(), script);
 });
