@@ -58,8 +58,11 @@ test('preserves v1 release tables and adds mission evidence during migration', a
   legacy.exec(`
     CREATE TABLE project (id TEXT PRIMARY KEY, title TEXT, media TEXT, creator TEXT, description TEXT, created_at TEXT);
     INSERT INTO project VALUES ('legacy-project', 'Original title', 'film', 'Creator', 'Description', '2026-12-04');
-    CREATE TABLE revision (id TEXT PRIMARY KEY, project_id TEXT, label TEXT);
+    CREATE TABLE revision (id TEXT PRIMARY KEY, project_id TEXT, label TEXT, UNIQUE(project_id, id));
     INSERT INTO revision VALUES ('legacy-revision', 'legacy-project', 'First cut');
+    CREATE TABLE release (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision_id TEXT NOT NULL, created_at TEXT NOT NULL,
+      withdrawn_at TEXT, FOREIGN KEY (project_id, revision_id) REFERENCES revision(project_id, id), UNIQUE(project_id, id));
+    INSERT INTO release (id, project_id, revision_id, created_at) VALUES ('legacy-release', 'legacy-project', 'legacy-revision', '2026-12-04');
     PRAGMA user_version = 1;
   `);
   legacy.close();
@@ -75,7 +78,8 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     const revision = migrated.prepare('SELECT label, mission_id FROM revision WHERE id = ?').get('legacy-revision');
     assert.equal(revision.label, 'First cut');
     assert.equal(revision.mission_id, null);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 25);
+    assert.equal(migrated.prepare('SELECT revision_id FROM release WHERE id = ?').get('legacy-release').revision_id, 'legacy-revision');
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 26);
   } finally {
     migrated.close();
   }

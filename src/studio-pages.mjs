@@ -8,6 +8,7 @@ import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
+import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
@@ -23,10 +24,12 @@ const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": 
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
 const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
+const spotlightPath = id => `/spotlight/${encodeURIComponent(id)}`;
 const assetPath = id => `/studio/library/assets/${encodeURIComponent(id)}`;
 const creatorPath = creator => `/creators?name=${encodeURIComponent(creator)}`;
 const formatBytes = new Intl.NumberFormat('en');
 const formatPostTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const formatUtc = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
 const actionLabels = Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
@@ -70,7 +73,7 @@ function releaseRow(entry) {
     <a class="open" href="${releasePath(entry.id)}" aria-label="View ${e(entry.title)}">View release <span aria-hidden="true">↗</span></a></li>`;
 }
 
-export function catalogPage(entries, { filter = '', search = '', creator = '', sort = 'newest' } = {}) {
+export function catalogPage(entries, { filter = '', search = '', creator = '', sort = 'newest', featured } = {}) {
   const title = creator || 'Discover';
   const action = creator ? '/creators' : '/';
   function catalogLink(type, order) {
@@ -86,7 +89,10 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
   return layout(title, `
     <div class="hero"><h1>${e(title)}</h1>
       <p>${creator ? 'Published work' : 'Find games to play, films to watch, and new work from independent creators.'}</p>
+      ${creator ? '' : '<a class="quiet" href="/spotlight">Community Spotlight</a>'}
     </div>
+    ${featured ? `<section class="panel spotlight-feature" aria-label="Featured release">
+      <h2>Spotlight winner</h2>${featuredRelease(featured)}</section>` : ''}
     <section aria-label="Release catalog">
       <div class="catalog-tools"><nav class="tabs" aria-label="Release format">${links}</nav>
         <form class="search" action="${action}" role="search">
@@ -106,6 +112,105 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
         <div class="empty"><h2>${search ? 'No matching releases' : 'No releases here yet'}</h2>
         <p>${search ? 'Try a different search or format.' : 'Published games, films and other work appear here.'}</p></div>`}
     </section>`, 'discovery');
+}
+
+const roundStatuses = { scheduled: 'Upcoming', voting: 'Voting open', review: 'Awaiting certification', certified: 'Certified', cancelled: 'Cancelled' };
+const utcTime = value => `<time datetime="${e(value)}">${e(formatUtc.format(new Date(value)))} UTC</time>`;
+
+function featuredRelease(winner) {
+  return `<p><a href="${releasePath(winner.release_id)}">${e(winner.title)}</a> · ${e(winner.creator)} · ${e(winner.revision)}</p>
+    <p class="muted"><a href="${spotlightPath(winner.round_id)}">${e(winner.round_title)}</a> · ${formatBytes.format(winner.votes)} certified ${winner.votes === 1 ? 'vote' : 'votes'}</p>`;
+}
+
+function spotlightRounds(rounds, prefix) {
+  return rounds.length ? `<ul class="index">${rounds.map(item => `<li class="project-row"><div>
+    <h3><a href="${prefix}${spotlightPath(item.id)}">${e(item.title)}</a></h3>
+    <p class="muted">${e(roundStatuses[item.phase])} · ${utcTime(item.opens_at)} to ${utcTime(item.closes_at)}</p></div></li>`).join('')}</ul>`
+    : '<p class="muted">No rounds listed.</p>';
+}
+
+export function spotlightPage(rounds, archive) {
+  return layout('Community Spotlight', `<div class="hero"><a class="back" href="/">← Discover</a>
+    <h1>Community Spotlight</h1><p>Explore new work and vote for releases you want more people to see.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Spotlight rounds</h2>${spotlightRounds(rounds, '')}</section>
+    <section class="panel" id="winners"><h2>Past winners</h2>
+      ${archive.rows.length ? `<ul class="index">${archive.rows.map(item => `<li class="project-row"><div>${featuredRelease(item)}</div></li>`).join('')}</ul>`
+        : '<p class="muted">No winning releases on this page.</p>'}
+      <nav class="row" aria-label="Winners archive pages">
+        ${archive.number > 1 ? `<a class="quiet" href="/spotlight?archive=${archive.number - 1}#winners">Previous page</a>` : ''}
+        ${archive.hasNext ? `<a class="quiet" href="/spotlight?archive=${archive.number + 1}#winners">Next page</a>` : ''}
+      </nav></section></div>`, 'discovery');
+}
+
+export function spotlightRoundPage({ item, entries, winner }, viewer) {
+  const path = spotlightPath(item.id);
+  const notes = {
+    scheduled: 'Community accounts can vote when the round opens.',
+    voting: 'Each Community account can vote once per entry. Totals stay private until certification.',
+    review: 'Voting has closed. The result will appear after a Studio operator certifies it.',
+    certified: item.winner_id ? 'The certified release is currently unavailable.' : 'This round closed without a winner.'
+  };
+  return layout(item.title, `<div class="hero"><a class="back" href="/spotlight">← Spotlight</a>
+    <h1>${e(item.title)}</h1><p>${e(roundStatuses[item.phase])} · ${utcTime(item.opens_at)} to ${utcTime(item.closes_at)}</p>
+    <p>Eligible revisions were first published from ${utcTime(item.eligible_from)} before voting opened.</p></div>
+    ${winner ? `<section class="panel spotlight-feature"><h2>Certified winner</h2>${featuredRelease(winner)}</section>` : `<p class="notice">${e(notes[item.phase])}</p>`}
+    ${!viewer && item.phase === 'voting' ? `<p><a class="quiet" href="/community?${e(new URLSearchParams({ returnTo: path }))}">Sign in to vote in Spotlight</a></p>` : ''}
+    <section class="panel"><h2>Round entries</h2>
+      ${entries.length ? `<ul class="index">${entries.map(entry => `<li class="project-row" id="entry-${e(entry.id)}"><div>
+        <h3><a href="${releasePath(entry.release_id)}">${e(entry.title)}</a></h3>
+        <p class="muted">${e(entry.creator)} · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p></div>
+        ${viewer && item.phase === 'voting' ? `<form method="post" action="${path}/vote/${e(entry.id)}">
+          <input type="hidden" name="intent" value="${entry.selected ? 'remove' : 'add'}">
+          <button class="quiet">${entry.selected ? 'Remove Spotlight vote' : 'Vote in Spotlight'}</button></form>` : ''}</li>`).join('')}</ul>`
+        : '<p class="muted">No public entries are available for this round.</p>'}</section>`, 'discovery');
+}
+
+export function studioSpotlightPage(rounds, selected) {
+  const base = '/studio/spotlight';
+  if (!selected) return layout('Studio Spotlight', `<div class="hero"><a class="back" href="/studio">← Studio</a>
+    <h1>Studio Spotlight</h1><a class="quiet" href="/spotlight">View public Spotlight</a></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Rounds</h2>${spotlightRounds(rounds, '/studio')}</section>
+      <section class="panel"><h2>Schedule a round</h2><form method="post" action="${base}">${input('title', 'Round title', 120)}
+        <label>First eligible publication (UTC)<input type="datetime-local" name="eligibleFrom" required></label>
+        <label>Voting opens (UTC)<input type="datetime-local" name="opensAt" required></label>
+        <label>Voting closes (UTC)<input type="datetime-local" name="closesAt" required></label>
+        <button class="action">Schedule Spotlight</button></form></section></div>`, 'studio');
+
+  const { item, entries, eligible, result } = selected;
+  const path = `${base}/${e(item.id)}`;
+  const highest = entries.reduce((total, entry) => entry.eligible ? Math.max(total, entry.votes) : total, 0);
+  const candidates = highest ? entries.filter(entry => entry.eligible && entry.votes === highest) : [];
+  const showTally = item.phase === 'review' || item.phase === 'certified';
+  return layout('Studio Spotlight', `<div class="hero"><a class="back" href="${base}">← Studio Spotlight</a>
+    <h1>${e(item.title)}</h1><p>${e(roundStatuses[item.phase])} · ${utcTime(item.opens_at)} to ${utcTime(item.closes_at)}</p>
+    <p>Eligible revisions were first published from ${utcTime(item.eligible_from)} before voting opened.</p>
+    ${item.phase === 'cancelled' ? '' : `<a class="quiet" href="${spotlightPath(item.id)}">View public round</a>`}
+    ${item.phase === 'scheduled' ? `<form action="${path}/cancel" method="post"><button class="quiet">Cancel scheduled round</button></form>` : ''}</div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Round entries</h2>
+      ${entries.length ? `<ul class="index">${entries.map(entry => `<li class="project-row"><div>
+        <h3><a href="${projectPath(entry.project_id)}#revision-${e(entry.revision_id)}">${e(entry.title)} · ${e(entry.revision)}</a></h3>
+        <p class="muted">${entry.withdrawn_at ? 'Entry withdrawn' : entry.eligible ? 'Eligible' : 'Public release unavailable'}
+        ${showTally ? ` · ${formatBytes.format(entry.votes)} ${entry.votes === 1 ? 'vote' : 'votes'}` : ''}</p>
+        <p class="muted">Creator consent recorded ${utcTime(entry.consent_at)}</p></div>
+        ${entry.withdrawn_at ? '' : `<form method="post" action="${path}/withdraw">
+          <input type="hidden" name="entryId" value="${e(entry.id)}"><button class="quiet">Withdraw Spotlight entry</button></form>`}</li>`).join('')}</ul>`
+        : '<p class="muted">No releases entered yet.</p>'}</section>
+    <section class="panel"><h2>${item.phase === 'scheduled' ? 'Enter an eligible release' : 'Certification'}</h2>
+      ${item.phase === 'scheduled' ? (eligible.length ? `<form action="${path}/enter" method="post">
+        <label>Current release<select name="releaseId" required><option value="">Choose a release</option>
+          ${options(Object.fromEntries(eligible.map(release => [release.id, `${release.title} · ${release.label}`])))}</select></label>
+        <label class="spotlight-consent"><input type="checkbox" name="consent" value="yes" required> The creator approves this revision for public featuring.</label>
+        <button class="action">Enter Spotlight</button></form>` : '<p class="muted">No unentered releases meet the eligibility window.</p>') : ''}
+      ${item.phase === 'voting' ? '<p class="muted">Totals will be available for review after voting closes.</p>' : ''}
+      ${item.phase === 'review' ? `<form method="post" action="${path}/certify">
+        <label>Round outcome<select name="entryId" required><option value="">Choose an outcome</option>
+          ${options(Object.fromEntries(candidates.map(entry => [entry.id, `${entry.title} · ${entry.revision}`])))}
+          <option value="none">Close without a winner</option></select></label>
+        ${area('note', 'Certification note', spotlightNoteLimit)}<button class="action">Certify result</button></form>` : ''}
+      ${item.phase === 'cancelled' ? '<p class="muted">This round closed before voting opened.</p>' : ''}
+      ${result ? `<p>${result.entry_id ? `${e(entries.find(entry => entry.id === result.entry_id).title)} · ${formatBytes.format(result.votes)} certified ${result.votes === 1 ? 'vote' : 'votes'}` : 'Closed without a winner'}</p>
+        <p class="muted">${utcTime(result.certified_at)}</p><p class="prose">${e(result.note)}</p>` : ''}
+      </section></div>`, 'studio');
 }
 
 export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported }) {
@@ -192,6 +297,7 @@ export function studioHome(projects, groups) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
       <div class="row"><a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
+      <a class="quiet" href="/studio/spotlight">Spotlight</a>
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
