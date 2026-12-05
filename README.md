@@ -122,9 +122,13 @@ Browser games can opt into on-demand capture. The private player sends a `gamebr
 
 Use **Refresh progress** to see deliveries and any pending agent requests. Answer those requests in OpenBot. **Pause dispatch** holds new assignments and keeps already-sent deliveries visible. Saving a different scope requires a new mission for remaining work. If a delivery receipt cannot be confirmed, inspect OpenBot before using the option to close it. When all tasks have reports, select the completed mission on the revision form. Review and Publish then follow the same explicit creator workflow.
 
+### Connect a phone or laptop
+
 The local service listens on loopback. Its access key grants access to one operator. Give each browser an optional device name when you sign in. **Signed-in devices** in Studio shows the active sessions and lets you sign out an individual browser. Sessions expire after 12 hours or when Studio restarts. Rotate the access key and restart Studio if the key is shared or lost.
 
 For an existing private HTTPS relay, set `GAMEBRAIN_PRIVATE_ORIGIN` to the relay's exact HTTPS origin, such as `https://studio.example.com`. Configure the relay to pass that host and the browser's `Origin` header to `http://127.0.0.1:4390`, and restrict its audience to authorized devices. Studio sets a Secure cookie for this address and continues to serve the local loopback address. The relay handles TLS and network access. Leave the origin unset for local use only.
+
+After configuring the relay, run `npm run check:omarchy -- --private-origin https://studio.example.com` with your actual origin. The check verifies the TLS certificate, confirms that Studio redirects anonymous visits to sign-in, and verifies that Studio rejects cross-origin forms and requires sign-in for writes. It uses anonymous requests without credentials. Then open that same HTTPS address on your phone or laptop and sign in with a distinct device name. [Native host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)
 
 ### Run builds on another machine
 
