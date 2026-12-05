@@ -313,6 +313,12 @@ Studio offers a private ZIP for a selected managed Godot desktop revision throug
 
 The Windows fixture test verified private access, rejection of a changed package, matching private and public downloads, and public withdrawal. On Ubuntu under WSL, Godot 4.7.2 exported the repaired *Weather Signal* build. Its private ZIP extracted with the original manifest and matching artifact hashes. The downloaded player booted and reported four pulses. The accepted Discover download matched the private ZIP byte for byte, and the same revision supplied the SteamPipe preview. Native Windows export through this new download path, a physical second device and native Omarchy remain open. [Download and release verification](../test/desktop-startup.test.mjs) · [Native Godot verification](../test/godot-desktop-repair.test.mjs)
 
+### Desktop downloads on one listing
+
+One release can offer its primary action alongside accepted Windows, Linux or macOS packages selected for hosting. Studio verifies each selected package before publishing the set. The listing allows one package per recorded platform and architecture. Each download has a revision page for feedback and moderation, and the public release export includes the package links. A new set gets a new release link. Earlier published sets preserve their exact revisions and links until withdrawal or a moderation hold.
+
+A phone-width Windows Chrome test published a browser release with verified Windows and Linux fixture archives. Both appeared under one Discover listing and were searchable by platform. A download click counted on the main release. Each package’s audience feedback became a Workbench finding on its own revision. The test exercised changed packages, duplicate targets, stale publication forms, revision holds, updates and withdrawal. Physical second-device play and native Omarchy acceptance remain open. [Multi-platform publishing verification](../test/release-downloads.test.mjs)
+
 ### Packaged desktop startup checks
 
 An approved startup mission verifies the saved revision’s package and launches a temporary copy on the matching desktop host. A passing check requires the expected startup log line and a clean exit. The private revision records the package fingerprint, launcher, outcome and short log excerpt for review.
