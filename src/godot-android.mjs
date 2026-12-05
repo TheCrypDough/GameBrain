@@ -49,7 +49,7 @@ async function checkEmulator(adb) {
   return { api, abi };
 }
 
-async function checkAndroidBoot(adb, apk, application, device, marker) {
+async function checkAndroidBoot(adb, apk, application, device, marker, expectedLog, inspectBoot) {
   if (!application.abis.includes(device.abi)) throw new Error(`This APK does not include the emulator ABI ${device.abi}.`);
   const existing = await adb('shell', 'pm', 'list', 'packages', application.id);
   if (existing.split(/\r?\n/u).includes(`package:${application.id}`)) {
@@ -64,20 +64,36 @@ async function checkAndroidBoot(adb, apk, application, device, marker) {
     if (owner !== application.id || !activityName.test(activity ?? '')) throw new Error('Android did not resolve a launcher activity for this APK.');
     const launched = await adb('shell', 'am', 'start', '-W', '-n', `${owner}/${activity}`);
     if (!/^Status: ok\r?$/mu.test(launched)) throw new Error('Android did not start the exported launcher activity.');
-    const pid = await adb('shell', 'pidof', '-s', application.id);
-    if (!/^[1-9][0-9]{0,9}$/u.test(pid)) throw new Error('The exported Android app exited before its startup check.');
-    let started = false;
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      const log = await adb('logcat', '-d', '--pid', pid, '-v', 'raw', 'godot:V', 'AndroidRuntime:E', '*:S');
-      if (godotError.test(log) || /FATAL EXCEPTION/u.test(log)) throw new Error('The exported app reported an error on the emulator.');
-      if (log.split(/\r?\n/u).includes(marker)) {
-        if (started && await adb('shell', 'pidof', '-s', application.id) === pid) {
-          return { activity, boot: { ...device, target: 'android-emulator', marker, passed: true } };
-        }
-        started = true;
-      }
-      await setTimeout(500);
+    const processId = () => adb('shell', 'pidof', '-s', application.id).catch(error => {
+      if (error.code === 1 && !error.killed && !error.stderr?.trim()) return '';
+      throw error;
+    });
+    const pid = await processId();
+    const identity = { ...device, applicationId: application.id, certificateSha256: application.certificateSha256 };
+    if (!/^[1-9][0-9]{0,9}$/u.test(pid)) {
+      inspectBoot?.({ text: launched, ready: false, errors: true, device: identity });
+      throw new Error('The exported Android app exited before its startup check.');
     }
+    let started = false;
+    let log = '', ready = false;
+    const startupProbes = expectedLog ? 60 : 12;
+    for (let attempt = 0; attempt < startupProbes || started; attempt += 1) {
+      log = await adb('logcat', '-d', '--pid', pid, '-v', 'raw', 'godot:V', 'AndroidRuntime:E', 'libc:F', '*:S');
+      const lines = log.split(/\r?\n/u);
+      ready = lines.includes(marker);
+      if (godotError.test(log) || /FATAL EXCEPTION|^Fatal signal [0-9]+ /mu.test(log) || await processId() !== pid) {
+        inspectBoot?.({ text: log, ready, errors: true, device: identity });
+        throw new Error('The exported app reported an error on the emulator.');
+      }
+      const matches = ready && (!expectedLog || lines.includes(expectedLog));
+      if (started && matches) {
+        inspectBoot?.({ text: log, ready, errors: false, device: identity });
+        return { activity, boot: { ...device, target: 'android-emulator', marker, passed: true } };
+      }
+      started = matches;
+      if (attempt + 1 < startupProbes || started) await setTimeout(500);
+    }
+    inspectBoot?.({ text: log, ready, errors: false, device: identity });
     throw new Error('The installed app did not log the expected startup marker on the emulator.');
   } finally {
     if (await adb('uninstall', application.id) !== 'Success') throw new Error('The test emulator did not confirm removal of the fixture APK.');
@@ -85,10 +101,13 @@ async function checkAndroidBoot(adb, apk, application, device, marker) {
 }
 
 export async function buildGodotAndroid({ directory, entry, outputDirectory, readyMarker, preset = 'Android',
-  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools() }) {
+  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice }) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
   const adb = async (...args) => (await run(tools.adb, ['-s', tools.serial, ...args], { ...options, timeout: 60_000 })).stdout.trim();
   const device = await checkEmulator(adb);
+  if (expectedDevice && (expectedDevice.serial !== tools.serial || expectedDevice.api !== device.api || expectedDevice.abi !== device.abi)) {
+    throw new Error('This Android repair needs the original emulator, Android API and ABI.');
+  }
   const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
   const smoke = await runGodotSmoke({ directory: project, entry, executable });
   const apk = join(output, 'game.apk');
@@ -101,7 +120,11 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
     throw new Error(exportError);
   }
   const application = await inspectAndroidApk(apk, tools);
-  const { boot, activity } = await checkAndroidBoot(adb, apk, application, device, readyMarker);
+  if (expectedDevice && (expectedDevice.applicationId !== application.id ||
+    expectedDevice.certificateSha256 !== application.certificateSha256)) {
+    throw new Error('The Android repair package or debug signing certificate changed.');
+  }
+  const { boot, activity } = await checkAndroidBoot(adb, apk, application, device, readyMarker, expectedLog, inspectBoot);
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform: 'android', architecture: device.abi, preset,
     smoke: { resource: smoke.resource, passed: true }, boot, application: { ...application, activity },

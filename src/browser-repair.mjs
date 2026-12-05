@@ -8,6 +8,7 @@ import { StudioError } from './studio-fields.mjs';
 export const repairAttempts = { 1: '1 attempt', 2: '2 attempts', 3: '3 attempts' };
 export const repairMinutes = { 5: '5 minutes', 15: '15 minutes', 30: '30 minutes' };
 export const repairTimeout = 'The repair time limit was reached.';
+export const isPackageRepair = repair => repair?.kind === 'desktop' || repair?.kind === 'android';
 
 const repairBuilders = {
   vite: { id: browserBuildSpecialist.id, label: 'Vite' },
