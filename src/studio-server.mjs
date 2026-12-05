@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
+import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
 import { assetKinds, createLibraryFiles } from './library-files.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -16,7 +17,7 @@ import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, catalogPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { assetPage, catalogPage, contentPage, cutPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
@@ -30,6 +31,8 @@ const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play))
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/preview$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
@@ -127,9 +130,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const path = url.pathname;
       const { method } = request;
       const preview = path.match(previewRoute);
+      const renderPreview = path.match(renderPreviewRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
-      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (preview?.[3] || assetMedia))) {
+      const privateMedia = preview?.[3] || assetMedia || renderPreview;
+      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && privateMedia)) {
         throw new StudioError('Method not allowed.', 405);
       }
       if (method === 'POST' && request.headers.origin !== origin) throw new StudioError('Submit this form from GameBrain.', 403);
@@ -207,7 +212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (path === '/studio' || path.startsWith('/studio/')) {
         const session = sessions.find(origin, request.headers.cookie);
         if (!session) {
-          if (method === 'GET' && !preview?.[3] && !assetMedia) return redirect(response, '/studio/sign-in');
+          if (method === 'GET' && !privateMedia) return redirect(response, '/studio/sign-in');
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
@@ -289,6 +294,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (mediaRequest) return await reviewMedia.serve(request, response, media);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
           return page(response, previewPage(store.project(projectId), revisionId, label, media));
+        }
+        if (renderPreview && reviewMedia && (method === 'GET' || method === 'HEAD')) {
+          const [, projectId, renderId] = renderPreview;
+          back = `/studio/projects/${projectId}/content`;
+          return await reviewMedia.serve(request, response, store.content.render(projectId, renderId).preview);
+        }
+        const contentTarget = path.match(contentRoute);
+        if (contentTarget) {
+          const [, projectId, resource, cutId, operation, clipId, action] = contentTarget;
+          const projectPath = `/studio/projects/${projectId}`;
+          back = `${projectPath}/content`;
+          const content = store.content;
+          if (method === 'GET' && !resource) return page(response, contentPage(store.project(projectId), content.list(projectId)));
+          if (method === 'POST' && resource && !cutId) {
+            const id = content.create(projectId, await formData(request));
+            return redirect(response, `${back}/cuts/${id}`);
+          }
+          if (cutId) back += `/cuts/${cutId}`;
+          if (method === 'GET' && cutId && !operation) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            return page(response, cutPage(store.project(projectId), content.details(projectId, cutId), content.renders(projectId, cutId)));
+          }
+          if (method === 'POST' && operation === 'render' && !clipId) {
+            const recipe = content.recipe(projectId, cutId);
+            runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
+            const missionId = store.missions.draftRender(projectId, recipe);
+            return redirect(response, `${projectPath}/missions/${missionId}`);
+          }
+          if (method === 'POST' && operation === 'clips') {
+            if (!clipId) content.addClip(projectId, cutId, await formData(request));
+            else if (action === 'trim') content.trimClip(projectId, cutId, clipId, await formData(request));
+            else if (action === 'remove') content.removeClip(projectId, cutId, clipId);
+            else content.moveClip(projectId, cutId, clipId, action);
+            return redirect(response, back);
+          }
         }
         if (method === 'POST' && path === '/studio/projects') {
           const id = store.createProject(await formData(request));
@@ -392,7 +432,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
-              libraryAssets: store.library.projectAssets(projectId)
+              libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -426,8 +466,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 await verifyEditorReport(editorTest.output_directory, editorTest.evidence);
                 fields.missionId ||= editorTest.mission_id;
               }
+              const filmRender = fields.filmRenderId ? store.content.render(projectId, fields.filmRenderId) : null;
+              if (filmRender) {
+                if (!reviewMedia || fields.previewFile?.trim()) throw new StudioError('Select one private video preview.');
+                await reviewMedia.verify(filmRender.preview);
+                fields.missionId ||= filmRender.mission_id;
+              }
               const attachRevision = build => {
                 const save = media => store.addRevision(projectId, fields, evidence, media, build, editorTest);
+                if (filmRender) return save(filmRender.preview);
                 if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
@@ -474,12 +521,15 @@ async function start() {
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
   const unreal = process.env.GAMEBRAIN_UNREAL_EDITOR ? createEditorTestRunner({ engine: 'unreal', jobs: store.unrealJobs,
     executable: process.env.GAMEBRAIN_UNREAL_EDITOR, outputRoot }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal });
-  const worker = createMissionWorker({ missions: store.missions, runner });
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
+  const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
+    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
+  }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal, ffmpeg });
+  const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));

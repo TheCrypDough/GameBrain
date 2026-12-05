@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+const execute = promisify(execFile);
+const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
+const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
+const ffmpeg = (args, options) => execute(executable, ['-nostdin', '-v', 'error', ...args], { timeout: 15000, ...options });
+
+test('renders the approved Library timeline through real FFmpeg and attaches immutable private review evidence', async t => {
+  const encoders = await Promise.all([execute(executable, ['-encoders']), execute(probe, ['-version'])])
+    .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+  if (!encoders || !/\blibx264\b/u.test(encoders[0].stdout) || !/\blibvpx-vp9\b/u.test(encoders[0].stdout)) {
+    if (process.env.GAMEBRAIN_TEST_FFMPEG === '1') assert.fail('The FFmpeg integration test requires ffprobe, libx264 and libvpx-vp9.');
+    return t.skip('FFmpeg integration needs ffprobe, libx264 and libvpx-vp9.');
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-content-'));
+  const sourceDirectory = join(root, 'library-in');
+  const scratchRoot = join(root, 'render-work');
+  const storageDirectory = join(root, 'review-media');
+  const accessKey = 'local-film-editor-fixture';
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
+  const reviewMedia = createReviewMedia({ storageDirectory });
+  const workerRunner = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: workerRunner });
+  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles });
+  let at = Date.now();
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(sourceDirectory);
+  await Promise.all([
+    ffmpeg(['-f', 'lavfi', '-i', 'color=red:s=320x240:r=24:d=1.5', '-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=1.5',
+      '-c:v', 'libx264', '-threads', '1', '-c:a', 'aac', join(sourceDirectory, 'red.mp4')]),
+    ffmpeg(['-f', 'lavfi', '-i', 'color=blue:s=240x320:r=25:d=1.5', '-an',
+      '-c:v', 'libvpx-vp9', '-threads', '1', join(sourceDirectory, 'blue.webm')])
+  ]);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
+  function send(path, { fields, authenticated = true, method = fields ? 'POST' : 'GET', range } = {}) {
+    return fetch(origin + path, { method, redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: authenticated ? cookie : '', ...(range ? { Range: range } : {}) } });
+  }
+  async function post(path, fields) {
+    const response = await send(path, { fields });
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+
+  const login = await send('/studio/sign-in', { fields: { key: accessKey } });
+  cookie = login.headers.get('set-cookie').split(';')[0];
+  const fields = { title: 'Launch trailer', media: 'game', creator: 'Fixture', description: 'Two clips with different formats.' };
+  const project = store.createProject(fields);
+  const other = store.createProject(fields);
+  const base = `/studio/projects/${project}`;
+  assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-local-ffmpeg/u);
+
+  const cut = await post(`${base}/content/cuts`, { title: 'Festival preview', format: 'portrait' });
+  const cutId = cut.split('/').at(-1);
+  async function importAsset(title, file) {
+    const location = await post('/studio/library/assets', { title, file, label: 'Camera original' });
+    const [asset, versionId] = location.split('#version-');
+    return { versionId, path: `${asset}/versions/${versionId}` };
+  }
+  const red = await importAsset('Red scene', 'red.mp4');
+  const blue = await importAsset('Blue scene', 'blue.webm');
+  assert.equal((await send(`${cut}/clips`, { fields: { versionId: red.versionId, start: '0.2', end: '1' } })).status, 409);
+  await post(`${red.path}/pin`, { projectId: project });
+  await post(`${blue.path}/pin`, { projectId: project });
+  await post(`${cut}/clips`, { versionId: blue.versionId, start: '0.2', end: '1' });
+  await post(`${cut}/clips`, { versionId: red.versionId, start: '0.2', end: '1.1' });
+  const [first, second] = store.content.details(project, cutId).clips;
+  await post(`${cut}/clips/${second.id}/up`, {});
+  assert.equal((await send(`${cut}/render`, { fields: {} })).status, 409);
+  store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
+  const missionPath = await post(`${cut}/render`, {});
+  const missionId = missionPath.split('/').at(-1);
+  const details = store.missions.details(project, missionId);
+  assert.match(await (await send(missionPath)).text(), /Render recipe[\s\S]*Red scene[\s\S]*Blue scene/u);
+  await post(`${cut}/clips/${first.id}/up`, {});
+  await post(`${cut}/clips/${second.id}/trim`, { start: '0.4', end: '1.4' });
+  assert.equal(await worker.tick(), false);
+  await post(`${missionPath}/authorize`, { mode: 'mission', reviewed: details.reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  assert.equal(store.missions.details(project, missionId).complete, true,
+    JSON.stringify(store.missions.details(project, missionId).tasks.map(task => [task.run_state, task.answer])));
+  const [render] = store.content.renders(project, cutId);
+  assert.deepEqual([render.width, render.height, render.clipCount], [720, 1280, 2]);
+  assert.ok(Math.abs(render.durationSeconds - 1.7) < 0.15);
+  assert.deepEqual(await readdir(scratchRoot), []);
+  const renderedFile = join(storageDirectory, render.preview.id);
+  for (const [time, channel] of [['0.3', 0], ['1.2', 2]]) {
+    const { stdout: pixel } = await ffmpeg(['-ss', time, '-i', renderedFile, '-vf', 'crop=2:2,format=rgb24',
+      '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+    assert.ok(pixel[channel] > 200, `Expected approved clip color at ${time} seconds.`);
+  }
+  const previewPath = `${base}/content/renders/${render.id}/preview`;
+  assert.match(await (await send(cut)).text(), /Latest verified render/u);
+  assert.equal((await send(previewPath, { authenticated: false })).status, 401);
+  assert.equal((await send(previewPath, { method: 'HEAD' })).headers.get('content-length'), String(render.preview.size));
+  const range = await send(previewPath, { range: 'bytes=0-11' });
+  assert.equal(range.status, 206);
+  assert.equal(Buffer.from(await range.arrayBuffer()).toString('ascii', 4, 8), 'ftyp');
+
+  const revision = { label: 'First review', destination: 'watch', notes: 'Review the festival cut.', filmRenderId: render.id };
+  assert.equal((await send(`/studio/projects/${other}/revisions`, { fields: revision })).status, 404);
+  const bytes = await readFile(renderedFile);
+  await writeFile(renderedFile, Buffer.alloc(bytes.length));
+  assert.equal((await send(`${base}/revisions`, { fields: revision })).status, 409);
+  await writeFile(renderedFile, bytes);
+  await post(`${base}/revisions`, revision);
+  const [saved] = store.projectDetails(project).revisions;
+  assert.equal(saved.mission_id, missionId);
+  assert.deepEqual(Buffer.from(await (await send(`${base}/revisions/${saved.id}/preview/media`)).arrayBuffer()), bytes);
+  assert.deepEqual(await readdir(storageDirectory), [render.preview.id]);
+  assert.equal((await send(`${base}/revisions`, { fields: { ...revision, label: 'Duplicate preview' } })).status, 409);
+  assert.equal((await send(`${base}/revisions/${saved.id}/publish`, { fields: {} })).status, 409);
+
+  await post(`${cut}/clips/${first.id}/trim`, { start: '0.2', end: '2' });
+  const invalidPath = await post(`${cut}/render`, {});
+  const invalidId = invalidPath.split('/').at(-1);
+  await post(`${invalidPath}/authorize`, { mode: 'mission', reviewed: store.missions.details(project, invalidId).reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  const [failed] = store.missions.details(project, invalidId).tasks;
+  assert.equal(failed.run_state, 'failed');
+  assert.match(failed.answer, /ends before the selected/u);
+  assert.equal(store.content.renders(project, cutId).length, 1);
+  assert.deepEqual(await readdir(scratchRoot), []);
+});

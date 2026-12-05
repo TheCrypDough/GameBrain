@@ -1,0 +1,158 @@
+import { randomUUID } from 'node:crypto';
+import { choice, required, StudioError } from './studio-fields.mjs';
+
+export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
+const maxClips = 32;
+const maxDuration = 20 * 60 * 1000;
+const maxSourceBytes = 512 * 1024 * 1024;
+
+export const contentSchema = `
+  CREATE TABLE content_cut (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    title TEXT NOT NULL,
+    format TEXT NOT NULL CHECK(format IN ('landscape', 'portrait')),
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE content_clip (
+    id TEXT PRIMARY KEY,
+    cut_id TEXT NOT NULL REFERENCES content_cut(id),
+    version_id TEXT NOT NULL REFERENCES library_version(id),
+    position INTEGER NOT NULL,
+    start_ms INTEGER NOT NULL CHECK(start_ms >= 0),
+    end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),
+    UNIQUE(cut_id, position)
+  ) STRICT;
+  PRAGMA user_version = 13;
+`;
+
+const now = () => new Date().toISOString();
+
+function milliseconds(value) {
+  const seconds = typeof value === 'string' ? value.trim() : '';
+  if (!/^\d{1,4}(?:\.\d{1,3})?$/u.test(seconds) || Number(seconds) > 3600) throw new StudioError('Enter clip times in seconds, up to 3600.');
+  return Math.round(Number(seconds) * 1000);
+}
+
+function clipTimes(input) {
+  const start = milliseconds(input.start);
+  const end = milliseconds(input.end);
+  if (end - start < 100) throw new StudioError('Choose an end time at least 0.1 seconds after the start.');
+  return [start, end];
+}
+
+const completedRender = `
+  SELECT j.id, j.created_at, j.result, m.id AS mission_id, p.revision_id
+  FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+  JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+  LEFT JOIN revision_preview p ON p.id = json_extract(j.result, '$.preview.id')
+  WHERE m.project_id = ? AND j.provider = 'ffmpeg' AND j.action = 'render' AND j.status = 'completed'
+    AND json_extract(j.result, '$.preview') IS NOT NULL
+`;
+
+function renderRecord({ result, ...row }) {
+  return { ...row, ...JSON.parse(result) };
+}
+
+export function createContentStore(db, write, project) {
+  function cut(projectId, id) {
+    const row = db.prepare('SELECT * FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, id);
+    if (!row) throw new StudioError('Cut not found in this project.', 404);
+    return row;
+  }
+
+  function clips(id) {
+    return db.prepare(`
+      SELECT c.id, c.position, c.start_ms, c.end_ms, v.id AS version_id, v.filename, v.size, v.sha256, v.label, a.title,
+        v.asset_id
+      FROM content_clip c JOIN library_version v ON v.id = c.version_id JOIN library_asset a ON a.id = v.asset_id
+      WHERE c.cut_id = ? ORDER BY c.position
+    `).all(id);
+  }
+
+  return {
+    list(projectId) {
+      project(projectId);
+      return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
+    },
+    create(projectId, input) {
+      project(projectId);
+      const id = randomUUID();
+      db.prepare('INSERT INTO content_cut VALUES (?, ?, ?, ?, ?)').run(id, projectId,
+        required(input.title, 'Cut title', 100), choice(input.format, cutFormats, 'cut format'), now());
+      return id;
+    },
+    details(projectId, id) {
+      const selected = cut(projectId, id);
+      const sources = db.prepare(`
+        SELECT v.id, a.title, v.label FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+        JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
+        ORDER BY a.title, v.created_at DESC
+      `).all(projectId);
+      return { cut: selected, clips: clips(id), sources };
+    },
+    addClip(projectId, id, input) {
+      const [start, end] = clipTimes(input);
+      return write(() => {
+        cut(projectId, id);
+        const pinned = db.prepare(`
+          SELECT v.id FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+          WHERE p.project_id = ? AND v.id = ? AND v.preview IN ('video/mp4', 'video/webm')
+        `).get(projectId, input.versionId ?? '');
+        if (!pinned) throw new StudioError('Pin an MP4 or WebM version to this project first.', 409);
+        const { total, position } = db.prepare(`SELECT count(*) AS total, COALESCE(max(position),0) AS position
+          FROM content_clip WHERE cut_id = ?`).get(id);
+        if (total >= maxClips) throw new StudioError(`A cut can hold up to ${maxClips} clips.`);
+        db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, pinned.id, position + 1, start, end);
+      });
+    },
+    trimClip(projectId, id, clipId, input) {
+      cut(projectId, id);
+      const result = db.prepare('UPDATE content_clip SET start_ms = ?, end_ms = ? WHERE cut_id = ? AND id = ?')
+        .run(...clipTimes(input), id, clipId);
+      if (!result.changes) throw new StudioError('Clip not found in this cut.', 404);
+    },
+    moveClip(projectId, id, clipId, direction) {
+      return write(() => {
+        cut(projectId, id);
+        const ordered = clips(id);
+        const index = ordered.findIndex(clip => clip.id === clipId);
+        if (index < 0) throw new StudioError('Clip not found in this cut.', 404);
+        const clip = ordered[index];
+        const other = ordered[index + (direction === 'up' ? -1 : 1)];
+        if (!other) return;
+        const update = db.prepare('UPDATE content_clip SET position = ? WHERE id = ? AND cut_id = ?');
+        update.run(0, clip.id, id);
+        update.run(clip.position, other.id, id);
+        update.run(other.position, clip.id, id);
+      });
+    },
+    removeClip(projectId, id, clipId) {
+      cut(projectId, id);
+      if (!db.prepare('DELETE FROM content_clip WHERE cut_id = ? AND id = ?').run(id, clipId).changes) {
+        throw new StudioError('Clip not found in this cut.', 404);
+      }
+    },
+    recipe(projectId, id) {
+      const selected = cut(projectId, id);
+      const shots = clips(id);
+      if (!shots.length) throw new StudioError('Add a clip before drafting a render.', 409);
+      if (shots.reduce((sum, shot) => sum + shot.end_ms - shot.start_ms, 0) > maxDuration) {
+        throw new StudioError('Keep a local cut to 20 minutes or less.');
+      }
+      const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
+      if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
+      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots };
+    },
+    renders(projectId, cutId) {
+      if (cutId) return db.prepare(`${completedRender} AND json_extract(j.input, '$.cutId') = ?
+        ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
+      return db.prepare(`${completedRender} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
+    },
+    render(projectId, jobId) {
+      const row = db.prepare(`${completedRender} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('Finished render not found in this project.', 404);
+      return renderRecord(row);
+    }
+  };
+}
