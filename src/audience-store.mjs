@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { activeHold } from './moderation-store.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const audienceSchema = `
@@ -66,6 +67,7 @@ export function createAudienceStore(db, write, project, release) {
     projectReport(projectId) {
       const ownerProject = project(projectId);
       const releases = db.prepare(`SELECT r.id, r.withdrawn_at, v.label,
+          ${activeHold('v.id')} IS NOT NULL AS held,
           r.id = l.release_id AS current, (SELECT count(*) FROM feedback f WHERE f.release_id = r.id) AS notes,
           a.visits, a.opens
         FROM release r JOIN revision v ON v.id = r.revision_id

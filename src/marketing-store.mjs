@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { activeHold } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const marketingChannels = Object.freeze({ social: 'Social post', store: 'Store copy', press: 'Press and creator outreach', newsletter: 'Newsletter' });
@@ -120,6 +121,7 @@ export function createMarketingStore(db, write, project, revision) {
               EXISTS (SELECT 1 ${kitMedia} AND m.revision_id = r.revision_id) AS hasMedia
             FROM release r JOIN listing l ON l.project_id = r.project_id
             JOIN revision v ON v.id = r.revision_id WHERE r.project_id = ? AND r.withdrawn_at IS NULL
+              AND ${activeHold('v.id')} IS NULL
           ) WHERE hasCopy OR hasMedia ORDER BY created_at DESC, position DESC
         `).all(projectId)
       };
