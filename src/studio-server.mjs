@@ -49,6 +49,7 @@ import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
+import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { flowMediaPage, higgsfieldShotsPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -145,7 +146,8 @@ function releaseDestination(entry, origin) {
 function releaseDelivery(release, origin) {
   const watch = `${origin}/releases/${release.id}/watch`;
   return { destination: { type: release.destination, url: releaseDestination(release, origin),
-      ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }) },
+      ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
+      ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
     ...(release.hasHostedVideo && release.caption_language &&
       { captions: { url: `${watch}/captions`, format: 'WebVTT', language: release.caption_language } }) };
@@ -205,7 +207,7 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, steamInstall, flow }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1341,7 +1343,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canImportAndroidBundle: androidBundles?.canImport,
-              canCheckApple: Boolean(appleDistribution),
+              canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               portableResults: store.portableEngines.list(projectId),
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
@@ -1369,6 +1371,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!revisionId) {
               const fields = await formData(request);
               const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim());
+              const wantsPlayCheck = fields.verifyGooglePlay === 'yes';
+              if (wantsPlayCheck && !wantsAndroidBundle) {
+                throw new StudioError('Attach a signed Android App Bundle to check Google Play production.');
+              }
+              if (wantsPlayCheck && !googlePlay) {
+                throw new StudioError('Google Play checks are unavailable on this host.', 409);
+              }
+              if (wantsPlayCheck && fields.url?.trim()) {
+                fields.url = googlePlayDestination(fields.url, fields.androidApplicationId?.trim());
+              }
               const wantsApple = [fields.iosChannel, fields.iosBundleId, fields.iosVersion, fields.iosBuildNumber].some(value => value?.trim());
               if (wantsApple) {
                 if (!appleDistribution) throw new StudioError('App Store Connect checks are unavailable on this host.', 409);
@@ -1440,7 +1452,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
               };
-              if (wantsAndroidBundle) await androidBundles.attach(fields, bundle => attachRevision(null, bundle));
+              if (wantsAndroidBundle) await androidBundles.attach(fields, bundle =>
+                attachRevision(null, { ...bundle, ...(wantsPlayCheck && { googlePlay: true }) }));
               else if (wantsApple) await attachRevision(null, await appleDistribution.attach(fields));
               else if (browserBuild) await attachRevision(browserBuild.build);
               else if (fields.webBuildFolder?.trim()) {
@@ -1453,6 +1466,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'publish') {
               const { evidence, url } = store.publication(projectId, revisionId);
               let appleCheck;
+              let playCheck;
               if (evidence?.kind === 'apple-distribution') {
                 if (!appleDistribution) throw new StudioError('App Store Connect checks are unavailable on this host.', 409);
                 appleCheck = await appleDistribution.checkPublication(evidence, url);
@@ -1460,6 +1474,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (evidence?.kind === 'android-bundle') {
                 if (!androidBundles) throw new StudioError('The saved Android bundle is unavailable on this host.', 409);
                 await androidBundles.verify(evidence);
+                if (evidence.googlePlay) {
+                  if (!googlePlay) throw new StudioError('Google Play checks are unavailable on this host.', 409);
+                  playCheck = await googlePlay.checkPublication(evidence, url);
+                }
               }
               if (evidence?.hostedPackage) {
                 await verifyPortableResult(store.portableEngines.get(projectId, evidence.jobId), evidence);
@@ -1475,7 +1493,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 await reviewMedia.verify(hosted.media);
                 if (hosted.captions) verifyCaptions(hosted.captions);
               }
-              store.publish(projectId, revisionId, { appleCheck });
+              store.publish(projectId, revisionId, { appleCheck, playCheck });
             }
             return redirect(response, back);
           }
@@ -1536,6 +1554,8 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId, GAMEBRAIN_APP_STORE_KEY_FILE: appleKey } = process.env;
   const appleDistribution = issuerId || keyId || appleKey ? createAppleDistribution({ issuerId, keyId, keyFile: appleKey }) : undefined;
+  const playKey = process.env.GAMEBRAIN_GOOGLE_PLAY_KEY_FILE;
+  const googlePlay = playKey ? createGooglePlayDistribution({ keyFile: playKey }) : undefined;
   const steamInstall = process.env.GAMEBRAIN_STEAMAPPS_DIR
     ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
@@ -1574,7 +1594,8 @@ async function start() {
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidBundles, appleDistribution, steamInstall, flow, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+    workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow,
+    privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
