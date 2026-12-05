@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/studio-server.mjs",
+    "setup:omarchy": "node ops/omarchy/install.mjs",
     "test": "node --test",
     "inspect-project": "node src/inspect-project.mjs",
     "inspect:codex": "node src/inspect-codex.mjs",

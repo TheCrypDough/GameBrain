@@ -112,7 +112,7 @@ export function signInPage(message = '') {
     <div class="hero"><h1>Studio sign-in</h1></div>
     <section class="panel sign-in">
       ${message ? `<p class="error" role="alert">${e(message)}</p>` : ''}
-      <p>Use the Studio access key from the terminal where GameBrain is running.</p>
+      <p>Enter the access key saved by setup or printed when Studio started.</p>
       <form action="/studio/sign-in" method="post">
         <label>Studio access key<input name="key" type="password" maxlength="256" autocomplete="current-password" required></label>
         <label>Device name (optional)<input name="device" type="text" maxlength="60" placeholder="e.g. Phone"></label>

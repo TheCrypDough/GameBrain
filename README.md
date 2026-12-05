@@ -16,9 +16,19 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Development
 
-Run `npm start` from the repo with Node.js 24 or later. Open the printed local address and select **Studio**. Paste the access key printed in the terminal to open the single-operator workspace. Set `GAMEBRAIN_STUDIO_KEY` to a secret of 20–256 characters to supply your own key. Project data is saved in `.gamebrain/studio.sqlite`. Set `GAMEBRAIN_DATA_DIR` to use a different folder.
+Run `npm start` from the repo with Node.js 24 or later. Open the printed local address and select **Studio**. Paste the access key printed in the terminal to open the single-operator workspace. Supply a key of 20–256 characters via `GAMEBRAIN_STUDIO_KEY` or point `GAMEBRAIN_STUDIO_KEY_FILE` to an owner-only file containing the key. Project data is saved in `.gamebrain/studio.sqlite`. Set `GAMEBRAIN_DATA_DIR` to use a different folder.
 
-On Omarchy, use native Linux Node.js and the same launch command. You can also start Studio directly with `node src/studio-server.mjs`. Use an absolute `GAMEBRAIN_DATA_DIR` outside the checkout to retain the SQLite database across checkouts. The native host acceptance target is the 4.6 release line. As of 2026-12-05, 4.5.0 is stable and 4.6.0 RC3 is available for testing. Build and rendering jobs use the toolchain available on the assigned worker. [Omarchy 4.5.0](https://github.com/omacom/omarchy/releases/tag/v4.5.0) · [Omarchy 4.6.0 RC3](https://github.com/omacom/omarchy/releases/tag/v4.6.0-rc3)
+The native Omarchy host acceptance target is the 4.6 release line. As of 2026-12-05, 4.5.0 is stable and 4.6.0 RC3 is available for testing. Build and rendering jobs use the toolchain available on the assigned worker. [Omarchy 4.5.0](https://github.com/omacom/omarchy/releases/tag/v4.5.0) · [Omarchy 4.6.0 RC3](https://github.com/omacom/omarchy/releases/tag/v4.6.0-rc3)
+
+### Run Studio as an Omarchy user service
+
+From a GameBrain checkout on Omarchy, run `npm run setup:omarchy` as your regular user with native Node.js 24 or later. Setup prepares `gamebrain.service` and prints the settings and key file paths. It keeps an existing key and settings on reinstall. Add the host paths and worker settings you use to `studio.env`, then run `systemctl --user enable --now gamebrain.service` to start Studio and enable it for future logins. Use `npm run setup:omarchy -- --start` for a fresh setup with defaults. [systemd user units](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html)
+
+Open `http://127.0.0.1:4390/studio` and sign in using the key from `~/.config/gamebrain/studio.key` or its location under your XDG config directory. The service reads that owner-only file through systemd credentials. Use `journalctl --user -u gamebrain.service -n 50` to check startup and `systemctl --user restart gamebrain.service` after changing the configuration or key. Rerun setup from the intended checkout with the new Node.js binary when either path moves. [systemd credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)
+
+The default state directory is `~/.local/state/gamebrain` or `$XDG_STATE_HOME/gamebrain`. To continue using an existing Studio, stop its old process and set `GAMEBRAIN_DATA_DIR` in `studio.env` to that data directory before starting the service. Back up the whole data directory together to retain projects, Library versions, previews and builds. The user service binds to loopback. Use the private HTTPS relay configuration below when you are ready to connect devices on your private network. [systemd state directories](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=)
+
+### Studio workflows
 
 Create a project, add an identified revision with a destination URL, record its review, and use **Publish** to add the accepted revision to Discover. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.
 
