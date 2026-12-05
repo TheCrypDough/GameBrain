@@ -90,6 +90,8 @@ const requestWindow = 23 * 60 * 60 * 1000;
 const leaseDuration = 60_000;
 const now = () => new Date().toISOString();
 const allowedAgent = /^[A-Za-z0-9_-]{1,128}$/u;
+const batchIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+export const maxMissionTasks = 32;
 const parseScope = row => row && { ...row, agents: JSON.parse(row.agents), actions: JSON.parse(row.actions) };
 function workspaceKey(path) {
   const normalized = process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
@@ -533,6 +535,43 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return createBrowserQaDraft(projectId, scope(projectId), { ...target, ...replay }, findingId);
       });
     },
+    draftBrowserRegressionBatch(projectId, { revisionId, findingIds, batchId, scopeId }) {
+      if (!batchIdPattern.test(batchId ?? '')) throw new StudioError('Refresh the browser retest form before submitting.');
+      const ids = [...new Set(findingIds)];
+      if (ids.length < 2 || ids.length > maxMissionTasks || ids.some(id => !batchIdPattern.test(id))) {
+        throw new StudioError(`Choose 2–${maxMissionTasks} saved browser findings to retest.`);
+      }
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(browserQaSpecialist.id) || !current.actions.includes('test')) {
+          throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
+        }
+        if (current.id !== scopeId) throw new StudioError('The execution scope changed. Reopen Browser QA to review the batch.', 409);
+        const signature = createHash('sha256').update(JSON.stringify([current.id, revisionId, ids])).digest('hex');
+        const existing = db.prepare(`
+          SELECT m.id, json_extract(t.input, '$.retestBatch.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.retestBatch.id') = ?
+        `).get(projectId, batchId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen Browser QA before changing a submitted batch.', 409);
+          return existing.id;
+        }
+        const replays = ids.map(findingId => {
+          const replay = browserRegression(projectId, findingId);
+          const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile);
+          return { ...target, ...replay, findingId };
+        });
+        const id = create(projectId, { title: `Browser retests · ${replays[0].revisionLabel}`,
+          goal: 'Replay the saved failures on the same reviewed browser build and record each outcome.' });
+        replays.forEach((browserQa, index) => insertTask(id, index + 1, {
+          specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Replay the original steps and browser profile. Save the outcome and final frame on the linked finding.'
+        }, { workspace: current.workspace, browserQa, ...(index === 0 && { retestBatch: { id: batchId, signature } }) }));
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftBrowserCandidate(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
@@ -829,6 +868,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
       const sourceBrowserFinding = workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
         Boolean(workbench.baseline(projectId, workbenchFinding.finding_id));
+      const retestBatch = steps[0]?.input && JSON.parse(steps[0].input).retestBatch;
+      const retestOutcomes = retestBatch ? {
+        passed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'passed').length,
+        failed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'failed').length,
+        total: steps.length
+      } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
@@ -841,7 +886,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldShot: hasHiggsfieldShot(steps),
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
-        consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding,
+        consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -859,7 +904,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { position, count } = db.prepare(
           'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
         ).get(missionId);
-        if (count >= 32) throw new StudioError('This mission already has 32 tasks.');
+        if (count >= maxMissionTasks) throw new StudioError(`This mission already has ${maxMissionTasks} tasks.`);
         insertTask(missionId, position + 1, { ...input, agentId: agent }, metadata);
       });
     },

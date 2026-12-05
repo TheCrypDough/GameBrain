@@ -11,6 +11,7 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
+import { maxMissionTasks } from './mission-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
@@ -950,7 +951,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-export function browserQaPage(project, { candidates, selected, finding, reports, configured, canvasConfigured, scope }) {
+export function browserQaPage(project, { candidates, selected, finding, reports, configured, canvasConfigured, scope, retestFindings = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
@@ -1000,7 +1001,19 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
             Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.</p>
             <p>Use <code>expect log | Signal restored.</code> to match a game console message after the previous input, or during startup.</p></details>
           <button class="action">Review playtest mission</button></form>`}
-    </section></div>` : '<section class="panel"><p>Attach a playable browser build to a revision to run browser QA.</p></section>'}`, 'studio');
+    </section></div>
+    ${configured && scoped && retestFindings.length > 1 ? `<section class="panel feedback"><h2>Retest several findings</h2>
+      <form method="post" action="${path}">
+        <input type="hidden" name="revisionId" value="${e(selected.id)}">
+        <input type="hidden" name="batchId" value="${randomUUID()}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <fieldset class="scope-actions"><legend>Replay on ${e(selected.label)}</legend>
+          ${retestFindings.map(item => `<label><input type="checkbox" name="retest-${e(item.id)}" value="yes">
+            <span><strong>${e(item.title)}</strong> · ${e(item.revision_label)}<br>${e(item.expected)}</span></label>`).join('')}
+        </fieldset>
+        <p class="muted">Choose 2–${maxMissionTasks} findings. Each retest uses the saved steps and browser profile.</p>
+        <button class="action" name="intent" value="retest-batch">${scope.mode === 'yolo' ? 'Start browser retests' : 'Draft browser retests'}</button>
+      </form></section>` : ''}` : '<section class="panel"><p>Attach a playable browser build to a revision to run browser QA.</p></section>'}`, 'studio');
 }
 
 export function sourceReviewPage(project, scoped, configured, finding) {
@@ -2119,13 +2132,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The retest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
+      ${edit.browserQa.findingId ? `<p><a href="${project}/workbench/${e(edit.browserQa.findingId)}">Source Workbench finding</a></p>` : ''}
       ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
       ${task.browser_qa_frame ? `<a href="${project}/workbench/browser-qa/${e(task.delivery_id)}/inspection">Open captured canvas frame</a>` : ''}
       ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
-      ${task.browser_qa_outcome ? `<a class="quiet" href="${project}/workbench/browser-qa?revision=${e(edit.browserQa.revisionId)}">Open browser QA report</a>` : ''}</div>` : ''}
+      ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -2197,9 +2211,11 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const path = `${index}/${e(mission.id)}`;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
+  const retests = mission.retestOutcomes;
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
+      ${retests ? `<p>${retests.passed + retests.failed} of ${retests.total} retests reported · ${retests.passed} passed · ${retests.failed} failed</p>` : ''}
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
       ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
