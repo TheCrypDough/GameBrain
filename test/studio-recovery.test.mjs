@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+
+const exec = promisify(execFile);
+const cli = fileURLToPath(new URL('../ops/studio-recovery.mjs', import.meta.url));
+const studioEntry = fileURLToPath(new URL('../src/studio-server.mjs', import.meta.url));
+const key = 'synthetic-studio-recovery-key';
+
+test('verified cold backup restores the actual Studio, with mission dispatch held until enabled', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-recovery-test-')));
+  const source = join(root, 'source Studio');
+  const driveCopy = join(root, 'external copy');
+  const restored = join(root, 'restored Studio');
+  const inputs = join(root, 'imports');
+  const workspace = join(root, 'workspace');
+  const automation = join(root, 'automation');
+  const database = join(source, 'studio.sqlite');
+  const studioEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GAMEBRAIN_|OPENBOT_)/iu.test(name)));
+  Object.assign(studioEnv, { GAMEBRAIN_PORT: '0', GAMEBRAIN_DATA_DIR: restored, GAMEBRAIN_STUDIO_KEY: key,
+    OPENBOT_AUTOMATION_DIR: automation });
+  let server;
+  let child;
+  async function stopStudio() {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = once(child, 'exit');
+    child.kill();
+    await exited;
+  }
+  t.after(async () => {
+    await stopStudio();
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await rm(root, { recursive: true, force: true });
+  });
+  await Promise.all([source, join(inputs, 'web'), workspace, automation, join(source, 'render-work'),
+    join(source, 'portable-packages', 'verified-fixture')].map(path => mkdir(path, { recursive: true })));
+  const gdd = '# Pinned radio script\nRestore the signal after three pulses.\n';
+  const web = '<!doctype html><title>Recovered station</title><h1>Exact playable build</h1>';
+  const executable = join(source, 'portable-packages', 'verified-fixture', 'launch');
+  await Promise.all([
+    writeFile(join(inputs, 'radio.md'), gdd),
+    writeFile(join(inputs, 'web', 'index.html'), web),
+    writeFile(join(source, 'studio.key'), 'fixture-secret-that-stays-outside-the-backup'),
+    writeFile(join(source, 'render-work', 'unfinished.mp4'), 'temporary render bytes'),
+    writeFile(executable, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+  ]);
+
+  const keeper = new DatabaseSync(database);
+  keeper.exec('PRAGMA journal_mode = WAL');
+  const store = openStudio(database, { stateDirectory: source });
+  t.after(() => { if (keeper.isOpen) keeper.close(); });
+  keeper.exec('BEGIN');
+  keeper.prepare('SELECT count(*) FROM project').get();
+  let project, revision, release, asset, mission;
+  const brief = 'Recover this project brief and the exact pinned assets.';
+  try {
+    project = store.createProject({ title: 'Recovery fixture', media: 'game', creator: 'Fixture director', description: 'A saved project.' });
+    store.postBrief(project, { id: randomUUID(), brief });
+    const library = createLibraryFiles({ sourceDirectory: inputs, storageDirectory: join(source, 'library') });
+    asset = await library.attach('radio.md', file => store.library.save(null, { title: 'Radio script', label: 'Approved' }, file));
+    store.library.pin(project, asset.assetId, asset.versionId);
+    const builds = createWebBuilds({ sourceDirectory: inputs, storageDirectory: join(source, 'web-builds') });
+    revision = await builds.attach('web', build => store.addRevision(project,
+      { label: 'Recovery build', destination: 'browser', notes: 'Exact web revision.' }, null, null, build));
+    store.review(project, revision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Validated the test build.' });
+    release = store.publish(project, revision);
+    store.addFeedback(release, 'Original private audience note.');
+    store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: ['fixture-qa'], actions: ['test'] });
+    mission = store.missions.create(project, { title: 'Retest the station', goal: 'Verify the exact archived revision.' });
+    store.missions.addTask(project, mission, { specialist: 'QA', agentId: 'fixture-qa', action: 'test', instructions: 'Inspect the result.' });
+    store.missions.authorize(project, mission, 'mission', store.missions.details(project, mission).reviewKey);
+  } finally {
+    store.close();
+  }
+  const run = (...args) => exec(process.execPath, [cli, ...args], { timeout: 15_000 });
+  try {
+    // Leave the committed WAL visible and prove the recovery command refuses a concurrent writer.
+    assert.ok((await stat(database + '-wal')).size > 0);
+    const writer = new DatabaseSync(database);
+    try {
+      writer.exec('BEGIN IMMEDIATE');
+      await assert.rejects(run('backup', source, driveCopy), /Could not lock Studio data/u);
+    } finally {
+      writer.close();
+    }
+    await assert.rejects(stat(driveCopy), { code: 'ENOENT' });
+    await assert.rejects(run('backup', source, join(source, 'nested backup')), /outside the source directory/u);
+    assert.match((await run('backup', source, driveCopy)).stdout, /Saved backup\. Schema \d+/u);
+  } finally {
+    keeper.close();
+  }
+
+  const copied = join(driveCopy, 'data');
+  assert.deepEqual((await readdir(copied)).sort(), ['library', 'portable-packages', 'studio.sqlite', 'web-builds']);
+  await assert.rejects(run('backup', source, driveCopy), /EEXIST/u);
+  assert.match((await run('verify', driveCopy)).stdout, /Verified backup/u);
+  const savedAsset = join(copied, 'library', asset.versionId);
+  await writeFile(savedAsset, 'x'.repeat(Buffer.byteLength(gdd)));
+  await assert.rejects(run('verify', driveCopy), /Backup file failed verification/u);
+  await assert.rejects(run('restore', driveCopy, restored), /Backup file failed verification/u);
+  await assert.rejects(stat(restored), { code: 'ENOENT' });
+  await writeFile(savedAsset, gdd);
+  if (process.platform !== 'win32') await chmod(join(copied, 'portable-packages', 'verified-fixture', 'launch'), 0o600);
+  assert.match((await run('restore', driveCopy, restored)).stdout, /Restored Studio with mission dispatch held/u);
+  await assert.rejects(run('restore', driveCopy, restored), /EEXIST/u);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(join(restored, 'portable-packages', 'verified-fixture', 'launch'))).mode & 0o777, 0o700);
+  }
+  const recordFile = join(restored, 'studio-recovery.json');
+  const recoveryRecord = await readFile(recordFile, 'utf8');
+  assert.equal(JSON.parse(recoveryRecord).complete, true);
+  await writeFile(recordFile, '{"complete":false}');
+  await assert.rejects(exec(process.execPath, [studioEntry], { timeout: 5000, cwd: root,
+    env: { ...studioEnv, GAMEBRAIN_MISSION_DISPATCH: '1' } }), /This Studio restore is incomplete/u);
+  await writeFile(recordFile, recoveryRecord);
+
+  let deliveries = 0;
+  server = createServer((request, response) => {
+    deliveries += 1;
+    request.resume();
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ deliveries: [{ id: 'restored-fixture', recipientAgentId: 'fixture-qa', status: 'completed' }] }));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  await writeFile(join(automation, 'url'), `http://127.0.0.1:${server.address().port}`);
+  await writeFile(join(automation, 'token'), 'fixture-token');
+  async function startStudio(dispatch) {
+    const env = { ...studioEnv };
+    if (dispatch !== undefined) env.GAMEBRAIN_MISSION_DISPATCH = dispatch;
+    child = spawn(process.execPath, [studioEntry], { env, cwd: root, stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });
+    const errors = [];
+    child.stderr.on('data', chunk => errors.push(chunk));
+    const lines = createInterface({ input: child.stdout });
+    for await (const line of lines) {
+      const startup = /^GameBrain is running at (http:\/\/127\.0\.0\.1:\d+)$/u.exec(line);
+      if (startup) return startup[1];
+    }
+    assert.fail('The restored Studio did not start. ' + Buffer.concat(errors).toString());
+  }
+
+  const origin = await startStudio();
+  const login = await fetch(origin + '/studio/sign-in', { method: 'POST', redirect: 'manual',
+    headers: { Origin: origin }, body: new URLSearchParams({ key }) });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const get = (path, authenticated = true) => fetch(origin + path, {
+    redirect: 'manual', headers: { Cookie: authenticated ? cookie : '' }
+  });
+  assert.match(await (await get('/studio')).text(), /Mission dispatch is held/u);
+  const page = await (await get('/studio/projects/' + project)).text();
+  assert.ok(page.includes(brief) && page.includes('Original private audience note.'));
+  const document = `/studio/library/assets/${asset.assetId}/versions/${asset.versionId}/download`;
+  assert.equal((await get(document, false)).status, 401);
+  assert.equal(await (await get(document)).text(), gdd);
+  assert.match(await (await get(`/studio/projects/${project}/revisions/${revision}/play`)).text(), /Recovery build/u);
+  assert.equal(await (await get(`/play-assets/${release}/`, false)).text(), web);
+  await setTimeout(3200);
+  assert.equal(deliveries, 0);
+  const probe = openStudio(join(restored, 'studio.sqlite'));
+  try {
+    assert.equal(probe.missions.details(project, mission).tasks[0].run_state, null);
+  } finally {
+    probe.close();
+  }
+  await stopStudio();
+  await startStudio('1');
+  for (let attempt = 0; !deliveries && attempt < 40; attempt += 1) await setTimeout(125);
+  assert.ok(deliveries > 0, 'Explicitly resuming dispatch should send the restored mission to the fixture worker.');
+  assert.equal(await readFile(join(source, 'studio.key'), 'utf8'), 'fixture-secret-that-stays-outside-the-backup');
+});
