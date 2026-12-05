@@ -57,6 +57,19 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
 
   return {
     canImport: sourceDirectory !== undefined,
+    async stageVideo(clip, target) {
+      if (!snapshotId.test(clip.version_id) || !classify(clip.filename).preview?.startsWith('video/')) {
+        throw new StudioError('The selected source is outside the Library’s supported video formats.');
+      }
+      const { handle, info } = await regularFile(join(storageDirectory, clip.version_id));
+      try {
+        if (info.size !== clip.size) throw new StudioError('A stored source no longer matches its pinned version.', 409);
+        const snapshot = await saveSnapshot(handle, info, target);
+        if (snapshot.sha256 !== clip.sha256) throw new StudioError('A stored source no longer matches its pinned version.', 409);
+      } finally {
+        await handle.close();
+      }
+    },
     async attach(input, save) {
       if (!sourceDirectory) throw new StudioError('Library import is unavailable on this host.');
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });

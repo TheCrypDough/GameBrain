@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { cutFormats } from './content-store.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
@@ -366,13 +367,15 @@ function projectCanvas(path, conversation, groups, missions, revision) {
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups,
-  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [] } = {}) {
+  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [], filmRenders = [] } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
+  const availableRenders = filmRenders.filter(render => !render.revision_id);
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/marketing">Marketing</a>
+      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
+      <a class="quiet" href="${path}/marketing">Marketing</a>
       ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
@@ -391,12 +394,15 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
-      ${canImportPreview || canImportWeb ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
+      ${canImportPreview || canImportWeb || availableRenders.length ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
         : input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
         <p id="preview-file-help">Enter an MP4 or WebM path relative to the host preview source folder. You can add a release URL later.</p>
       </details>` : ''}
+      ${availableRenders.length ? `<label>Finished video render<select name="filmRenderId">
+        <option value="">Choose a render</option>${options(Object.fromEntries(availableRenders.map(render => [render.id,
+          `${render.title} · ${cutFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>` : ''}
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
         <p id="web-build-help">Use the folder path relative to the configured source directory. Choose Play in browser and leave Destination URL empty.</p>
@@ -420,6 +426,68 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <span class="type">${e(item.label)}</span><p class="prose">${e(item.note)}</p></li>`).join('')}</ul>` :
         '<p class="muted">Feedback on published revisions appears here.</p>'}
     </section>`, 'studio');
+}
+
+const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${encodeURIComponent(cutId)}`;
+const clipSeconds = milliseconds => milliseconds / 1000;
+
+export function contentPage(project, cuts) {
+  const path = projectPath(project.id);
+  return layout('Content Studio', `
+    <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
+      <p>Assemble pinned Library clips into a film, trailer, or social cut.</p></div>
+    <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
+      ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
+        <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
+      <section class="panel"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
+        ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
+        <button class="action">Create cut</button></form></section></div>`, 'studio');
+}
+
+function trimFields(clip = { start_ms: 0, end_ms: 1000 }) {
+  return `<label>Start (seconds)<input type="number" name="start" min="0" max="3600" step="0.001" value="${clipSeconds(clip.start_ms)}" required></label>
+    <label>End (seconds)<input type="number" name="end" min="0.1" max="3600" step="0.001" value="${clipSeconds(clip.end_ms)}" required></label>`;
+}
+
+function cutClip(clip, index, count, path) {
+  const action = `${path}/clips/${e(clip.id)}`;
+  return `<li class="panel revision"><h3><a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a></h3>
+    <p class="muted">${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</p>
+    <form class="row" method="post">
+      <button class="quiet" formaction="${action}/up" ${index === 0 ? 'disabled' : ''}>Move up</button>
+      <button class="quiet" formaction="${action}/down" ${index === count - 1 ? 'disabled' : ''}>Move down</button>
+      <button class="quiet" formaction="${action}/remove">Remove clip</button>
+    </form>
+    <details><summary>Edit trim</summary><form method="post" action="${action}/trim">
+      ${trimFields(clip)}<button class="quiet">Save trim</button></form></details></li>`;
+}
+
+export function cutPage(project, { cut, clips, sources }, renders) {
+  const path = cutPath(project.id, cut.id);
+  const base = projectPath(project.id);
+  const [latest, ...earlier] = renders;
+  return layout(cut.title, `
+    <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
+      <p>${e(cutFormats[cut.format])}</p></div>
+    <div class="detail-grid studio-grid"><section><h2>Timeline</h2>
+      ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
+        <form method="post" action="${path}/render"><button class="action">Draft render mission</button></form>`
+        : '<p class="empty">Add your first video clip.</p>'}
+    </section><section class="panel"><h2>Add a clip</h2>
+      ${sources.length ? `<form method="post" action="${path}/clips">
+        <label>Library version<select name="versionId">${options(Object.fromEntries(sources.map(source =>
+          [source.id, `${source.title} · ${source.label}`])))}</select></label>
+        ${trimFields()}<button class="quiet">Add clip</button></form>`
+        : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
+    </section></div>
+    ${latest ? `<section class="panel feedback"><h2>Latest verified render</h2>
+      <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview"></video>
+      <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
+      <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
+      <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
+      ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
+        `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a></li>`).join('')}</ul></details>` : ''}
+    </section>` : ''}`, 'studio');
 }
 
 function copyFields(asset = {}) {
@@ -550,6 +618,9 @@ function taskCard(task, mission, path) {
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
+    ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
+      <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
+      <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">

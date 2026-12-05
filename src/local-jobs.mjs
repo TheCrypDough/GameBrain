@@ -30,12 +30,12 @@ export const localResultSchema = `
   PRAGMA user_version = 10;
 `;
 
-export const editorTestSchema = `
+const rebuildLocalJob = providerConstraint => `
   DROP INDEX local_job_state;
   ALTER TABLE local_job RENAME TO local_job_legacy;
   CREATE TABLE local_job (
     id TEXT PRIMARY KEY,
-    provider TEXT NOT NULL CHECK(provider IN ('godot', 'ollama', 'unity', 'unreal')),
+    provider TEXT NOT NULL CHECK(${providerConstraint}),
     task_id TEXT NOT NULL REFERENCES mission_task(id),
     workspace TEXT NOT NULL,
     action TEXT NOT NULL,
@@ -53,14 +53,31 @@ export const editorTestSchema = `
     lease_until, answer, output_directory, manifest_hash, created_at, result)
     SELECT id, provider, task_id, workspace, action, input, status, token,
       lease_until, answer, output_directory, manifest_hash, created_at, result FROM local_job_legacy;
-  DROP TABLE local_job_legacy;
   CREATE INDEX local_job_state ON local_job(status, lease_until);
+`;
+
+const revisionEditorTestTable = `
   CREATE TABLE revision_editor_test (
     revision_id TEXT PRIMARY KEY REFERENCES revision(id),
     job_id TEXT NOT NULL REFERENCES local_job(id),
     evidence TEXT NOT NULL CHECK(json_valid(evidence))
   ) STRICT;
+`;
+
+export const editorTestSchema = `
+  ${rebuildLocalJob("provider IN ('godot', 'ollama', 'unity', 'unreal')")}
+  DROP TABLE local_job_legacy;
+  ${revisionEditorTestTable}
   PRAGMA user_version = 11;
+`;
+
+export const additionalLocalProviderSchema = `
+  ALTER TABLE revision_editor_test RENAME TO revision_editor_test_legacy;
+  ${rebuildLocalJob('length(provider) BETWEEN 1 AND 40')}
+  ${revisionEditorTestTable}
+  INSERT INTO revision_editor_test SELECT revision_id, job_id, evidence FROM revision_editor_test_legacy;
+  DROP TABLE revision_editor_test_legacy;
+  DROP TABLE local_job_legacy;
 `;
 
 const lease = 120_000;

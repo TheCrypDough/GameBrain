@@ -5,21 +5,24 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
+const duration = value => value != null && Number.isFinite(Number(value)) ? Number(value) : null;
 
-export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' } = {}) {
+export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist } = {}) {
   const input = await realpath(file);
   if (!(await stat(input)).isFile()) throw new Error('Select a local media file.');
-  const args = ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-of', 'json', '-i', input];
+  const args = ['-v', 'error', '-protocol_whitelist', 'file',
+    ...(formatWhitelist ? ['-format_whitelist', formatWhitelist] : []), '-show_format', '-show_streams', '-of', 'json', '-i', input];
   const { stdout } = await execute(executable, args, { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
   const { streams, format } = JSON.parse(stdout);
   return {
     container: format.format_name,
-    durationSeconds: format.duration != null && Number.isFinite(Number(format.duration)) ? Number(format.duration) : null,
+    durationSeconds: duration(format.duration),
     streams: streams.filter(stream => ['video', 'audio', 'subtitle'].includes(stream.codec_type)).map(stream => ({
       track: stream.index,
       type: stream.codec_type,
       codec: stream.codec_name,
-      ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate }),
+      ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate,
+        durationSeconds: duration(stream.duration) }),
       ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null }),
       language: stream.tags?.language ?? null
     }))

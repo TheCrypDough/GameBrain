@@ -15,6 +15,26 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
   }
   const stream = createPrivateStreamer();
 
+  function storedMedia(media) {
+    if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm'].includes(media.type)) {
+      throw new StudioError('This revision has no private preview.', 404);
+    }
+    return { path: join(storageDirectory, media.id), size: media.size, digest: media.sha256, type: media.type };
+  }
+
+  async function snapshot(handle, info, type) {
+    if (info.size < 12 || info.size > maxBytes) throw new StudioError('Preview videos must be at most 512 MiB.');
+    const signature = Buffer.alloc(12);
+    await handle.read(signature, 0, signature.length, 0);
+    const matchesType = type === 'video/mp4' ? signature.toString('ascii', 4, 8) === 'ftyp'
+      : signature.readUInt32BE(0) === 0x1a45dfa3;
+    if (!matchesType) throw new StudioError('Use a video file matching its MP4 or WebM extension.');
+    await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+    const id = randomUUID();
+    const path = join(storageDirectory, id);
+    return { id, type, ...await saveSnapshot(handle, info, path) };
+  }
+
   async function openSource(input) {
     if (!sourceDirectory) throw new StudioError('Local preview import is unavailable on this host.');
     const file = required(input, 'Preview file', 2048);
@@ -35,24 +55,23 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
 
   return {
     canImport: sourceDirectory !== undefined,
+    async retainRender(path) {
+      const { handle, info } = await regularFile(path);
+      try {
+        return await snapshot(handle, info, 'video/mp4');
+      } finally {
+        await handle.close();
+      }
+    },
+    verify(media) { return stream.verify(storedMedia(media)); },
     async attach(input, save) {
       const { handle, info, type } = await openSource(input);
       let target;
       let retained = false;
       try {
-        if (info.size < 12 || info.size > maxBytes) throw new StudioError('Preview videos must be at most 512 MiB.');
-        const signature = Buffer.alloc(12);
-        await handle.read(signature, 0, signature.length, 0);
-        const matchesType = type === 'video/mp4' ? signature.toString('ascii', 4, 8) === 'ftyp'
-          : signature.readUInt32BE(0) === 0x1a45dfa3;
-        if (!matchesType) throw new StudioError('Use a video file matching its MP4 or WebM extension.');
-
-        await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
-        const id = randomUUID();
-        const path = join(storageDirectory, id);
-        const snapshot = await saveSnapshot(handle, info, path);
-        target = path;
-        const result = await save({ id, type, ...snapshot });
+        const media = await snapshot(handle, info, type);
+        target = join(storageDirectory, media.id);
+        const result = await save(media);
         retained = true;
         return result;
       } finally {
@@ -61,10 +80,7 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       }
     },
     async serve(request, response, media) {
-      if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm'].includes(media.type)) {
-        throw new StudioError('This revision has no private preview.', 404);
-      }
-      return stream(request, response, { path: join(storageDirectory, media.id), size: media.size, digest: media.sha256, type: media.type });
+      return stream(request, response, storedMedia(media));
     }
   };
 }

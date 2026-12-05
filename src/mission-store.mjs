@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
+import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -151,6 +152,20 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       });
     },
     create,
+    draftRender(projectId, recipe) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(ffmpegSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the local FFmpeg worker in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Render ${recipe.title}`,
+          goal: 'Assemble the selected video clips into a verified private MP4 preview.' });
+        insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+          instructions: 'Render this saved clip order and trim times. Verify the video and audio tracks before opening it for review.' },
+        { ...recipe, workspace: current.workspace });
+        return draft;
+      });
+    },
     draftTuning(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
@@ -219,7 +234,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
           throw new StudioError('Add tasks whose agents and actions are all allowed by the current project scope.', 409);
         }
         if (steps.some(task => task.input && JSON.parse(task.input).workspace !== current.workspace)) {
-          throw new StudioError('The reviewed tuning proposal belongs to a different workspace.', 409);
+          throw new StudioError('This task was drafted for a different workspace.', 409);
         }
         db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
           .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);

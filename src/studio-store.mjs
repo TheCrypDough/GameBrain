@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { contentSchema, createContentStore } from './content-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, librarySchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
-import { createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
+import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -146,7 +147,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 12) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 13) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -159,6 +160,7 @@ export function openStudio(filename) {
       if (version <= 9) db.exec(localResultSchema);
       if (version <= 10) db.exec(editorTestSchema);
       if (version <= 11) db.exec(librarySchema);
+      if (version <= 12) db.exec(additionalLocalProviderSchema + contentSchema);
     });
   } catch (error) {
     db.close();
@@ -195,6 +197,8 @@ export function openStudio(filename) {
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
+    ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
+    content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),
     marketing: createMarketingStore(db, write, project, revision),
@@ -303,6 +307,9 @@ export function openStudio(filename) {
           choice(input.destination, destinations, 'destination type'), url ? destinationUrl(url) : '',
           required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
         if (preview) {
+          if (db.prepare('SELECT revision_id FROM revision_preview WHERE id = ?').get(preview.id)) {
+            throw new StudioError('This preview is already attached to a revision.', 409);
+          }
           db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256) VALUES (?, ?, ?, ?, ?)')
             .run(id, preview.id, preview.type, preview.size, preview.sha256);
         }
