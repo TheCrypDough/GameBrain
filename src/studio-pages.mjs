@@ -12,6 +12,7 @@ import { creatorProfileLimits } from './creator-store.mjs';
 import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
+import { releasePackageTarget } from './release-downloads.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
@@ -303,15 +304,15 @@ export function studioSpotlightPage(rounds, selected) {
       </section></div>`, 'studio');
 }
 
-export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported }) {
+export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, packageTarget, downloads, parent }) {
   const path = releasePath(entry.id);
-  const hosted = entry.hasWebBuild || entry.hasHostedVideo;
+  const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const action = entry.ios_channel === 'testflight' ? 'Join TestFlight' :
     entry.ios_channel === 'app-store' ? 'View on the App Store' :
-    entry.play_checked_at ? 'View on Google Play' : destinations[entry.destination];
+    entry.play_checked_at ? 'View on Google Play' : packageTarget ? `Download ${packageTarget.label}` : destinations[entry.destination];
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
-    <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(entry.title)}</h1>
+    <div class="hero"><a class="back" href="${parent ? releasePath(parent) : '/'}">← ${parent ? 'Main release' : 'Discover'}</a><h1>${e(entry.title)}</h1>
       <p><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
@@ -330,6 +331,11 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       <a class="quiet" href="${path}/export">Download release details</a>
       ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download">Download browser ZIP</a>` : ''}
     </section></div>
+    ${downloads.length ? `<section class="panel"><h2>Desktop downloads</h2><ul class="index">${downloads.map(option => {
+      const target = releasePath(option.id);
+      return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}">Download ${e(option.label)}</a> ·
+        <a href="${target}">Feedback for ${e(option.revision)}</a></li>`;
+    }).join('')}</ul></section>` : ''}
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
@@ -625,6 +631,7 @@ function editorTestPanel(test, path) {
 
 function revisionStatus(revision) {
   if (revision.held) return 'Moderation hold';
+  if (revision.listedDownload) return 'Current release download';
   return revision.current ? 'Current public revision' :
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
@@ -847,7 +854,26 @@ function desktopStartupPanel(revision, path, target, platform, canRun) {
     </details>`;
 }
 
-function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup) {
+function publishRevisionForm(revision, target, { choices, selected, releaseId }) {
+  if (revision.decision !== 'accepted' || revision.held ||
+      !(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)) return '';
+  const primary = releasePackageTarget(revision.buildEvidence);
+  const options = choices.filter(option => option.id !== revision.id && option.label !== primary?.label);
+  const grouping = options.length > 0 || (revision.current && selected.length > 0);
+  if (revision.current && !grouping) return '';
+  return `<form method="post" action="${target}/publish">
+    ${grouping ? `<input type="hidden" name="packageSelection" value="yes">
+      <input type="hidden" name="expectedReleaseId" value="${e(releaseId ?? '')}">
+      <details${revision.current ? ' open' : ''}><summary>Additional desktop downloads</summary>
+        ${options.length ? `<fieldset class="scope-actions"><legend>Accepted packages</legend>
+          ${options.map(option => `<label><input type="checkbox" name="package-${e(option.id)}" value="yes"
+            ${revision.current && selected.includes(option.id) ? 'checked' : ''}> ${e(option.label)} · ${e(option.revision)}</label>`).join('')}
+        </fieldset>` : '<p>No additional packages are currently available.</p>'}
+      </details>` : ''}
+    <button class="action">${revision.current ? 'Update release downloads' : `Publish ${e(revision.label)}`}</button></form>`;
+}
+
+function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -894,9 +920,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         <input type="hidden" name="visibility" value="${revision.web_download ? 'private' : 'public'}">
         <button class="quiet">${revision.web_download ? 'Remove public browser ZIP' : 'Offer browser ZIP on Discover'}</button>
       </form>` : ''}
-    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)
-      && revision.decision === 'accepted' && !revision.current && !revision.held ?
-      `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
+    ${publishRevisionForm(revision, target, downloads)}
   </article>`;
 }
 
@@ -1296,7 +1320,7 @@ function audienceFeedbackRow(base, item) {
     </div></li>`;
 }
 
-export function projectPage({ project, creatorProfileId, revisions, listing, feedback }, missions, conversation,
+export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedDownloads }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup } = {}) {
@@ -1306,6 +1330,11 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   const nativeSelected = godotBuilds.some(build => build.id === selectedNativeBuild);
   const testedReport = portableResults.find(run => run.id === selectedPortableResult)?.evidence.testedEditor?.id;
   const destination = nativeSelected ? 'download' : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
+  const choices = revisions.filter(item => item.decision === 'accepted' && !item.held).flatMap(item => {
+    const target = releasePackageTarget(item.buildEvidence);
+    return target ? [{ id: item.id, revision: item.label, ...target }] : [];
+  });
+  const downloads = { choices, selected: listedDownloads, releaseId: listing?.release_id };
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
@@ -1332,7 +1361,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
-        desktopStartupPlatform, canRunDesktopStartup)).join('')
+        desktopStartupPlatform, canRunDesktopStartup, downloads)).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>

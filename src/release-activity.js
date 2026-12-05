@@ -1,4 +1,4 @@
-const releaseAction = document.querySelector('[data-release-activity]');
+const [releaseAction, ...otherActions] = document.querySelectorAll('[data-release-activity]');
 if (releaseAction && globalThis.crypto?.randomUUID) {
   const endpoint = releaseAction.dataset.releaseActivity;
   const campaign = releaseAction.dataset.campaign;
@@ -25,8 +25,10 @@ if (releaseAction && globalThis.crypto?.randomUUID) {
   document.addEventListener('visibilitychange', recordVisit);
   recordVisit();
   for (const type of ['click', 'auxclick']) {
-    releaseAction.addEventListener(type, event => {
-      if (event.isTrusted && [0, 1].includes(event.button)) record('open');
-    });
+    for (const action of [releaseAction, ...otherActions]) {
+      action.addEventListener(type, event => {
+        if (event.isTrusted && [0, 1].includes(event.button)) record('open');
+      });
+    }
   }
 }

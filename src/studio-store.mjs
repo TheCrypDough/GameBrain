@@ -12,6 +12,7 @@ import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
+import { currentRelease, releaseDownloadSchema, releasePackageTarget } from './release-downloads.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
@@ -104,7 +105,8 @@ const schema = `
 
 const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, cp.id AS creator_id, p.media,
-    p.description, v.label AS revision, v.destination, v.url, v.release_details, l.release_id = r.id AS current,
+    p.description, v.label AS revision, v.destination, v.url, v.release_details,
+    ${currentRelease} AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
@@ -221,7 +223,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 42) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 43) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -267,6 +269,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 39) db.exec(releaseDetailsSchema);
       if (version <= 40) db.exec(specialistGuideSchema);
       if (version <= 41) db.exec(workbenchDesktopSchema);
+      if (version <= 42) db.exec(releaseDownloadSchema);
     });
   } catch (error) {
     db.close();
@@ -284,6 +287,20 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       AND ${activeHold('v.id')} IS NULL`).get(id);
     if (!entry) throw new StudioError('This release is unavailable.', 404);
     return withReleaseDetails(entry);
+  }
+
+  function releaseDownloads(id) {
+    return db.prepare(`SELECT r.id, v.label AS revision, v.build_evidence
+      FROM release_download d JOIN release r ON r.id = d.package_release_id JOIN revision v ON v.id = r.revision_id
+      WHERE d.release_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL`).all(id)
+      .map(({ build_evidence, ...entry }) => ({ ...entry, ...releasePackageTarget(JSON.parse(build_evidence)) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  function packageParent(id) {
+    const parent = db.prepare(`SELECT r.id FROM release_download d JOIN release r ON r.id = d.release_id
+      WHERE d.package_release_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`).get(id);
+    return parent?.id ?? null;
   }
 
   function revision(projectId, revisionId) {
@@ -321,6 +338,21 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return { url: saved.url, evidence };
   }
 
+  function publicationDownloads(projectId, primaryId, primaryEvidence, packageRevisionIds) {
+    const selected = new Map();
+    const primary = releasePackageTarget(primaryEvidence);
+    if (primary) selected.set(primary.label, { revisionId: primaryId });
+    for (const revisionId of packageRevisionIds) {
+      if (revisionId === primaryId) throw new StudioError('The main revision already has its own release action.', 409);
+      const { evidence } = publication(projectId, revisionId);
+      const target = releasePackageTarget(evidence);
+      if (!target) throw new StudioError('Choose a completed desktop package marked for hosting.', 409);
+      if (selected.has(target.label)) throw new StudioError('Choose one package per platform and architecture.', 409);
+      selected.set(target.label, { revisionId, evidence });
+    }
+    return [...selected.values()].filter(item => item.revisionId !== primaryId);
+  }
+
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -356,6 +388,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   return {
     missions,
     publication,
+    publicationDownloads,
+    releaseDownloads,
+    packageParent,
     creators,
     audience: createAudienceStore(db, write, project, release),
     steamInstalls: createSteamInstallStore(db, write, project),
@@ -520,6 +555,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     projectDetails(id) {
       const saved = project(id);
+      const listedDownloads = db.prepare(`SELECT child.revision_id FROM listing l JOIN release_download d ON d.release_id = l.release_id
+        JOIN release child ON child.id = d.package_release_id WHERE l.project_id = ?`).all(id).map(row => row.revision_id);
       return {
         project: saved,
         creatorProfileId: creators.byName(saved.creator).id,
@@ -544,7 +581,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
         `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
-          return { ...withReleaseDetails(revision), buildEvidence,
+          return { ...withReleaseDetails(revision), buildEvidence, listedDownload: listedDownloads.includes(revision.id),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
@@ -553,6 +590,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
+        listedDownloads,
         feedback: db.prepare(`
           SELECT f.id, f.note, f.created_at, v.label, COALESCE(d.kind, 'general') AS kind,
             COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id FROM feedback f
@@ -674,7 +712,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           .run(Number(enabled), projectId, revisionId);
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck, packageRevisionIds, expectedReleaseId } = {}) {
       return write(() => {
         const { url, evidence } = publication(projectId, revisionId);
         const appleRelease = evidence?.kind === 'apple-distribution';
@@ -692,10 +730,27 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
-        if (current?.revision_id === revisionId) return current.id;
+        if (current?.revision_id === revisionId && packageRevisionIds === undefined) return current.id;
+        const packages = publicationDownloads(projectId, revisionId, evidence, packageRevisionIds ?? []);
+        if (current?.revision_id === revisionId) {
+          const saved = db.prepare(`SELECT r.revision_id FROM release_download d JOIN release r ON r.id = d.package_release_id
+            WHERE d.release_id = ? ORDER BY r.revision_id`).all(current.id).map(row => row.revision_id);
+          if (isDeepStrictEqual(saved, packages.map(item => item.revisionId).sort())) return current.id;
+        }
+        if (expectedReleaseId !== undefined && expectedReleaseId !== (current?.id ?? '')) {
+          throw new StudioError('The current listing changed. Reopen the revision to review its downloads.', 409);
+        }
 
         const id = randomUUID();
-        db.prepare('INSERT INTO release (id, project_id, revision_id, created_at) VALUES (?, ?, ?, ?)').run(id, projectId, revisionId, now());
+        const createdAt = now();
+        const insert = db.prepare('INSERT INTO release (id, project_id, revision_id, created_at) VALUES (?, ?, ?, ?)');
+        insert.run(id, projectId, revisionId, createdAt);
+        const link = db.prepare('INSERT INTO release_download (release_id, package_release_id) VALUES (?, ?)');
+        for (const { revisionId: packageId } of packages) {
+          const packageReleaseId = randomUUID();
+          insert.run(packageReleaseId, projectId, packageId, createdAt);
+          link.run(id, packageReleaseId);
+        }
         if (appleRelease) {
           db.prepare('INSERT INTO release_apple_check VALUES (?, ?, ?, ?)')
             .run(id, appleCheck.checkedAt, appleCheck.distributionId, appleCheck.state);
@@ -723,13 +778,17 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
         AND (? = '' OR EXISTS(SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id))
         AND (? = '' OR json_extract(v.release_details, '$.genre') = ?)
-        AND (? = '' OR EXISTS(SELECT 1 FROM json_each(v.release_details, '$.platforms') WHERE value = ?))
+        AND (? = '' OR EXISTS(SELECT 1 FROM json_each(v.release_details, '$.platforms') WHERE value = ?)
+          OR (json_extract(v.build_evidence, '$.hostedPackage') = 1 AND json_extract(v.build_evidence, '$.platform') = ?)
+          OR EXISTS(SELECT 1 FROM release_download d JOIN release child ON child.id = d.package_release_id
+            JOIN revision target ON target.id = child.revision_id WHERE d.release_id = r.id AND child.withdrawn_at IS NULL
+              AND ${activeHold('target.id')} IS NULL AND json_extract(target.build_evidence, '$.platform') = ?))
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
           WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
           WHEN 'votes' THEN (SELECT count(*) FROM community_vote c WHERE c.project_id = p.id) ELSE 0 END DESC,
           r.created_at DESC, r.rowid DESC LIMIT 100
-      `).all(filter, filter, creator, creator, following, following, genre, genre, platform, platform, search, search, sort)
+      `).all(filter, filter, creator, creator, following, following, genre, genre, platform, platform, platform, platform, search, search, sort)
         .map(withReleaseDetails);
     },
     release,

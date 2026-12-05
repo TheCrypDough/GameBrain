@@ -104,6 +104,10 @@ A specific playable or testable version of a project.
 
 A public page about a released work. It gives people a way to reach that experience and discover who made it.
 
+### Additional desktop download
+
+An accepted desktop package offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.
+
 ### Release details
 
 The creator's public description of a revision's genre, supported platforms, controls or viewing instructions, accessibility, AI use, credits and usage rights. These details describe the published revision, so a later release can have different details.
