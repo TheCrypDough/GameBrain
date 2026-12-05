@@ -1,0 +1,22 @@
+# Managed by the GameBrain Omarchy installer.
+[Unit]
+Description=GameBrain Studio
+StartLimitIntervalSec=60s
+StartLimitBurst=4
+
+[Service]
+Type=exec
+EnvironmentFile=-%E/gamebrain/studio.env
+EnvironmentFile=%E/gamebrain/runtime.env
+LoadCredential=studio-key:%E/gamebrain/studio.key
+Environment=GAMEBRAIN_STUDIO_KEY_FILE=%d/studio-key
+UnsetEnvironment=GAMEBRAIN_STUDIO_KEY
+StateDirectory=gamebrain
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/env "${GAMEBRAIN_NODE}" "${GAMEBRAIN_ENTRYPOINT}"
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target
