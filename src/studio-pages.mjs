@@ -4,6 +4,7 @@ import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
+import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
@@ -283,7 +284,8 @@ function revisionCard(revision, path) {
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
-    ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}</div>
+    ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
+    <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
@@ -298,6 +300,29 @@ function revisionCard(revision, path) {
     ${(revision.url || revision.hasWebBuild) && revision.decision === 'accepted' && !revision.current ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
+}
+
+export function councilPage(project, source, runs, scope) {
+  const base = projectPath(project.id);
+  const { version, media, build } = source;
+  const revision = `${base}/revisions/${e(version.id)}`;
+  const expected = Object.keys(councilSeats).length;
+  return layout('Review council', `<div class="hero"><a class="back" href="${base}#revision-${e(version.id)}">← Revision ${e(version.label)}</a>
+    <h1>Review council</h1><p>${e(project.title)} · ${e(version.label)}</p>
+    <div class="row">${media ? `<a class="quiet" href="${revision}/preview">Watch this cut</a>` : ''}
+    ${build ? `<a class="quiet" href="${revision}/play">Play this build</a>` : ''}</div></div>
+    <div class="detail-grid"><section class="panel"><h2>Council of Judges</h2>
+      <p>Two judges read the same evidence independently. The Improvement Council compares their findings and proposes a retest. Acceptance remains a separate creator decision.</p>
+      ${canConveneCouncil(scope) ? `<form class="review" method="post" action="${revision}/council">
+        ${area('observations', 'Playtest or screening observations', councilNotesLimit)}
+        <p class="muted">Include what you saw, how to reproduce it and what you could verify.</p>
+        <button class="action">${scope.mode === 'yolo' ? 'Start council review' : 'Draft council review'}</button></form>`
+        : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for the local review council</a></p>`}
+    </section>
+    <section class="panel"><h2>Council reports</h2>
+      ${runs.length ? `<ul class="index">${runs.map(run => `<li><a href="${base}/missions/${e(run.id)}">Council review</a>
+        <p class="muted">${e(formatPostTime.format(new Date(run.created_at)))} · ${e(run.completed === expected ? 'Completed' : run.state)} · ${run.completed}/${expected} reports</p></li>`).join('')}</ul>`
+        : '<p class="muted">This version has no council reports yet.</p>'}</section></div>`, 'studio');
 }
 
 export function previewPage(project, revisionId, label, media) {
@@ -687,6 +712,20 @@ function proposalCard(proposal, path) {
         <button class="quiet">Draft this mission</button></form></section>`).join('')}</div>`;
 }
 
+function councilRatings(ratings) {
+  return `<div class="review"><h4>Judge’s reading</h4><dl class="review-evidence">
+    ${Object.entries(ratings).map(([key, rating]) => `<dt>${e(councilRubric[key])}</dt>
+      <dd><strong>${rating.score ? `${rating.score}/5` : 'Unrated'}</strong> · ${e(councilBases[rating.basis])}
+        <p class="prose">${e(rating.observation)}</p></dd>`).join('')}</dl></div>`;
+}
+
+function councilEvidence(packet) {
+  return `<details class="review"><summary>Saved evidence for revision ${e(packet.revision.label)}</summary>
+    <p class="prose">${e(packet.observations)}</p>
+    <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
+      ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul></details>`;
+}
+
 function taskCard(task, mission, path) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -698,7 +737,8 @@ function taskCard(task, mission, path) {
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.local_model ? `<p class="muted">Local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
-    ${task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+    ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
+      : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${path}/tasks/${e(task.id)}/proposal`) : ''}
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
@@ -713,26 +753,30 @@ function taskCard(task, mission, path) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
 export function missionPage(project, mission, scope, groups) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
+  const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
+  const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
-      ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">Source lead review</a></p>` : ''}
+      ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
+      ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
+      ${evidence ? councilEvidence(evidence) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}
@@ -757,7 +801,7 @@ export function missionPage(project, mission, scope, groups) {
         <form class="review" method="post" action="${path}/${mission.state === 'paused' ? 'resume' : 'pause'}">
         <button class="quiet">${mission.state === 'paused' ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
-      ${mission.complete && !mission.consultation ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+      ${mission.complete && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
     </section></div>`, 'studio');
 }
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { contentSchema, createContentStore } from './content-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
+import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { createLibraryStore, librarySchema } from './library-store.mjs';
@@ -149,7 +150,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 15) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 16) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -165,6 +166,7 @@ export function openStudio(filename) {
       if (version <= 12) db.exec(additionalLocalProviderSchema + contentSchema);
       if (version <= 13) db.exec(leadReviewSchema);
       if (version <= 14) db.exec(specialistConversationSchema);
+      if (version <= 15) db.exec(reviewCouncilSchema);
     });
   } catch (error) {
     db.close();
@@ -208,6 +210,18 @@ export function openStudio(filename) {
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
+    councilSource(projectId, revisionId) {
+      const saved = revision(projectId, revisionId);
+      const version = { id: saved.id, label: saved.label, media: project(projectId).media };
+      const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
+      const test = db.prepare('SELECT evidence FROM revision_editor_test WHERE revision_id = ?').get(revisionId);
+      const audienceNotes = db.prepare(`
+        SELECT f.note FROM feedback f JOIN release r ON r.id = f.release_id
+        WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
+      `).all(revisionId).map(({ note }) => note.slice(0, 300));
+      return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
+        editorTest: test && JSON.parse(test.evidence), audienceNotes };
+    },
     revisionWebBuild(projectId, revisionId) {
       const { label } = revision(projectId, revisionId);
       const build = webBuild(revisionId);

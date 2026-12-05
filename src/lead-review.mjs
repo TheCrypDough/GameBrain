@@ -56,7 +56,7 @@ export function leadProposalFormat(assignments) {
   });
 }
 
-export function leadProposal(assignments, answer) {
+export function leadProposal(assignments, answer, role = 'Main Studio Agent') {
   try {
     const result = JSON.parse(answer);
     if (![1, 2].includes(result.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
@@ -81,6 +81,6 @@ export function leadProposal(assignments, answer) {
       answer: `I recommend ${recommended.title}. ${rationale}\n\nAlso considered ${alternative.title}.`,
       data: { leadProposal: { recommendation: result.recommendation, rationale, options } } };
   } catch {
-    throw new Error('The Main Studio Agent did not return two valid mission options with eligible assignments. Start a new lead review to try again.');
+    throw new Error(`The ${role} did not return two valid mission options with eligible assignments. Start a new review to try again.`);
   }
 }

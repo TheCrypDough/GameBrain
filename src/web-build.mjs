@@ -100,6 +100,16 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     verified.set(key, identity);
   }
 
+  async function openAsset(build, asset) {
+    const segments = asset.path.split('/');
+    if (!buildId.test(build.id) || !mime(asset.path) || !segments.every(part => segment.test(part))) {
+      throw new StudioError('Web build file unavailable.', 404);
+    }
+    try { return await regularFile(join(storageDirectory, build.id, ...segments)); } catch {
+      throw new StudioError('Web build file unavailable.', 404);
+    }
+  }
+
   async function sourceFolder(value) {
     if (!sourceDirectory) throw new StudioError('Web build import is unavailable on this host.');
     const path = required(value, 'Web build folder', 1024);
@@ -119,6 +129,13 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
 
   return {
     canImport: sourceDirectory !== undefined,
+    async verify(build) {
+      for (const asset of build.files) {
+        const { handle, info } = await openAsset(build, asset);
+        try { await verifyAsset(handle, info, asset, `${build.id}/${asset.path}`); }
+        finally { await handle.close(); }
+      }
+    },
     async attach(value, save) {
       const source = await sourceFolder(value);
       const id = randomUUID();
@@ -156,17 +173,10 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     },
     async serve(response, build, path, origin, prefix) {
       const relativePath = path || topPage;
-      const segments = relativePath.split('/');
       const type = mime(relativePath);
       const asset = build.files.find(file => file.path === relativePath);
-      if (!buildId.test(build.id) || !asset || !type || !segments.every(part => segment.test(part))) {
-        throw new StudioError('Web build file unavailable.', 404);
-      }
-      let opened;
-      try { opened = await regularFile(join(storageDirectory, build.id, ...segments)); } catch {
-        throw new StudioError('Web build file unavailable.', 404);
-      }
-      const { handle, info } = opened;
+      if (!asset) throw new StudioError('Web build file unavailable.', 404);
+      const { handle, info } = await openAsset(build, asset);
       try {
         await verifyAsset(handle, info, asset, `${build.id}/${relativePath}`);
         response.writeHead(200, {

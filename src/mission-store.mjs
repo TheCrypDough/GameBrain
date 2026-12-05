@@ -3,6 +3,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -94,7 +95,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace,
-        json_extract(j.result, '$.leadProposal') AS lead_proposal
+        json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
       WHERE t.mission_id = ? ORDER BY t.position
@@ -108,6 +109,9 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
+    if (db.prepare('SELECT 1 FROM revision_council WHERE mission_id = ?').get(missionId)) {
+      throw new StudioError('The review council keeps its judges and improvement handoff in order.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
@@ -171,6 +175,37 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       });
     },
     create,
+    revisionCouncils(projectId, revisionId) {
+      return db.prepare(`
+        SELECT m.id, m.state, m.created_at,
+          (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+            WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
+        FROM revision_council c JOIN mission m ON m.id = c.mission_id
+        WHERE m.project_id = ? AND c.revision_id = ? ORDER BY m.rowid DESC
+      `).all(projectId, revisionId);
+    },
+    draftCouncil(projectId, { scopeId, packet, assignments, audienceNotes }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConveneCouncil(current)) {
+          throw new StudioError('Allow Plan for the local review council in the project scope.', 409);
+        }
+        if (!assignments.length) throw new StudioError('Allow at least one available assignment for proposed improvements.', 409);
+        const revision = db.prepare('SELECT id, label FROM revision WHERE project_id = ? AND id = ?')
+          .get(projectId, packet.revision.id);
+        if (!revision) throw new StudioError('Revision not found in this project.', 404);
+        const draft = create(projectId, { title: `Council review · ${revision.label}`,
+          goal: 'Review the saved evidence for this revision independently and propose scoped improvements with a retest.' });
+        db.prepare('INSERT INTO revision_council VALUES (?, ?)').run(draft, revision.id);
+        for (const [position, [seat, role]] of Object.entries(councilSeats).entries()) {
+          insertTask(draft, position + 1, { specialist: role.name, agentId: councilSpecialist.id,
+            action: 'plan', instructions: role.guidance }, { workspace: current.workspace,
+            council: { seat, packet, ...(seat === 'improvement' && { assignments, audienceNotes }) } });
+        }
+        if (current.mode === 'yolo') startReady(draft, current);
+        return draft;
+      });
+    },
     draftLeadReview(projectId, { briefId, scopeId, assignments }) {
       return write(() => {
         const current = scope(projectId);
@@ -194,9 +229,9 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
     draftProposal(projectId, missionId, taskId, option, validateTask) {
       return write(() => {
         const source = mission(projectId, missionId);
-        const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === studioLead.id
+        const step = tasks(missionId).find(task => task.id === taskId && [studioLead.id, councilSpecialist.id].includes(task.agent_id)
           && task.run_state === 'completed' && task.lead_proposal);
-        if (!step) throw new StudioError('Choose an option from a completed lead review in this project.', 404);
+        if (!step) throw new StudioError('Choose a completed proposal from this project.', 404);
         const index = Number(choice(option, { 0: true, 1: true }, 'mission option'));
         const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = ?')
           .get(taskId, index);
@@ -260,13 +295,15 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       const steps = tasks(missionId);
       const active = scope(projectId);
       const proposal = db.prepare(`
-        SELECT t.mission_id, t.id AS task_id FROM mission_proposal_draft p
-        JOIN mission_task t ON t.id = p.source_task_id WHERE p.mission_id = ?
+        SELECT t.mission_id, t.id AS task_id, c.revision_id FROM mission_proposal_draft p
+        JOIN mission_task t ON t.id = p.source_task_id
+        LEFT JOIN revision_council c ON c.mission_id = t.mission_id WHERE p.mission_id = ?
       `).get(missionId);
+      const council = db.prepare('SELECT revision_id FROM revision_council WHERE mission_id = ?').get(missionId);
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
-        consultation: consultations.byMission(missionId),
+        consultation: consultations.byMission(missionId), council,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -400,19 +437,22 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      const collate = input?.leadReview || input?.council?.seat === 'improvement';
+      const priorLimit = input?.leadReview ? leadReviewTeam.length - 1
+        : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
         ORDER BY t.position DESC LIMIT ?
-      `).all(claim.mission_id, claim.position, input?.leadReview ? leadReviewTeam.length - 1 : 1);
+      `).all(claim.mission_id, claim.position, priorLimit);
       return {
         project: { id: claim.project_id, workspace: claim.workspace, executionMode: claim.mode,
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
             instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
-            ...(input?.leadReview && { priorReports: prior.toReversed().map(report =>
-              ({ specialist: report.specialist, report: report.answer.slice(0, 900) })) }),
+            ...(collate && { priorReports: prior.toReversed().map(report =>
+              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : 900) })) }),
             ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id
       };

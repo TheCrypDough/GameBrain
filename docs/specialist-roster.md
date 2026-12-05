@@ -60,6 +60,8 @@ Genre lenses specify what the specialists should check. They can be composed wit
 - **Council of Judges** gives multiple independent readings of one identified build using the same rubric. Candidate rubrics cover clarity and controls, enjoyment and immersion, craft and consistency, stability and performance, and accessibility. Each judge writes observations before seeing peer scores. Final judgment belongs to the creator.
 - **Improvement Council** reconciles judge findings, QA and player feedback into proposed fixes. It records the reason, dependencies, owner and retest criteria. A verified fix produces new evidence on a new build.
 
+Studio can run these as an evidence review for one saved revision. Two local judge roles receive the same packet in separate model calls. The Improvement Council receives both readings and feedback for that revision and proposes work under the existing scope. A creator can adopt an option as a draft while retaining the authority to accept the revision. [Revision review evidence](first-release.md#revision-review-councils)
+
 ## First handoff proposal
 
 The Producer turns an idea into a draft mission grounded in the GDD and asks the creator to approve its scope. The Game Systems Designer defines one testable player loop. The Engine Engineer makes a real change on the selected engine and produces a playable build or a build reference with evidence. QA reviews that exact revision. The Release Lead makes a listing draft from the build the creator accepts. A player's version-bound note can then become the next mission.

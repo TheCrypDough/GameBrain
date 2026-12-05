@@ -3,6 +3,7 @@ import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { studioLead } from './lead-review.mjs';
 import { ollamaSpecialists } from './ollama-runner.mjs';
+import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -33,6 +34,9 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     }
     if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId)) {
       throw new StudioError('Ask for this reply from a specialist conversation in the project team directory.');
+    }
+    if (agentId === councilSpecialist.id && action === 'plan' && !Object.hasOwn(councilSeats, input?.council?.seat)) {
+      throw new StudioError('Start review council tasks from a version in the project’s revision queue.');
     }
     return entry.runner;
   }

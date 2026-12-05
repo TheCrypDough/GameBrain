@@ -2,6 +2,7 @@ import { request } from 'node:http';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
 import { creativeDirector, leadProposal, leadProposalFormat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { councilRubric, councilSeats, councilSpecialist, judgment, judgmentFormat } from './review-council.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 
 const roles = [
@@ -17,7 +18,8 @@ const roles = [
     guidance: 'Propose concrete integer values for the declared Godot tuning settings. Preserve every setting outside the requested change and briefly explain the proposal.' },
   { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
     guidance: 'Write audience-facing draft copy that uses only confirmed capabilities and release details. Keep claims factual.' },
-  specialistConsultant
+  specialistConsultant,
+  councilSpecialist
 ];
 export const ollamaSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
@@ -79,28 +81,38 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
-    const role = assignment.id === specialistConsultant.id ? findSpecialist(consultation?.roleId) : assignment;
+    const council = assignment.id === councilSpecialist.id ? input.council : null;
+    const role = assignment.id === specialistConsultant.id ? findSpecialist(consultation?.roleId)
+      : assignment.id === councilSpecialist.id ? councilSeats[council?.seat] : assignment;
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const review = input.leadReview;
-    const assignments = role.coordinates ? review?.assignments : null;
+    const judging = council && council.seat !== 'improvement';
+    const assignments = role.coordinates ? review?.assignments : council?.assignments;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
-    const format = tuning ? tuningFormat(tuning.fields) : assignments ? leadProposalFormat(assignments) : null;
+    const format = judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
+      : assignments ? leadProposalFormat(assignments) : null;
     const consultationContext = consultation && { project: consultation.project, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions };
-    const system = consultation
+    const councilContext = council && { evidence: council.packet,
+      ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
+    const system = council
+      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Preserve the creator's final decision. ${judging
+        ? 'Return the five ratings as JSON. Use owner-1 to owner-5 only when the owner directly observed that criterion. Use qa-1 to qa-5 only when recorded QA supports that rating. Use unrated when the criterion was not observed or tested. File integrity is insufficient to score any criterion. Keep each observation to one short sentence.'
+        : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
+      : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The brief and peer reports inform the proposal. ${assignments ? 'Return the required JSON and use concise sentences.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
     const completion = await ollamaRequest(port, '/api/chat', {
       model,
       stream: false,
       keep_alive: 0,
-      options: assignments ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
+      options: assignments || judging ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
         : { num_ctx: consultation ? 6144 : 4096, num_predict: 384, temperature: 0.3 },
       ...(format ? { format } : {}),
       messages: [
         { role: 'system', content: system },
-        { role: 'user', content: JSON.stringify(consultationContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
+        { role: 'user', content: JSON.stringify(councilContext ?? consultationContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
           : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports } : input.context)) }
       ]
     }, 150_000);
@@ -110,7 +122,8 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       throw new Error('The model returned no complete text handoff. Use a shorter task and try a new mission.');
     }
     if (tuning) return tuningProposal(tuning, answer);
-    if (assignments) return leadProposal(assignments, answer);
+    if (judging) return judgment(council.packet, answer);
+    if (assignments) return leadProposal(assignments, answer, role.name);
     return { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
 
@@ -125,7 +138,7 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       }
       const existing = jobs.status(requestId, clock());
       const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context,
-        leadReview: request.input?.leadReview, consultation: request.input?.consultation };
+        leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council };
       return worker.queue({ ...request, input });
     }
   };
