@@ -48,6 +48,11 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .tabs { font-size: .9rem; gap: 15px; }
 .search, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .search input { flex: 1; min-width: 135px; }
+.catalog-filter { min-width: 0; }
+.catalog-filter label { margin: 0; }
+.release-guide { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.release-guide dt { font-weight: 600; }
+.release-guide dd { margin: 0 0 12px; }
 .index { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .release-row, .project-row, .feedback-row, .device-row {
   display: grid; align-items: center; gap: 15px; padding: 18px 0; border-bottom: 1px solid var(--rule);

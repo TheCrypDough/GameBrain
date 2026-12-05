@@ -8,6 +8,7 @@ import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaSt
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
+import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
@@ -87,10 +88,24 @@ function area(name, label, max, value = '') {
 }
 
 function releaseRow(entry) {
+  const details = releaseClassification(entry.releaseDetails);
   return `<li class="release-row"><span class="type">${e(mediaTypes[entry.media])}</span>
     <div><h3><a href="${releasePath(entry.id)}">${e(entry.title)}</a></h3>
-    <p class="muted"><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(entry.revision)}</p></div>
+    <p class="muted"><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(entry.revision)}${details ? ' · ' + e(details) : ''}</p></div>
     <a class="open" href="${releasePath(entry.id)}" aria-label="View ${e(entry.title)}">View release <span aria-hidden="true">↗</span></a></li>`;
+}
+
+function releaseClassification(details) {
+  return [releaseGenres[details?.genre], ...(details?.platforms ?? []).map(platform => releasePlatforms[platform])].filter(Boolean).join(' · ');
+}
+
+function releaseGuide(details) {
+  if (!details) return '';
+  const classification = releaseClassification(details);
+  const notes = Object.entries(releaseDetailFields).filter(([key]) => details[key]);
+  return `${classification ? `<p class="muted">${e(classification)}</p>` : ''}
+    ${notes.length ? `<dl class="release-guide">${notes.map(([key, label]) => `
+      <dt>${e(label)}</dt><dd class="prose">${e(details[key])}</dd>`).join('')}</dl>` : ''}`;
 }
 
 function creatorFollowForm(id, selected, followedName) {
@@ -129,13 +144,16 @@ export function creatorEditPage(profile, saved) {
       </form></section>`, 'studio');
 }
 
-export function catalogPage(entries, { filter = '', search = '', sort = 'newest', featured, profile, origin, viewer, followers, followed } = {}) {
+export function catalogPage(entries, { filter = '', search = '', genre = '', platform = '', sort = 'newest',
+  featured, profile, origin, viewer, followers, followed } = {}) {
   const title = profile?.name ?? (followed ? 'Following' : 'Discover');
   const action = profile ? creatorPath(profile.id) : followed ? '/following' : '/';
   function catalogLink(type, order) {
     const params = new URLSearchParams();
     if (type) params.set('type', type);
     if (search) params.set('q', search);
+    if (genre) params.set('genre', genre);
+    if (platform) params.set('platform', platform);
     if (order !== 'newest') params.set('sort', order);
     return action + (params.size ? `?${params}` : '');
   }
@@ -162,6 +180,10 @@ export function catalogPage(entries, { filter = '', search = '', sort = 'newest'
           <input id="catalog-search" name="q" type="search" placeholder="Search releases" maxlength="120" value="${e(search)}">
           ${filter ? `<input type="hidden" name="type" value="${e(filter)}">` : ''}
           ${sort !== 'newest' ? `<input type="hidden" name="sort" value="${e(sort)}">` : ''}
+          <div class="catalog-filter"><label for="catalog-genre">Genre</label>
+            <select id="catalog-genre" name="genre"><option value="">Any genre</option>${options(releaseGenres, genre)}</select></div>
+          <div class="catalog-filter"><label for="catalog-platform">Platform</label>
+            <select id="catalog-platform" name="platform"><option value="">Any platform</option>${options(releasePlatforms, platform)}</select></div>
           <button class="quiet">Search</button>
         </form></div>
       <nav class="tabs" aria-label="Release order">
@@ -170,8 +192,8 @@ export function catalogPage(entries, { filter = '', search = '', sort = 'newest'
         <a href="${e(catalogLink(filter, 'votes'))}"${sort === 'votes' ? ' aria-current="page"' : ''}>Most upvoted</a>
       </nav>
       ${entries.length ? `<ul class="index">${entries.map(releaseRow).join('')}</ul>` : `
-        <div class="empty"><h2>${search ? 'No matching releases' : 'No releases here yet'}</h2>
-        <p>${search || filter ? 'Try a different search or format.' :
+        <div class="empty"><h2>${search || genre || platform ? 'No matching releases' : 'No releases here yet'}</h2>
+        <p>${search || filter || genre || platform ? 'Try a different search or filter.' :
           followed?.length ? 'No current releases from creators you follow.' :
           followed ? 'Follow a creator from their Discover profile to see their work here.' :
           'Published games, films and other work appear here.'}</p></div>`}
@@ -290,6 +312,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
+      ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
       <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
@@ -733,6 +756,23 @@ function browserAssetEvidence(assets) {
     <br>SHA-256 <code class="preview-hash">${e(asset.sha256)}</code></li>`).join('')}</ul>`;
 }
 
+function releaseDetailsEditor(revision, target) {
+  const details = revision.releaseDetails ?? {};
+  if (revision.published) return revision.releaseDetails ? `<details><summary>Published release details</summary>
+    ${releaseGuide(details)}</details>` : '';
+  return `<details><summary>Release details</summary><form class="review" method="post" action="${target}/release-details">
+    <p class="muted">These details become public with this revision and are locked when you publish it.</p>
+    <label>Genre<select name="genre"><option value="">Unspecified</option>${options(releaseGenres, details.genre)}</select></label>
+    <fieldset class="scope-actions"><legend>Platforms</legend>
+      ${Object.entries(releasePlatforms).map(([key, label]) => `<label>
+        <input type="checkbox" name="platform-${key}" value="yes"${details.platforms?.includes(key) ? ' checked' : ''}> ${e(label)}</label>`).join('')}
+    </fieldset>
+    ${Object.entries(releaseDetailFields).map(([key, label]) => `<label>${e(label)}
+      <textarea name="${key}" rows="3" maxlength="${releaseDetailLimit}">${e(details[key])}</textarea></label>`).join('')}
+    <button class="quiet">Save release details</button>
+  </form></details>`;
+}
+
 function revisionCard(revision, path, canRecordGameplay) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
@@ -763,6 +803,7 @@ function revisionCard(revision, path, canRecordGameplay) {
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
+    ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
       <details><summary>Record review</summary><form method="post" action="${target}/review">
@@ -821,7 +862,8 @@ export function watchPage(entry, media, captions) {
   const path = releasePath(entry.id);
   return layout(`Watch ${entry.title}`, `
     <div class="hero"><a class="back" href="${path}">← Release and feedback</a><h1>${e(entry.title)}</h1>
-      <p>${e(entry.creator)} · ${e(entry.revision)}</p></div>
+      <p>${e(entry.creator)} · ${e(entry.revision)}</p>
+      ${entry.releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(entry.releaseDetails)}</details>` : ''}</div>
     <section class="panel"><video class="review-video" aria-label="${e(entry.title)}" controls playsinline preload="metadata">
       <source src="${path}/watch/media" type="${e(media.type)}">
       ${captionTrack(captions, `${path}/watch/captions`)}
@@ -877,10 +919,11 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
+      ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, true) : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
