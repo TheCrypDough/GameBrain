@@ -176,6 +176,16 @@ function buildEvidencePanel(build) {
   </details>`;
 }
 
+const editorNames = { unity: 'Unity', unreal: 'Unreal Engine' };
+
+function editorTestPanel(test, path) {
+  return `<details><summary>${e(editorNames[test.engine])} editor tests · ${e(test.passed)} passed</summary>
+    <p>${e(test.version)} · ${e(test.mode)} · ${e(test.suite)}</p>
+    ${test.warnings ? `<p>${e(test.warnings)} test(s) passed with warnings.</p>` : ''}
+    <p>Report SHA-256 <code>${e(test.sha256)}</code></p>
+    <p><a href="${path}/missions/${e(test.missionId)}">Open test mission</a></p></details>`;
+}
+
 function revisionStatus(revision) {
   return revision.current ? 'Current public revision' :
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
@@ -191,6 +201,7 @@ function revisionCard(revision, path) {
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}</div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
+    ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
       <details><summary>Record review</summary><form method="post" action="${target}/review">
@@ -273,7 +284,8 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     </aside></div></section>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, { canImportPreview, canImportWeb, godotBuilds = [] } = {}) {
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups,
+  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [] } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
@@ -307,6 +319,9 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
         <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>
       </details>
+      ${editorTests.length ? `<label>Editor test evidence<select name="editorTestId">
+        <option value="">Choose a test run</option>${options(Object.fromEntries(editorTests.map(test => [test.id,
+          `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])))}</select></label>` : ''}
       ${completed.length ? `<label>Completed mission<select name="missionId">
         <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
       </select></label>` : ''}

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createEditorTestStore } from './editor-test-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
-import { createLocalJobStore, localJobSchema, localResultSchema } from './local-jobs.mjs';
+import { createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -144,7 +145,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 10) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 11) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -155,6 +156,7 @@ export function openStudio(filename) {
       if (version <= 7) db.exec(godotJobSchema);
       if (version <= 8) db.exec(localJobSchema);
       if (version <= 9) db.exec(localResultSchema);
+      if (version <= 10) db.exec(editorTestSchema);
     });
   } catch (error) {
     db.close();
@@ -189,6 +191,9 @@ export function openStudio(filename) {
     missions,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
+    unityJobs: createLocalJobStore(db, write, 'unity'),
+    unrealJobs: createLocalJobStore(db, write, 'unreal'),
+    editorTests: createEditorTestStore(db),
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
@@ -254,13 +259,16 @@ export function openStudio(filename) {
         project: project(id),
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
+            t.evidence AS editor_test,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
+          LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, ...revision }) => ({
-          ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence)
+        `).all(id).map(({ build_evidence, editor_test, ...revision }) => ({
+          ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
+          editorTest: editor_test === null ? null : JSON.parse(editor_test)
         })),
         listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
         feedback: db.prepare(`
@@ -270,7 +278,7 @@ export function openStudio(filename) {
         `).all(id)
       };
     },
-    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null) {
+    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
       if (!url && !preview && !hostedBuild) throw new StudioError('Add a destination URL, a video preview, or a web build.');
@@ -296,6 +304,8 @@ export function openStudio(filename) {
             .run(id, preview.id, preview.type, preview.size, preview.sha256);
         }
         if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
+        if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
+          .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
         return id;
       });
     },
