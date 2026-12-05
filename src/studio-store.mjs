@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
+import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -203,6 +204,7 @@ export function openStudio(filename) {
 
   const workbench = createWorkbenchStore(db, write, project, revision);
   const missions = createMissionStore(db, write, project, projectBrief, workbench);
+  const browserQa = createBrowserQaStore(db);
   return {
     missions,
     workbench,
@@ -215,6 +217,7 @@ export function openStudio(filename) {
     voiceJobs: createLocalJobStore(db, write, 'voice'),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
+    browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),
@@ -231,13 +234,20 @@ export function openStudio(filename) {
         WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
       return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
-        editorTest: test && JSON.parse(test.evidence), audienceNotes, findings: workbench.recentForCouncil(revisionId) };
+        editorTest: test && JSON.parse(test.evidence), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
+        audienceNotes, findings: workbench.recentForCouncil(revisionId) };
     },
     revisionWebBuild(projectId, revisionId) {
       const { label } = revision(projectId, revisionId);
       const build = webBuild(revisionId);
       if (!build) throw new StudioError('This revision has no web build.', 404);
       return { label, build };
+    },
+    browserQaRevisions(projectId, finding) {
+      project(projectId);
+      return db.prepare(`SELECT v.id, v.label FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+        WHERE v.project_id = ? AND (? IS NULL OR v.rowid > (SELECT rowid FROM revision WHERE id = ?)) ORDER BY v.rowid DESC`)
+        .all(projectId, finding?.revision_id ?? null, finding?.revision_id ?? null);
     },
     revisionPreview(projectId, revisionId) {
       const revisionData = revision(projectId, revisionId);

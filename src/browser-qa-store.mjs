@@ -1,0 +1,23 @@
+import { StudioError } from './studio-fields.mjs';
+
+const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
+  json_extract(j.input, '$.browserQa.steps') AS steps, json_extract(j.result, '$.browserQa') AS report
+  FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+  JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+  WHERE m.project_id = ? AND j.provider = 'browser-qa' AND j.status = 'completed' AND j.action = 'test'
+    AND json_extract(j.result, '$.browserQa') IS NOT NULL`;
+const record = ({ report, steps, ...row }) => ({ ...row, ...JSON.parse(report), steps: JSON.parse(steps ?? '[]') });
+
+export function createBrowserQaStore(db) {
+  return {
+    list(projectId, revisionId) {
+      return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?
+        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);
+    },
+    get(projectId, id) {
+      const row = db.prepare(`${reports} AND j.id = ?`).get(projectId, id);
+      if (!row) throw new StudioError('Browser playtest report not found.', 404);
+      return record(row);
+    }
+  };
+}

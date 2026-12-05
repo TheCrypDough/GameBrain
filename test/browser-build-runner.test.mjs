@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { exec } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,14 +9,19 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
+import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { councilPacket } from '../src/review-council.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const runShell = promisify(exec);
 const realVite = process.env.GAMEBRAIN_TEST_VITE === '1';
+const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const viteFixture = new URL('../fixtures/three/weather-signal/', import.meta.url);
 const version = '1.0.0';
 const mockTool = `
@@ -43,9 +49,12 @@ async function setup(t, native) {
   await mkdir(studioState, { recursive: true });
   const store = openStudio(join(studioState, 'studio.sqlite'));
   const webBuilds = createWebBuilds({ storageDirectory });
+  const workbenchFiles = createWorkbenchFiles(join(studioState, 'workbench'));
   const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, scratchRoot, studioState, webBuilds });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild });
-  const server = createStudioServer({ store, runner, accessKey: key, webBuilds });
+  const browserQa = native && testChromium ? createBrowserQaRunner({ jobs: store.browserQaJobs, executable: testChromium,
+    getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild, browserQa });
+  const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles });
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await runner.stop();
@@ -110,6 +119,49 @@ async function setup(t, native) {
     return store.missions.details(project, id).tasks[0];
   }
 
+  async function exerciseBrowserQa(baseline) {
+    const finding = randomUUID();
+    store.workbench.add(project, baseline, { id: finding, title: 'Verify channel controls', observed: 'Channel 3 loses a pulse.',
+      expected: 'Channel 7 can restore the signal.' }, null);
+    await post(`${base}/revisions`, { ...fieldsForRevision, label: 'Later browser revision' });
+    const [later] = store.projectDetails(project).revisions;
+    store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-browser-qa/u);
+    const path = `${base}/workbench/browser-qa`;
+    assert.match(await (await send(`${path}?finding=${finding}`)).text(), /Later browser revision/u);
+    assert.equal((await send(`${path}?revision=${baseline}&finding=${finding}`)).status, 404);
+    const plan = ['expect value #frequency | 3', 'select #frequency | 7', 'tap #pulse',
+      'expect text #status | Signal charge 1 / 3', 'tap #pulse', 'tap #pulse', 'expect text #status | Signal restored.'];
+    const fields = { revisionId: later.id, findingId: finding, profile: 'phone', plan: plan.join('\n') };
+    assert.equal((await send(path, { ...fields, revisionId: baseline })).status, 409);
+    store.missions.saveScope(other, { workspace, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    assert.equal((await send(`/studio/projects/${other}/workbench/browser-qa`, fields)).status, 404);
+    const mission = await post(path, fields);
+    assert.match(await (await send(mission)).text(), /Browser playtest steps[\s\S]*Signal restored/u);
+    assert.equal(await worker.tick(), false);
+    await run(mission);
+    const [report] = store.browserQaJobs.list(project, later.id);
+    assert.ok(report, JSON.stringify(store.missions.details(project, mission.split('/').at(-1)).tasks));
+    assert.deepEqual([report.outcome, report.passed, report.total], ['passed', 7, 7]);
+    assert.equal(store.workbench.details(project, finding).missions[0].browser_qa_outcome, 'passed');
+    assert.deepEqual(store.browserQaJobs.list(project, baseline), []);
+    const screenshot = `${path}/${report.id}/screenshot`;
+    assert.equal((await send(screenshot, undefined, true)).status, 401);
+    assert.equal((await send(`/studio/projects/${other}/workbench/browser-qa/${report.id}/screenshot`)).status, 404);
+    const image = await send(screenshot);
+    const bytes = Buffer.from(await image.arrayBuffer());
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [390, 844]);
+    const packet = await councilPacket(store.councilSource(project, later.id), 'Check the saved QA result.', { webBuilds });
+    assert.equal(packet.qa.browser[0].outcome, 'passed');
+    assert.ok(packet.qa.browser[0].verifiedAssertions.some(step => step.value === 'Signal restored.'));
+    const failedMission = await post(path, { ...fields, plan: 'expect value #frequency | 9' });
+    await run(failedMission);
+    const [failed] = store.browserQaJobs.list(project, later.id);
+    assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed.value], ['failed', 0, '9']);
+    assert.equal((await send(`${base}/revisions/${later.id}/publish`, {})).status, 409);
+  }
+
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);
   const mission = await draft();
   assert.equal(await worker.tick(), false);
@@ -147,6 +199,7 @@ async function setup(t, native) {
   assert.ok(iframe, 'The selected revision opens in the private player.');
   assert.deepEqual(Buffer.from(await (await send(iframe)).arrayBuffer()), original);
   assert.equal((await send(`${base}/revisions/${revision.id}/publish`, {})).status, 409);
+  if (browserQa) await exerciseBrowserQa(revision.id);
 
   if (!native) {
     await writeFile(join(workspace, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/vite': { version: '2.0.0' } } }));
@@ -161,3 +214,12 @@ async function setup(t, native) {
 test('a completed Vite mission supplies a private browser revision with a verified snapshot', t => setup(t, false));
 test('builds the real locked Weather Signal project through the Vite mission worker',
   { skip: !realVite, timeout: 180_000 }, t => setup(t, true));
+
+test('browser playtest plans require an assertion and keep browser actions scoped to selectors', () => {
+  assert.deepEqual(browserQaPlan({ profile: 'phone', plan: 'tap canvas | 32,20\nexpect text #status | A | B' }).steps, [
+    { operation: 'tap', selector: 'canvas', value: '32,20' }, { operation: 'expect text', selector: '#status', value: 'A | B' }
+  ]);
+  assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'click canvas' }), /at least one expected result/u);
+  assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'tap canvas\nexpect visible #status' }), /step 1/u);
+  assert.throws(() => browserQaPlan({ profile: 'desktop', plan: 'expect text div >> text=example | Ready' }), /step 1/u);
+});

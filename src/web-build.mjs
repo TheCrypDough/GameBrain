@@ -23,6 +23,8 @@ const buildId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const segment = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$/u;
 const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 
+export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
+
 function mime(path) {
   const extension = extname(path).toLowerCase();
   return extension === '.html' && path !== topPage ? null : types.get(extension);

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { required, StudioError } from './studio-fields.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 
 export const reviewCouncilSchema = `
   CREATE TABLE revision_council (
@@ -34,6 +35,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
+  let browser = [];
   if (media) {
     if (!reviewMedia) throw new StudioError('The saved video preview is unavailable for this review.', 409);
     await reviewMedia.verify(media);
@@ -42,8 +44,14 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   if (build) {
     if (!webBuilds) throw new StudioError('The saved web build is unavailable for this review.', 409);
     await webBuilds.verify(build);
-    const sha256 = createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
+    const sha256 = webBuildFingerprint(build);
     artifacts.push({ kind: 'Saved web build manifest', sha256, bytes: build.bytes, verifiedNow: true });
+    browser = (source.browserTests ?? []).filter(test => test.manifestSha256 === sha256).map(test => ({
+      profile: test.profile, outcome: test.outcome, passed: test.passed, total: test.total, browserVersion: test.browserVersion,
+      verifiedAssertions: test.steps.slice(0, test.passed).filter(step => step.operation.startsWith('expect ')).slice(0, 4),
+      ...(test.errors.length && { browserError: test.errors[0] }),
+      ...(test.firstFailed && { firstFailed: test.firstFailed })
+    }));
   }
   if (nativeBuild) {
     artifacts.push({ kind: 'Recorded native build manifest', engine: nativeBuild.engine, version: nativeBuild.version,
@@ -59,6 +67,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     qa: {
       ...(nativeBuild?.smoke?.passed && { smokePassed: true }),
       ...(nativeBuild?.boot?.passed && { packagedHeadlessBootPassed: true }),
+      ...(browser.length && { browser }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,
         passed: editorTest.passed, warnings: editorTest.warnings } })
     }

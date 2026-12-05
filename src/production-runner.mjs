@@ -1,5 +1,6 @@
 import { blenderSpecialist } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
+import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
@@ -11,7 +12,7 @@ import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview, browserBuild, browserQa }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -21,6 +22,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
+    [browserQaSpecialist.id, { specialist: browserQaSpecialist, runner: browserQa }],
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
@@ -43,6 +45,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
+    if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length) {
+      throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
+    }
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
@@ -57,18 +62,19 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
 
   return {
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices, sourceReady] = await Promise.all([
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices, sourceReady, browserQaReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
-        blender?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false)
+        blender?.ready().catch(() => false), voice?.options(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []), ...(voices?.length ? [voiceSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
-        ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...agents];
+        ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
+    browserQaConfigured: Boolean(browserQa),
     draftSourceReview(workspace, input) {
       if (!sourceReview) throw new StudioError('Local source review is unavailable on this host.', 409);
       return sourceReview.draft(workspace, input);
@@ -88,7 +94,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), voice?.stop(),
-        sourceReview?.stop(), browserBuild?.stop()]);
+        sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop()]);
     }
   };
 }
