@@ -423,6 +423,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const work = required(fields.instructions, 'Follow-up instructions', 520);
         const instructions = [
           `Source revision ${item.revision_label} (${item.revision_id}). Finding ${item.id}.`,
+          ...(item.feedback_id ? ['The finding came from audience feedback. Verify the reported behavior.'] : []),
           ...(item.frame_ms === null ? [] : [`Captured at ${(item.frame_ms / 1000).toFixed(3)} seconds.`]),
           `Observed: ${item.observed}`, `Expected: ${item.expected}`,
           `Follow-up: ${work}`, 'Report how a later revision can be retested against the expected result.'

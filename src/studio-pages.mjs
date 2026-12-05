@@ -19,7 +19,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
-import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
+import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
@@ -261,7 +261,11 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
       <form action="${path}/feedback" method="post">${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
-        ${area('note', 'What did you notice?', 1600)}<button class="action">Send feedback</button></form>
+        <label>Feedback type<select name="kind">${options(feedbackKinds, 'general')}</select></label>
+        ${area('note', 'What did you notice?', feedbackLimits.note)}
+        <label>Steps to repeat or where it happened (optional)<textarea name="steps" maxlength="${feedbackLimits.steps}" rows="3"></textarea></label>
+        <label>What did you expect? (optional)<textarea name="expected" maxlength="${feedbackLimits.expected}" rows="3"></textarea></label>
+        <button class="action">Send feedback</button></form>
     </section>
     <section class="panel feedback" id="report">
       ${reported ? '<p class="notice" role="status">You reported this revision for private review.</p>' : `<details>
@@ -908,6 +912,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
       <div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
+      ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
       <div class="review"><h2>Follow-up missions</h2>
         ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
@@ -1068,6 +1073,24 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
     </aside></div></section>`;
 }
 
+function audienceFeedbackRow(base, item) {
+  const id = e(item.id);
+  const observed = [item.note, item.steps && `Steps or location:\n${item.steps}`].filter(Boolean).join('\n\n');
+  return `<li class="feedback-row" id="feedback-${id}">
+    <span class="type">${e(item.label)} · ${e(feedbackKinds[item.kind])}</span>
+    <div class="review"><p class="prose">${e(item.note)}</p>
+      ${item.steps ? `<div><h3>Steps or location</h3><p class="prose">${e(item.steps)}</p></div>` : ''}
+      ${item.expected ? `<div><h3>Audience expectation</h3><p class="prose">${e(item.expected)}</p></div>` : ''}
+      ${item.finding_id ? `<a href="${base}/workbench/${e(item.finding_id)}">Open Workbench finding</a>` :
+        `<details><summary>Save as Workbench finding</summary><form class="review" method="post" action="${base}/feedback/${id}/finding">
+          ${input('title', 'Finding title', findingLimits.title)}
+          ${observed.length > findingLimits.observed ? '<p class="muted">The original is longer than this summary. Edit the summary to keep the details needed for a retest.</p>' : ''}
+          ${area('observed', 'Reported behavior', findingLimits.observed, observed.slice(0, findingLimits.observed))}
+          ${area('expected', 'Expected result', findingLimits.expected, item.expected ?? '')}
+          <button class="action">Save finding</button></form></details>`}
+    </div></li>`;
+}
+
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
@@ -1082,6 +1105,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
+      <a class="quiet" href="#audience-feedback">Audience feedback</a>
       ${listing ? `${listing.held ? '<a class="quiet" href="/studio/moderation">Current release on moderation hold</a>'
         : `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>`}
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
@@ -1174,9 +1198,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
       </select></label>` : ''}
       <button class="action">Add to review queue</button></form>
-    </section></div><section class="panel feedback"><h2>Audience feedback</h2>
-      ${feedback.length ? `<ul class="index">${feedback.map(item => `<li class="feedback-row">
-        <span class="type">${e(item.label)}</span><p class="prose">${e(item.note)}</p></li>`).join('')}</ul>` :
+    </section></div><section class="panel feedback" id="audience-feedback"><h2>Audience feedback</h2>
+      ${feedback.length ? `<ul class="index">${feedback.map(item => audienceFeedbackRow(path, item)).join('')}</ul>` :
         '<p class="muted">Feedback on published revisions appears here.</p>'}
     </section>`, 'studio');
 }
@@ -1715,7 +1738,8 @@ export function audiencePage({ project, releases, links }, origin) {
     `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
   return layout('Audience activity', `
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Audience activity</h1>
-      <p>Counts include one reported visit and one destination click per browser, per release, each UTC day.</p></div>
+      <p>Counts include one reported visit and one destination click per browser, per release, each UTC day.</p>
+      <a class="quiet" href="${projectPath(project.id)}#audience-feedback">Read audience feedback</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
         <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>

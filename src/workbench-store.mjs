@@ -41,6 +41,16 @@ export const workbenchBrowserSchema = `
   CREATE INDEX workbench_mission_finding ON workbench_mission(finding_id);
   PRAGMA user_version = 31;
 `;
+export const feedbackDetailSchema = `
+  CREATE TABLE feedback_detail (
+    feedback_id TEXT PRIMARY KEY REFERENCES feedback(id),
+    kind TEXT NOT NULL DEFAULT 'general' CHECK(kind IN ('general', 'friction', 'positive', 'suggestion')),
+    steps TEXT NOT NULL DEFAULT '',
+    expected TEXT NOT NULL DEFAULT '',
+    finding_id TEXT UNIQUE REFERENCES workbench_finding(id)
+  ) STRICT;
+  PRAGMA user_version = 38;
+`;
 const now = () => new Date().toISOString();
 const findingId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const fromFinding = `
@@ -67,7 +77,8 @@ const retestHistory = `
 
 export function createWorkbenchStore(db, write, project, revision, browserQa) {
   function finding(projectId, id) {
-    const row = db.prepare(`SELECT f.*, v.label AS revision_label ${fromFinding}
+    const row = db.prepare(`SELECT f.*, v.label AS revision_label, d.feedback_id ${fromFinding}
+      LEFT JOIN feedback_detail d ON d.finding_id = f.id
       WHERE v.project_id = ? AND f.id = ?`).get(projectId, id);
     if (!row) throw new StudioError('Finding not found in this project.', 404);
     return { ...row, image: row.image && JSON.parse(row.image) };
@@ -87,6 +98,29 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
   return {
     finding,
     baseline,
+    addFeedbackFinding(projectId, feedbackId, input) {
+      return write(() => {
+        const source = db.prepare(`
+          SELECT r.revision_id, d.finding_id FROM feedback f JOIN release r ON r.id = f.release_id
+          LEFT JOIN feedback_detail d ON d.feedback_id = f.id
+          WHERE r.project_id = ? AND f.id = ?
+        `).get(projectId, feedbackId);
+        if (!source) throw new StudioError('Feedback not found in this project.', 404);
+        if (source.finding_id) return source.finding_id;
+
+        const id = randomUUID();
+        const title = required(input.title, 'Finding title', findingLimits.title);
+        const observed = required(input.observed, 'What happened', findingLimits.observed);
+        const expected = required(input.expected, 'Expected result', findingLimits.expected);
+        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
+          .run(id, source.revision_id, title, observed, expected, now());
+        db.prepare(`
+          INSERT INTO feedback_detail (feedback_id, finding_id) VALUES (?, ?)
+          ON CONFLICT(feedback_id) DO UPDATE SET finding_id = excluded.finding_id
+        `).run(feedbackId, id);
+        return id;
+      });
+    },
     addBrowserFinding(projectId, reportId) {
       return write(() => {
         const report = browserQa.get(projectId, reportId);

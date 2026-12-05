@@ -20,7 +20,7 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
-test('reopening the Studio keeps review, release history, and version-bound feedback', async t => {
+test('upgrading Studio preserves review, release history and version-bound legacy feedback', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'gamebrain-studio-test-'));
   const filename = join(directory, 'studio.sqlite');
   let store = openStudio(filename);
@@ -48,11 +48,21 @@ test('reopening the Studio keeps review, release history, and version-bound feed
   store.addFeedback(r1, 'A second note about the original build.');
 
   store.close();
+  const legacy = new DatabaseSync(filename);
+  try {
+    legacy.exec('DROP TABLE feedback_detail; PRAGMA user_version = 37;');
+  } finally {
+    legacy.close();
+  }
   store = openStudio(filename);
   assert.equal(store.catalog({ filter: 'game', search: 'signal' })[0].id, r2);
   assert.equal(store.release(r1).url, first.url);
   assert.equal(store.release(r1).current, 0);
-  assert.deepEqual(store.projectDetails(id).feedback.map(note => note.label), ['0.1', '0.1']);
+  const feedback = store.projectDetails(id).feedback;
+  assert.deepEqual(feedback.map(note => [note.label, note.kind, note.note]), [
+    ['0.1', 'general', 'A second note about the original build.'],
+    ['0.1', 'general', 'Signal disappeared after level one.']
+  ]);
   store.withdraw(id, r2);
   assert.equal(store.catalog().length, 0);
   assert.throws(() => store.release(r1), { status: 404 });
@@ -242,6 +252,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
     DROP TABLE library_flow;
+    DROP TABLE feedback_detail;
     DROP TABLE workbench_browser_finding;
     DROP TABLE release_apple_check;
     DROP TABLE release_play_check;
