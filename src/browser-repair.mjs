@@ -7,7 +7,7 @@ import { StudioError } from './studio-fields.mjs';
 
 export const repairAttempts = { 1: '1 attempt', 2: '2 attempts', 3: '3 attempts' };
 export const repairMinutes = { 5: '5 minutes', 15: '15 minutes', 30: '30 minutes' };
-export const repairTimeout = 'The browser repair time limit was reached.';
+export const repairTimeout = 'The repair time limit was reached.';
 
 const repairBuilders = {
   vite: { id: browserBuildSpecialist.id, label: 'Vite' },
@@ -28,13 +28,19 @@ export function canRepairBrowser(scope, builder) {
 
 export function browserRepairFile(path, provenance) {
   const godot = provenance.tool === 'godot';
-  const extension = godot ? /\.(?:gd|tscn|tres|gdshader|json)$/iu : /\.(?:html|css|[cm]?js|jsx|ts|tsx)$/iu;
-  if (typeof path !== 'string' || !extension.test(path) ||
+  if (godot) return godotRepairFile(path, provenance.smoke.slice(6));
+  if (typeof path !== 'string' || !/\.(?:html|css|[cm]?js|jsx|ts|tsx)$/iu.test(path) ||
       /(?:^|\/)[^/]*\.config\.[^/]+$|(?:^|\/)node_modules\//iu.test(path)) {
-    throw new StudioError(godot ? 'Choose one Godot script, scene, resource, shader or JSON data file.'
-      : 'Choose one browser source file, such as index.html or src/game.js.');
+    throw new StudioError('Choose one browser source file, such as index.html or src/game.js.');
   }
-  if (godot && ['gamebrain-godot.json', provenance.smoke.slice(6).toLowerCase()].includes(path.toLowerCase())) {
+  return path;
+}
+
+export function godotRepairFile(path, smoke) {
+  if (typeof path !== 'string' || !/\.(?:gd|tscn|tres|gdshader|json)$/iu.test(path)) {
+    throw new StudioError('Choose one Godot script, scene, resource, shader or JSON data file.');
+  }
+  if (['gamebrain-godot.json', posix.normalize(smoke.replaceAll('\\', '/')).toLowerCase()].includes(path.toLowerCase())) {
     throw new StudioError('Choose a gameplay source file outside the Godot smoke test and build settings.');
   }
   return path;
@@ -57,13 +63,13 @@ export function repairTimeEnded(readyAt, minutes, at) {
   return at >= Date.parse(readyAt) + minutes * 60_000;
 }
 
-export function browserRepairStatus(steps, limits) {
+export function repairStatus(steps, limits) {
   const last = steps.at(-1);
   if (last.run_state === 'completed') {
-    if (last.browser_qa_outcome === 'passed') return 'Passed';
-    return steps.length === limits.attempts * 3 ? 'Attempt limit reached' : 'Time limit reached';
+    if ((last.browser_qa_outcome ?? last.desktop_outcome) === 'passed') return 'Passed';
+    return JSON.parse(last.input).repair.attempt === limits.attempts ? 'Attempt limit reached' : 'Time limit reached';
   }
-  if (steps.some(task => task.last_error === repairTimeout)) return 'Time limit reached';
+  if (steps.some(task => [repairTimeout, 'The browser repair time limit was reached.'].includes(task.last_error))) return 'Time limit reached';
   if (steps.some(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state))) {
     return 'Stopped before a completed playtest';
   }

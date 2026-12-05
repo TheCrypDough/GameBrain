@@ -123,6 +123,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   return {
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
     canBuildGodotWeb: Boolean(godot?.canBuildWeb),
+    godotDesktopPlatform: godot?.desktopPlatform,
     godotConfigured: Boolean(godot),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,

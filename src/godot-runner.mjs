@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
+import { runGodotDesktopCheck } from './godot-desktop-check.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
@@ -14,11 +15,22 @@ import { required } from './studio-fields.mjs';
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
 
 export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot',
-  android = androidWorkerTools(), web, clock = Date.now }) {
+  android = androidWorkerTools(), web, desktopChecks, clock = Date.now }) {
   const platform = process.platform === 'win32' ? 'windows' : process.platform;
   if (!['linux', 'windows'].includes(platform)) throw new Error('The local Godot worker runs on Linux or Windows.');
 
   async function perform(job) {
+    if (job.action === 'build' && job.input.godotDesktop) {
+      if (!desktopChecks) throw new Error('Enable staged Godot desktop checks on this host.');
+      await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+      const outputDirectory = join(outputRoot, job.id);
+      const { result, manifest } = await runGodotDesktopCheck({ ...desktopChecks, workspace: job.workspace, platform,
+        plan: job.input.godotDesktop, candidate: job.input.desktopCandidate, executable, outputDirectory });
+      const reason = result.errors ? 'The packaged game logged a startup error.' : !result.ready ? 'The expected startup marker was absent.'
+        : !result.observed ? 'The expected packaged log line was absent.' : 'The original smoke test and packaged log check passed.';
+      return { status: 'completed', data: { godotDesktop: result }, answer: `Godot desktop check ${result.outcome}. ${reason}`,
+        ...(manifest && { outputDirectory, manifestHash: createHash('sha256').update(releaseManifestText(manifest)).digest('hex') }) };
+    }
     if (job.action === 'build' && job.input.godotWeb) {
       if (!web) throw new Error('Enable browser build storage for the local Godot worker.');
       const candidate = job.input.browserCandidate;
@@ -68,5 +80,6 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     ].join('\n') };
   }
 
-  return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canBuildWeb: Boolean(web) };
+  return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canBuildWeb: Boolean(web),
+    desktopPlatform: desktopChecks ? platform : null };
 }

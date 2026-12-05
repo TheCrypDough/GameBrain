@@ -5,8 +5,8 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
-import { browserRepairBuilder, browserRepairFile, browserRepairStatus, canRepairBrowser, repairAttempts, repairFeedback, repairMinutes,
-  repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
+import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairFeedback, repairMinutes,
+  repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -155,6 +155,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.result, '$.godotDesktop.outcome') AS desktop_outcome,
+        json_extract(j.result, '$.godotDesktop') AS desktop_check,
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -227,6 +229,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.godotWeb') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft another Godot Web build to change the reviewed export.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.godotDesktop') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new Godot desktop check to change the reviewed settings.', 409);
+    }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
     }
@@ -285,6 +290,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     { workspace, repair, browserQa: { ...browserQa, projectId, missionId, candidate: true, revisionId, revisionLabel } });
   }
 
+  function addDesktopAttempt(missionId, { workspace, sourceReview, repair, godotDesktop, sourceSha256, expectedVersion }) {
+    const position = (repair.attempt - 1) * 2 + 1;
+    const sourceTaskId = insertTask(missionId, position, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id,
+      action: 'plan', instructions: 'Propose an exact replacement for the original source using the packaged check evidence.' },
+    { workspace, sourceReview, repair });
+    insertTask(missionId, position + 1, { specialist: 'Godot desktop build and playtest', agentId: godotSpecialist.id,
+      action: 'build', instructions: 'Stage the proposal, run the original smoke test, export, and replay the fixed packaged startup check.' },
+    { workspace, repair, godotDesktop, desktopRepairBuild: { sourceTaskId, sourceSha256, expectedVersion,
+      earlierHashes: sourceReview.repair.tried.map(change => change.resultHash) } });
+  }
+
+  function desktopCheckScope(current) {
+    return Boolean(current?.agents.includes(godotSpecialist.id) && ['build', 'test'].every(action => current.actions.includes(action)));
+  }
+
+  function desktopRepairSource(projectId, missionId, taskId) {
+    mission(projectId, missionId);
+    const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.desktop_outcome === 'failed');
+    if (!step) throw new StudioError('Select a completed desktop check that recorded a failed packaged run.', 404);
+    const current = scope(projectId);
+    const { workspace, godotDesktop } = JSON.parse(step.input);
+    if (!desktopCheckScope(current) || current.workspace !== workspace ||
+      !current.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
+      throw new StudioError('Allow Source Review and Godot Build and Test in the original desktop workspace.', 409);
+    }
+    return { current, godotDesktop, report: JSON.parse(step.desktop_check) };
+  }
+
+  function desktopFeedback(report) {
+    return { expectedLog: report.expectedLog, startupMarkerSeen: report.ready, expectedLogSeen: report.observed,
+      startupErrors: report.errors, log: report.log.slice(-800) };
+  }
+
   function repairResult(missionId, taskId, provider) {
     const job = db.prepare(`SELECT j.result FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
       JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
@@ -294,24 +332,33 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function advanceRepair(claim, at) {
     const input = claim.input && JSON.parse(claim.input);
-    if (!input?.repair || !input.browserQa) return;
-    const report = repairResult(claim.mission_id, claim.id, 'browser-qa')?.browserQa;
+    if (!input?.repair || !(input.browserQa || input.desktopRepairBuild)) return;
+    const native = Boolean(input.desktopRepairBuild);
+    const report = native ? repairResult(claim.mission_id, claim.id, 'godot')?.godotDesktop
+      : repairResult(claim.mission_id, claim.id, 'browser-qa')?.browserQa;
     const repair = input.repair;
     const saved = mission(claim.project_id, claim.mission_id);
     if (report?.outcome !== 'failed' || repair.attempt >= repair.attempts || repairTimeEnded(saved.ready_at, repair.minutes, at)) return;
     // Record the next attempt while committing this result. Ready state, pause, and scope still govern its dispatch.
     const [source, build] = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? AND position IN (?, ?) ORDER BY position')
-      .all(claim.mission_id, claim.position - 2, claim.position - 1);
+      .all(claim.mission_id, claim.position - (native ? 1 : 2), native ? claim.position : claim.position - 1);
     const { sourceReview } = JSON.parse(source.input);
-    const { repairBuild, browserAssets, godotWeb } = JSON.parse(build.input);
+    const { repairBuild, browserAssets, godotWeb, desktopRepairBuild, godotDesktop } = JSON.parse(build.input);
     const change = repairResult(claim.mission_id, source.id, 'codex-source')?.sourceChange;
     if (!change) return;
     const tried = [...sourceReview.repair.tried, {
-      resultHash: change.resultHash, summary: change.summary, replacement: change.after.slice(0, 500), ...repairFeedback(report)
+      resultHash: change.resultHash, summary: change.summary, replacement: change.after.slice(0, 500),
+      ...(native ? desktopFeedback(report) : repairFeedback(report))
     }];
+    const attempt = { workspace: input.workspace, sourceReview: { ...sourceReview, repair: { ...sourceReview.repair, tried } },
+      repair: { ...repair, attempt: repair.attempt + 1 } };
+    if (native) {
+      addDesktopAttempt(claim.mission_id, { ...attempt, godotDesktop, sourceSha256: desktopRepairBuild.sourceSha256,
+        expectedVersion: desktopRepairBuild.expectedVersion });
+      return;
+    }
     addRepairAttempt(claim.project_id, claim.mission_id, {
-      workspace: input.workspace, sourceReview: { ...sourceReview, repair: { ...sourceReview.repair, tried } },
-      repair: { ...repair, attempt: repair.attempt + 1 }, browserQa: input.browserQa,
+      ...attempt, browserQa: input.browserQa,
       sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, expectedVersion: repairBuild.expectedVersion
     });
   }
@@ -336,6 +383,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    desktopRepairSource,
     consultations,
     saveScope(projectId, { workspace, agentIds, actions, mode }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
@@ -469,6 +517,42 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftGodotDesktopCheck(projectId, scopeId, plan) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!desktopCheckScope(current) || current.id !== scopeId) throw new StudioError('Allow Build and Test for Godot in the current project scope.', 409);
+        const id = create(projectId, { title: 'Check Godot desktop build', goal: plan.expectedLog });
+        insertTask(id, 1, { specialist: 'Godot desktop build and playtest', agentId: godotSpecialist.id,
+          action: 'build', instructions: 'Build a staged copy and check the expected line in the packaged game startup log.' },
+        { workspace: current.workspace, godotDesktop: plan, desktopScopeId: current.id });
+        return id;
+      });
+    },
+    draftGodotDesktopRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId }) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the desktop check before drafting a repair.');
+      attempts = Number(choice(attempts, repairAttempts, 'attempt count'));
+      minutes = Number(choice(minutes, repairMinutes, 'time limit'));
+      return write(() => {
+        const { current, godotDesktop, report } = desktopRepairSource(projectId, missionId, taskId);
+        if (current.id !== scopeId) throw new StudioError('Reopen the check under the current project scope.', 409);
+        if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a desktop repair.');
+        godotRepairFile(review.files[0].path, godotDesktop.script);
+        const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, review, attempts, minutes])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.repair.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.repair.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the check before changing a submitted repair.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Godot desktop repair loop', goal: review.question });
+        addDesktopAttempt(id, { workspace: current.workspace, godotDesktop, sourceSha256: report.sourceSha256, expectedVersion: report.version,
+          sourceReview: { ...review, repair: { baseline: desktopFeedback(report), tried: [] } },
+          repair: { kind: 'desktop', requestId, signature, scopeId, attempts, minutes, attempt: 1, missionId, taskId } });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftFinding(projectId, findingId, fields, validateTask) {
       return write(() => {
         const item = workbench.finding(projectId, findingId);
@@ -563,9 +647,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const steps = tasks(missionId);
         const step = steps.find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
         if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
-        if (JSON.parse(step.input)?.repair && !steps.some(task => task.position === step.position + 2 &&
-          task.run_state === 'completed' && task.browser_qa_outcome === 'passed')) {
-          throw new StudioError('Choose the replacement from a passing browser repair attempt.', 409);
+        const repair = JSON.parse(step.input)?.repair;
+        if (repair && !steps.some(task => task.position === step.position + (repair.kind === 'desktop' ? 1 : 2) &&
+          task.run_state === 'completed' && (task.browser_qa_outcome ?? task.desktop_outcome) === 'passed')) {
+          throw new StudioError('Choose the replacement from a passing repair attempt.', 409);
         }
         const current = scope(projectId);
         if (!current || current.workspace !== step.proposal_workspace || !current.agents.includes(sourceSpecialist.id) ||
@@ -982,6 +1067,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
+        godotDesktop: steps.some(task => task.input && JSON.parse(task.input).godotDesktop),
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
@@ -990,7 +1076,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
-        browserRepair: repair && { ...repair, status: browserRepairStatus(steps, repair) },
+        browserRepair: repair && repair.kind !== 'desktop' && { ...repair, status: repairStatus(steps, repair) },
+        desktopRepair: repair?.kind === 'desktop' && { ...repair, status: repairStatus(steps, repair) },
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -1048,6 +1135,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.godotDesktop && (!desktopCheckScope(current) || (input.desktopScopeId && input.desktopScopeId !== current.id))) {
+            throw new StudioError('The desktop check scope changed. Draft another check for the current Build and Test authority.', 409);
+          }
           if (input?.repair && input.repair.scopeId !== current.id) {
             throw new StudioError('The execution scope changed. Draft a new browser repair for this scope.', 409);
           }
@@ -1186,6 +1276,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         input.browserCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
           change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes, expectedVersion };
       }
+      if (input?.desktopRepairBuild) {
+        const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion } = input.desktopRepairBuild;
+        const result = repairResult(claim.mission_id, sourceTaskId, 'codex-source');
+        input.desktopCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
+          change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes, expectedVersion };
+      }
       if (input?.browserQa?.candidate) {
         const candidate = browserBuilds.candidate(claim.project_id, input.browserQa.revisionId);
         if (candidate) {
@@ -1241,7 +1337,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         WHERE task_id = ? AND lease_token = ?
       `).run(state, deliveryId ?? null, requestId ?? null, answer ?? null, attentionCount ?? null,
         error ?? null, nextAt, at, claim.id, claim.token).changes);
-      if (state !== 'completed' || claim.agent_id !== browserQaSpecialist.id) return save();
+      if (state !== 'completed' || ![browserQaSpecialist.id, godotSpecialist.id].includes(claim.agent_id)) return save();
       return write(() => {
         const saved = save();
         if (saved) advanceRepair(claim, at);

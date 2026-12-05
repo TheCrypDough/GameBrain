@@ -87,7 +87,7 @@ export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt
 export function reviewWithCodex({ scratchRoot, executable, model, port, payload, open }) {
   const prompt = JSON.stringify(payload);
   const instructions = [baseInstructions, payload.proposeChange && changeInstructions,
-    payload.repair && 'The original browser test remains fixed. The supplied file is the original for every attempt. Use the failed checks as evidence and propose a different complete replacement against that original file.'
+    payload.repair && 'The original test remains fixed. The supplied file is the original for every attempt. Use the failed checks as evidence and propose a different complete replacement against that original file.'
   ].filter(Boolean).join('\n');
   return runLocalCodexTurn({ scratchRoot, executable, model, prompt, instructions, open, deliverable: 'source review',
     produceEvents: signal => ollamaResponseEvents({ port, model, prompt, instructions, signal,
