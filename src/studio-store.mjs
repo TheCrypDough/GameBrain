@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
+import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -213,6 +214,7 @@ export function openStudio(filename) {
     blenderJobs: createLocalJobStore(db, write, 'blender'),
     voiceJobs: createLocalJobStore(db, write, 'voice'),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
+    browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),
@@ -298,15 +300,17 @@ export function openStudio(filename) {
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             t.evidence AS editor_test,
+            (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, ...revision }) => ({
+        `).all(id).map(({ build_evidence, editor_test, browser_build, ...revision }) => ({
           ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence),
-          editorTest: editor_test === null ? null : JSON.parse(editor_test)
+          editorTest: editor_test === null ? null : JSON.parse(editor_test),
+          ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) })
         })),
         listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
         feedback: db.prepare(`

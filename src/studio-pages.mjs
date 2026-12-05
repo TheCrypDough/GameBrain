@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
+import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { cutFormats } from './content-store.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -294,6 +295,9 @@ function revisionCard(revision, path) {
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
+    ${revision.browserBuild ? `<details><summary>Vite ${e(revision.browserBuild.version)} build evidence</summary>
+      <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
+      <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p></details>` : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -510,10 +514,12 @@ function projectCanvas(path, conversation, missions, revision, leadReviewConfigu
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
-  { canImportPreview, canImportWeb, godotBuilds = [], editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured } = {}) {
+  { canImportPreview, canImportWeb, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
+    editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
+  const destination = project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
@@ -537,8 +543,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path)).join('') : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
-      <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
-      ${canImportPreview || canImportWeb || availableRenders.length ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
+      <label>Destination type<select name="destination">${options(destinations, destination)}</select></label>
+      ${canImportPreview || canImportWeb || browserBuilds.length || availableRenders.length ? '<label>Destination URL<input name="url" type="url" maxlength="2048"></label>'
         : input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
@@ -547,6 +553,10 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       ${availableRenders.length ? `<label>Finished video render<select name="filmRenderId">
         <option value="">Choose a render</option>${options(Object.fromEntries(availableRenders.map(render => [render.id,
           `${render.title} · ${cutFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>` : ''}
+      ${browserBuilds.length ? `<label>Completed browser build<select name="browserBuildId">
+        <option value="">Choose a build</option>${options(Object.fromEntries(browserBuilds.map(build => [build.id,
+          `${build.title} · Vite ${build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
+        <p class="muted">Choose Play in browser and leave Destination URL empty.</p>` : ''}
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
         <p id="web-build-help">Use the folder path relative to the configured source directory. Choose Play in browser and leave Destination URL empty.</p>
@@ -925,6 +935,8 @@ function taskCard(task, mission, path, scope) {
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
+  const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
+  const project = projectPath(mission.project_id);
   return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
@@ -951,6 +963,12 @@ function taskCard(task, mission, path, scope) {
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
       <p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>` : ''}
+    ${task.applied_source && task.run_state === 'completed' && allowBrowserBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-build">
+      <button class="quiet">Draft browser build</button></form>` : ''}
+    ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
+      <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
+      <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
+    ${task.browser_build && mission.complete ? `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -1005,6 +1023,7 @@ export function missionPage(project, mission, scope, groups) {
             : input('agentId', 'Specialist or worker ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
           ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
+          ${scope?.agents.includes(browserBuildSpecialist.id) ? '<p class="muted">Browser builds use the workspace’s npm lockfile and installed Vite.</p>' : ''}
           ${scope?.agents.some(id => id.startsWith('gamebrain-ollama-')) ? '<p class="muted">Local model specialists produce text handoffs for planning and marketing.</p>' : ''}
           ${area('instructions', 'Instructions and expected evidence', 2800)}
           <button class="quiet">Add task</button>

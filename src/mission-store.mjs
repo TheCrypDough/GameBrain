@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
+import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
@@ -102,9 +103,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' WHEN 'codex-local' THEN 'Codex / Ollama' ELSE 'Ollama' END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
+        json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source')
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite')
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -251,6 +253,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
           instructions: 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
         { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId });
+        const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+        if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
+        return id;
+      });
+    },
+    draftBrowserBuild(projectId, missionId, taskId) {
+      return write(() => {
+        mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.applied_source);
+        if (!step) throw new StudioError('Choose a completed source edit from this project.', 404);
+        const current = scope(projectId);
+        if (!current || current.workspace !== step.proposal_workspace || !current.agents.includes(browserBuildSpecialist.id) ||
+          !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Vite Browser Build Specialist in the source edit’s workspace.', 409);
+        }
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ?
+            AND json_extract(t.input, '$.browserSource.taskId') = ? ORDER BY m.rowid DESC LIMIT 1`).get(projectId, browserBuildSpecialist.id, taskId);
+        if (existing) return existing.id;
+        const id = create(projectId, { title: 'Build the edited project for browser play',
+          goal: 'Build a private browser preview containing the exact saved source edit.' });
+        insertTask(id, 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id, action: 'build',
+          instructions: 'Confirm the changed file digest, build the workspace with Vite, and retain the checked static export for revision review.' },
+        { workspace: current.workspace, browserSource: { missionId, taskId, file: JSON.parse(step.applied_source) } });
         const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
         return id;
