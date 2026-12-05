@@ -40,6 +40,16 @@ function createStationPreview(container) {
 
   new ResizeObserver(render).observe(container);
   render();
+  window.addEventListener('message', event => {
+    if (window.parent === window || event.source !== window.parent || event.origin !== location.origin
+      || event.data?.type !== 'gamebrain:capture-frame' || typeof event.data.token !== 'string'
+      || !/^[a-f0-9-]{36}$/u.test(event.data.token)) return;
+    const { token } = event.data;
+    renderer.render(scene, camera);
+    renderer.domElement.toBlob(blob => event.source.postMessage({
+      type: 'gamebrain:captured-frame', token, blob
+    }, event.origin), 'image/jpeg', 0.87);
+  });
   return charge => {
     for (const [index, ring] of rings.entries()) ring.material.color.set(index < charge ? '#9dfab7' : '#556361');
     renderer.render(scene, camera);

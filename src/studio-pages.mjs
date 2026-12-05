@@ -5,6 +5,8 @@ import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
+import { maxScreenshotBytes } from './workbench-files.mjs';
+import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
@@ -285,6 +287,7 @@ function revisionCard(revision, path) {
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
+    <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
@@ -339,10 +342,10 @@ export function previewPage(project, revisionId, label, media) {
       <details><summary>Preview file details</summary><p>${e(formatBytes.format(media.size))} bytes</p>
         <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
       <a class="quiet" href="${path}#${revision}">Return to revision review</a>
-    </section>`, 'studio');
+    </section>${findingCaptureForm(project.id, revisionId, 'video')}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build }) {
+export function playPage({ title, label, src, back, backLabel, build, capture }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p></div>
@@ -352,7 +355,88 @@ export function playPage({ title, label, src, back, backLabel, build }) {
       <p>${e(formatBytes.format(build.bytes))} bytes in ${e(build.files.length)} files.</p>
       <details><summary>View SHA-256 hashes</summary><ul class="artifact-list">${build.files.map(file =>
         `<li>${e(file.path)} · <code>${e(file.sha256)}</code></li>`).join('')}</ul></details>
-      </section>` : ''}`, build ? 'studio' : 'discovery');
+    </section>` : ''}
+    ${capture ? findingCaptureForm(capture.projectId, capture.revisionId, 'game') : ''}`, build ? 'studio' : 'discovery');
+}
+
+function findingCaptureForm(projectId, revisionId, medium) {
+  const path = projectPath(projectId);
+  return `<section class="panel feedback finding-capture" id="capture-finding"><h2>Record a finding</h2>
+    <form method="post" action="${path}/revisions/${e(revisionId)}/findings" enctype="multipart/form-data"
+      data-capture-form data-image-limit="${maxScreenshotBytes}">
+      <input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="frameMs" value="">
+      ${medium ? `<button type="button" class="quiet" data-capture hidden>${medium === 'video' ? 'Capture current video frame' : 'Capture current game view'}</button>` : ''}
+      <label>Screenshot (optional)<input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>
+      <p class="muted" role="status"></p><img class="library-preview" data-image-preview alt="Screenshot to attach" hidden>
+      ${input('title', 'Finding title', findingLimits.title)}
+      ${area('observed', 'What happened and how to reproduce it', findingLimits.observed)}
+      ${area('expected', 'Expected result', findingLimits.expected)}
+      <button class="action">Save to Workbench</button></form>
+    ${medium ? '<script src="/workbench.js" defer></script>' : ''}</section>`;
+}
+
+export function workbenchPage(project, { revisions, revisionId, page, rows, hasOlder }) {
+  const base = projectPath(project.id);
+  const path = `${base}/workbench`;
+  const selected = revisions.find(revision => revision.id === revisionId);
+  const capture = selected ?? revisions[0];
+  const pageUrl = number => `${path}?${new URLSearchParams({ revision: revisionId, page: number })}`;
+  return layout('Workbench', `<div class="hero"><a class="back" href="${base}">← ${e(project.title)}</a>
+    <h1>Workbench</h1><p>Playtest findings and retests</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Findings</h2>
+      ${revisions.length ? `<form class="search feedback" method="get" action="${path}">
+        <label>Revision<select name="revision">
+          ${options(Object.fromEntries([['', 'All revisions'], ...revisions.map(item => [item.id, item.label])]), revisionId)}
+        </select></label><button class="quiet">Filter</button></form>` : ''}
+      ${rows.length ? `<ul class="index">${rows.map(row => `<li class="device-row"><div>
+        <a href="${path}/${e(row.id)}">${e(row.title)}</a><p class="muted">${e(row.revision_label)}</p></div>
+        <span class="type">${e(retestResults[row.last_result] ?? 'Awaiting retest')}</span></li>`).join('')}</ul>`
+        : '<p class="muted">No findings on these revisions.</p>'}
+      ${page > 1 || hasOlder ? `<nav class="row" aria-label="Workbench pages">
+        ${page > 1 ? `<a href="${pageUrl(page - 1)}">Newer findings</a>` : ''}
+        ${hasOlder ? `<a href="${pageUrl(page + 1)}">Older findings</a>` : ''}</nav>` : ''}
+    </section><div>
+      ${capture ? `<p>Recording against <a href="${base}#revision-${e(capture.id)}">${e(capture.label)}</a>.</p>
+        ${findingCaptureForm(project.id, capture.id)}`
+        : `<section class="panel"><p><a href="${base}#revisions">Add a revision</a> to record a finding.</p></section>`}
+    </div></div>`, 'studio');
+}
+
+export function findingPage(project, { item, missions, retests, candidates }, scope, groups) {
+  const base = projectPath(project.id);
+  const path = `${base}/workbench/${e(item.id)}`;
+  return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
+    <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
+      ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p></div>
+    <div class="detail-grid studio-grid"><section class="panel">
+      ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
+        <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
+      <div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>
+      <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
+      <div class="review"><h2>Follow-up missions</h2>
+        ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
+          <a href="${base}/missions/${e(mission.id)}">${e(mission.title)}</a>
+          <span class="type">${e(mission.complete ? 'Completed' : mission.state)}</span></li>`).join('')}</ul>`
+          : '<p class="muted">No missions linked yet.</p>'}</div>
+    </section><section class="panel"><h2>Draft a follow-up</h2>
+      ${scope ? `<form class="review" method="post" action="${path}/mission">
+        <label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
+        <label>Worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>
+        <label>Action<select name="action">${options(Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])), 'test')}</select></label>
+        ${area('instructions', 'Follow-up instructions', 520, 'Investigate the finding and record how to verify the expected behavior.')}
+        <button class="action">Draft mission</button></form>`
+        : `<p><a href="${base}/missions?agents=1#scope">Configure mission scope</a></p>`}
+    </section></div>
+    <section class="panel feedback" id="retests"><h2>Retests</h2>
+      ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
+        <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p></div>
+        <span class="type">${e(retestResults[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
+      ${candidates.length ? `<form method="post" action="${path}/retest">
+        <label>Retested revision<select name="revisionId">${options(Object.fromEntries(candidates.map(candidate => [candidate.id, candidate.label])))}</select></label>
+        <label>Result<select name="result">${options(retestResults, 'failed')}</select></label>
+        ${area('notes', 'Retest observations', 1400)}<button class="quiet">Record retest</button></form>`
+        : `<p><a href="${base}#revisions">Add a later revision</a> before recording a retest.</p>`}
+    </section>`, 'studio');
 }
 
 function projectCanvas(path, conversation, missions, revision, leadReviewConfigured) {
@@ -408,7 +492,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
-      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/marketing">Marketing</a>
+      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/workbench">Workbench</a>
+      <a class="quiet" href="${path}/marketing">Marketing</a>
       ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
@@ -771,6 +856,7 @@ export function missionPage(project, mission, scope, groups) {
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
       ${evidence ? councilEvidence(evidence) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
+      ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
