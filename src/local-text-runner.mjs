@@ -1,8 +1,8 @@
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { creativeDirector, leadProposal, leadProposalFormat, roundtableSeat, studioLead } from './lead-review.mjs';
+import { creativeDirector, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { councilRubric, councilSeats, councilSpecialist, judgment, judgmentFormat } from './review-council.mjs';
-import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
+import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 
 const roles = [
   { id: 'gamebrain-ollama-producer', name: 'Local Producer', actions: ['plan'],
@@ -32,20 +32,24 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
+    const work = assignment.id === specialistConsultant.id ? input.specialistWork : null;
     const council = assignment.id === councilSpecialist.id ? input.council : null;
     const review = input.leadReview;
     const role = assignment.id === specialistConsultant.id ? (
-      review?.roundtable ? roundtableSeat(review.roleId) : findSpecialist(consultation?.roleId))
+      review?.roundtable ? roundtableSeat(review.roleId) : findSpecialist(consultation?.roleId ?? work?.roleId))
       : assignment.id === councilSpecialist.id ? councilSeats[council?.seat] : assignment;
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const judging = council && council.seat !== 'improvement';
+    const nominees = review?.nominate ? departmentNominees(review.roleId) : [];
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
-    const format = judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
+    const format = nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
       : assignments ? leadProposalFormat(assignments) : null;
     const consultationContext = consultation && { project: consultation.project, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions };
+    const workContext = work && { project: work.project, canvasBrief: work.brief, missionGoal: input.context.goal,
+      priorHandoff: input.context.previousReport, instructions: input.context.instructions };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
     const system = council
@@ -54,14 +58,26 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
         : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
+      : work
+      ? `You are the ${role.name} in GameBrain on the ${role.team} team. ${role.guidance} Produce the assigned deliverable in up to 200 words. Cite relevant points from an earlier handoff briefly, then add your own assigned work. Skip a project recap. Your output is a private mission handoff. You have no tool access. Describe external work or checks only if documented.`
+      : nominees.length
+      ? `${role.name} in GameBrain. ${role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON and use concise sentences.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
-    const completion = await complete({ digest: input.digest, structured: Boolean(assignments || judging), consultation, format,
+    const request = { digest: input.digest, structured: Boolean(assignments || judging || nominees.length),
+      consultation, specialistWork: Boolean(work), format,
       messages: [
         { role: 'system', content: system },
-        { role: 'user', content: JSON.stringify(councilContext ?? consultationContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
-          : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports } : input.context)) }
+        { role: 'user', content: JSON.stringify(councilContext ?? consultationContext ?? workContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
+          : review ? { instructions: input.context.instructions, ...review, reports: input.context.reports,
+            ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context)) }
       ]
-    });
+    };
+    let completion = await complete(request);
+    if (completion?.truncated && !format && !completion.message?.tool_calls?.length) {
+      if (input.digest !== await installedDigest()) throw new Error('The approved local model changed before the handoff finished.');
+      request.messages[0].content += ' Use at most 80 words. Cover the main deliverable or check and omit background.';
+      completion = await complete(request);
+    }
     const answer = completion?.message?.content;
     if (!completion?.complete || completion.message?.role !== 'assistant'
       || completion.message?.tool_calls?.length || typeof answer !== 'string' || !answer.trim()) {
@@ -69,6 +85,7 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
     }
     if (tuning) return tuningProposal(tuning, answer);
     if (judging) return judgment(council.packet, answer);
+    if (nominees.length) return departmentAdvice(review.roleId, answer);
     if (assignments) return leadProposal(assignments, answer, role.name);
     return { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
@@ -84,7 +101,8 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
       }
       const existing = jobs.status(requestId, clock());
       const input = existing?.input ?? { agentId, provider, model, digest: await installedDigest(), context,
-        leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council };
+        leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,
+        specialistWork: request.input?.specialistWork };
       return worker.queue({ ...request, input });
     }
   };

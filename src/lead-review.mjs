@@ -1,6 +1,6 @@
 import { productionActions } from './dispatch-task.mjs';
 import { required } from './studio-fields.mjs';
-import { specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { departmentNominees, findSpecialist, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
 export const leadReviewSchema = `
   CREATE TABLE mission_proposal_draft (
@@ -30,10 +30,11 @@ const seatsById = new Map(roundtableSeats.map(role => [role.id, role]));
 export const roundtableSeat = id => seatsById.get(id);
 export const roundtableTeam = [...leadReviewTeam.slice(0, -1),
   ...roundtableSeats.map(role => ({ id: specialistConsultant.id, roleId: role.id, name: role.name,
+    nominate: role !== projectLead,
     instructions: role === projectLead
       ? 'Reconcile the department advice into a short milestone with dependencies and the largest unresolved decision.'
       : 'Advise from your department. Give one next contribution, its dependency, and what you would review. Say when your department can wait.' })),
-  { ...studioLead, instructions: 'Use the owner brief and the roundtable reports to propose two meaningfully different next missions. Surface an important cross-department tradeoff. Give each option a testable goal and ordered tasks using the available assignments.' }
+  { ...studioLead, instructions: 'Use the owner brief and the roundtable reports to propose two meaningfully different next missions. Use nominated craft specialists for relevant written deliverables. Surface a cross-department tradeoff. Give each option a testable goal and ordered tasks using the available assignments.' }
 ];
 
 export function reviewTeam(roundtable) {
@@ -48,6 +49,12 @@ export function leadScopeMessage(roundtable) {
   return roundtable
     ? 'Allow Plan for the Producer, Creative Director, Main Studio Agent and Local specialist conversations in the project scope.'
     : 'Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.';
+}
+
+export function nominatedAssignments(assignments, nominations) {
+  const roles = [...new Set(nominations)].map(findSpecialist).filter(Boolean);
+  return [...assignments, ...roles.map((role, index) => ({ number: assignments.length + index + 1,
+    agentId: specialistConsultant.id, name: role.name, roleId: role.id, actions: ['plan'] }))];
 }
 
 export function reviewAssignments(agents, scope, validateTask) {
@@ -66,6 +73,23 @@ export function reviewAssignments(agents, scope, validateTask) {
 const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
 const list = (items, minItems, maxItems) => ({ type: 'array', minItems, maxItems, items });
+
+export function departmentAdviceFormat(roleId) {
+  return object({ report: text(600), nominee: { type: 'string', enum: ['', ...departmentNominees(roleId).map(role => role.id)] } });
+}
+
+export function departmentAdvice(roleId, answer) {
+  try {
+    const { report, nominee } = JSON.parse(answer);
+    if (nominee !== '' && !departmentNominees(roleId).some(role => role.id === nominee)) throw new Error();
+    const nomination = nominee ? findSpecialist(nominee) : null;
+    return { status: 'completed', answer: required(report, 'Department advice', 600) +
+      (nomination ? `\n\nNominated for this brief: ${nomination.name}.` : ''),
+      data: { departmentAdvice: { nominee: nomination?.id ?? null } } };
+  } catch {
+    throw new Error('The department lead did not return valid advice and an eligible nomination.');
+  }
+}
 
 export function leadProposalFormat(assignments) {
   return object({
@@ -93,7 +117,8 @@ export function leadProposal(assignments, answer, role = 'Main Studio Agent') {
           const assignment = assignments.find(item => item.number === task.assignment && item.actions.includes(task.action));
           if (!assignment) throw new Error();
           return { specialist: assignment.name, agentId: assignment.agentId, action: task.action,
-            instructions: required(task.instructions, 'Proposed task instructions', 320) };
+            instructions: required(task.instructions, 'Proposed task instructions', 320),
+            ...(assignment.roleId && { roleId: assignment.roleId }) };
         })
       };
     });

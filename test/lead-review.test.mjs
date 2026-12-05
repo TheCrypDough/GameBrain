@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
-import { leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { departmentAdvice, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -41,15 +41,26 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     let content = modelRequests.length === 1 ? 'Use a one-room relay test.' : 'Preserve the starlight mystery.';
     const intake = JSON.parse(chat.messages[1].content);
     if (intake.roundtable) content = `Review from ${chat.messages[0].content.split(' in GameBrain.', 1)[0]}.`;
-    if (chat.format) {
+    if (intake.eligibleSpecialists) {
+      content = JSON.stringify({ report: content, nominee: intake.eligibleSpecialists.find(entry => entry.id === 'gdd-specialist')?.id ?? '' });
+    } else if (intake.assignments) {
       const { assignments } = intake;
       const task = (agentId, action, instructions) => ({ assignment: assignments.find(entry => entry.agentId === agentId).number, action, instructions });
       content = JSON.stringify({ recommendation: 1, rationale: 'Test the relay early before dressing the room.', options: [
         { title: 'Test the station relay', goal: 'The input correctly restores the relay.', tradeoff: 'Fast feedback before art.',
           tasks: [task(qa, 'test', 'Verify the correct input and wrong input outcomes.')] },
         { title: 'Plan the starlight mystery', goal: 'Document two ways to reveal the room.', tradeoff: 'More time for atmosphere.',
-          tasks: [task(producer, 'plan', 'Write the opening beat and its acceptance check.')] }
+          tasks: intake.roundtable ? [
+            task(producer, 'plan', 'Outline the opening sequence.'),
+            task(specialistConsultant.id, 'plan', 'Write the opening beat and its acceptance check.')
+          ] : [task(producer, 'plan', 'Write the opening beat and its acceptance check.')] }
       ] });
+    } else if (intake.missionGoal) {
+      if (!chat.messages[0].content.includes('Use at most 80 words.')) {
+        return response.end(JSON.stringify({ done: true, done_reason: 'length',
+          message: { role: 'assistant', content: 'Incomplete part of the deliverable' } }));
+      }
+      content = 'Opening beat: tune the radio until the relay pulses. Check that a first-time player can explain the signal.';
     }
     response.end(JSON.stringify({ done: true, done_reason: 'stop', message: { role: 'assistant', content } }));
   }).listen(0, '127.0.0.1');
@@ -152,15 +163,50 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.ok(packets.slice(0, -2).every(packet => packet.reports.length === 0));
   assert.deepEqual(packets.at(-2).reports.map(report => report.specialist), participants.slice(0, -2));
   assert.deepEqual(packets.at(-1).reports.map(report => report.specialist), participants.slice(0, -1));
-  assert.ok(packets.at(-1).assignments.every(assignment => assignment.agentId !== specialistConsultant.id));
+  const nominees = packets.at(-1).assignments.filter(assignment => assignment.agentId === specialistConsultant.id);
+  assert.deepEqual(nominees.map(assignment => [assignment.roleId, assignment.actions]), [['gdd-specialist', ['plan']]]);
   const fullCanvas = await (await send(base)).text();
   assert.match(fullCanvas, /Convene project roundtable/u);
   assert.match(fullCanvas, /Review from Engineering Lead\./u);
   assert.match(fullCanvas, /Compare mission options/u);
   const roundtableProposal = `${roundtablePath}/tasks/${roundtable.tasks.at(-1).id}/proposal`;
-  const roundtableDraft = (await post(roundtableProposal, { option: '1' })).split('/').at(-1);
-  assert.equal(missions.details(project, roundtableDraft).state, 'draft');
-  assert.equal(missions.details(project, roundtableDraft).proposal.mission_id, roundtableId);
+  missions.saveScope(project, testScope);
+  assert.equal((await send(roundtableProposal, { option: '1' })).status, 409);
+  missions.saveScope(project, roundtableScope);
+  const roundtableDraftPath = await post(roundtableProposal, { option: '1' });
+  const roundtableDraftId = roundtableDraftPath.split('/').at(-1);
+  const roundtableDraft = missions.details(project, roundtableDraftId);
+  assert.equal(roundtableDraft.state, 'draft');
+  assert.equal(roundtableDraft.proposal.mission_id, roundtableId);
+  assert.equal(roundtableDraft.tasks[1].specialist, 'GDD Specialist');
+  assert.equal(JSON.parse(roundtableDraft.tasks[1].input).specialistWork.roleId, 'gdd-specialist');
+  assert.equal(await worker.tick(), false);
+  await post(`${roundtableDraftPath}/authorize`, { mode: 'mission', reviewed: roundtableDraft.reviewKey });
+  for (const task of roundtableDraft.tasks) {
+    assert.equal(await worker.tick(), true, task.specialist);
+    await runner.stop();
+    at += 4000;
+    assert.equal(await worker.tick(), true, task.specialist);
+    at += 4000;
+  }
+  const namedJob = modelRequests.at(-1);
+  const work = JSON.parse(namedJob.messages[1].content);
+  assert.match(namedJob.messages[0].content, /GDD Specialist/u);
+  assert.equal(work.canvasBrief, brief);
+  assert.equal(work.missionGoal, 'Document two ways to reveal the room.');
+  assert.equal(work.priorHandoff, 'Preserve the starlight mystery.');
+  assert.match(await (await send(base)).text(), /Opening beat: tune the radio/u);
+  assert.equal(namedJob.tools, undefined);
+  assert.ok(!JSON.stringify(namedJob).includes(workspace));
+  assert.equal(modelRequests.filter(chat => JSON.parse(chat.messages[1].content).missionGoal).length, 2);
+
+  const manual = await post(`${base}/missions`, { title: 'Draft the supporting dialogue', goal: 'Write two short radio lines.' });
+  const plan = { agentId: specialistConsultant.id, action: 'plan', instructions: 'Write two distinct radio warnings.' };
+  assert.equal((await send(`${manual}/tasks`, { ...plan, specialist: 'Unknown agent' })).status, 409);
+  assert.equal((await send(`${manual}/tasks`, { ...plan, action: 'test', specialist: 'Dialogue Specialist' })).status, 400);
+  await post(`${manual}/tasks`, { ...plan, specialist: 'Dialogue Specialist' });
+  const manualTask = missions.details(project, manual.split('/').at(-1)).tasks[0];
+  assert.equal(JSON.parse(manualTask.input).specialistWork.roleId, 'dialogue-specialist');
 
   missions.saveScope(project, { ...testScope, actions: ['plan'] });
   assert.equal((await send(proposalPath, { option: '0' })).status, 409);
@@ -199,4 +245,6 @@ test('model output cannot add tasks outside its numbered assignment and action p
       options: [option('A', { assignment: 1, action: 'test' }), option('B', task)] };
     assert.throws(() => leadProposal(assignments, JSON.stringify(answer)), /eligible assignments/u);
   }
+  assert.throws(() => departmentAdvice('game-systems-lead', JSON.stringify({ report: 'Write dialogue.', nominee: 'npc-writer' })),
+    /eligible nomination/u);
 });

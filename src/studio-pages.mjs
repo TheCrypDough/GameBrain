@@ -14,7 +14,7 @@ import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
 import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
-import { canConsultSpecialists, leadershipNames, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1071,11 +1071,13 @@ export function missionPage(project, mission, scope, groups) {
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
-          ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
+          ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
+            [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
           ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
           ${scope?.agents.includes(browserBuildSpecialist.id) ? '<p class="muted">Browser builds use the workspace’s npm lockfile and installed Vite.</p>' : ''}
+          ${canConsultSpecialists(scope) ? '<p class="muted">For a written deliverable, select the role, Local named specialist, and Plan.</p>' : ''}
           ${scope?.agents.some(id => id.startsWith('gamebrain-ollama-')) ? '<p class="muted">Local model specialists produce text handoffs for planning and marketing.</p>' : ''}
           ${area('instructions', 'Instructions and expected evidence', 2800)}
           <button class="quiet">Add task</button>

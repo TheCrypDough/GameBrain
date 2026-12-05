@@ -20,13 +20,14 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' 
     return selected.digest;
   }
 
-  async function complete({ messages, structured, consultation, format }) {
+  async function complete({ messages, structured, consultation, specialistWork, format }) {
     const result = await ollamaRequest('/api/chat', { model, messages, stream: false, keep_alive: 0,
       options: structured ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
-        : { num_ctx: consultation ? 6144 : 4096, num_predict: 384, temperature: 0.3 },
+        : { num_ctx: consultation || specialistWork ? 6144 : 4096, num_predict: specialistWork ? 700 : 384, temperature: 0.3 },
       ...(format ? { format } : {})
     }, 150_000);
-    return { complete: result?.done === true && result.done_reason === 'stop', message: result?.message };
+    return { complete: result?.done === true && result.done_reason === 'stop',
+      truncated: result?.done === true && result.done_reason === 'length', message: result?.message };
   }
 
   return { provider: 'ollama', model, port, installedDigest, complete };

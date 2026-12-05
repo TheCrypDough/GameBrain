@@ -6,9 +6,10 @@ import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, leadReviewTeam, leadScopeMessage, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
+import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
@@ -161,6 +162,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function startReady(missionId, current, explicitApproval = false) {
     db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
+  }
+
+  function specialistWork(projectId, briefId, role, current) {
+    if (!role || !canConsultSpecialists(current)) {
+      throw new StudioError('Choose a named Studio specialist and allow Plan for Local specialist conversations in the project scope.', 409);
+    }
+    const { title, media, description } = requireProject(projectId);
+    return { workspace: current.workspace, specialistWork: { roleId: role.id, project: { title, media, description },
+      brief: briefId ? projectBrief(projectId, briefId).body : undefined } };
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
@@ -363,6 +373,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             { workspace: current.workspace, leadReview: { project: { title, media, description }, brief: brief.body,
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
+              ...(role.nominate && { nominate: true }),
               ...(role.id === studioLead.id ? { assignments } : {}) } });
         }
         if (current.mode === 'yolo') startReady(draft, current);
@@ -385,10 +396,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           !current.agents.includes(task.agentId) || !current.actions.includes(task.action))) {
           throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
         }
-        selected.tasks.forEach(task => validateTask(task));
+        const assignments = selected.tasks.map(task => {
+          const metadata = task.roleId
+            ? specialistWork(projectId, source.brief_id, findSpecialist(task.roleId), current)
+            : { workspace: current.workspace };
+          validateTask(task, metadata);
+          return { task, metadata };
+        });
         const draft = create(projectId, { briefId: source.brief_id, title: selected.title, goal: selected.goal });
-        for (const [position, task] of selected.tasks.entries()) {
-          insertTask(draft, position + 1, task, { workspace: current.workspace });
+        for (const [position, { task, metadata }] of assignments.entries()) {
+          insertTask(draft, position + 1, task, metadata);
         }
         db.prepare('INSERT INTO mission_proposal_draft VALUES (?, ?, ?)').run(taskId, index, draft);
         return draft;
@@ -482,16 +499,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
-    addTask(projectId, missionId, input) {
+    addTask(projectId, missionId, input, validateTask = () => {}) {
       const agent = required(input.agentId, 'OpenBot agent ID', 128);
       if (!allowedAgent.test(agent) || !productionActions.includes(input.action)) throw new StudioError('Select a valid agent ID and supported action.');
       write(() => {
         checkEditableTasks(projectId, missionId);
+        const metadata = agent === specialistConsultant.id ? specialistWork(projectId, mission(projectId, missionId).brief_id,
+          specialistNamed(input.specialist), scope(projectId)) : null;
+        validateTask(input, metadata);
         const { position, count } = db.prepare(
           'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
         ).get(missionId);
         if (count >= 32) throw new StudioError('This mission already has 32 tasks.');
-        insertTask(missionId, position + 1, { ...input, agentId: agent });
+        insertTask(missionId, position + 1, { ...input, agentId: agent }, metadata);
       });
     },
     removeTask(projectId, missionId, taskId) {
@@ -620,10 +640,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
-        SELECT t.specialist, r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+        SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
+          json_extract(j.result, '$.departmentAdvice.nominee') AS nominee
+        FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+        LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed'
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
         ORDER BY t.position DESC LIMIT ?
       `).all(claim.mission_id, claim.position, priorLimit);
+      if (input?.leadReview?.roundtable && input.leadReview.assignments) {
+        const nominees = prior.toReversed().filter(report => departmentNominees(report.department).some(role => role.id === report.nominee));
+        input.leadReview.assignments = nominatedAssignments(input.leadReview.assignments, nominees.map(report => report.nominee));
+      }
       return {
         project: { id: claim.project_id, workspace: claim.workspace, executionMode: claim.mode,
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
@@ -631,7 +658,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
             instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
-              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview.roundtable ? 400 : 900) })) }),
+              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview.roundtable ? 400 : 900),
+                ...(report.nominee && { nominee: report.nominee }) })) }),
             ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id
       };
