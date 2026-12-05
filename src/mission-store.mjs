@@ -152,6 +152,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
+        json_extract(j.result, '$.browserQaInventory.frame.image.id') AS browser_qa_frame,
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
         json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
@@ -560,7 +561,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId }) {
+    draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId, modelRef, readyLog }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canPlanBrowserQa(current, specialistConsultant.id)) {
@@ -568,13 +569,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const revision = browserQaSnapshot(projectId, revisionId, findingId, choice(profile, browserQaProfiles, 'browser profile'));
         const goal = required(objective, 'Playtest objective', qaObjectiveLimit);
+        const visual = Boolean(modelRef);
+        const startup = visual && readyLog?.trim() ? required(readyLog, 'Expected startup log', 200) : undefined;
+        if (startup && /[\u0000-\u001f\u007f]/u.test(startup)) throw new StudioError('Use one line for the expected startup log.');
         const draft = create(projectId, { title: 'Plan playtest · ' + revision.revisionLabel, goal });
         insertTask(draft, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-          instructions: 'Open the saved build and identify the visible controls and status displays.' },
-        { workspace: current.workspace, browserQa: { ...revision, inspect: true } });
+          instructions: visual ? 'Open the saved build and capture its canvas at the reviewed viewport.'
+            : 'Open the saved build and identify the visible controls and status displays.' },
+        { workspace: current.workspace, browserQa: { ...revision, inspect: true, ...(visual && { visual, readyLog: startup }) } });
         insertTask(draft, 2, { specialist: findSpecialist(qaPlanningRole).name, agentId: specialistConsultant.id, action: 'plan',
-          instructions: 'Use the observed controls to propose one executable scenario with an expected result.' },
-        { workspace: current.workspace, qaPlanning: { ...revision, objective: goal, ...(findingId && { findingId }) } });
+          instructions: visual ? 'Use the captured frame to propose one canvas playtest with an expected result.'
+            : 'Use the observed controls to propose one executable scenario with an expected result.' },
+        { workspace: current.workspace, qaPlanning: { ...revision, objective: goal, ...(findingId && { findingId }),
+          ...(visual && { visual, modelRef }) } });
         if (current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
@@ -1021,7 +1028,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           WHERE t.mission_id = ? AND t.position = ?
         `).get(claim.mission_id, claim.position - 1);
         const inventory = row?.inventory && JSON.parse(row.inventory);
-        input.qaPlanning.controls = inventory?.manifestSha256 === input.qaPlanning.manifestSha256 ? inventory.controls : [];
+        const expected = inventory?.manifestSha256 === input.qaPlanning.manifestSha256;
+        input.qaPlanning.controls = expected ? inventory.controls : [];
+        if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
       }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1

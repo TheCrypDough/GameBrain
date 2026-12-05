@@ -1,7 +1,7 @@
 import { localModelPort, localModelRequest } from './local-model-http.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 
-export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' }) {
+export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434', vision = false }) {
   const port = localModelPort(address, '/');
   if (!port) throw new Error('Set GAMEBRAIN_OLLAMA_ORIGIN to a local 127.0.0.1 HTTP origin.');
   if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) || /cloud/i.test(model)) {
@@ -17,6 +17,7 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' 
     const metadata = await ollamaRequest('/api/show', { model }, 5000);
     if (metadata.remote_model || metadata.remote_host || metadata.details?.format !== 'gguf'
       || !metadata.capabilities?.includes('completion')) throw new Error('Choose a local GGUF Ollama model with text completion.');
+    if (vision && !metadata.capabilities.includes('vision')) throw new Error('Choose an installed Ollama model with vision support.');
     return selected.digest;
   }
 

@@ -115,6 +115,32 @@ async function inspectControls(frame, profile) {
   }
 }
 
+async function inspectCanvas(frame, page, profile) {
+  await frame.locator('canvas:visible').first().waitFor({ state: 'visible', timeout });
+  const selector = await frame.locator('canvas:visible').evaluateAll(canvases => {
+    const candidates = canvases.map(canvas => {
+      const { width, height } = canvas.getBoundingClientRect();
+      const id = /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/u.test(canvas.id) && document.querySelectorAll('#' + canvas.id).length === 1;
+      const selector = id ? '#' + canvas.id : document.querySelectorAll('canvas').length === 1 ? 'canvas' : null;
+      return { area: width * height, selector };
+    }).filter(canvas => canvas.selector).sort((left, right) => right.area - left.area);
+    return candidates[0]?.selector;
+  });
+  const box = selector && await frame.locator(selector).boundingBox({ timeout });
+  const viewport = page.viewportSize();
+  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > viewport.width || box.y + box.height > viewport.height ||
+      box.width < 1 || box.height < 1) {
+    throw new Error('The saved build did not show a complete canvas at this viewport. Try another profile or use manual steps.');
+  }
+  const width = Math.floor(box.width);
+  const height = Math.floor(box.height);
+  const screenshot = await page.screenshot({
+    clip: { x: Math.floor(box.x), y: Math.floor(box.y), width, height }, scale: 'css', type: 'png', timeout: 5000
+  });
+  const operations = ['click', 'press', 'expect pixel', 'expect log', ...(profile === 'phone' ? ['tap'] : [])];
+  return { controls: [{ number: 1, selector, kind: 'canvas', operations }], width, height, screenshot };
+}
+
 function scanControls(frame, useTouch) {
   return frame.evaluate(useTouch => {
     const interactive = 'button, [role="button"], a[href], select, canvas, input[type="range"], input[type="checkbox"], input[type="radio"]';
@@ -206,10 +232,8 @@ async function checkCanvasPixel(frame, page, step) {
   return { matched: false, color };
 }
 
-async function playtest(chromium, executable, origin, plan) {
-  const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
-  const logs = [];
-  const observeLog = expectedLogs.size ? message => {
+function observeGameLogs(origin, expectedLogs, logs) {
+  return expectedLogs.size ? message => {
     if (!['log', 'info'].includes(message.type()) || !message.location().url.startsWith(origin.assets)) return;
     const text = message.text().trim();
     if (expectedLogs.has(text)) {
@@ -217,6 +241,11 @@ async function playtest(chromium, executable, origin, plan) {
       logs.push(text);
     }
   } : undefined;
+}
+
+async function playtest(chromium, executable, origin, plan) {
+  const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
+  const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
     const pixels = [];
@@ -239,7 +268,7 @@ async function playtest(chromium, executable, origin, plan) {
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
       total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }) };
-  }, observeLog);
+  }, observeGameLogs(origin, expectedLogs, logs));
 }
 
 export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable }) {
@@ -260,15 +289,29 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     const server = await servePlaytest(webBuilds, build);
     let result;
     try {
-      result = plan.inspect ? await usePlaytest(chromium, executable, server, plan.profile, async ({ frame, errors }) => {
+      const startupLogs = [];
+      const expected = new Set(plan.readyLog ? [plan.readyLog] : []);
+      result = plan.inspect ? await usePlaytest(chromium, executable, server, plan.profile, async ({ frame, page, errors }) => {
+        if (plan.readyLog && !await waitForLog(startupLogs, plan.readyLog)) throw new Error('The game did not emit the expected startup message.');
+        if (plan.visual) {
+          const captured = await inspectCanvas(frame, page, plan.profile);
+          if (errors.length) throw new Error('The game reported an error before canvas inspection finished.');
+          return captured;
+        }
         const controls = await inspectControls(frame, plan.profile);
         if (errors.length || !controls.length) throw new Error('The build did not expose testable controls. Use manual steps for this revision.');
         return controls;
-      }) : await playtest(chromium, executable, server, plan);
+      }, observeGameLogs(server, expected, startupLogs)) : await playtest(chromium, executable, server, plan);
     }
     finally { await server.stop(); }
     await webBuilds.verify(build);
     if (plan.inspect) {
+      if (plan.visual) {
+        const { controls, width, height, screenshot } = result;
+        const image = await workbenchFiles.save(new File([screenshot], 'canvas.png', { type: 'image/png' }), saved => saved);
+        return { status: 'completed', answer: `Captured the ${width} × ${height} canvas from the saved build.`,
+          data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls, frame: { width, height, image } } } };
+      }
       return { status: 'completed', answer: 'Observed ' + result.length + ' visible elements or controls in the saved build.',
         data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
     }

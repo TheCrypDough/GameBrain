@@ -944,7 +944,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-export function browserQaPage(project, { candidates, selected, finding, reports, configured, scope }) {
+export function browserQaPage(project, { candidates, selected, finding, reports, configured, canvasConfigured, scope }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
@@ -970,12 +970,16 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
       </li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
       ${canPlan ? `<form method="post" action="${path}">
-        <input type="hidden" name="intent" value="plan"><input type="hidden" name="revisionId" value="${e(selected.id)}">
+        <input type="hidden" name="revisionId" value="${e(selected.id)}">
         ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
         <label>Planning profile<select name="profile">${options(browserQaProfiles)}</select></label>
         ${area('objective', 'What should the QA Lead check?', qaObjectiveLimit)}
         <p>GameBrain opens the saved build to identify visible controls. The QA Lead proposes steps for you to review before running the test.</p>
-        <button class="action">Ask the QA Lead to plan</button></form>
+        <button class="action" name="intent" value="plan">Ask the QA Lead to plan</button>
+        ${canvasConfigured ? `<details><summary>Plan from a canvas screenshot</summary>
+          <label>Expected startup console message (optional)<input name="readyLog" maxlength="200"></label>
+          <button class="quiet" name="intent" value="visual-plan">Draft canvas planning mission</button>
+        </details>` : ''}</form>
         <h3>Write your own steps</h3>` : ''}
       ${!configured ? '<p>Set the Chromium or Chrome executable on the Studio host to enable browser playtesting.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>`
@@ -2083,11 +2087,15 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.browser_build && mission.complete ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
+    ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
+      <code>${e(edit.qaPlanning.modelRef.digest.slice(0, 12))}</code></p>` : ''}
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The retest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
+      ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
+      ${task.browser_qa_frame ? `<a href="${project}/workbench/browser-qa/${e(task.delivery_id)}/inspection">Open captured canvas frame</a>` : ''}
       ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
