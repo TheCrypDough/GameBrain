@@ -33,7 +33,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
-import { createPortableEngineRunner, downloadPortablePackage, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
+import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { readBuildWorkers } from './build-network.mjs';
@@ -42,6 +42,7 @@ import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
+import { downloadRevisionPackage, hasRevisionPackage, verifyRevisionPackage } from './revision-package.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -89,7 +90,7 @@ const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(vers
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
-const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
+const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
@@ -335,7 +336,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
       const androidBundle = path.match(androidBundleRoute);
-      const portablePackage = path.match(portablePackageRoute);
+      const revisionPackage = path.match(revisionPackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
@@ -349,7 +350,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const studioPlay = path.match(studioPlayRoute);
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
-      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
@@ -514,7 +515,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (!entry.hasHostedPackage) throw new StudioError('This release has no hosted package.', 404);
           const evidence = store.revisionBuildEvidence(entry.project_id, entry.revision_id);
-          return await downloadPortablePackage(response, store.portableEngines.get(entry.project_id, evidence.jobId), evidence);
+          return await downloadRevisionPackage(response, store, entry.project_id, evidence);
         }
         if ((method === 'GET' || (method === 'HEAD' && publicMedia)) && (operation === 'watch' || publicMedia)) {
           const entry = store.release(id);
@@ -601,11 +602,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
-        if (method === 'GET' && portablePackage) {
-          const [, projectId, revisionId] = portablePackage;
+        if (method === 'GET' && revisionPackage) {
+          const [, projectId, revisionId] = revisionPackage;
+          back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const evidence = store.revisionBuildEvidence(projectId, revisionId);
-          if (evidence?.kind !== 'portable-engine') throw new StudioError('This revision has no portable package.', 404);
-          return await downloadPortablePackage(response, store.portableEngines.get(projectId, evidence.jobId), evidence);
+          return await downloadRevisionPackage(response, store, projectId, evidence);
         }
         if (androidApk && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId] = androidApk;
@@ -1845,7 +1846,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
               const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
               const hostedPackage = fields.hostedPackage === 'yes';
-              if (hostedPackage && !portable) throw new StudioError('Choose a completed portable build to host a package.');
               if (portable) {
                 if (fields.buildDirectory?.trim() || nativeBuild || (fields.missionId && fields.missionId !== portable.mission_id)) {
                   throw new StudioError('Select one build result and its own mission as revision evidence.');
@@ -1860,9 +1860,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId = nativeBuild.mission_id;
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
-              const evidence = portable ? { ...portable.evidence, jobId: portable.id, ...(hostedPackage && { hostedPackage }) }
+              const evidence = portable ? { ...portable.evidence, jobId: portable.id }
                 : buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
               if (evidence && nativeBuild) evidence.jobId = nativeBuild.id;
+              if (hostedPackage) {
+                if (!hasRevisionPackage(evidence)) throw new StudioError('Choose a completed portable build or Godot desktop build to host a package.');
+                evidence.hostedPackage = true;
+              }
               const testedEditor = portable?.evidence.testedEditor;
               if (testedEditor && fields.editorTestId && fields.editorTestId !== testedEditor.id) {
                 throw new StudioError('Use the editor report recorded by the selected build.', 409);
@@ -1944,7 +1948,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 }
               }
               if (evidence?.hostedPackage) {
-                await verifyPortableResult(store.portableEngines.get(projectId, evidence.jobId), evidence);
+                await verifyRevisionPackage(store, projectId, evidence);
               }
               const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
               if (savedWebBuild) {

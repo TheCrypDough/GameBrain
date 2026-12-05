@@ -8,8 +8,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { buildDigest, buildDigestPattern, BuildNetworkUnavailable, createBuildClient } from './build-network.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
-import { assertPortablePaths } from './steam-kit.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { assertPortablePaths } from './studio-files.mjs';
 
 const states = new Set(['queued', 'running', 'completed', 'failed', 'interrupted']);
 const platforms = new Set(['linux', 'windows', 'macos']);

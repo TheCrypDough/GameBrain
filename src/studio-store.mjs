@@ -12,6 +12,7 @@ import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
+import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema, specialistGuideSchema } from './specialist-conversations.mjs';
@@ -107,8 +108,7 @@ const readRelease = `
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
-    (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
-      AND json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
+    (json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
     CASE WHEN json_extract(v.build_evidence, '$.kind') = 'apple-distribution'
       THEN json_extract(v.build_evidence, '$.channel') END AS ios_channel,
     (SELECT c.checked_at FROM release_apple_check c WHERE c.release_id = r.id) AS ios_checked_at,
@@ -589,9 +589,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
-      if (buildEvidence?.hostedPackage && (buildEvidence.kind !== 'portable-engine' || !buildEvidence.artifacts?.length
+      if (buildEvidence?.hostedPackage && (!hasRevisionPackage(buildEvidence)
           || url || hostedBuild || hostVideo || input.destination !== 'download')) {
-        throw new StudioError('Choose Download, leave the destination URL empty and select one completed portable build.');
+        throw new StudioError('Choose Download, leave the destination URL empty and select one completed package.');
       }
       if (captionTrack) {
         if (!preview) throw new StudioError('Attach the video with its caption track.');

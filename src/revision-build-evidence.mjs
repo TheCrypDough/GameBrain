@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { androidAbis } from './godot-android.mjs';
 import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -84,4 +85,20 @@ export async function verifyRevisionBuild(directory, expectedManifestHash) {
     ...startup,
     executable: build.executable, artifacts, checkedAt: new Date().toISOString()
   };
+}
+
+export function isManagedGodotDesktop(evidence) {
+  return Boolean(evidence && !evidence.kind && evidence.engine === 'godot' && evidence.jobId &&
+    ['windows', 'linux'].includes(evidence.platform) && evidence.boot?.headless && evidence.boot.passed &&
+    evidence.architecture && evidence.artifacts?.some(file => file.path === evidence.executable && file.bytes > 0));
+}
+
+export async function verifyManagedGodotDesktop(run, evidence, directory = run.output_directory) {
+  if (!isManagedGodotDesktop(evidence) || evidence.jobId !== run.id || !/^[a-f0-9]{64}$/u.test(run.manifest_hash)) {
+    throw new StudioError('Choose the completed Godot export used by this revision.', 409);
+  }
+  const { checkedAt, ...actual } = await verifyRevisionBuild(directory, run.manifest_hash);
+  const { checkedAt: reviewedAt, jobId, hostedPackage, ...reviewed } = evidence;
+  if (!isDeepStrictEqual(actual, reviewed)) throw new StudioError('The Godot package no longer matches the reviewed revision.', 409);
+  return actual;
 }

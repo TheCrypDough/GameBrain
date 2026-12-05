@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,12 +10,14 @@ import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { releaseManifestName } from '../src/release-artifacts.mjs';
 import { sourceChangeProposal } from '../src/source-changes.mjs';
 import { readSelected } from '../src/source-files.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
@@ -24,6 +27,12 @@ import { openStudio } from '../src/studio-store.mjs';
 const executable = process.env.GAMEBRAIN_TEST_GODOT_DESKTOP_REPAIR;
 const model = process.env.GAMEBRAIN_TEST_GODOT_DESKTOP_MODEL;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+async function sha256(path) {
+  const digest = createHash('sha256');
+  for await (const chunk of createReadStream(path)) digest.update(chunk);
+  return digest.digest('hex');
+}
 
 test('Godot desktop checks pin the export recipe and repair an actual packaged failure', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-godot-desktop-test-')));
@@ -172,15 +181,58 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
     assert.ok((await (await send(repair)).text()).includes(attachment));
     assert.match(await (await send(attachment.split('#')[0])).text(), new RegExp(`value="${build.id}" selected`, 'u'));
     assert.ok(await post(`${repair}/tasks/${repaired.tasks.at(-2).id}/source-change`, {}));
-    await post(base + '/revisions', { nativeBuildId: build.id, label: 'Four pulses', destination: 'download',
+    await post(base + '/revisions', { nativeBuildId: build.id, label: 'Four pulses', destination: 'download', hostedPackage: 'yes',
       notes: 'Packaged desktop check passed.' });
     const [revision] = store.projectDetails(project).revisions;
     assert.equal(revision.buildEvidence.jobId, build.id);
     assert.equal(revision.mission_id, build.mission_id);
+    const revisionPath = `${base}/revisions/${revision.id}`;
+    const packageRoute = revisionPath + '/package';
+    assert.equal((await send(packageRoute, undefined, false)).status, 401);
+    assert.equal((await send(revisionPath + '/publish', {})).status, 409);
+    const downloaded = await send(packageRoute);
+    assert.equal(downloaded.status, 200);
+    const privateZip = join(root, 'private-desktop.zip');
+    await pipeline(Readable.fromWeb(downloaded.body), createWriteStream(privateZip));
+    const playerFolder = join(root, 'downloaded-player');
+    await mkdir(playerFolder);
+    const hashed = new Set();
+    const packageArchive = await yauzl.openPromise(privateZip);
+    for await (const entry of packageArchive.eachEntry()) {
+      if (entry.fileName === 'build-evidence.json') {
+        const summary = JSON.parse(await buffer(await packageArchive.openReadStreamPromise(entry)));
+        assert.deepEqual(summary.artifacts, revision.buildEvidence.artifacts);
+        assert.equal(summary.executable, revision.buildEvidence.executable);
+        continue;
+      }
+      const path = entry.fileName.slice('build/'.length);
+      assert.match(entry.fileName, /^build\/[^/]+$/u);
+      const expectedHash = path === releaseManifestName ? build.manifest_hash
+        : revision.buildEvidence.artifacts.find(file => file.path === path)?.sha256;
+      assert.ok(expectedHash, entry.fileName);
+      const mode = entry.externalFileAttributes >>> 16 & 0o777;
+      const extracted = join(playerFolder, path);
+      await pipeline(await packageArchive.openReadStreamPromise(entry), createWriteStream(extracted, { flags: 'wx', mode }));
+      assert.equal(await sha256(extracted), expectedHash, entry.fileName);
+      hashed.add(path);
+    }
+    assert.deepEqual(hashed, new Set([...revision.buildEvidence.artifacts.map(file => file.path), releaseManifestName]));
+    const downloadedLog = join(root, 'downloaded-startup.log');
+    await promisify(execFile)(join(playerFolder, revision.buildEvidence.executable), ['--headless', '--quit-after', '30',
+      '--log-file', downloadedLog], { cwd: playerFolder, windowsHide: true, timeout: 15_000 });
+    assert.match(await readFile(downloadedLog, 'utf8'), /channel 7, 4 pulses/u);
     const kitPath = base + '/marketing/steam';
     const kitFields = { appId: '123456', [`${platform}Depot`]: '123457', [`${platform}Revision`]: revision.id };
     assert.equal((await send(kitPath, kitFields)).status, 409);
-    await post(`${base}/revisions/${revision.id}/review`, { reviewer: 'Fixture owner', decision: 'accepted', evidence: 'Reviewed packaged boot evidence.' });
+    await post(revisionPath + '/review', { reviewer: 'Fixture owner', decision: 'accepted', evidence: 'Reviewed packaged boot evidence.' });
+    await post(revisionPath + '/publish', {});
+    const [listed] = store.catalog();
+    assert.equal(listed.revision_id, revision.id);
+    const publicFile = await send(`/releases/${listed.id}/download`, undefined, false);
+    assert.equal(publicFile.status, 200);
+    const publicHash = createHash('sha256');
+    for await (const bytes of publicFile.body) publicHash.update(bytes);
+    assert.equal(publicHash.digest('hex'), await sha256(privateZip));
     const kit = await send(kitPath, kitFields);
     assert.equal(kit.status, 200, kit.status === 200 ? '' : await kit.text());
     const archivePath = join(root, 'steam-preview.zip');
@@ -217,7 +269,7 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
     assert.equal(details(automatic).state, 'ready');
     await post(automatic + '/pause', {});
     assert.equal(await worker.tick(), false);
-    t.diagnostic(`${model ?? 'Fixture specialist'} repaired the native ${platform} package, then Studio exported the reviewed SteamPipe preview.`);
+    t.diagnostic(`The native ${platform} export booted from the private ZIP, matched the Discover download, and supplied the SteamPipe preview.`);
 
     await t.test('replays one assertion across the original and repaired Godot exports', async t => {
       scopeId = store.missions.saveScope(project, scopeFields);
