@@ -105,7 +105,7 @@ async function copyFile(input, output, available) {
   }
 }
 
-function assetPolicy(origin, prefix) {
+function assetPolicy(origin, prefix, frameAncestors) {
   const source = origin + prefix;
   return [
     "sandbox allow-scripts allow-pointer-lock",
@@ -115,7 +115,7 @@ function assetPolicy(origin, prefix) {
     `img-src ${source} data: blob:`, `media-src ${source} blob:`, `font-src ${source} data:`,
     // GLTFLoader uses blob fetches to decode images embedded in a model.
     `connect-src ${source} blob:`, `worker-src ${source} blob:`,
-    "base-uri 'none'", "form-action 'none'", `frame-ancestors ${origin}`
+    "base-uri 'none'", "form-action 'none'", `frame-ancestors ${frameAncestors.join(' ')}`
   ].join('; ');
 }
 
@@ -300,7 +300,7 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async serve(request, response, build, path, origin, prefix) {
+    async serve(request, response, build, path, origin, prefix, frameAncestors = [origin]) {
       const relativePath = path || topPage;
       const type = mime(relativePath);
       const asset = build.files.find(file => file.path === relativePath);
@@ -316,7 +316,7 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
           'Accept-Ranges': 'bytes',
           ...(range === false ? { 'Content-Range': 'bytes */' + info.size } :
             range ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + info.size } : {}),
-          'Content-Security-Policy': assetPolicy(origin, prefix), 'Referrer-Policy': 'no-referrer',
+          'Content-Security-Policy': assetPolicy(origin, prefix, frameAncestors), 'Referrer-Policy': 'no-referrer',
           'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin'
         });
         if (request.method === 'HEAD' || range === false) return response.end();

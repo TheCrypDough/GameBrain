@@ -182,7 +182,8 @@ function player(response, settings) {
   const capturePolicy = settings.capture ? "; script-src 'self'; img-src blob:" : '';
   const gameplayPolicy = settings.gameplay ? "; connect-src 'self'; media-src blob:" : '';
   if (settings.gameplay) response.setHeader('Permissions-Policy', 'display-capture=(self)');
-  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'${capturePolicy}${gameplayPolicy}`);
+  const frameSource = settings.frameOrigin ?? "'self'";
+  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src ${frameSource}${capturePolicy}${gameplayPolicy}`);
   response.setHeader('Referrer-Policy', settings.capture ? 'same-origin' : 'no-referrer');
   return page(response, playPage(settings));
 }
@@ -218,21 +219,26 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, f
   return response.end(copyText);
 }
 
-function studioOrigin(value) {
+function httpsOrigin(value, setting, example) {
   if (value === undefined) return null;
   const url = URL.parse(value);
   if (url?.protocol === 'https:' && [url.origin, `${url.origin}/`].includes(value)) return url;
-  throw new Error('Set GAMEBRAIN_PRIVATE_ORIGIN to an HTTPS origin without a path, such as https://studio.example.com.');
+  throw new Error(`Set ${setting} to an HTTPS origin without a path, such as ${example}.`);
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
   libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
   missionDispatch = true }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
-  const trustedAddress = studioOrigin(privateOrigin);
+  const trustedAddress = httpsOrigin(privateOrigin, 'GAMEBRAIN_PRIVATE_ORIGIN', 'https://studio.example.com');
+  const publicPlayer = httpsOrigin(publicPlayerOrigin, 'GAMEBRAIN_PUBLIC_PLAYER_ORIGIN', 'https://play.example.com');
+  const studioHosts = ['127.0.0.1', 'localhost', trustedAddress?.hostname.replace(/\.$/u, '')];
+  if (publicPlayer && studioHosts.includes(publicPlayer.hostname.replace(/\.$/u, ''))) {
+    throw new Error('Use a different hostname for GAMEBRAIN_PUBLIC_PLAYER_ORIGIN than for Studio.');
+  }
   const sessions = createStudioSessions();
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
@@ -271,6 +277,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot), filename));
   }
 
+  function playableRelease(id) {
+    const entry = store.release(id);
+    if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
+    const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
+    return { entry, build };
+  }
+
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -278,15 +291,29 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     response.setHeader('X-Content-Type-Options', 'nosniff');
     const host = request.headers.host;
     const port = server.address()?.port;
+    const playerHost = publicPlayer && publicPlayer.host === host;
     let back = '/';
     try {
       const isLoopback = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-      const origin = trustedAddress && trustedAddress.host === host ? trustedAddress.origin : isLoopback ? `http://${host}` : null;
+      const origin = playerHost ? publicPlayer.origin :
+        trustedAddress && trustedAddress.host === host ? trustedAddress.origin : isLoopback ? `http://${host}` : null;
       if (!origin) throw new StudioError('Use a configured GameBrain address.', 400);
       const url = new URL(request.url, origin);
       if (url.origin !== origin) throw new StudioError('Invalid request address.', 400);
       const path = url.pathname;
       const { method } = request;
+      const publicAssets = path.match(publicAssetsRoute);
+      if (playerHost) {
+        if (!publicAssets) throw new StudioError('Player asset not found.', 404);
+        if (method !== 'GET' && method !== 'HEAD') {
+          response.setHeader('Allow', 'GET, HEAD');
+          throw new StudioError('Method not allowed.', 405);
+        }
+        const [, id, file] = publicAssets;
+        const { build } = playableRelease(id);
+        const ancestors = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, trustedAddress?.origin].filter(Boolean);
+        return await webBuilds.serve(request, response, build, file, origin, `/play-assets/${id}/`, ancestors);
+      }
       const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
@@ -303,7 +330,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
       const studioPlay = path.match(studioPlayRoute);
-      const publicAssets = path.match(publicAssetsRoute);
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
@@ -374,8 +400,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 
       if (['GET', 'HEAD'].includes(method) && publicAssets && webBuilds) {
         const [, id, file] = publicAssets;
-        const entry = store.release(id);
-        const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
+        const { build } = playableRelease(id);
+        if (publicPlayer) {
+          response.writeHead(307, { Location: publicPlayer.origin + path + url.search });
+          return response.end();
+        }
         return await webBuilds.serve(request, response, build, file, origin, `/play-assets/${id}/`);
       }
       if (npcDialogue) {
@@ -429,11 +458,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             url.searchParams.get('feedback') === 'sent', campaign, { viewer, vote, reported }));
         }
         if (method === 'GET' && operation === 'play') {
-          const entry = store.release(id);
-          if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
-          const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
+          const { entry, build } = playableRelease(id);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision,
-            src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback',
+            src: `${publicPlayer?.origin ?? ''}/play-assets/${id}/`, frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
             download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
         if (method === 'GET' && operation === 'download') {
@@ -1707,6 +1734,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       throw new StudioError('Page not found.', 404);
     } catch (error) {
       if (response.destroyed || response.headersSent) return response.destroy();
+      if (playerHost) {
+        const status = error instanceof StudioError ? error.status : 500;
+        if (status === 500) console.error(error);
+        response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return response.end(status === 500 ? 'Player asset unavailable.' : error.message);
+      }
       if (error instanceof StudioError) {
         if (error.status === 413) request.resume();
         return page(response, errorPage(error.message, back), error.status);
@@ -1826,7 +1859,8 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
-    privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, missionDispatch });
+    privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
+    missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {

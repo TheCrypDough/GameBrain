@@ -187,6 +187,10 @@ For exports already on the Studio host, set `GAMEBRAIN_WEB_SOURCE_DIR` and use *
 
 Use **Download browser ZIP** on a saved revision to export its checked files with `index.html` at the root. You can serve the extracted files from another web host or upload the ZIP to another GameBrain project. To give Discover visitors a download link, accept the revision and select **Offer browser ZIP on Discover**. The link appears on that revision's published release and in its release export. **Remove public browser ZIP** removes the link and stops new downloads. Studio-hosted services such as private live dialogue use the original Studio session. [Browser download evidence](docs/first-release.md#browser-build-downloads)
 
+### Serve public games from a dedicated HTTPS hostname
+
+Set `GAMEBRAIN_PUBLIC_PLAYER_ORIGIN` to an HTTPS origin on a different hostname from `GAMEBRAIN_PRIVATE_ORIGIN`, such as `https://play.example.com`. Route both hostnames through the TLS relay to the Studio loopback port and preserve the original `Host` header. The player hostname serves only public browser game and playable film files. It honors release updates, moderation holds and withdrawal. Discover's release and play links stay on the catalog hostname. Private previews and live characters keep using Studio. [Public player evidence](docs/first-release.md#dedicated-public-player-origin)
+
 Releases with external destinations open builds and media at the creator's supplied address. A browser on another device needs access to that address. Public deployment, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
 
 With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The tests exercise OpenBot's Local scripts API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and dedicated agents opted into Local scripts.
