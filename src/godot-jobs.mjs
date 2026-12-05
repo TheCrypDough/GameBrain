@@ -1,4 +1,5 @@
 import { StudioError } from './studio-fields.mjs';
+import { managedJobOutput } from './studio-files.mjs';
 
 export const godotJobSchema = `
   CREATE TABLE godot_job (
@@ -30,15 +31,16 @@ const completedBuild = `
   )
 `;
 
-export function createGodotBuildStore(db) {
+export function createGodotBuildStore(db, stateDirectory) {
+  const locate = job => managedJobOutput(job, stateDirectory, 'godot-builds');
   return {
     builds(projectId) {
-      return db.prepare(`${completedBuild} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
+      return db.prepare(`${completedBuild} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(locate);
     },
     build(projectId, id) {
       const result = db.prepare(`${completedBuild} AND j.id = ?`).get(projectId, id);
       if (!result) throw new StudioError('Select a completed Godot build from this project.', 404);
-      return result;
+      return locate(result);
     }
   };
 }

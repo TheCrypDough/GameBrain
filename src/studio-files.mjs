@@ -11,6 +11,14 @@ export function inside(directory, file) {
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
+export function managedJobOutput(job, stateDirectory, folder, ...subdirectories) {
+  if (!stateDirectory || !job.output_directory || !/^[a-f0-9]{64}$/u.test(job.id)) return job;
+  const parts = [folder, job.id, ...subdirectories];
+  const saved = job.output_directory.replaceAll('\\', '/');
+  if (!saved.endsWith('/' + parts.join('/'))) return job;
+  return { ...job, output_directory: join(stateDirectory, ...parts) };
+}
+
 export async function regularFile(path) {
   const before = await lstat(path);
   if (!before.isFile()) throw new Error('Expected a regular file');

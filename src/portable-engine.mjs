@@ -9,7 +9,7 @@ import { ZipFile } from 'yazl';
 import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, readChunks, regularFile } from './studio-files.mjs';
+import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 
 const execute = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
@@ -253,7 +253,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Da
   return { ...createLocalWorker({ jobs, perform, clock }), draft };
 }
 
-export function createPortableResultStore(db) {
+export function createPortableResultStore(db, stateDirectory) {
   const complete = `SELECT j.id, j.output_directory, j.result, t.action, m.id AS mission_id, m.title AS mission_title
     FROM local_job j
     JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
@@ -262,7 +262,9 @@ export function createPortableResultStore(db) {
       AND json_extract(j.result, '$.portableEngine.kind') = 'portable-engine'
       AND NOT EXISTS (SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
         WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed'))`;
-  const result = ({ result: raw, ...fields }) => ({ ...fields, evidence: JSON.parse(raw).portableEngine });
+  const result = ({ result: raw, ...fields }) => ({
+    ...managedJobOutput(fields, stateDirectory, 'portable-packages', 'build'), evidence: JSON.parse(raw).portableEngine
+  });
   return {
     list(projectId) {
       return db.prepare(complete + " ORDER BY j.created_at DESC, j.rowid DESC").all(projectId).map(result);
@@ -281,7 +283,9 @@ export async function verifyPortableResult(run, evidence = run.evidence) {
     throw new StudioError('The pipeline receipt no longer matches the selected revision.', 409);
   }
   if (!evidence.artifacts.length) return;
-  const current = await collectFiles(run.output_directory).catch(() => null);
+  const files = await collectFiles(run.output_directory).catch(() => null);
+  // Windows records no Unix executable bits. A copy to Linux can acquire them.
+  const current = evidence.platform === 'windows' ? files?.map(file => ({ ...file, executable: false })) : files;
   if (!isDeepStrictEqual(current, evidence.artifacts)) {
     throw new StudioError('Restore the reviewed package files or attach a new build.', 409);
   }

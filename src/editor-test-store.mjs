@@ -1,4 +1,5 @@
 import { StudioError } from './studio-fields.mjs';
+import { managedJobOutput } from './studio-files.mjs';
 
 const passingTest = `
   SELECT j.id, j.output_directory, json_extract(j.result, '$.engineTest') AS evidence,
@@ -13,9 +14,10 @@ const passingTest = `
     )
 `;
 
-const details = ({ evidence, ...row }) => ({ ...row, evidence: JSON.parse(evidence) });
-
-export function createEditorTestStore(db) {
+export function createEditorTestStore(db, stateDirectory) {
+  const details = ({ evidence, ...row }) => ({
+    ...managedJobOutput(row, stateDirectory, 'editor-tests'), evidence: JSON.parse(evidence)
+  });
   return {
     list(projectId) {
       return db.prepare(`${passingTest} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(details);

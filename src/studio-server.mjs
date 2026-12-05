@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { renameSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1490,15 +1490,16 @@ async function start() {
   if (localTransport === 'codex' && !omarchyModel && !ollamaModel) {
     throw new Error('Configure an Omarchy or Ollama text model for the Codex transport.');
   }
-  const directory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? process.env.STATE_DIRECTORY ?? '.gamebrain');
+  const configuredDirectory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? process.env.STATE_DIRECTORY ?? '.gamebrain');
   const port = Number(process.env.GAMEBRAIN_PORT ?? 4390);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Set a valid GAMEBRAIN_PORT.');
   const keyFile = process.env.GAMEBRAIN_STUDIO_KEY_FILE;
   if (keyFile !== undefined && !keyFile) throw new Error('Set GAMEBRAIN_STUDIO_KEY_FILE to a readable key file.');
   const suppliedKey = keyFile ? (await readFile(keyFile, 'utf8')).replace(/\r?\n$/u, '') : process.env.GAMEBRAIN_STUDIO_KEY;
   const accessKey = suppliedKey ?? randomBytes(24).toString('base64url');
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const store = openStudio(join(directory, 'studio.sqlite'));
+  await mkdir(configuredDirectory, { recursive: true, mode: 0o700 });
+  const directory = await realpath(configuredDirectory);
+  const store = openStudio(join(directory, 'studio.sqlite'), { stateDirectory: directory });
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
