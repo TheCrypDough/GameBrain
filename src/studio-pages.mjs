@@ -9,7 +9,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
-import { desktopCheckLogLimit } from './godot-desktop-check.mjs';
+import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
@@ -1886,7 +1886,7 @@ function missionProgress(mission) {
 }
 
 export function missionIndex(project, missions, scope, discovered = null, brief = null,
-  { canBuildAndroid, canBuildGodotWeb, godotConfigured, godotDesktopPlatform, portableEngineConfigured, canBuildUnity, canBuildUnreal, networkBuildOptions = [] } = {}) {
+  { canBuildAndroid, canBuildGodotWeb, godotConfigured, godotDesktopPlatform, canCheckAndroid, portableEngineConfigured, canBuildUnity, canBuildUnreal, networkBuildOptions = [] } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
     Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
@@ -1917,9 +1917,18 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
       <section class="panel feedback"><h2>Godot desktop check</h2>
         <form method="post" action="${path}/godot-desktop-check">
           <label>Desktop export preset<input name="preset" value="${godotDesktopPlatform === 'windows' ? 'Windows Desktop' : 'Linux Desktop'}" maxlength="100" required></label>
-          ${input('expectedLog', 'Expected packaged log line', desktopCheckLogLimit)}
+          ${input('expectedLog', 'Expected packaged log line', packageCheckLogLimit)}
           <p class="muted">Use the exact line the packaged game should record during startup.</p>
           <button class="action">Draft Godot desktop check</button>
+        </form>
+      </section>` : ''}
+    ${canCheckAndroid && scope?.agents.includes(godotSpecialist.id) && ['build', 'test'].every(action => scope.actions.includes(action)) ? `
+      <section class="panel feedback"><h2>Godot Android check</h2>
+        <form method="post" action="${path}/godot-android-check">
+          <label>Android export preset<input name="preset" value="Android" maxlength="100" required></label>
+          ${input('expectedLog', 'Expected Android log line', packageCheckLogLimit)}
+          <p class="muted">Use the exact line the debug APK should record during startup on the test emulator.</p>
+          <button class="action">Draft Godot Android check</button>
         </form>
       </section>` : ''}
     ${canBuildAndroid && scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') ? `
@@ -2153,42 +2162,49 @@ function sourceReplacement(change) {
     <p class="prose">Suggested playtest · ${e(change.check)}</p></div>`;
 }
 
-function desktopCheckCard(task, { godotDesktop: plan, workspace, desktopRepairBuild }, mission, path, scope, repairPlatform) {
+function packagedCheckCard(task, assignment, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) {
+  const plan = assignment.godotPackage ?? assignment.godotDesktop;
+  const { workspace } = assignment;
+  const repairBuild = assignment.packageRepairBuild ?? assignment.desktopRepairBuild;
+  const android = plan.platform === 'android';
+  const canRepair = android ? canRepairAndroid : plan.platform === godotDesktopRepairPlatform;
+  const title = android ? 'Android' : 'Desktop';
   const result = task.desktop_check && JSON.parse(task.desktop_check);
-  const canDraft = result?.outcome === 'failed' && plan.platform === repairPlatform &&
+  const canDraft = result?.outcome === 'failed' && canRepair &&
     scope?.workspace === workspace && [sourceSpecialist.id, godotSpecialist.id].every(id => scope.agents.includes(id)) &&
     ['plan', 'build', 'test'].every(action => scope.actions.includes(action));
   const project = projectPath(mission.project_id);
-  return `<div class="review"><h4>Packaged desktop check</h4>
+  return `<div class="review"><h4>Packaged ${android ? 'Android' : 'desktop'} check</h4>
     <p>${e(plan.preset)} · smoke test <code>${e(plan.script)}</code></p>
-    ${desktopRepairBuild ? `<p>Baseline Godot version <code>${e(desktopRepairBuild.expectedVersion)}</code></p>` : ''}
+    ${repairBuild ? `<p>Baseline Godot version <code>${e(repairBuild.expectedVersion)}</code></p>` : ''}
     <p>Preset SHA-256 <code class="preview-hash">${e(plan.presetHash)}</code></p>
     <p>Settings SHA-256 <code class="preview-hash">${e(plan.settingsHash)}</code></p>
     <p>Startup marker <code>${e(plan.startupMarker)}</code></p>
     <p>Expected log line <code>${e(plan.expectedLog)}</code></p>
     ${result ? `<p>Godot ${e(result.version)} · ${e(result.outcome)}</p>
+      ${result.android ? `<p>Android API ${e(result.android.api)} · ${e(result.android.abi)} · ${e(result.android.applicationId)}</p>` : ''}
       <p>Original source SHA-256 <code class="preview-hash">${e(result.sourceSha256)}</code></p>
       ${result.stagedChange ? `<p>Candidate source SHA-256 <code class="preview-hash">${e(result.candidateSha256)}</code></p>` : ''}
       <details><summary>View packaged log</summary><p class="prose">${e(result.log)}</p></details>` : ''}
-    ${result?.outcome === 'passed' && mission.complete ? `<a class="quiet" href="${project}?nativeBuild=${e(task.delivery_id)}#revisions">Use desktop build in a revision</a>` : ''}
-    ${canDraft ? `<details><summary>Desktop repair loop</summary><form class="review" method="post" action="${path}/tasks/${e(task.id)}/desktop-repair">
+    ${result?.outcome === 'passed' && mission.complete ? `<a class="quiet" href="${project}?nativeBuild=${e(task.delivery_id)}#revisions">Use ${android ? 'Android' : 'desktop'} build in a revision</a>` : ''}
+    ${canDraft ? `<details><summary>${title} repair loop</summary><form class="review" method="post" action="${path}/tasks/${e(task.id)}/${android ? 'android' : 'desktop'}-repair">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
       ${input('file', 'Godot gameplay source file', 300)}
       ${area('question', 'Repair objective', sourceReviewLimits.question, 'Fix the recorded failure while preserving the rest of the experience.')}
       <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
       <label>Time to start another attempt<select name="minutes">${options(repairMinutes, '15')}</select></label>
-      <button class="action">${scope.mode === 'yolo' ? 'Start scoped desktop repair' : 'Draft desktop repair'}</button>
+      <button class="action">${scope.mode === 'yolo' ? 'Start scoped' : 'Draft'} ${android ? 'Android' : 'desktop'} repair</button>
     </form></details>` : ''}
   </div>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform }) {
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
-  const passingRepair = mission.tasks.some(step => step.position === task.position + (mission.desktopRepair ? 1 : 2) &&
+  const passingRepair = mission.tasks.some(step => step.position === task.position + (mission.desktopRepair || mission.androidRepair ? 1 : 2) &&
     step.run_state === 'completed' && (step.browser_qa_outcome ?? step.desktop_outcome) === 'passed');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const allowCandidate = canRetestProposal && mission.sourceBrowserFinding && allowBrowserBuild &&
@@ -2198,7 +2214,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
-    ${edit?.godotDesktop ? desktopCheckCard(task, edit, mission, path, scope, godotDesktopRepairPlatform) : ''}
+    ${edit?.godotDesktop || edit?.godotPackage ? packagedCheckCard(task, edit, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
@@ -2349,24 +2365,24 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotDesktop && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
 export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false,
-  godotDesktopRepairPlatform } = {}) {
+  godotDesktopRepairPlatform, canRepairAndroid } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
-  const repair = mission.browserRepair || mission.desktopRepair;
+  const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair;
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
         ${repair.status ? `<strong>${e(repair.status)}</strong>` : ''}</p>` : ''}
-      ${mission.desktopRepair ? `<p><a href="${index}/${e(repair.missionId)}#task-${e(repair.taskId)}">Original packaged check</a></p>` : ''}
+      ${mission.desktopRepair || mission.androidRepair ? `<p><a href="${index}/${e(repair.missionId)}#task-${e(repair.taskId)}">Original packaged check</a></p>` : ''}
       ${retests ? `<p>${retests.passed + retests.failed} of ${retests.total} retests reported · ${retests.passed} passed · ${retests.failed} failed</p>` : ''}
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
@@ -2379,9 +2395,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform })).join('')}</ol>`
+        { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotDesktop && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

@@ -16,7 +16,7 @@ import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
-import { draftGodotDesktopCheck } from './godot-desktop-check.mjs';
+import { draftGodotPackageCheck } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
@@ -111,7 +111,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-repair|android-repair|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1426,7 +1426,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = missions.scope(projectId);
             return page(response, missionIndex(project, missions.list(projectId), scope, discovered, brief,
               { canBuildAndroid: runner.canBuildAndroid, canBuildGodotWeb: runner.canBuildGodotWeb, godotConfigured: runner.godotConfigured,
-                godotDesktopPlatform: runner.godotDesktopPlatform,
+                godotDesktopPlatform: runner.godotDesktopPlatform, canCheckAndroid: runner.canCheckAndroid,
                 portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity, canBuildUnreal: runner.canBuildUnreal,
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
@@ -1436,6 +1436,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canSaveDocuments: Boolean(libraryFiles),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               godotDesktopRepairPlatform: runner.sourceReviewConfigured && runner.godotDesktopPlatform,
+              canRepairAndroid: runner.sourceReviewConfigured && runner.canCheckAndroid,
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
@@ -1465,14 +1466,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const plan = await draftGodotWeb(scope.workspace, await formData(request));
             return redirect(response, `${index}/${missions.draftGodotWeb(projectId, scope.id, plan)}`);
           }
-          if (method === 'POST' && resource === 'godot-desktop-check') {
-            if (!runner.godotDesktopPlatform) throw new StudioError('Enable staged Godot desktop checks on this host.', 409);
+          if (method === 'POST' && ['godot-desktop-check', 'godot-android-check'].includes(resource)) {
+            const platform = resource === 'godot-android-check' ? runner.canCheckAndroid && 'android' : runner.godotDesktopPlatform;
+            if (!platform) throw new StudioError('Enable the staged Godot check for this platform.', 409);
             const scope = missions.scope(projectId);
             if (!scope?.agents.includes(godotSpecialist.id) || !['build', 'test'].every(action => scope.actions.includes(action))) {
               throw new StudioError('Allow Build and Test for Godot in the current project scope.', 409);
             }
-            const plan = await draftGodotDesktopCheck(scope.workspace, runner.godotDesktopPlatform, await formData(request));
-            return redirect(response, `${index}/${missions.draftGodotDesktopCheck(projectId, scope.id, plan)}`);
+            const plan = await draftGodotPackageCheck(scope.workspace, platform, await formData(request));
+            return redirect(response, `${index}/${missions.draftGodotPackageCheck(projectId, scope.id, plan)}`);
           }
           if (method === 'POST' && resource === 'godot-scene') {
             if (!runner.godotConfigured) throw new StudioError('Enable the local Godot worker to draft scene placements.', 409);
@@ -1586,18 +1588,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const draftId = missions.draftBrowserCandidate(projectId, missionId, taskId);
               return redirect(response, `${index}/${draftId}`);
             }
-            if (operation === 'tasks' && taskAction === 'desktop-repair') {
-              if (!runner.godotDesktopPlatform || !runner.sourceReviewConfigured) {
-                throw new StudioError('Enable Godot desktop checks and Source Review on this host.', 409);
+            if (operation === 'tasks' && ['desktop-repair', 'android-repair'].includes(taskAction)) {
+              const platform = taskAction === 'android-repair' ? runner.canCheckAndroid && 'android' : runner.godotDesktopPlatform;
+              if (!platform || !runner.sourceReviewConfigured) {
+                throw new StudioError('Enable the original Godot package worker and Source Review on this host.', 409);
               }
-              const { current, godotDesktop } = missions.desktopRepairSource(projectId, missionId, taskId);
+              const { current, godotPackage } = missions.packageRepairSource(projectId, missionId, taskId);
               const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
-              if (current.id !== scopeId || godotDesktop.platform !== runner.godotDesktopPlatform) {
-                throw new StudioError('Reopen the desktop check on its original platform and project scope.', 409);
+              if (current.id !== scopeId || godotPackage.platform !== platform) {
+                throw new StudioError('Reopen the packaged check on its original platform and project scope.', 409);
               }
-              const source = godotRepairFile(required(file, 'Godot gameplay source file', 300), godotDesktop.script);
+              const source = godotRepairFile(required(file, 'Godot gameplay source file', 300), godotPackage.script);
               const review = await runner.draftSourceReview(current.workspace, { paths: source, question, proposeChange: 'yes' });
-              const draft = missions.draftGodotDesktopRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId });
+              const draft = missions.draftGodotPackageRepair(projectId, missionId, taskId, { scopeId, review, attempts, minutes, requestId });
               return redirect(response, `${index}/${draft}`);
             }
             if (operation === 'tasks' && taskAction === 'qa-playtest') {

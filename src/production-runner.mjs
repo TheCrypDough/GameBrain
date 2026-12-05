@@ -122,6 +122,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
 
   return {
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
+    canCheckAndroid: Boolean(godot?.canCheckAndroid),
     canBuildGodotWeb: Boolean(godot?.canBuildWeb),
     godotDesktopPlatform: godot?.desktopPlatform,
     godotConfigured: Boolean(godot),

@@ -123,3 +123,7 @@ A scoped Workbench mission that uses a failed browser playtest to guide a series
 ### Packaged desktop check
 
 A check of an exported desktop game against its startup marker and a recorded expected log line. A failed check can guide a repair mission. A passing package can enter revision review.
+
+### Packaged Android check
+
+A check of a signed debug APK on a dedicated Android emulator. The app process must emit the startup marker and a recorded exact log line. A repair uses the same check, emulator identity, application ID and debug signing certificate. A passing APK can enter private revision review.
