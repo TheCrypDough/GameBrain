@@ -61,7 +61,7 @@ test('two blind readings assess one checked version and produce an unauthorized 
   let at = Date.now();
   const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, clock: () => at,
     address: `http://127.0.0.1:${provider.address().port}` });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: qa, name: 'QA', actions: ['test'] }]; } }, ollama });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: qa, name: 'QA', actions: ['test'] }]; } }, localText: ollama });
   const accessKey = 'local-review-council-fixture';
   const server = createStudioServer({ store, runner, accessKey, webBuilds }).listen(0, '127.0.0.1');
   await once(server, 'listening');

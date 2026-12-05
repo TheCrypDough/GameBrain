@@ -10,9 +10,11 @@ import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, reviewAssignments } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles } from './library-files.mjs';
+import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaRunner } from './ollama-runner.mjs';
+import { createOmarchyModel } from './omarchy-model.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
@@ -464,7 +466,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { observations } = await formData(request);
           const agents = await runner.listAgents().catch(() => []);
           if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent?.id === councilSpecialist.id)) {
-            throw new StudioError('The local review council is unavailable. Check the configured Ollama model.', 409);
+            throw new StudioError('The local review council is unavailable. Check the configured local text model.', 409);
           }
           const assignments = scopedAssignments(runner, agents, scope);
           const packet = await councilPacket(source, observations, { reviewMedia, webBuilds });
@@ -496,11 +498,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             if (!enabled) throw new StudioError('Allow Plan for local specialist conversations in the project scope.', 409);
             const fields = await formData(request);
-            if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local Ollama runner.', 409);
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             runner.validateTask({ agentId: specialistConsultant.id, action: 'plan' }, { consultation: { roleId } });
             const agents = await runner.listAgents().catch(() => []);
             if (!Array.isArray(agents) || !agents.some(agent => agent?.id === specialistConsultant.id)) {
-              throw new StudioError('The local specialist model is unavailable. Check Ollama and the installed model settings.', 409);
+              throw new StudioError('The local specialist model is unavailable. Check the installed model and its settings.', 409);
             }
             const { id } = conversations.ask(projectId, roleId, { ...fields, scopeId: scope.id });
             return redirect(response, `${back}#message-${id}`);
@@ -546,11 +548,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.', 409);
             }
             if (typeof runner.validateTask !== 'function') {
-              throw new StudioError('The local lead team is unavailable. Start Studio with a configured Ollama model.', 409);
+              throw new StudioError('The local lead team is unavailable. Start Studio with a configured local text model.', 409);
             }
             const agents = await runner.listAgents().catch(() => []);
             if (!Array.isArray(agents) || leadReviewTeam.some(role => !agents.some(agent => agent?.id === role.id))) {
-              throw new StudioError('The local lead team is unavailable. Check the configured Ollama model and available specialists.', 409);
+              throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
             const assignments = scopedAssignments(runner, agents, scope);
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments });
@@ -670,6 +672,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 }
 
 async function start() {
+  const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel } = process.env;
+  if (omarchyModel && ollamaModel) throw new Error('Set either GAMEBRAIN_OMARCHY_MODEL or GAMEBRAIN_OLLAMA_MODEL.');
   const directory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? process.env.STATE_DIRECTORY ?? '.gamebrain');
   const port = Number(process.env.GAMEBRAIN_PORT ?? 4390);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Set a valid GAMEBRAIN_PORT.');
@@ -681,8 +685,8 @@ async function start() {
   const store = openStudio(join(directory, 'studio.sqlite'));
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
-  const ollama = process.env.GAMEBRAIN_OLLAMA_MODEL ? createOllamaRunner({ jobs: store.ollamaJobs,
-    model: process.env.GAMEBRAIN_OLLAMA_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const localText = omarchyModel ? createLocalTextRunner({ jobs: store.ollamaJobs, backend: createOmarchyModel({ model: omarchyModel }) })
+    : ollamaModel ? createOllamaRunner({ jobs: store.ollamaJobs, model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot }) : undefined;
@@ -698,7 +702,7 @@ async function start() {
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal, ffmpeg, blender });
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

@@ -854,7 +854,7 @@ function taskCard(task, mission, path) {
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
-    ${task.local_model ? `<p class="muted">Local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
+    ${task.local_model ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
@@ -906,7 +906,7 @@ export function missionPage(project, mission, scope, groups) {
             : input('agentId', 'Specialist or worker ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
           ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
-          ${scope?.agents.some(id => id.startsWith('gamebrain-ollama-')) ? '<p class="muted">Local Ollama specialists produce text handoffs for planning and marketing.</p>' : ''}
+          ${scope?.agents.some(id => id.startsWith('gamebrain-ollama-')) ? '<p class="muted">Local model specialists produce text handoffs for planning and marketing.</p>' : ''}
           ${area('instructions', 'Instructions and expected evidence', 2800)}
           <button class="quiet">Add task</button>
         </form></section>` : ''}
