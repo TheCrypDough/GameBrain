@@ -1,5 +1,6 @@
 import { productionActions } from './dispatch-task.mjs';
 import { required } from './studio-fields.mjs';
+import { specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
 export const leadReviewSchema = `
   CREATE TABLE mission_proposal_draft (
@@ -22,8 +23,31 @@ export const leadReviewTeam = [
 export const creativeDirector = leadReviewTeam[1];
 export const studioLead = leadReviewTeam[2];
 
-export function canConveneLeads(scope) {
-  return scope?.actions.includes('plan') && leadReviewTeam.every(role => scope.agents.includes(role.id));
+const projectLead = studioLeadership.find(role => role.name === 'Project Lead');
+export const projectLeadId = projectLead.id;
+const roundtableSeats = [...specialistTeams.map(team => team.lead), projectLead];
+const seatsById = new Map(roundtableSeats.map(role => [role.id, role]));
+export const roundtableSeat = id => seatsById.get(id);
+export const roundtableTeam = [...leadReviewTeam.slice(0, -1),
+  ...roundtableSeats.map(role => ({ id: specialistConsultant.id, roleId: role.id, name: role.name,
+    instructions: role === projectLead
+      ? 'Reconcile the department advice into a short milestone with dependencies and the largest unresolved decision.'
+      : 'Advise from your department. Give one next contribution, its dependency, and what you would review. Say when your department can wait.' })),
+  { ...studioLead, instructions: 'Use the owner brief and the roundtable reports to propose two meaningfully different next missions. Surface an important cross-department tradeoff. Give each option a testable goal and ordered tasks using the available assignments.' }
+];
+
+export function reviewTeam(roundtable) {
+  return roundtable ? roundtableTeam : leadReviewTeam;
+}
+
+export function canConveneLeads(scope, roundtable = false) {
+  return Boolean(scope?.actions.includes('plan') && reviewTeam(roundtable).every(role => scope.agents.includes(role.id)));
+}
+
+export function leadScopeMessage(roundtable) {
+  return roundtable
+    ? 'Allow Plan for the Producer, Creative Director, Main Studio Agent and Local specialist conversations in the project scope.'
+    : 'Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.';
 }
 
 export function reviewAssignments(agents, scope, validateTask) {

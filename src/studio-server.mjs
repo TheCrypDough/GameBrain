@@ -11,7 +11,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner } from './godot-runner.mjs';
-import { canConveneLeads, leadReviewTeam, reviewAssignments } from './lead-review.mjs';
+import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -639,21 +639,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, index);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId } = await formData(request);
+            const { briefId, group } = await formData(request);
+            if (group !== undefined && group !== 'roundtable') throw new StudioError('Choose a studio review group.');
+            const roundtable = group === 'roundtable';
             store.projectBrief(projectId, briefId ?? '');
             const scope = missions.scope(projectId);
-            if (!canConveneLeads(scope)) {
-              throw new StudioError('Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.', 409);
+            if (!canConveneLeads(scope, roundtable)) {
+              throw new StudioError(leadScopeMessage(roundtable), 409);
             }
             if (typeof runner.validateTask !== 'function') {
               throw new StudioError('The local lead team is unavailable. Start Studio with a configured local text model.', 409);
             }
             const agents = await runner.listAgents().catch(() => []);
-            if (!Array.isArray(agents) || leadReviewTeam.some(role => !agents.some(agent => agent?.id === role.id))) {
+            if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
             const assignments = scopedAssignments(runner, agents, scope);
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments });
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -706,7 +708,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
-              leadReviewConfigured: canConveneLeads(store.missions.scope(projectId))
+              leadReviewConfigured: canConveneLeads(store.missions.scope(projectId)),
+              roundtableConfigured: canConveneLeads(store.missions.scope(projectId), true)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {

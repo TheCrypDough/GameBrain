@@ -1,5 +1,5 @@
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { creativeDirector, leadProposal, leadProposalFormat, studioLead } from './lead-review.mjs';
+import { creativeDirector, leadProposal, leadProposalFormat, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { councilRubric, councilSeats, councilSpecialist, judgment, judgmentFormat } from './review-council.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -33,11 +33,12 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
     const council = assignment.id === councilSpecialist.id ? input.council : null;
-    const role = assignment.id === specialistConsultant.id ? findSpecialist(consultation?.roleId)
+    const review = input.leadReview;
+    const role = assignment.id === specialistConsultant.id ? (
+      review?.roundtable ? roundtableSeat(review.roleId) : findSpecialist(consultation?.roleId))
       : assignment.id === councilSpecialist.id ? councilSeats[council?.seat] : assignment;
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
-    const review = input.leadReview;
     const judging = council && council.seat !== 'improvement';
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
@@ -53,7 +54,7 @@ export function createLocalTextRunner({ jobs, backend, clock = Date.now }) {
         : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
-      : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The brief and peer reports inform the proposal. ${assignments ? 'Return the required JSON and use concise sentences.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
+      : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON and use concise sentences.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
     const completion = await complete({ digest: input.digest, structured: Boolean(assignments || judging), consultation, format,
       messages: [
         { role: 'system', content: system },

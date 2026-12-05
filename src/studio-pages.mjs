@@ -3,6 +3,7 @@ import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
 import { cutFormats } from './content-store.mjs';
+import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
@@ -508,11 +509,15 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, leadReviewConfigured) {
+function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
+      <details class="review"><summary>Project roundtable participants</summary>
+        <ul><li>You</li>${roundtableTeam.map(role => `<li>${e(role.name)}</li>`).join('')}</ul>
+        ${roundtableConfigured ? '' : `<p><a href="${path}/missions?agents=1#scope">Set roundtable permissions</a></p>`}
+      </details>
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${hasOlder ? `<a href="${path}?chat=${page + 1}#conversation">Older posts</a>` : ''}
         ${page > 1 ? `<a href="${path}?chat=${page - 1}#conversation">Newer posts</a>` : ''}</nav>` : ''}
@@ -527,8 +532,10 @@ function projectCanvas(path, conversation, missions, revision, leadReviewConfigu
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions/${e(post.mission_id)}/tasks/${e(post.id)}/proposal`)}
           </details>` : ''}
           ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
-            ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review">
-              <input type="hidden" name="briefId" value="${e(post.id)}"><button class="quiet">Ask studio leads</button></form>` : ''}
+            ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review" class="row">
+              <input type="hidden" name="briefId" value="${e(post.id)}">
+              ${roundtableConfigured ? '<button class="quiet" name="group" value="roundtable">Convene project roundtable</button>' : ''}
+              <button class="quiet">Ask studio leads</button></form>` : ''}
             </div>`}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
       <form method="post" action="${path}/conversation" class="conversation-composer">
@@ -554,7 +561,7 @@ function projectCanvas(path, conversation, missions, revision, leadReviewConfigu
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
   { canImportPreview, canImportWeb, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured } = {}) {
+    editorTests = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -569,7 +576,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, missions, revisions[0], leadReviewConfigured)}
+    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>

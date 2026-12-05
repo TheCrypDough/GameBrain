@@ -7,10 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
-import { leadProposal, leadReviewTeam, studioLead } from '../src/lead-review.mjs';
+import { leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { specialistConsultant, specialistTeams } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -38,8 +39,10 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     const chat = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     modelRequests.push(chat);
     let content = modelRequests.length === 1 ? 'Use a one-room relay test.' : 'Preserve the starlight mystery.';
+    const intake = JSON.parse(chat.messages[1].content);
+    if (intake.roundtable) content = `Review from ${chat.messages[0].content.split(' in GameBrain.', 1)[0]}.`;
     if (chat.format) {
-      const { assignments } = JSON.parse(chat.messages[1].content);
+      const { assignments } = intake;
       const task = (agentId, action, instructions) => ({ assignment: assignments.find(entry => entry.agentId === agentId).number, action, instructions });
       content = JSON.stringify({ recommendation: 1, rationale: 'Test the relay early before dressing the room.', options: [
         { title: 'Test the station relay', goal: 'The input correctly restores the relay.', tradeoff: 'Fast feedback before art.',
@@ -82,16 +85,22 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const projectFields = { title: 'Star Station', description: 'A quiet puzzle prototype.', media: 'game', creator: 'GameBrain' };
   const project = store.createProject(projectFields);
   const other = store.createProject(projectFields);
+  const past = 'Earlier direction: give the station an analog radio.';
+  store.postBrief(project, { id: randomUUID(), brief: past });
+  store.postBrief(other, { id: randomUUID(), brief: 'Private direction from another project.' });
   const brief = 'Fix the starlight relay with a quiet one-room player loop.';
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
+  store.postBrief(project, { id: randomUUID(), brief: 'Later direction that should stay out of this review.' });
   const base = `/studio/projects/${project}`;
   const reviewRoute = `${base}/missions/lead-review`;
   const testScope = { workspace, mode: 'mission', agentIds: [...team, qa, ffmpegSpecialist.id], actions: ['plan', 'test', 'render'] };
+  const roundtableScope = { ...testScope, agentIds: [...testScope.agentIds, specialistConsultant.id] };
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   assert.equal((await send(reviewRoute, { briefId })).status, 409);
   assert.equal((await send(`/studio/projects/${other}/missions/lead-review`, { briefId })).status, 404);
   missions.saveScope(project, testScope);
   assert.match(await (await send(base)).text(), /Ask studio leads/u);
+  assert.equal((await send(reviewRoute, { briefId, group: 'roundtable' })).status, 409);
   const reviewPath = await post(reviewRoute, { briefId });
   const reviewId = reviewPath.split('/').at(-1);
   const review = missions.details(project, reviewId);
@@ -121,6 +130,38 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(modelRequests[2].tools, undefined);
   assert.match(await (await send(base)).text(), /Compare mission options[\s\S]*Test the station relay/u);
 
+  missions.saveScope(project, roundtableScope);
+  const roundtablePath = await post(reviewRoute, { briefId, group: 'roundtable' });
+  const roundtableId = roundtablePath.split('/').at(-1);
+  const roundtable = missions.details(project, roundtableId);
+  const expectedHeads = specialistTeams.map(department => department.lead.name);
+  const participants = roundtable.tasks.map(task => task.specialist);
+  assert.deepEqual(participants, ['Producer', 'Creative Director', ...expectedHeads, 'Project Lead', 'Main Studio Agent']);
+  assert.equal(await worker.tick(), false);
+  await post(`${roundtablePath}/authorize`, { mode: 'mission', reviewed: roundtable.reviewKey });
+  for (let index = 0; index < roundtableTeam.length * 2; index++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  assert.equal(missions.details(project, roundtableId).complete, true);
+  const roundtableRequests = modelRequests.slice(3);
+  const packets = roundtableRequests.map(chat => JSON.parse(chat.messages[1].content));
+  assert.equal(packets.length, roundtableTeam.length);
+  assert.ok(packets.every(packet => packet.brief === brief && packet.ownerContext.length === 1 && packet.ownerContext[0] === past));
+  assert.ok(packets.slice(0, -2).every(packet => packet.reports.length === 0));
+  assert.deepEqual(packets.at(-2).reports.map(report => report.specialist), participants.slice(0, -2));
+  assert.deepEqual(packets.at(-1).reports.map(report => report.specialist), participants.slice(0, -1));
+  assert.ok(packets.at(-1).assignments.every(assignment => assignment.agentId !== specialistConsultant.id));
+  const fullCanvas = await (await send(base)).text();
+  assert.match(fullCanvas, /Convene project roundtable/u);
+  assert.match(fullCanvas, /Review from Engineering Lead\./u);
+  assert.match(fullCanvas, /Compare mission options/u);
+  const roundtableProposal = `${roundtablePath}/tasks/${roundtable.tasks.at(-1).id}/proposal`;
+  const roundtableDraft = (await post(roundtableProposal, { option: '1' })).split('/').at(-1);
+  assert.equal(missions.details(project, roundtableDraft).state, 'draft');
+  assert.equal(missions.details(project, roundtableDraft).proposal.mission_id, roundtableId);
+
   missions.saveScope(project, { ...testScope, actions: ['plan'] });
   assert.equal((await send(proposalPath, { option: '0' })).status, 409);
   missions.saveScope(project, testScope);
@@ -138,11 +179,13 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(await worker.tick(), true);
   assert.equal(dispatched.length, 1);
 
-  missions.saveScope(project, { ...testScope, mode: 'yolo' });
+  missions.saveScope(project, { ...roundtableScope, mode: 'yolo' });
   const automatic = (await post(reviewRoute, { briefId })).split('/').at(-1);
   const nextReview = missions.details(project, automatic);
   assert.equal(nextReview.state, 'ready');
   assert.equal(nextReview.approved_by, null);
+  const automaticRoundtable = (await post(reviewRoute, { briefId, group: 'roundtable' })).split('/').at(-1);
+  assert.equal(missions.details(project, automaticRoundtable).state, 'ready');
   const alternate = (await post(proposalPath, { option: '1' })).split('/').at(-1);
   assert.equal(missions.details(project, alternate).state, 'draft');
 });
