@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, opendir, realpath, rename, rm } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { copyFile, lstat, mkdir, mkdtemp, opendir, realpath, rename, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
@@ -10,8 +10,9 @@ import { createLocalWorker } from './local-worker.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
+import { checkUnityDesktopPackage, removeUnityDebugBackups, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
 
-const execute = promisify(execFile);
+const runFile = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
 const artifactLimit = 8 * 1024 ** 3;
 const fileLimit = 4096;
@@ -162,16 +163,42 @@ function commandEnvironment() {
   return env;
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Date.now }) {
+async function stageUnitySources(workspace, staged, approved) {
+  const files = await collectFiles(workspace, approved.inputPaths);
+  for (const path of approved.inputPaths) await mkdir(join(staged, path), { recursive: true, mode: 0o700 });
+  for (const file of files) {
+    const target = join(staged, ...fileParts(file.path));
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    await copyFile(await localFile(workspace, file.path), target);
+  }
+  const captured = await collectFiles(staged, approved.inputPaths);
+  if (digest(JSON.stringify(captured)) !== approved.inputs.sha256) {
+    throw new StudioError('Unity source files changed while being copied. Draft a new mission.', 409);
+  }
+}
+
+async function logTail(path) {
+  const { handle, info } = await regularFile(path);
+  try {
+    const chunks = [];
+    for await (const chunk of readChunks(handle, Math.max(0, info.size - 1400), info.size - 1)) chunks.push(chunk);
+    return Buffer.concat(chunks).toString('utf8').trim();
+  } finally {
+    await handle.close();
+  }
+}
+
+export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map(), unityEditor, execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
+  const canBuildUnity = Boolean(unityEditor && Object.hasOwn(unityDesktopTargets, platform));
   async function registeredTools(plan) {
     const names = new Set([plan.probe.tool, ...Object.values(plan.commands).flat().map(command => command.tool)]);
     const registered = {};
     for (const name of names) {
-      const configured = tools.get(name);
+      const configured = plan.unityDesktop ? unityEditor : tools.get(name);
       const path = configured && await realpath(configured).catch(() => null);
-      if (!path || (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) {
+      if (!path || !isAbsolute(configured) || (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) {
         throw new StudioError('Register an installed executable for tool ' + name + ' on this Studio host.', 409);
       }
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
@@ -180,14 +207,21 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Da
     }
     return registered;
   }
-  async function draft(workspace, actions) {
-    const settings = await readPipeline(workspace);
-    const plan = selectedPlan(settings.value, platform, actions);
+  async function capture(workspace, plan, configSha256) {
     const [files, selectedTools] = await Promise.all([collectFiles(workspace, plan.inputs), registeredTools(plan)]);
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
-    return { platform, configSha256: settings.hash, inputs, inputPaths: plan.inputs, selectedTools,
-      engine: plan.engine, version: plan.version, probe: plan.probe, commands: plan.commands };
+    return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
+      version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }) };
+  }
+  async function draft(workspace, actions) {
+    const settings = await readPipeline(workspace);
+    return capture(workspace, selectedPlan(settings.value, platform, actions), settings.hash);
+  }
+  async function draftUnity(workspace) {
+    if (!canBuildUnity) throw new StudioError('Configure the Unity editor on a Linux or Windows Studio host.', 409);
+    const plan = await unityDesktopPlan(workspace, platform);
+    return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
 
   async function perform(job) {
@@ -195,7 +229,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Da
     if (!approved || !portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     async function confirm() {
-      const current = await draft(job.workspace, Object.keys(approved.commands));
+      const current = approved.unityDesktop ? await draftUnity(job.workspace) : await draft(job.workspace, Object.keys(approved.commands));
       if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
     }
     await confirm();
@@ -203,34 +237,51 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Da
     const root = await realpath(outputRoot);
     const staging = await mkdtemp(join(root, 'pending-'));
     const output = join(staging, 'build');
+    const project = approved.unityDesktop ? join(staging, 'project') : job.workspace;
+    const log = join(staging, 'unity.log');
     const env = commandEnvironment();
     let retained = false;
     const run = async (command, timeout) => {
-      const args = command.args.map(arg => arg.replaceAll('{output}', output));
+      const args = command.args.map(arg => {
+        if (approved.unityDesktop && arg === '{project}') return project;
+        if (approved.unityDesktop && arg === '{unityLog}') return log;
+        return arg.replaceAll('{output}', output);
+      });
       try {
         const { stdout, stderr } = await execute(approved.selectedTools[command.tool].path, args,
-          { cwd: job.workspace, env, windowsHide: true, timeout, maxBuffer: 256 * 1024 });
-        if (command.line && ![stdout, stderr].some(text => text.split(/\r?\n/u).includes(command.line))) {
+          { cwd: project, env, windowsHide: true, timeout, maxBuffer: 256 * 1024 });
+        const outputMatches = approved.unityDesktop ? unityVersion.exec(stdout + '\n' + stderr)?.[0] === command.line
+          : [stdout, stderr].some(text => text.split(/\r?\n/u).includes(command.line));
+        if (command.line && !outputMatches) {
           throw new Error('Expected a line in the command output: ' + command.line);
         }
         return { tool: command.tool, ...(command.line && { line: command.line }), outputSha256: digest(stdout + '\x00' + stderr) };
       } catch (error) {
-        const reason = String(error.stderr?.trim() || error.message).replaceAll(staging, '{output}').slice(0, 1400);
+        const unityLog = approved.unityDesktop ? await logTail(log).catch(() => '') : '';
+        const reason = String(error.stderr?.trim() || unityLog || error.message).replaceAll(staging, '{output}').slice(0, 1400);
         throw new Error('Pipeline tool ' + command.tool + ' failed. ' + reason);
       }
     };
     try {
       await mkdir(output, { mode: 0o700 });
+      if (approved.unityDesktop) await stageUnitySources(job.workspace, project, approved);
       const probe = await run(approved.probe, 30_000);
       const checks = [];
-      for (const command of approved.commands[job.action]) checks.push(await run(command, 10 * 60_000));
+      for (const command of approved.commands[job.action]) checks.push(await run(command, (approved.unityDesktop ? 30 : 10) * 60_000));
       await confirm();
+      if (approved.unityDesktop) await removeUnityDebugBackups(output);
       const artifacts = job.action === 'build' ? await collectFiles(output) : [];
       if (job.action === 'build' && !artifacts.some(file => file.bytes > 0)) {
         throw new Error('The build placed no package files in {output}.');
       }
+      if (approved.unityDesktop) {
+        await checkUnityDesktopPackage(output, platform, artifacts);
+        await rm(project, { recursive: true, force: true });
+        await rm(log, { force: true });
+      }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
-        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts };
+        inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts,
+        ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
       if (artifacts.length) {
         const final = join(root, job.id);
@@ -243,14 +294,15 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools, clock = Da
         'Verified version output: ' + probe.line,
         'Declared source files checked: ' + approved.inputs.count,
         ...checks.map(check => check.line ? check.tool + ' reported ' + check.line : check.tool + ' exited successfully.'),
-        ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : [])
+        ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : []),
+        ...(approved.unityDesktop ? ['Verified the x86-64 player, Unity engine library and game data in the staged build.'] : [])
       ].join('\n');
       return { status: 'completed', answer, outputDirectory, data: { portableEngine: evidence } };
     } finally {
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft };
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, canBuildUnity, hasPortableTools: tools.size > 0 };
 }
 
 export function createPortableResultStore(db, stateDirectory) {

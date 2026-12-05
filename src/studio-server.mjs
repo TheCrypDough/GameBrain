@@ -29,6 +29,7 @@ import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, downloadPlayableFilm } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, downloadPortablePackage, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
+import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
@@ -92,7 +93,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-scene|portable-engine|unity-desktop|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -1183,7 +1184,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const brief = briefId ? store.projectBrief(projectId, briefId) : null;
             return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief,
               { canBuildAndroid: runner.canBuildAndroid, godotConfigured: runner.godotConfigured,
-                portableEngineConfigured: runner.portableEngineConfigured }));
+                portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity }));
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
@@ -1217,6 +1218,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const edit = await draftGodotScenePlacement(scope.workspace, await formData(request));
             const id = missions.draftScenePlacement(projectId, scope.id, edit, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
+          }
+          if (method === 'POST' && resource === 'unity-desktop') {
+            if (!runner.canBuildUnity) throw new StudioError('Configure Unity on a Linux or Windows Studio host.', 409);
+            const scope = missions.scope(projectId);
+            if (!scope?.agents.includes(unityBuildSpecialist.id) || !scope.actions.includes('build')) {
+              throw new StudioError('Allow Build for the Unity desktop build worker in this project.', 409);
+            }
+            const input = await runner.draftUnity(scope.workspace);
+            const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }
           if (method === 'POST' && resource === 'portable-engine') {
@@ -1553,8 +1564,10 @@ async function start() {
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
-  const portableEngine = process.env.GAMEBRAIN_PORTABLE_TOOLS ? createPortableEngineRunner({ jobs: store.portableEngines,
-    outputRoot: join(directory, 'portable-packages'), tools: readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS) }) : undefined;
+  const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS;
+  const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
+  const portableEngine = portableTools || unityEditor ? createPortableEngineRunner({ jobs: store.portableEngines,
+    outputRoot: join(directory, 'portable-packages'), tools: portableTools ? readPortableTools(portableTools) : undefined, unityEditor }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
