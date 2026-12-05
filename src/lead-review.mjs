@@ -57,15 +57,16 @@ export function nominatedAssignments(assignments, nominations) {
     agentId: specialistConsultant.id, name: role.name, roleId: role.id, actions: ['plan'] }))];
 }
 
-export function reviewAssignments(agents, scope, validateTask) {
+export async function reviewAssignments(agents, scope, validateTask) {
   const assignments = new Map();
   for (const agent of agents) {
     if (!scope.agents.includes(agent?.id) || typeof agent.name !== 'string' || assignments.has(agent.id)) continue;
     const actions = productionActions.filter(action => scope.actions.includes(action)
-      && (!Array.isArray(agent.actions) || agent.actions.includes(action))
-      && validateTask({ agentId: agent.id, action }));
-    if (actions.length) assignments.set(agent.id, { number: assignments.size + 1, agentId: agent.id,
-      name: agent.name.trim().slice(0, 80) || agent.id.slice(0, 80), actions });
+      && (!Array.isArray(agent.actions) || agent.actions.includes(action)));
+    const available = await Promise.all(actions.map(action => validateTask({ agentId: agent.id, action })));
+    const eligible = actions.filter((action, index) => available[index]);
+    if (eligible.length) assignments.set(agent.id, { number: assignments.size + 1, agentId: agent.id,
+      name: agent.name.trim().slice(0, 80) || agent.id.slice(0, 80), actions: eligible });
   }
   return [...assignments.values()];
 }

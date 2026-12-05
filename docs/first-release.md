@@ -267,6 +267,12 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL asked the same in
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* brief, convened the roundtable and authorized it. The installed Ollama `qwen2.5:7b` model running in Ubuntu under WSL produced 16 named replies. The Project Lead reviewed the department reports, and the Main Studio Agent proposed two missions. Canvas showed every reply without horizontal overflow. Choosing a proposal created a separate draft linked to the roundtable and held it for approval. Windows and Ubuntu regression tests also cover earlier owner context, project isolation, missing scope and Scoped YOLO. Department-led tool execution and the native Omarchy desktop run remain open. [Roundtable tests](../test/lead-review.test.mjs)
 
+### Build proposals from Studio leads
+
+Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.
+
+On December 5, 2026, a phone-width Chrome session selected a Canvas proposal and reviewed its portable test and build. An approved run invoked native Node.js, checked the expected test output, and produced a package with the expected bytes. A second draft rejected source changes made before approval. The proposal used a fixture model response. The worker integration checked that a mapped checkout returned its configured plan before any build ran. Native Omarchy desktop and physical phone verification remain open. [Lead proposal test](../test/lead-review.test.mjs) · [Build worker test](../test/network-build.test.mjs)
+
 ### Department specialist assignments
 
 A department head can nominate one specialist from its own team. The Main Studio Agent can use the nominations for scoped Plan assignments. Choosing a proposal stores the role, approved context and instructions in the new draft. The automated Studio flow checks that a Game Systems nomination becomes an approved GDD Specialist mission and returns a private Canvas handoff. It also covers an out-of-department nomination, removed scope, and a manually assigned Dialogue Specialist draft. Editor work, media generation and delivery jobs require the relevant tool workers. [Department assignment tests](../test/lead-review.test.mjs)

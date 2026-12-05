@@ -43,6 +43,19 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
+  function proposalBuild(task, workspace) {
+    const { agentId, action } = task;
+    const entry = local.get(agentId);
+    if (!entry?.runner || !entry.specialist.actions.includes(action)) return null;
+    if (agentId === portableSpecialist.id) return async () => ({ portable: await portableEngine.draft(workspace, [action]) });
+    if (agentId === unityBuildSpecialist.id) return async () => ({ portable: await portableEngine.draftUnity(workspace) });
+    if (agentId === unrealBuildSpecialist.id) return async () => ({ portable: await portableEngine.draftUnreal(workspace) });
+    if (networkBuild && entry.runner === networkBuild && networkBuild.options(workspace, [agentId]).length) {
+      return () => networkBuild.draft(agentId, workspace);
+    }
+    return null;
+  }
+
   function runnerFor(agentId, action, input) {
     const entry = local.get(agentId);
     if (!entry && typeof agentId === 'string' && agentId.startsWith(buildWorkerPrefix)) {
@@ -129,6 +142,17 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
     networkBuildOptions(workspace, agents) { return networkBuild?.options(workspace, agents) ?? []; },
+    async canPrepareProposalTask(task, workspace) {
+      if (!proposalBuild(task, workspace)) return false;
+      if (local.get(task.agentId).runner === portableEngine) {
+        await portableEngine.checkProposal(task.agentId, workspace, task.action);
+      }
+      return true;
+    },
+    async prepareProposalTask(task, workspace) {
+      const prepare = proposalBuild(task, workspace);
+      return prepare ? { workspace, ...await prepare() } : { workspace };
+    },
     draftNetworkBuild(worker, workspace) {
       if (!networkBuild) throw new StudioError('Configure a network build worker on the Studio host.', 409);
       return networkBuild.draft(worker, workspace);

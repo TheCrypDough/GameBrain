@@ -132,8 +132,11 @@ function redirect(response, location) {
 }
 
 function scopedAssignments(runner, agents, scope) {
-  return reviewAssignments(agents, scope, task => {
-    try { runner.validateTask(task); return true; } catch (error) {
+  return reviewAssignments(agents, scope, async task => {
+    try {
+      if (!await runner.canPrepareProposalTask?.(task, scope.workspace)) runner.validateTask(task);
+      return true;
+    } catch (error) {
       if (error instanceof StudioError) return false;
       throw error;
     }
@@ -1121,7 +1124,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent?.id === councilSpecialist.id)) {
             throw new StudioError('The local review council is unavailable. Check the configured local text model.', 409);
           }
-          const assignments = scopedAssignments(runner, agents, scope);
+          const assignments = await scopedAssignments(runner, agents, scope);
           const packet = await councilPacket(source, observations, { reviewMedia, webBuilds });
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
@@ -1292,7 +1295,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
-            const assignments = scopedAssignments(runner, agents, scope);
+            const assignments = await scopedAssignments(runner, agents, scope);
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable });
             return redirect(response, `${index}/${id}`);
           }
@@ -1317,7 +1320,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (operation === 'tasks' && taskAction === 'proposal') {
               const { option } = await formData(request);
-              const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input));
+              const { existing, selected, current } = missions.proposalSelection(projectId, missionId, taskId, option);
+              if (existing) return redirect(response, `${index}/${existing}`);
+              const inputs = await Promise.all(selected.tasks.map(task =>
+                runner.prepareProposalTask?.(task, current.workspace) ?? { workspace: current.workspace }));
+              const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input),
+                { scopeId: current.id, inputs });
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'library') {

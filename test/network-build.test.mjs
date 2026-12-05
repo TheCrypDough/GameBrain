@@ -110,6 +110,14 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   const missions = base + '/missions';
   const draft = missions + '/network-build';
   const workerId = 'gamebrain-worker-peer';
+  const buildTask = { agentId: workerId, action: 'build' };
+  assert.equal(await runner.canPrepareProposalTask(buildTask, remote), false);
+  assert.equal(await runner.canPrepareProposalTask(buildTask, local), true);
+  const proposedInput = await runner.prepareProposalTask(buildTask, local);
+  assert.equal(proposedInput.workspace, local);
+  assert.equal(proposedInput.networkBuild.key, projectKey);
+  assert.deepEqual(proposedInput.portable.commands.build, profile.build);
+  await assert.rejects(readFile(join(remote, 'calls')), { code: 'ENOENT' });
   assert.equal((await send(draft, { worker: workerId }, false)).status, 401);
   assert.equal((await send(draft, { worker: workerId })).status, 409);
   await post(missions + '/scope', { workspace: local, mode: 'mission', agents: workerId, 'allow-build': 'yes' });
