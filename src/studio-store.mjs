@@ -14,7 +14,7 @@ import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creat
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
-import { specialistConversationSchema } from './specialist-conversations.mjs';
+import { specialistConversationSchema, specialistGuideSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
@@ -221,7 +221,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 40) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 41) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -265,6 +265,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         for (const { creator } of db.prepare('SELECT DISTINCT creator FROM project').all()) ensureCreatorProfile(db, creator);
       }
       if (version <= 39) db.exec(releaseDetailsSchema);
+      if (version <= 40) db.exec(specialistGuideSchema);
     });
   } catch (error) {
     db.close();

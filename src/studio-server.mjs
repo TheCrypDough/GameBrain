@@ -82,7 +82,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
@@ -1375,7 +1375,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
-          const [, projectId, roleId, messageId] = teamTarget;
+          const [, projectId, roleId, messageId, guideAction] = teamTarget;
           const project = store.project(projectId);
           const directory = `/studio/projects/${projectId}/team`;
           const scope = store.missions.scope(projectId);
@@ -1387,9 +1387,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
-          if (method === 'GET' && !messageId) {
+          if (method === 'GET' && !messageId && !guideAction) {
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
-            return page(response, specialistConversationPage(project, role, history, scope));
+            return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
+              active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
+            }));
+          }
+          if (method === 'POST' && guideAction) {
+            if (!libraryFiles) throw new StudioError('Library guides are unavailable on this host.', 409);
+            const { versionId, operation } = await formData(request);
+            conversations.changeGuide(projectId, roleId, versionId, operation);
+            return redirect(response, `${back}#specialist-guides`);
           }
           if (method === 'POST' && messageId) {
             conversations.share(projectId, roleId, messageId);

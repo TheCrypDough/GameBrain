@@ -2098,7 +2098,23 @@ export function specialistDirectory(project, query, enabled) {
     ${leadership.length || teams.length ? '' : '<p class="empty">No specialists match your search.</p>'}`, 'studio');
 }
 
-export function specialistConversationPage(project, role, history, scope) {
+function specialistGuidePanel(path, { active, available }) {
+  const choices = available.filter(version => !active.some(guide => guide.id === version.id));
+  return `<details class="panel" id="specialist-guides"${active.length ? ' open' : ''}><summary>Specialist guides</summary>
+    <p>Add up to three pinned Markdown or text versions totaling 4 KiB. New questions, named assignments and leadership reviews use these exact versions.</p>
+    ${active.length ? `<ul>${active.map(guide => `<li class="row">
+      <a href="${assetPath(guide.assetId)}#version-${e(guide.id)}">${e(guide.title)} · ${e(guide.label)}</a>
+      ${guide.pinned ? '' : '<span class="error">Pin required</span>'}
+      <form method="post" action="${path}/guides"><input type="hidden" name="versionId" value="${e(guide.id)}">
+        <button class="quiet" name="operation" value="remove" aria-label="Remove ${e(guide.title)} ${e(guide.label)}">Remove</button></form></li>`).join('')}</ul>` : ''}
+    ${choices.length ? `<form method="post" action="${path}/guides">
+      <label>Guide version<select name="versionId" required><option value="">Choose a pinned document</option>
+        ${choices.map(version => `<option value="${e(version.id)}">${e(version.title)} · ${e(version.label)}</option>`).join('')}</select></label>
+      <button class="quiet" name="operation" value="add">Add guide</button></form>` : '<a href="/studio/library">Open Library to pin a document</a>'}
+  </details>`;
+}
+
+export function specialistConversationPage(project, role, history, scope, guides) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -2110,6 +2126,7 @@ export function specialistConversationPage(project, role, history, scope) {
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
 _IGNORE_
+    ${guides ? specialistGuidePanel(path, guides) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
@@ -2433,6 +2450,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>
       <a href="${assetPath(edit.specialistWork.reference.assetId)}#version-${e(edit.specialistWork.reference.id)}">${e(edit.specialistWork.reference.title)} · ${e(edit.specialistWork.reference.label)}</a>
       <p>SHA-256 <code class="preview-hash">${e(edit.specialistWork.reference.sha256)}</code></p></div>` : ''}
+    ${edit?.specialistGuides?.length ? `<div class="review"><h4>Specialist guide versions</h4><ul>
+      ${edit.specialistGuides.map(guide => `<li>
+        <a href="${assetPath(guide.assetId)}#version-${e(guide.id)}">${e(guide.title)} · ${e(guide.label)}</a>
+        <p>SHA-256 <code class="preview-hash">${e(guide.sha256)}</code></p></li>`).join('')}</ul></div>` : ''}
     ${task.handoff_version_id ? `<p><a href="${assetPath(task.handoff_asset_id)}#version-${e(task.handoff_version_id)}">Open saved Library handoff</a></p>`
       : canSaveDocuments && edit?.specialistWork && task.run_state === 'completed' && task.answer
       ? `<details class="review"><summary>Save handoff to Library</summary><form method="post" action="${path}/tasks/${e(task.id)}/library">

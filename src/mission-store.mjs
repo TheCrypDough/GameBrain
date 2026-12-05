@@ -435,12 +435,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const { title, media, description } = requireProject(projectId);
     const reference = referenceId && library.referenceIdentity(projectId, referenceId);
-    return { workspace: current.workspace, specialistWork: { roleId: role.id, project: { title, media, description },
+    return { workspace: current.workspace, specialistGuides: consultations.guideReferences(projectId, role.id),
+      specialistWork: { roleId: role.id, project: { title, media, description },
       brief: briefId ? projectBrief(projectId, briefId).body : undefined,
       ...(reference && { reference }) } };
   }
 
-  const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
+  const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library });
 
   return {
     scope,
@@ -989,8 +990,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: 'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
         for (const [index, role] of reviewTeam(roundtable).entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
+          const specialistGuides = consultations.guideReferences(projectId, role.roleId ?? role.guideRoleId);
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions: role.instructions },
-            { workspace: current.workspace, leadReview: { project: { title, media, description }, brief: brief.body,
+            { workspace: current.workspace, specialistGuides, leadReview: { project: { title, media, description }, brief: brief.body,
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
@@ -1267,6 +1269,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const reference = input?.specialistWork?.reference ?? input?.voiceTake?.scriptSource;
           if (reference && library.reference(projectId, reference.id).sha256 !== reference.sha256) {
             throw new StudioError('The Library reference changed after review.', 409);
+          }
+          for (const guide of input?.specialistGuides ?? []) {
+            if (library.reference(projectId, guide.id).sha256 !== guide.sha256) {
+              throw new StudioError('A specialist guide changed after review.', 409);
+            }
           }
         }
         const voiceCredits = requiresVoiceCredits(steps);

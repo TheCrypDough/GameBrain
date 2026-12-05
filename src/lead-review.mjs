@@ -13,11 +13,11 @@ export const leadReviewSchema = `
 `;
 
 export const leadReviewTeam = [
-  { id: 'gamebrain-ollama-producer', name: 'Producer',
+  { id: 'gamebrain-ollama-producer', name: 'Producer', guideRoleId: 'producer-coordinator',
     instructions: 'Recommend a practical next milestone. Identify prerequisites, risks and the evidence that would show it worked.' },
-  { id: 'gamebrain-ollama-creative-director', name: 'Creative Director',
+  { id: 'gamebrain-ollama-creative-director', name: 'Creative Director', guideRoleId: 'creative-director',
     instructions: 'Protect the creative direction in the brief. Identify two distinct approaches and explain the tradeoff in the finished work.' },
-  { id: 'gamebrain-ollama-studio-lead', name: 'Main Studio Agent',
+  { id: 'gamebrain-ollama-studio-lead', name: 'Main Studio Agent', guideRoleId: 'main-studio-agent',
     instructions: 'Use the owner brief and both lead reports to propose two meaningfully different next missions. Give each option a testable goal and ordered tasks using the available assignments.' }
 ];
 export const creativeDirector = leadReviewTeam[1];

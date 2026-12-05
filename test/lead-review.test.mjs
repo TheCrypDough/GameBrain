@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
 import { departmentAdvice, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
@@ -19,6 +20,7 @@ import { openStudio } from '../src/studio-store.mjs';
 test('studio leads turn a Canvas brief into scoped proposals and a separate draft', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-lead-review-')));
   const store = openStudio(':memory:');
+  const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory: join(workspace, 'library') });
   const accessKey = 'studio-lead-review-fixture';
   const model = 'lead-review-fixture:7b';
   const team = leadReviewTeam.map(role => role.id);
@@ -78,7 +80,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   await once(modelServer, 'listening');
   let at = Date.now();
   const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, clock: () => at,
-    address: `http://127.0.0.1:${modelServer.address().port}` });
+    address: `http://127.0.0.1:${modelServer.address().port}`, loadReference: libraryReferenceLoader(store.library, libraryFiles) });
   const outputRoot = join(workspace, 'outputs');
   const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, clock: () => at,
     tools: new Map([['node', process.execPath]]) });
@@ -86,7 +88,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     async listAgents() { return [{ id: qa, name: 'QA Lead', actions: ['test'] }, { id: 'unscoped', name: 'Unscoped' }]; },
     async queue(request) { dispatched.push(request); return { deliveryId: 'fixture-qa-job', status: 'queued' }; }
   }, localText: ollama, portableEngine, ffmpeg: { async ready() { return true; }, async stop() {} } });
-  const studio = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {
     await new Promise(resolve => studio.close(resolve));
@@ -117,6 +119,11 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
   store.postBrief(project, { id: randomUUID(), brief: 'Later direction that should stay out of this review.' });
   const base = `/studio/projects/${project}`;
+  const productionGuide = 'List one dependency that can change the next milestone.';
+  await writeFile(join(workspace, 'checklist.md'), productionGuide);
+  const [asset, version] = (await post('/studio/library/assets', { file: 'checklist.md', title: 'Production checklist', label: 'Review' })).split('#version-');
+  await post(`${asset}/versions/${version}/pin`, { projectId: project });
+  await post(`${base}/team/producer-coordinator/guides`, { versionId: version, operation: 'add' });
   const reviewRoute = `${base}/missions/lead-review`;
   const testScope = { workspace, mode: 'mission', agentIds: [...team, qa, ffmpegSpecialist.id, portableSpecialist.id],
     actions: ['plan', 'test', 'render', 'build'] };
@@ -176,6 +183,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(packets.length, roundtableTeam.length);
   assert.ok(packets.every(packet => packet.brief === brief && packet.ownerContext.length === 1 && packet.ownerContext[0] === past));
   assert.ok(packets.slice(0, -2).every(packet => packet.reports.length === 0));
+  assert.deepEqual(packets[0].guides, [{ title: 'Production checklist', version: 'Review', text: productionGuide }]);
+  assert.ok(packets.slice(1).every(packet => !packet.guides));
   assert.deepEqual(packets.at(-2).reports.map(report => report.specialist), participants.slice(0, -2));
   assert.deepEqual(packets.at(-1).reports.map(report => report.specialist), participants.slice(0, -1));
   const nominees = packets.at(-1).assignments.filter(assignment => assignment.agentId === specialistConsultant.id);
