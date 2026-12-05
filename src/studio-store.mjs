@@ -17,6 +17,7 @@ import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, l
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
+import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -140,7 +141,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export function openStudio(filename) {
+export function openStudio(filename, { spotlightClock = Date.now } = {}) {
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA busy_timeout = 3000');
 
@@ -159,7 +160,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 25) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 26) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -185,6 +186,7 @@ export function openStudio(filename) {
       if (version <= 22) db.exec(audienceSchema);
       if (version <= 23) db.exec(communitySchema);
       if (version <= 24) db.exec(moderationSchema);
+      if (version <= 25) db.exec(spotlightSchema);
     });
   } catch (error) {
     db.close();
@@ -239,6 +241,7 @@ export function openStudio(filename) {
     audience: createAudienceStore(db, write, project, release),
     community: createCommunityStore(db, write, release),
     moderation: createModerationStore(db, write, release),
+    spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),

@@ -30,7 +30,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -41,8 +41,10 @@ const releaseActivityScript = await readFile(new URL('./release-activity.js', im
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
-const communityReturn = new RegExp(`^/releases/${uuid}(?:\\?campaign=${uuid})?$`);
+const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
+const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
+const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -235,7 +237,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           sort: ['opened', 'votes'].includes(sort) ? sort : 'newest'
         };
         if (path === '/creators' && !filters.creator) throw new StudioError('Creator not found.', 404);
-        return page(response, catalogPage(store.catalog(filters), filters));
+        return page(response, catalogPage(store.catalog(filters), { ...filters, featured: path === '/' && store.spotlight.featured() }));
+      }
+
+      const spotlight = path.match(spotlightRoute);
+      if (spotlight) {
+        const [, roundId, entryId] = spotlight;
+        back = roundId ? `/spotlight/${roundId}` : '/spotlight';
+        if (method === 'GET' && !roundId) {
+          return page(response, spotlightPage(store.spotlight.rounds(), store.spotlight.archive(Number(url.searchParams.get('archive') ?? 1))));
+        }
+        const viewer = store.community.viewer(origin, request.headers.cookie);
+        if (method === 'GET' && !entryId) return page(response, spotlightRoundPage(store.spotlight.publicRound(roundId, viewer?.id), viewer));
+        if (method === 'POST' && entryId) {
+          if (!viewer) throw new StudioError('Sign in to Community to vote in Spotlight.', 401);
+          const { intent } = await formData(request);
+          store.spotlight.vote(roundId, entryId, viewer.id, intent);
+          return redirect(response, `${back}#entry-${entryId}`);
+        }
       }
 
       const publicAssets = path.match(publicAssetsRoute);
@@ -372,6 +391,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        const manageSpotlight = path.match(spotlightStudioRoute);
+        if (manageSpotlight) {
+          const [, roundId, action] = manageSpotlight;
+          back = roundId ? `/studio/spotlight/${roundId}` : '/studio/spotlight';
+          if (method === 'GET' && !action) {
+            return page(response, roundId ? studioSpotlightPage([], store.spotlight.operatorRound(roundId))
+              : studioSpotlightPage(store.spotlight.rounds(true)));
+          }
+          if (method === 'POST') {
+            const fields = await formData(request);
+            if (!roundId) return redirect(response, `${back}/${store.spotlight.schedule(fields)}`);
+            if (action === 'enter') store.spotlight.enter(roundId, fields);
+            else if (action === 'withdraw') store.spotlight.withdraw(roundId, fields.entryId ?? '');
+            else if (action === 'certify') store.spotlight.certify(roundId, fields);
+            else if (action === 'cancel') store.spotlight.cancel(roundId);
+            else throw new StudioError('Page not found.', 404);
+            return redirect(response, back);
+          }
+        }
         const moderation = path.match(moderationRoute);
         if (moderation) {
           back = '/studio/moderation';

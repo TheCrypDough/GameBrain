@@ -241,6 +241,11 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   store = undefined;
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
+    DROP TABLE spotlight_result;
+    DROP TABLE spotlight_vote;
+    DROP TABLE spotlight_entry;
+    DROP TABLE spotlight_round;
+    DROP INDEX release_revision_publication;
     DROP TABLE release_moderation_decision;
     DROP TABLE community_release_report;
     DROP TABLE community_vote;
