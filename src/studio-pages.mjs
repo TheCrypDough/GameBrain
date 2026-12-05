@@ -15,6 +15,7 @@ import { steamPlatforms } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
+import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
@@ -1545,7 +1546,7 @@ function missionProgress(mission) {
 }
 
 export function missionIndex(project, missions, scope, discovered = null, brief = null,
-  { canBuildAndroid, godotConfigured, portableEngineConfigured, canBuildUnity } = {}) {
+  { canBuildAndroid, godotConfigured, portableEngineConfigured, canBuildUnity, canBuildUnreal } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
     Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
@@ -1585,6 +1586,11 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
       <section class="panel feedback"><h2>Unity desktop build</h2>
         <p>Use the project's editor version and build settings to package an x86-64 player for this Studio host.</p>
         <form method="post" action="${path}/unity-desktop"><button class="action">Draft Unity desktop build</button></form>
+      </section>` : ''}
+    ${canBuildUnreal && scope?.agents.includes(unrealBuildSpecialist.id) && scope.actions.includes('build') ? `
+      <section class="panel feedback"><h2>Unreal desktop build</h2>
+        <p>Cook and package the project with the recorded Unreal version for this desktop host.</p>
+        <form method="post" action="${path}/unreal-desktop"><button class="action">Draft Unreal desktop build</button></form>
       </section>` : ''}
     ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
       <form method="post" action="${path}/portable-engine">
@@ -1790,10 +1796,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
+      ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
+        <code>${e(edit.portable.unrealDesktop.versionSha256)}</code></p>` : ''}
       ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
       <details><summary>Declared source paths</summary><ul class="artifact-list">
         ${edit.portable.inputPaths.map(name => `<li><code>${e(name)}</code></li>`).join('')}</ul></details>
-      <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].map(command => `<li>
+      <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].filter(Boolean).map(command => `<li>
         <code>${e(edit.portable.selectedTools[command.tool].path)}</code>
         <pre class="prose">${e(JSON.stringify(command.args))}</pre>
         ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>` : ''}

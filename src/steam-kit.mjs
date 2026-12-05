@@ -91,7 +91,9 @@ export async function prepareSteamDepot(selection, revision, job) {
   if (!expectedArchitecture || !evidence.artifacts.some(file => file.path === executable)) {
     throw new StudioError('Select a desktop revision with a verified launcher.', 409);
   }
-  const architecture = await inspectDesktopLauncher(platform, join(directory, ...executable.split('/'))).catch(() => null);
+  const binary = evidence.desktopLauncher?.binary ?? executable;
+  if (!evidence.artifacts.some(file => file.path === binary)) throw new StudioError('The launcher binary is missing from the accepted package.', 409);
+  const architecture = await inspectDesktopLauncher(platform, join(directory, ...binary.split('/'))).catch(() => null);
   if (architecture !== expectedArchitecture) throw new StudioError('The launcher does not match the accepted architecture.', 409);
   const files = [];
   for (const file of evidence.artifacts) {

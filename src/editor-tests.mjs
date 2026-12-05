@@ -103,7 +103,8 @@ async function unityPlan(workspace, executable, folder, settings, execute) {
       '-testFilter', filter, '-testResults', join(folder, reportFile), '-logFile', join(folder, 'editor.log')] };
 }
 
-async function unrealPlan(workspace, executable, folder, settings) {
+export async function readUnrealProject(workspace, executable, settings) {
+  settings ??= await readJson(join(workspace, 'gamebrain-unreal.json'), 'gamebrain-unreal.json', 4096);
   const descriptor = required(settings.project, 'Unreal project descriptor', 180);
   if (!/^[A-Za-z0-9_-][A-Za-z0-9_. -]*\.uproject$/u.test(descriptor)) throw new Error('Name a .uproject file at the root of the approved workspace.');
   const project = await readJson(join(workspace, descriptor), descriptor, 64 * 1024);
@@ -114,9 +115,15 @@ async function unrealPlan(workspace, executable, folder, settings) {
     throw new Error('Set the Unreal editor version to match the selected project association.');
   }
   const versionFile = join(dirname(executable), '..', '..', 'Build', 'Build.version');
-  const build = await readJson(versionFile, 'Unreal Engine Build.version', 4096);
+  const versionBytes = await boundedRead(versionFile, 'Unreal Engine Build.version', 4096);
+  const build = JSON.parse(versionBytes.toString('utf8').replace(/^\uFEFF/u, ''));
   const version = [build.MajorVersion, build.MinorVersion, build.PatchVersion].join('.');
   if (version !== expected) throw new Error(`Select the Unreal Engine ${expected} editor recorded by the project.`);
+  return { descriptor, version, versionFile, versionSha256: createHash('sha256').update(versionBytes).digest('hex') };
+}
+
+async function unrealPlan(workspace, executable, folder, settings) {
+  const { descriptor, version } = await readUnrealProject(workspace, executable, settings);
   const suite = required(settings.testSuite, 'Unreal automation suite', 160);
   if (!/^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/u.test(suite)) throw new Error('Use a single named Unreal automation suite or test.');
   return { descriptor, mode: 'Editor automation', suite, version, reportFile: 'index.json', verify: evaluateUnrealReport,

@@ -12,6 +12,7 @@ import { createPrivateStreamer } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
+import { checkUnrealDesktopPackage, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
 const configName = 'gamebrain-pipeline.json';
@@ -163,19 +164,24 @@ async function collectFiles(root, paths) {
   return files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
 }
 
-function commandEnvironment() {
+function commandEnvironment(unreal) {
   const env = {};
   for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'LANG', 'LC_ALL',
     'APPDATA', 'LOCALAPPDATA', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME',
-    'XDG_CACHE_HOME']) {
+    'XDG_CACHE_HOME', ...(unreal ? ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'ProgramData', 'SystemDrive',
+      'VCToolsInstallDir', 'WindowsSdkDir', 'UE_SDKS_ROOT'] : [])]) {
     if (process.env[name] !== undefined) env[name] = process.env[name];
   }
   return env;
 }
 
-async function stageUnitySources(workspace, staged, approved) {
+async function stageDesktopSources(workspace, staged, approved) {
   const files = await collectFiles(workspace, approved.inputPaths);
-  for (const path of approved.inputPaths) await mkdir(join(staged, path), { recursive: true, mode: 0o700 });
+  for (const path of approved.inputPaths) {
+    if ((await lstat(await localFile(workspace, path))).isDirectory()) {
+      await mkdir(join(staged, ...fileParts(path)), { recursive: true, mode: 0o700 });
+    }
+  }
   for (const file of files) {
     const target = join(staged, ...fileParts(file.path));
     await mkdir(dirname(target), { recursive: true, mode: 0o700 });
@@ -183,7 +189,7 @@ async function stageUnitySources(workspace, staged, approved) {
   }
   const captured = await collectFiles(staged, approved.inputPaths);
   if (digest(JSON.stringify(captured)) !== approved.inputs.sha256) {
-    throw new StudioError('Unity source files changed while being copied. Draft a new mission.', 409);
+    throw new StudioError('Project source files changed while being copied. Draft a new mission.', 409);
   }
 }
 
@@ -198,17 +204,20 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map(), unityEditor, execute = runFile, clock = Date.now }) {
+export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map(), unityEditor, unrealEditor,
+  execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
   const canBuildUnity = Boolean(unityEditor && Object.hasOwn(unityDesktopTargets, platform));
+  const canBuildUnreal = Boolean(unrealEditor && ['windows', 'linux'].includes(platform));
   async function registeredTools(plan) {
-    const names = new Set([plan.probe.tool, ...Object.values(plan.commands).flat().map(command => command.tool)]);
+    const names = new Set([plan.probe, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
     const registered = {};
     for (const name of names) {
-      const configured = plan.unityDesktop ? unityEditor : tools.get(name);
+      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable : tools.get(name);
       const path = configured && await realpath(configured).catch(() => null);
-      if (!path || !isAbsolute(configured) || (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) {
+      const extension = plan.unrealDesktop ? '.bat' : '.exe';
+      if (!path || !isAbsolute(configured) || (platform === 'windows' && !path.toLowerCase().endsWith(extension))) {
         throw new StudioError('Register an installed executable for tool ' + name + ' on this Studio host.', 409);
       }
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
@@ -223,6 +232,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
       version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
+      ...(plan.unrealDesktop && { unrealDesktop: plan.unrealDesktop }),
       ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }) };
   }
   async function draft(workspace, actions) {
@@ -234,13 +244,21 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     const plan = await unityDesktopPlan(workspace, platform);
     return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
+  async function draftUnreal(workspace) {
+    if (!canBuildUnreal) throw new StudioError('Configure the Unreal editor on a Linux or Windows Studio host.', 409);
+    const plan = await unrealDesktopPlan(workspace, platform, unrealEditor);
+    return capture(workspace, plan, digest(JSON.stringify(plan)));
+  }
 
   async function perform(job) {
     const approved = job.input.portable;
     if (!approved || !portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     async function confirm() {
-      const current = approved.unityDesktop ? await draftUnity(job.workspace) : await draft(job.workspace, Object.keys(approved.commands));
+      let current;
+      if (approved.unityDesktop) current = await draftUnity(job.workspace);
+      else if (approved.unrealDesktop) current = await draftUnreal(job.workspace);
+      else current = await draft(job.workspace, Object.keys(approved.commands));
       if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
     }
     await confirm();
@@ -248,19 +266,21 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
     const root = await realpath(outputRoot);
     const staging = await mkdtemp(join(root, 'pending-'));
     const output = join(staging, 'build');
-    const project = approved.unityDesktop ? join(staging, 'project') : job.workspace;
+    const stageProject = approved.unityDesktop || approved.unrealDesktop;
+    const project = stageProject ? join(staging, 'project') : job.workspace;
     const log = join(staging, 'unity.log');
-    const env = commandEnvironment();
+    const env = commandEnvironment(approved.unrealDesktop);
     let retained = false;
     const run = async (command, timeout) => {
-      const args = command.args.map(arg => {
-        if (approved.unityDesktop && arg === '{project}') return project;
-        if (approved.unityDesktop && arg === '{unityLog}') return log;
-        return arg.replaceAll('{output}', output);
-      });
+      const substitutions = { '{project}': project, '{output}': output, '{unityLog}': log };
+      const args = command.args.map(arg => stageProject ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
+        : arg.replaceAll('{output}', output));
       try {
-        const { stdout, stderr } = await execute(approved.selectedTools[command.tool].path, args,
-          { cwd: project, env, windowsHide: true, timeout, maxBuffer: 256 * 1024 });
+        const executable = approved.selectedTools[command.tool].path;
+        const invocation = approved.unrealDesktop ? unrealInvocation(platform, executable, args, env) : { file: executable, args };
+        const { stdout, stderr } = await execute(invocation.file, invocation.args,
+          { cwd: project, env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+            timeout, maxBuffer: (approved.unrealDesktop ? 16 * 1024 : 256) * 1024 });
         const outputMatches = approved.unityDesktop ? unityVersion.exec(stdout + '\n' + stderr)?.[0] === command.line
           : [stdout, stderr].some(text => text.split(/\r?\n/u).includes(command.line));
         if (command.line && !outputMatches) {
@@ -269,16 +289,17 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
         return { tool: command.tool, ...(command.line && { line: command.line }), outputSha256: digest(stdout + '\x00' + stderr) };
       } catch (error) {
         const unityLog = approved.unityDesktop ? await logTail(log).catch(() => '') : '';
-        const reason = String(error.stderr?.trim() || unityLog || error.message).replaceAll(staging, '{output}').slice(0, 1400);
+        const unrealLog = approved.unrealDesktop ? error.stdout?.trim().slice(-1400) : '';
+        const reason = String(error.stderr?.trim() || unityLog || unrealLog || error.message).replaceAll(staging, '{output}').slice(0, 1400);
         throw new Error('Pipeline tool ' + command.tool + ' failed. ' + reason);
       }
     };
     try {
       await mkdir(output, { mode: 0o700 });
-      if (approved.unityDesktop) await stageUnitySources(job.workspace, project, approved);
-      const probe = await run(approved.probe, 30_000);
+      if (stageProject) await stageDesktopSources(job.workspace, project, approved);
+      const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
-      for (const command of approved.commands[job.action]) checks.push(await run(command, (approved.unityDesktop ? 30 : 10) * 60_000));
+      for (const command of approved.commands[job.action]) checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
       await confirm();
       if (approved.unityDesktop) await removeUnityDebugBackups(output);
       const artifacts = job.action === 'build' ? await collectFiles(output) : [];
@@ -287,10 +308,11 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       }
       if (approved.unityDesktop) {
         await checkUnityDesktopPackage(output, platform, artifacts);
-        await rm(project, { recursive: true, force: true });
         await rm(log, { force: true });
       }
       let desktopLauncher;
+      if (approved.unrealDesktop) desktopLauncher = await checkUnrealDesktopPackage(output, platform, artifacts, approved.unrealDesktop.project);
+      if (stageProject) await rm(project, { recursive: true, force: true });
       if (job.action === 'build' && approved.desktopLauncher) {
         const path = approved.desktopLauncher;
         const file = artifacts.find(artifact => artifact.path === path);
@@ -303,6 +325,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
         inputs: approved.inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
+        ...(approved.unrealDesktop && { unrealDesktop: { project: approved.unrealDesktop.project, versionSha256: approved.unrealDesktop.versionSha256 } }),
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
       if (artifacts.length) {
@@ -313,7 +336,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       }
       const answer = [
         approved.engine + ' ' + approved.version + ' · ' + platform,
-        'Verified version output: ' + probe.line,
+        probe ? 'Verified version output: ' + probe.line : 'Verified Unreal Engine Build.version: ' + approved.version,
         'Declared source files checked: ' + approved.inputs.count,
         ...checks.map(check => check.line ? check.tool + ' reported ' + check.line : check.tool + ' exited successfully.'),
         ...(artifacts.length ? ['Checked package files: ' + artifacts.length] : []),
@@ -325,7 +348,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, tools = new Map()
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, canBuildUnity, hasPortableTools: tools.size > 0 };
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, canBuildUnity, canBuildUnreal,
+    hasPortableTools: tools.size > 0 };
 }
 
 export function createPortableResultStore(db, stateDirectory) {
