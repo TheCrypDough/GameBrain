@@ -11,6 +11,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { createStudioSessions } from '../src/studio-sessions.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { releaseManifestName } from '../src/release-artifacts.mjs';
+import { verifyRevisionBuild } from '../src/revision-build-evidence.mjs';
 
 const project = {
   title: 'Quiet Beacon', media: 'game', creator: 'Foxtail Studio', description: 'Find and restore a missing signal.'
@@ -233,6 +234,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   store.close();
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
+    DROP TABLE godot_job;
     DROP TABLE revision_web_build;
     DROP TABLE marketing_asset;
     DROP TABLE campaign_brief;
@@ -286,6 +288,8 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   assert.equal(store.projectDetails(projectId).revisions.length, 1);
 
   await writeFile(join(folder, 'game.pck'), pack);
+  await assert.rejects(verifyRevisionBuild(folder, '0'.repeat(64)), /manifest changed/u);
+  assert.equal((await verifyRevisionBuild(folder, createHash('sha256').update(JSON.stringify(report)).digest('hex'))).platform, platform);
   await writeFile(join(folder, 'unexpected-file'), 'extra file');
   assert.equal((await post(`${path}/revisions`, candidate)).status, 409);
   await rm(join(folder, 'unexpected-file'));

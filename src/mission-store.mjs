@@ -110,7 +110,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       const agentList = [...new Set(agentIds)].sort();
       const actionList = [...new Set(actions)].sort();
       if (!agentList.length || agentList.length > 32 || agentList.some(id => !allowedAgent.test(id))) {
-        throw new StudioError('Enter 1–32 valid OpenBot agent IDs.');
+        throw new StudioError('Enter 1–32 valid specialist and worker IDs.');
       }
       if (!actionList.length || actionList.some(action => !productionActions.includes(action))) {
         throw new StudioError('Select at least one production action from the supported list.');

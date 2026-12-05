@@ -1,0 +1,4 @@
+{
+  "smokeScript": "smoke.gd",
+  "startupMarker": "Weather Signal station panel ready."
+}

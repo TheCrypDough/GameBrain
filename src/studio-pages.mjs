@@ -273,7 +273,7 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     </aside></div></section>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, { canImportPreview, canImportWeb } = {}) {
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, { canImportPreview, canImportWeb, godotBuilds = [] } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
@@ -301,6 +301,9 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <p id="web-build-help">Use the folder path relative to the configured source directory. Choose Play in browser and leave Destination URL empty.</p>
       </details>` : ''}
       <details><summary>Attach local build evidence</summary>
+        ${godotBuilds.length ? `<label>Completed Godot build<select name="nativeBuildId">
+          <option value="">Choose a build</option>${options(Object.fromEntries(godotBuilds.map(build => [build.id,
+            `${build.title} · Task ${build.position} · ${formatPostTime.format(build.created_at)}`])))}</select></label>` : ''}
         <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
         <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>
       </details>
@@ -397,15 +400,15 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         ${area('goal', 'Goal and acceptance criteria', briefLimit, brief?.body)}<button class="action">Create draft</button></form>
     </section></div>
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
-      <p class="muted">Use dedicated OpenBot agents configured with permissions for this workspace.
+      <p class="muted">Use dedicated OpenBot agents or an enabled local worker for this workspace.
         Scoped YOLO starts tasks when their mission is marked ready. Both modes retain any approval OpenBot asks for.</p>
-      <p><a href="${path}?agents=1">Check opted-in OpenBot agents</a></p>
+      <p><a href="${path}?agents=1#scope">Check available specialists</a></p>
       ${discovered ? `<p class="notice">${discovered.length
         ? discovered.map(agent => `${e(agent.name)} (${e(agent.id)})`).join(', ')
-        : 'No opted-in agents are available. Check OpenBot and the Local scripts setting.'}</p>` : ''}
+        : 'No configured specialists are available.'}</p>` : ''}
       <form method="post" action="${path}/scope">
         <label>Workspace directory<input name="workspace" maxlength="1024" value="${e(scope?.workspace)}" required></label>
-        <label>OpenBot agent IDs <span class="muted">Separated by commas</span>
+        <label>Specialist and worker IDs <span class="muted">Separated by commas</span>
           <input name="agents" maxlength="4128" value="${e(scope?.agents.join(', '))}" required></label>
         <label>Execution mode<select name="mode">${options(modes, scope?.mode ?? 'mission')}</select></label>
         <fieldset class="scope-actions"><legend>Allowed actions</legend>
@@ -456,9 +459,10 @@ export function missionPage(project, mission, scope, groups) {
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
-          ${scope ? `<label>OpenBot agent<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
-            : input('agentId', 'OpenBot agent ID', 128)}
+          ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
+            : input('agentId', 'Specialist or worker ID', 128)}
           <label>Action<select name="action">${options(scope ? Object.fromEntries(scope.actions.map(action => [action, actionLabels[action]])) : actionLabels)}</select></label>
+          ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
           ${area('instructions', 'Instructions and expected evidence', 2800)}
           <button class="quiet">Add task</button>
         </form></section>` : ''}
@@ -476,7 +480,7 @@ export function missionPage(project, mission, scope, groups) {
       ${!mission.complete && mission.state !== 'draft' && !mission.stale ? `
         <form class="review" method="post" action="${path}/${mission.state === 'paused' ? 'resume' : 'pause'}">
         <button class="quiet">${mission.state === 'paused' ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
-        <p class="muted">Pause holds new tasks. Work already sent to OpenBot remains visible under its delivery status.</p>` : ''}
+        <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
       ${mission.complete ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
     </section></div>`, 'studio');
 }

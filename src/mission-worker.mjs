@@ -29,7 +29,7 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
   }
 
   async function send(claim) {
-    // Check the canonical directory after taking the durable claim and before crossing into OpenBot.
+    // Confirm the canonical directory after claiming the task and before dispatching it.
     const current = await resolveWorkspace(claim.workspace).catch(() => null);
     if (current !== claim.workspace) {
       update(claim, { state: 'sending', error: 'The configured workspace is missing or has been redirected.', nextAt: clock() + delay });
@@ -46,7 +46,7 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
   async function poll(claim) {
     const delivery = await runner.delivery(claim.agent_id, claim.run.delivery_id);
     if (delivery?.id !== claim.run.delivery_id || (!activeStates.has(delivery.status) && !finalStates.has(delivery.status))) {
-      throw new Error('OpenBot returned an unrecognized delivery status.');
+      throw new Error('The specialist returned an unrecognized delivery status.');
     }
     if (activeStates.has(delivery.status)) {
       const pending = await runner.pending(claim.agent_id).catch(() => null);
@@ -58,7 +58,7 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
     const answer = typeof delivery.answer === 'string' ? delivery.answer.trim().slice(0, 8000) : '';
     const state = delivery.status === 'completed' && !answer ? 'needs-evidence' : delivery.status;
     update(claim, { state, answer,
-      error: state === 'needs-evidence' ? 'OpenBot completed the turn without a handoff report. Confirm the output before starting replacement work.' : null });
+      error: state === 'needs-evidence' ? 'The specialist completed the task without a handoff report. Confirm the output before starting replacement work.' : null });
   }
 
   async function run() {
@@ -70,8 +70,8 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
       else await poll(claim);
     } catch {
       update(claim, { state: claim.run.state, nextAt: clock() + delay, attentionCount: claim.run.attention_count,
-        error: claim.kind === 'send' ? 'Awaiting an OpenBot delivery receipt. Check the dedicated agent and Local scripts setting.'
-          : 'OpenBot status is unavailable. The delivery remains on record.' });
+        error: claim.kind === 'send' ? 'Awaiting a delivery receipt. Check the selected specialist and its runner settings.'
+          : 'Specialist status is unavailable. The delivery remains on record.' });
     }
     return true;
   }

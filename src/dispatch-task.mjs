@@ -42,6 +42,6 @@ export async function dispatchTask({ project, mission, taskId }, runner) {
     task.instructions
   ].join('\n');
 
-  const delivery = await runner.queue({ agentId: task.agentId, text, requestId });
+  const delivery = await runner.queue({ agentId: task.agentId, text, requestId, taskId, workspace: project.workspace, action: task.action });
   return { ...delivery, agentId: task.agentId, requestId };
 }

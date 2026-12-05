@@ -4,6 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
 export const releaseManifestName = 'gamebrain-release.json';
+export const releaseManifestText = manifest => `${JSON.stringify(manifest, null, 2)}\n`;
 
 export async function exportedFiles(output, { skipManifest = false } = {}) {
   const entries = await readdir(output, { recursive: true, withFileTypes: true });
