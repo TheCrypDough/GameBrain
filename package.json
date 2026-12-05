@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test",
     "inspect-project": "node src/inspect-project.mjs",
-    "test:godot": "node src/godot-smoke.mjs"
+    "test:godot": "node src/godot-smoke.mjs",
+    "inspect-media": "node src/inspect-media.mjs"
   }
 }

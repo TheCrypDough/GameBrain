@@ -1,6 +1,23 @@
 # GameBrain specialist roster
 
-Proposed for Wayfinder review on 2026-12-04. Fourteen role families cover the requested crafts. A specialty adds expertise and tools to a role when a task calls for it. Assign work based on what the project is trying to prove and bring in additional specialists as needed.
+The founder confirmed a visible studio hierarchy with specialists grouped under department leads. Fourteen role families cover the requested crafts. Each family can contain distinct specialists who have their own work and deliverables. The specific roles and reporting lines below are the initial proposal.
+
+## Studio organization
+
+The studio owner sets direction. Creative Director and Producer/Coordinator are peer leads across departments. The Creative Director owns the artistic brief and resolves cross-team creative choices. The Producer coordinates delivery and routes work to department leads. Each lead assigns and reviews work in their department. The project view shows the full organization, including specialists with no active assignment.
+
+| Department lead | Specialists in the department |
+| --- | --- |
+| Game Systems | Gameplay and controls, mechanics, combat and enemy design, crafting, progression and balance, genre design, level and encounter design, routes and maps. |
+| Narrative & Worlds | Worldbuilding, screenwriting and game writing, quests, narrative continuity, NPC writing, character development and dialogue. |
+| Art & Assets | Concept art, free and licensed asset sourcing, 2D and 3D modeling, voxel, texture and materials, character styling, makeup and fashion. |
+| Technical Art | VFX, lighting, rendering and shaders, animation and rigging, Blender asset builds, world-model backdrops, engine import and asset performance. |
+| Cinematics & Editorial | Storyboards, cutaways, direction, Blender camera and shots, editing, continuity and lip-sync implementation. |
+| Audio & Performance | Casting, voice, narration, dialogue performance, lip-sync timing, composer/score, music, sound design and effects. |
+| UI/UX & Accessibility | HUD, menus, onboarding, interaction, input/readability and accessibility. |
+| Engineering | Unreal, Unity, Godot, Three.js and custom tooling specialists, editor manipulation, gameplay implementation, NPC behavior, physics, debugging, database, networking and multiplayer. |
+| QA & Playtest | Test engineering, performance, accessibility QA, player observation, playability and evidence review. QA reports through its lead, independently of the team that made the change. |
+| Release & Marketing | Web, Steam, mobile and other platform release specialists, film and content delivery, packaging, trailers and social promos, store copy and community feedback. |
 
 | Specialist | Crafts and responsibilities | Deliverable |
 | --- | --- | --- |
@@ -38,11 +55,11 @@ Genre lenses specify what the specialists should check. They can be composed wit
 - **Council of Judges** gives multiple independent readings of one identified build using the same rubric. Candidate rubrics cover clarity and controls, enjoyment and immersion, craft and consistency, stability and performance, and accessibility. Each judge writes observations before seeing peer scores. Final judgment belongs to the creator.
 - **Improvement Council** reconciles judge findings, QA and player feedback into proposed fixes. It records the reason, dependencies, owner and retest criteria. A verified fix produces new evidence on a new build.
 
-## Proposed first handoff
+## First handoff proposal
 
 The Producer turns an idea into a draft mission grounded in the GDD and asks the creator to approve its scope. The Game Systems Designer defines one testable player loop. The Engine Engineer makes a real change on the selected engine and produces a playable build or a build reference with evidence. QA reviews that exact revision. The Release Lead makes a listing draft from the build the creator accepts. A player's version-bound note can then become the next mission.
 
-The larger roster is available when needed. The initial run should prove independent responsibilities, the flow of artifacts, and creator authority over publication.
+The entire roster is available in the studio. The initial run can assign a small subset of its specialists and should prove independent responsibilities, the flow of artifacts, and creator authority over publication.
 
 A film or content project can use the same handoff with different work and evidence. Start with a treatment or content brief. Bring in Cinematics, Art, Audio and Editorial specialists, then have reviewers work from an identified cut or deliverable. Check picture, sound, captions, credits, rights and delivery specs where they apply. Release and Marketing can prepare a screening or viewing destination, trailer, vertical cuts, press materials and platform-specific exports tied to the accepted revision. The first film staffing and delivery profiles are open Wayfinder decisions.
 
