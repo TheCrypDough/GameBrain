@@ -44,6 +44,7 @@ import { createSteamInstallCheck, steamInstallSelection } from './steam-install.
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
+import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
@@ -225,7 +226,8 @@ function studioOrigin(value) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay }) {
+  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
+  missionDispatch = true }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -564,7 +566,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           sessions.revoke(id);
           return redirect(response, '/studio/sessions');
         }
-        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments, missionDispatch));
         const manageSpotlight = path.match(spotlightStudioRoute);
         if (manageSpotlight) {
           const [, roundId, action] = manageSpotlight;
@@ -1718,8 +1720,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 
 async function start() {
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel,
-    GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct' } = process.env;
+    GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
   if (omarchyModel && ollamaModel) throw new Error('Set either GAMEBRAIN_OMARCHY_MODEL or GAMEBRAIN_OLLAMA_MODEL.');
+  if (dispatch !== undefined && dispatch !== '0' && dispatch !== '1') throw new Error('Set GAMEBRAIN_MISSION_DISPATCH to 0 or 1.');
   if (!['direct', 'codex'].includes(localTransport)) throw new Error('Set GAMEBRAIN_LOCAL_TEXT_TRANSPORT to direct or codex.');
   if (localTransport === 'codex' && !omarchyModel && !ollamaModel) {
     throw new Error('Configure an Omarchy or Ollama text model for the Codex transport.');
@@ -1733,6 +1736,14 @@ async function start() {
   const accessKey = suppliedKey ?? randomBytes(24).toString('base64url');
   await mkdir(configuredDirectory, { recursive: true, mode: 0o700 });
   const directory = await realpath(configuredDirectory);
+  const recovery = await readFile(join(directory, recoveryRecord), 'utf8').then(JSON.parse, error => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (recovery !== undefined && recovery?.complete !== true) {
+    throw new Error('This Studio restore is incomplete. Restore the backup to a new directory before starting Studio.');
+  }
+  const missionDispatch = dispatch === '1' || (dispatch === undefined && recovery === undefined);
   const store = openStudio(join(directory, 'studio.sqlite'), { stateDirectory: directory });
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
@@ -1815,7 +1826,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
-    privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+    privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())
     .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
@@ -1834,7 +1845,8 @@ async function start() {
         return;
       }
     }
-    worker.start();
+    if (missionDispatch) worker.start();
+    else console.log('GameBrain mission dispatch is held for this session.');
     console.log(`GameBrain is running at http://127.0.0.1:${listeningPort}`);
     if (suppliedKey === undefined) console.log(`Studio access key: ${accessKey}`);
   });

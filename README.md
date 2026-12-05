@@ -32,9 +32,25 @@ After opening GameBrain Studio on Omarchy, run `npm run check:omarchy`. It check
 
 ### Move an existing Studio to Omarchy
 
-1. Let active missions finish or pause dispatch and settle their deliveries. Stop the old Studio. Copy its **entire** data directory to an owner-controlled directory on Omarchy. A development checkout uses `.gamebrain` by default. Keep a backup of the original directory, and preserve Unix file permissions when copying Linux packages.
-2. Set `GAMEBRAIN_DATA_DIR` in Omarchy's `studio.env` to the copied directory before starting the user service. Sign in with the new installation's key. Open an existing project and verify its Canvas, pinned Library versions, private previews and saved builds. Studio finds managed Godot builds, editor reports and portable packages under the copied data directory and verifies them using their original evidence.
-3. Move project source workspaces and external inboxes separately. Set their new Linux paths in project scope and `studio.env`, then configure the native tools, models and private relay you use. Draft fresh missions for any remaining work under the new scope. Verify previews from a second signed-in device before retiring the old Studio.
+1. Let active missions finish or pause dispatch and settle their deliveries. Stop the old Studio and create a [checked Studio backup](#back-up-and-restore-studio). A development checkout uses `.gamebrain` by default.
+2. Restore the backup into a new owner-controlled directory on Omarchy. Set `GAMEBRAIN_DATA_DIR` in Omarchy's `studio.env` to the restored directory before starting the user service. Sign in with the new installation's key and check the Canvas, pinned Library versions, private previews and saved builds. Studio finds managed Godot builds, editor reports and portable packages in the restored directory and verifies them against their original evidence.
+3. Move project source workspaces and external inboxes separately. Set their new Linux paths in project scope and `studio.env`, then configure the native tools, models and private relay you use. Review the mission queue and draft fresh missions for remaining work under the new scope. Verify previews from a second signed-in device before resuming dispatch on the new host.
+
+### Back up and restore Studio
+
+The backup includes the `studio.sqlite` database and managed Library files, browser builds, review media, Workbench images, editor reports and packaged builds. The manifest records the SQLite schema version and checksums for every saved file. Store the dated backup directory on an owner-controlled recovery drive. Keep the Studio key, service configuration, external source projects and build-worker workspaces in their own approved recovery locations.
+
+After settling active work, stop Studio. For an installed Omarchy user service, use `systemctl --user stop gamebrain.service`. From the checkout, pass the full state path and a new dated backup directory. The backup and restore commands create the final directory within an existing parent.
+
+```sh
+npm run recovery:studio -- backup "/path/to/studio-state" "/path/to/recovery-drive/GameBrain-2026-12-05"
+npm run recovery:studio -- verify "/path/to/recovery-drive/GameBrain-2026-12-05"
+npm run recovery:studio -- restore "/path/to/recovery-drive/GameBrain-2026-12-05" "/path/to/restored-studio"
+```
+
+Start Studio with `GAMEBRAIN_DATA_DIR` set to the restored directory. Dispatch is held when a restored Studio starts by default. After accepting the restored data, stopping any previous instance, and reviewing its workspace and mission settings, set `GAMEBRAIN_MISSION_DISPATCH=1` to resume dispatch on that host. The recovery check is complete when you can sign in and reopen a known project, play its saved release, and download an exact pinned asset from Library. [Recovery evidence](docs/first-release.md#verified-studio-backup-and-restore)
+
+### Run Omarchy local models
 
 On Omarchy 4.6, install and start a local text model from the Omarchy Agents panel under the same Linux user as Studio. Use `omarchy models list` to find its recipe ID. Set `GAMEBRAIN_OMARCHY_MODEL` to that ID in `studio.env` and restart `gamebrain.service`. Configure one local text backend per Studio. With the model running, select **Check available specialists** in Missions to find the roles you can add to the project scope. GameBrain uses the model's authenticated loopback endpoint and records the model and installation fingerprint on each delivery. Choose Ollama below on 4.5 or if you already use it. [Omarchy local model client contract](https://github.com/omacom/omarchy-local-ai/blob/v0.21.0/docs/engine.md#client-integration)
 
