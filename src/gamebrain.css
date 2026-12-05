@@ -73,6 +73,7 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .revision > a { display: inline-block; margin-top: 10px; }
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }
 .prose { white-space: pre-wrap; }
+.artifact-list li, .revision details code { overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 .notice { padding: 9px 12px; border-left: 2px solid var(--accent); color: var(--accent); }

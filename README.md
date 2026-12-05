@@ -7,6 +7,7 @@ The studio, evidence and release workflow should be usable with projects from an
 ## Project records
 
 - [GameBrain Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/1) tracks design decisions and their dependencies.
+- [Studio direction](docs/studio-direction.md) records the founder decisions for projects, teams, the personal host and the release workflow.
 - [Reference study](docs/reference-study.md) traces GameBrain's scope to observed Marker workflows and the other source projects.
 - [Proposed specialist roster](docs/specialist-roster.md) covers the studio roles, genres and review councils.
 - [Glossary](CONTEXT.md) defines the terms used across the project.
@@ -38,6 +39,8 @@ npm run build:godot-windows -- fixtures/godot/weather-signal smoke.gd ../weather
 ```
 
 The command writes `gamebrain-release.json` after the packaged startup passes. It identifies the editor version, package architecture, checks, and SHA-256 hashes of the exported files. Failed attempts may leave files in the new output directory for inspection. Use a new directory when retrying.
+
+To attach the package to a Studio revision, open **Attach local build evidence** on the revision form and enter the absolute path to the export folder on the machine running Studio. Studio checks the folder against the manifest and saves the result with the revision. The local package evidence is private and the revision still requires review. The destination URL has its own release review.
 
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
 

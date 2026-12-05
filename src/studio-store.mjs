@@ -80,6 +80,11 @@ const readRelease = `
   JOIN revision v ON v.id = r.revision_id
 `;
 
+const buildEvidenceSchema = `
+  ALTER TABLE revision ADD COLUMN build_evidence TEXT CHECK (json_valid(build_evidence) OR build_evidence IS NULL);
+  PRAGMA user_version = 3;
+`;
+
 const now = () => new Date().toISOString();
 
 export function openStudio(filename) {
@@ -101,9 +106,10 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
+      if (version > 3) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
-      else if (version !== 2) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version <= 2) db.exec(buildEvidenceSchema);
     });
   } catch (error) {
     db.close();
@@ -148,7 +154,9 @@ export function openStudio(filename) {
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id),
+        `).all(id).map(({ build_evidence, ...revision }) => ({
+          ...revision, buildEvidence: build_evidence === null ? null : JSON.parse(build_evidence)
+        })),
         listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
         feedback: db.prepare(`
           SELECT f.note, f.created_at, v.label FROM feedback f
@@ -157,7 +165,7 @@ export function openStudio(filename) {
         `).all(id)
       };
     },
-    addRevision(projectId, input) {
+    addRevision(projectId, input, buildEvidence = null) {
       const label = required(input.label, 'Revision label', 80);
       return write(() => {
         project(projectId);
@@ -167,9 +175,12 @@ export function openStudio(filename) {
           throw new StudioError('That revision label already exists in this project.', 409);
         }
         const id = randomUUID();
-        db.prepare('INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, projectId, label,
+        db.prepare(`
+          INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(id, projectId, label,
           choice(input.destination, destinations, 'destination type'), destinationUrl(input.url),
-          required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null);
+          required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
         return id;
       });
     },

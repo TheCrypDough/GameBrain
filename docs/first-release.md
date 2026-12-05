@@ -41,6 +41,8 @@ On 2026-12-05, GameBrain's Godot smoke command loaded the configured *Weather Si
 
 GameBrain's `build:godot-windows` command now runs that smoke test, exports the release and checks for a scene startup marker in the packaged runtime. The command produced verified x64 builds with both a separate `.pck` and an embedded pack. An independent check matched the separate package's file sizes and SHA-256 hashes to the manifest. An incorrect startup marker failed without writing a success manifest, and attempts to reuse the successful destination or export into the source project were rejected.
 
+The Godot 4.7.2 command produced a fresh *Weather Signal* build, which was attached to a revision through the normal Studio browser form. The revision showed both file hashes and remained awaiting review. Regression tests cover a same-size file change, an extra file, a legacy Studio database, and evidence privacy on the public release page and export.
+
 ### Mission evidence
 
 The mission test uses an authenticated Studio session and a separate loopback server that implements the OpenBot Local scripts contract. It approves a three-role mission, receives pending OpenBot prompts and approvals, reopens Studio with an active delivery, resumes polling, then sends the prior reports to the next specialists. A browser check exercised scope and draft setup, approval, pending-request visibility, the completed sequence, and attaching the mission to a revision that entered the review queue. Publication still requires acceptance of that revision and a separate creator action. The reports in these checks are fixtures. A live proof must capture actual work and review from opted-in agents. [OpenBot automation](https://github.com/nightly-labs/openbot/blob/main/docs/automation.md)

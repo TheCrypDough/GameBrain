@@ -1,6 +1,6 @@
 # GameBrain reference study
 
-Observed on 2026-12-04. This study uses REA's evidence-first approach to map actions and outcomes in public product surfaces. The GameBrain requirements below describe functionality for an original interface. [REA setup](https://rea.tools/get-started/) · [REA evidence contracts](https://github.com/morluto/rea/blob/main/docs/reference/mcp-contracts.md)
+Observed on 2026-12-04 and revisited on 2026-12-05. This study uses REA's evidence-first approach to map actions and outcomes in public product surfaces. The GameBrain requirements below describe functionality for an original interface. [REA setup](https://rea.tools/get-started/) · [REA evidence contracts](https://github.com/morluto/rea/blob/main/docs/reference/mcp-contracts.md)
 
 ## Marker ADE click-through
 
@@ -15,6 +15,19 @@ The demo identifies itself as sample data. It can establish which controls visit
 | Content Studio | The sample exposes Shorts, trailers, scripted video with voice, voice-only recording, footage matched to a transcript or supplied voiceover, recording a play session, standalone B-roll, and a video library with sample outputs. The library/playback control was visible in the page snapshot but did not activate in this visit. | Design an evidence-to-media workflow with branded opening/end cards, captions, clips, formats, preview, review, and export. Use recorded local-engine footage as an input alongside capture from web builds. [Content Studio demo](https://markergames.dev/ade/#studio) |
 | Model comparison | Opened the comparison demo and selected its vertical preview. The sample accepts multiple labeled games/recordings and exposes selection, a horizontal or vertical preview, side-by-side/stacked/grid layouts, timing and cost labels, text, branding and video export. The marketing page also describes building the same prompt with different models. | Compare runs against one brief and rubric with provider, elapsed time, cost when available, evidence and verdict. Renderable video is a later capability distinct from benchmarking. [Comparison demo](https://markergames.dev/marker-home/ade/app/index.html?open=compare) |
 | Share | Opened the Share tab. It identified the selected sample as ready and showed **Share my game**, with first-time sign-in and review described. | Create a listing draft from the selected build. Preserve an explicit publish action and show status. [Share demo](https://markergames.dev/ade/#publish) |
+
+### Revisit and creator walkthrough
+
+The founder's newer share link resolves to the same Marker ADE page. In its sample app, I switched Emberwing from Solo to Team, which changed the composer to show the builder and reviewer assignments. I opened the helper menu, the Loop settings, and the Workbench. Loop exposes an objective, duration, optional art direction, a builder conversation and optional repeated review. Workbench shows work being reported done alongside queued work and items the owner can play, inspect, keep or undo. Its Changes tab identifies the conversation, affected version and file for earlier work. These are observed demo behaviors. [Marker ADE demo](https://markergames.dev/ade/#demo)
+
+The supplied video, *My Secret to Building AI Games People Actually Play*, was visually reviewed through 71 public storyboard frames sampled at five-second intervals. It establishes the visible sequence below. Continuous picture, audio and voiceover quality were not verified. [Source video](https://www.youtube.com/watch?v=AWcgsinl_cs)
+
+- **1:20–1:40** — A brief feeds a split build and play view, then a screenshot becomes a queued change. A version history exposes revert. [Video at 1:20](https://www.youtube.com/watch?v=AWcgsinl_cs&t=80s)
+- **1:50–3:15** — Provider and account selection sits within the same project workflow as the skill library, asset workbench, story tools and scoring. [Video at 1:50](https://www.youtube.com/watch?v=AWcgsinl_cs&t=110s) · [Video at 2:55](https://www.youtube.com/watch?v=AWcgsinl_cs&t=175s)
+- **3:25–4:05** — Team loop alternates build and play review. The model comparison shows multiple outputs and their cost and elapsed time. [Video at 3:25](https://www.youtube.com/watch?v=AWcgsinl_cs&t=205s)
+- **4:20–5:20** — Content Studio shows trailers, vertical video and voiceover work, followed by game submission, a player listing, feedback and the local project files. [Video at 4:20](https://www.youtube.com/watch?v=AWcgsinl_cs&t=260s)
+
+For GameBrain, turn these observations into a project that can move from the leads' group chat to a scoped production proposal, tracked specialist work, revision review, promotional materials and release. The owner should be able to see the difference between a specialist's report and evidence from testing that specific version. [Studio direction](studio-direction.md)
 
 ## Marker public portal
 

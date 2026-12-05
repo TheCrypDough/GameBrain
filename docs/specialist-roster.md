@@ -4,20 +4,22 @@ The founder confirmed a visible studio hierarchy with specialists grouped under 
 
 ## Studio organization
 
-The studio owner sets direction. Creative Director and Producer/Coordinator are peer leads across departments. The Creative Director owns the artistic brief and resolves cross-team creative choices. The Producer coordinates delivery and routes work to department leads. Each lead assigns and reviews work in their department. The project view shows the full organization, including specialists with no active assignment.
+The studio owner sets direction. The main studio agent orchestrates work across the Project Lead, Producer, Creative Director and department heads. The Project Lead owns the state of one project. The Creative Director owns the artistic brief and the Producer/Coordinator handles schedules, handoffs and delivery. Each department lead assigns and reviews its work. The directory shows every named specialist, including those without an active assignment. Shared role templates can supply common practices while each specialist remains individually callable. [Studio direction](studio-direction.md)
 
 | Department lead | Specialists in the department |
 | --- | --- |
-| Game Systems | Gameplay and controls, mechanics, combat and enemy design, crafting, progression and balance, genre design, level and encounter design, routes and maps. |
-| Narrative & Worlds | Worldbuilding, screenwriting and game writing, quests, narrative continuity, NPC writing, character development and dialogue. |
-| Art & Assets | Concept art, free and licensed asset sourcing, 2D and 3D modeling, voxel, texture and materials, character styling, makeup and fashion. |
-| Technical Art | VFX, lighting, rendering and shaders, animation and rigging, Blender asset builds, world-model backdrops, engine import and asset performance. |
-| Cinematics & Editorial | Storyboards, cutaways, direction, Blender camera and shots, editing, continuity and lip-sync implementation. |
-| Audio & Performance | Casting, voice, narration, dialogue performance, lip-sync timing, composer/score, music, sound design and effects. |
-| UI/UX & Accessibility | HUD, menus, onboarding, interaction, input/readability and accessibility. |
-| Engineering | Unreal, Unity, Godot, Three.js and custom tooling specialists, editor manipulation, gameplay implementation, NPC behavior, physics, debugging, database, networking and multiplayer. |
-| QA & Playtest | Test engineering, performance, accessibility QA, player observation, playability and evidence review. QA reports through its lead, independently of the team that made the change. |
-| Release & Marketing | Web, Steam, mobile and other platform release specialists, film and content delivery, packaging, trailers and social promos, store copy and community feedback. |
+| Creative Direction | Dreamer, Inspiration Researcher, Overall Design Specialist, Styling Specialist, Color Direction Specialist, Immersiveness Specialist. |
+| Game Systems | GDD Specialist, Gameplay Designer, Controls Designer, Mechanics Designer, Progression Designer, Crafting Designer, Level Designer, Map Designer, Encounter Designer, Monsters and Enemies Designer, Fictional Attacks and Weaponry Designer, Action Combat Designer, First-Person Shooter Specialist, 3D Life Simulation Specialist, RPG Specialist, MMORPG Specialist, Sidescroller Specialist, Stealth-Action Specialist. |
+| Narrative & Worlds | Worldbuilding Specialist, Game Writer, Screenwriter, Storyline Specialist, Quest Writer, Narrative Continuity Specialist, Character Development Specialist, NPC Writer, Dialogue Specialist. |
+| Art & Assets | Concept Artist, Asset Librarian, Free Asset Scout, Asset Rights Specialist, 2D Artist, 3D Modeler, Voxel Specialist, Texture and Materials Artist, Color Gradients Specialist, Makeup Designer, Fashion and Costume Designer. |
+| Technical Art | VFX Artist, Lighting Artist, Rendering and Shader Specialist, Rigging Specialist, Animator, Blender Build Specialist, World Model and Backdrop Specialist, Asset Import and Performance Specialist. |
+| Cinematics & Editorial | Film Director, Storyboard Artist, Cutaway and Sequence Planner, Blender Camera and Shots Specialist, Editor, Continuity Editor, Lip-Sync Implementation Specialist. |
+| Audio & Performance | Casting Director, Voice Specialist, Narrator, Dialogue Performance Director, Lip-Sync Timing Specialist, Score Composer, Music Specialist, Sound Effects Designer, Audio Mixer. |
+| UI/UX & Accessibility | UI/UX Designer, Menu and HUD Specialist, Onboarding Designer, Input and Readability Specialist, Accessibility Specialist. |
+| Engineering | Unreal Specialist, Unity Specialist, Godot Specialist, Three.js Specialist, Custom Engine Specialist, Editor Automation Specialist, Gameplay Systems Engineer, NPC Behavior Engineer, Live AI Character Engineer, Physics Engineer, Debugging Specialist, Database Engineer, Multiplayer Engineer, Online Services Engineer. |
+| QA & Playtest | Test Engineer, Playability Specialist, Accessibility QA Specialist, Performance QA Specialist, Player Researcher, Independent Evidence Reviewer. QA reports through its lead independently of the team that made the change. |
+| Release & Distribution | Browser Release Specialist, Steam Release Specialist, iOS Release Specialist, Android Release Specialist, Desktop Release Specialist, Console Release Specialist, Platform Integration Specialist, Film Delivery Specialist, Packaging Specialist, Publishing Coordinator. |
+| Marketing & Audience | Audience Researcher, Positioning Strategist, Launch Producer, Trailer and Shorts Producer, Social Media Specialist, Store Copywriter, Creator Relations Specialist, Community Lead, Campaign Analyst, Growth Strategist. |
 
 | Specialist | Crafts and responsibilities | Deliverable |
 | --- | --- | --- |
@@ -34,7 +36,8 @@ The studio owner sets direction. Creative Director and Producer/Coordinator are 
 | Engine Engineer | Editor manipulation, engine-specific gameplay systems, controls, NPC and enemy behavior, physics, debugging, tools and platform builds. | Reviewable implementation and targeted engine, build and runtime evidence. |
 | Online & Data Engineer | Multiplayer, networking, online services, game database, save/persistence model and live operations. | Data and network contracts, failure handling and tests for reconnection, consistency and synchronization. |
 | QA & Playtest Lead | Testing, debugging evidence, ease of use, playability, regression checks, performance observations and independent checks. | A named build, test procedure, observations, issues and a recommendation supported by evidence. |
-| Release & Marketing Lead | Steam and other platforms, packaging requirements, rollout, publishing, creator pages, store copy, trailers/shorts, promotion and feedback intake. | Release candidate package, platform checklist, approved listing and media drafts. |
+| Release & Distribution Lead | Steam and other platforms, packaging requirements, rollout, publishing and creator pages. | Release candidate package, platform checklist and approved listing. |
+| Marketing & Audience Lead | Audience research, positioning, campaigns, store copy, trailers and Shorts, promotion, feedback intake and performance. | Campaign brief, approved media drafts, launch plan and measured results tied to a release. |
 
 ## Genre lenses
 
