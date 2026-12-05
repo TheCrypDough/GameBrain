@@ -18,9 +18,10 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
+import { buildWorkerPrefix } from './build-network.mjs';
 
 export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield,
-  sourceReview, browserBuild, browserQa, portableEngine }) {
+  sourceReview, browserBuild, browserQa, portableEngine, networkBuild }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -38,11 +39,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [portableSpecialist.id, { specialist: portableSpecialist, runner: portableEngine?.hasPortableTools ? portableEngine : undefined }],
     [unityBuildSpecialist.id, { specialist: unityBuildSpecialist, runner: portableEngine?.canBuildUnity ? portableEngine : undefined }],
     [unrealBuildSpecialist.id, { specialist: unrealBuildSpecialist, runner: portableEngine?.canBuildUnreal ? portableEngine : undefined }],
+    ...((networkBuild?.specialists ?? []).map(specialist => [specialist.id, { specialist, runner: networkBuild }])),
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
   function runnerFor(agentId, action, input) {
     const entry = local.get(agentId);
+    if (!entry && typeof agentId === 'string' && agentId.startsWith(buildWorkerPrefix)) {
+      throw new StudioError('This build worker is no longer configured.', 409);
+    }
     if (!entry) return openBot;
     if (!entry.runner) throw new StudioError(`${entry.specialist.name} is disabled on this host.`);
     if (action && !entry.specialist.actions.includes(action)) {
@@ -82,6 +87,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === unrealBuildSpecialist.id && action && !input?.portable?.unrealDesktop) {
       throw new StudioError('Draft the Unreal desktop build from Missions.');
     }
+    if (networkBuild && entry.runner === networkBuild && action) networkBuild.validate(agentId, action, input);
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
@@ -106,7 +112,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
         higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
       ]);
-      const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
+      const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id) && !item?.id?.startsWith?.(buildWorkerPrefix)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine?.hasPortableTools ? [portableSpecialist] : []),
         ...(unityReady ? [editorSpecialists.unity] : []), ...(portableEngine?.canBuildUnity ? [unityBuildSpecialist] : []),
         ...(portableEngine?.canBuildUnreal ? [unrealBuildSpecialist] : []),
@@ -114,13 +120,19 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
         ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
-        ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []), ...agents];
+        ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
+        ...(networkBuild?.specialists ?? []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
     browserQaConfigured: Boolean(browserQa),
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
+    networkBuildOptions(workspace, agents) { return networkBuild?.options(workspace, agents) ?? []; },
+    draftNetworkBuild(worker, workspace) {
+      if (!networkBuild) throw new StudioError('Configure a network build worker on the Studio host.', 409);
+      return networkBuild.draft(worker, workspace);
+    },
     draftPortableEngine(workspace, actions) {
       if (!portableEngine?.hasPortableTools) throw new StudioError('Register the project’s native tools on this Studio host.', 409);
       return portableEngine.draft(workspace, actions);
@@ -160,14 +172,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
     queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },
     async delivery(agentId, deliveryId) {
-      return local.has(agentId) ? runnerFor(agentId).delivery(deliveryId) : openBot.delivery(agentId, deliveryId);
+      return local.has(agentId) || agentId?.startsWith(buildWorkerPrefix)
+        ? runnerFor(agentId).delivery(deliveryId) : openBot.delivery(agentId, deliveryId);
     },
     async pending(agentId) {
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
-        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop()]);
+        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop()]);
     }
   };
 }

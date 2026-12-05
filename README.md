@@ -112,6 +112,23 @@ The local service listens on loopback. Its access key grants access to one opera
 
 For an existing private HTTPS relay, set `GAMEBRAIN_PRIVATE_ORIGIN` to the relay's exact HTTPS origin, such as `https://studio.example.com`. Configure the relay to pass that host and the browser's `Origin` header to `http://127.0.0.1:4390`, and restrict its audience to authorized devices. Studio sets a Secure cookie for this address and continues to serve the local loopback address. The relay handles TLS and network access. Leave the origin unset for local use only.
 
+### Run builds on another machine
+
+On the machine with the engine and project checkout, install the GameBrain dependencies with `npm ci`. Configure the named checkout and a dedicated owner-only build-worker key file, then run `npm run worker:build`. The worker listens on loopback port 4391 by default. A project can select the `portable`, `unity`, or `unreal` pipeline. Register the corresponding `GAMEBRAIN_PORTABLE_TOOLS`, `GAMEBRAIN_UNITY_EDITOR`, or `GAMEBRAIN_UNREAL_EDITOR` there.
+
+```text
+GAMEBRAIN_BUILD_WORKER_PROJECTS='{"relay":{"directory":"C:/Projects/Relay","pipeline":"unreal"}}'
+GAMEBRAIN_BUILD_WORKER_KEY_FILE=C:/GameBrainSecrets/worker.key
+```
+
+Use a separate random key of at least 32 characters drawn from letters, digits, hyphens and underscores. The key grants access to run the configured build commands. Put a copy of the key on the Studio host and route the worker's loopback port through an authorized private HTTPS relay. Configure Studio with the relay origin and a map from Studio scope directories to the worker's named projects. Local rehearsals can use a `http://127.0.0.1` origin. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+
+```text
+GAMEBRAIN_BUILD_WORKERS='{"bakery":{"url":"https://bakery.example.net","keyFile":"/home/user/.config/gamebrain/bakery.key","workspaces":{"/home/user/projects/relay":"relay"}}}'
+```
+
+In the Studio project, allow **Build** for `gamebrain-worker-bakery`. Open **Missions → Network build** and review the worker's engine, source fingerprint and commands before authorizing the draft. Studio requests the already-prepared checkout on that machine and keeps a verified local copy of the resulting package for revision review. Update the worker checkout through your usual source-control workflow before drafting a build. Back up the worker's `.gamebrain/build-worker` directory to retain its delivery history and original packages.
+
 To review a video stored on the Studio host, set `GAMEBRAIN_REVIEW_SOURCE_DIR` to an absolute path for your review exports. In **Add a revision**, attach an MP4 or WebM file of up to 512 MiB using its path relative to that folder, such as `cuts/rough-cut.mp4`. The **Watch private preview** link opens the imported cut in any signed-in browser. Back up `review-media` with the Studio database to keep the saved previews. You can record a review before adding a release destination, and publication still requires both a destination and acceptance.
 
 For a Vite project such as the Three.js fixture, install dependencies from its `package-lock.json` and enable `GAMEBRAIN_LOCAL_VITE=1` on the Studio host. Allow **Build** for `gamebrain-vite` in the project scope. Add it to a mission or use **Draft browser build** on a completed Workbench source edit. A follow-up build checks that the edited file still matches the source mission. The worker stages the project files and runs the installed Vite with the project's configuration and a relative base path. It records a fingerprint of the staged source and saves a checked browser export. In the revision form, select **Completed browser build**, choose **Play in browser**, and leave the destination URL empty. [Vite CLI](https://vite.dev/guide/cli) · [Browser build evidence](docs/first-release.md#vite-browser-build-missions)

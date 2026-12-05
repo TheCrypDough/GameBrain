@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/studio-server.mjs",
+    "worker:build": "node src/build-worker-server.mjs",
     "setup:omarchy": "node ops/omarchy/install.mjs",
     "test": "node --test",
     "inspect-project": "node src/inspect-project.mjs",
