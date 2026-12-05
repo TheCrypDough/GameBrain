@@ -7,13 +7,14 @@ export function localModelPort(address, pathname) {
   return Number(url.port || 80);
 }
 
-export function localModelRequest({ port, path, label, fields, key, timeout }) {
+export function localModelRequest({ port, path, label, fields, key, timeout, signal }) {
   const body = fields && JSON.stringify(fields);
   return new Promise((resolve, reject) => {
     const headers = body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {};
     if (key) headers.Authorization = `Bearer ${key}`;
+    const deadline = AbortSignal.timeout(timeout);
     const connection = request({ host: '127.0.0.1', port, path, method: body ? 'POST' : 'GET', agent: false,
-      signal: AbortSignal.timeout(timeout), headers
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline, headers
     }, async response => {
       try {
         if (response.statusCode !== 200) throw new Error(`${label} returned HTTP ${response.statusCode}.`);

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openCodexStdio } from './codex-stdio.mjs';
 import { startReadOnlySession } from './read-only-session.mjs';
-import { openReviewModelBridge } from './review-model-bridge.mjs';
+import { openLocalModelBridge, ollamaResponseEvents } from './local-model-bridge.mjs';
 
 const provider = 'gamebrain-local';
 const textItems = new Set(['userMessage', 'agentMessage', 'reasoning']);
@@ -16,16 +16,17 @@ const changeInstructions = `Propose a single small replacement in the supplied f
 
 function settings(model, port) {
   return ['app-server', '--listen', 'stdio://', '-c', 'analytics.enabled=false', '-c', 'web_search="disabled"', '-c', 'mcp_servers={}',
-    '-c', `model_provider="${provider}"`, '-c', `model_providers.${provider}={ name="GameBrain local Ollama", ` +
+    '-c', `model_provider="${provider}"`, '-c', `model_providers.${provider}={ name="GameBrain local model", ` +
       `base_url="http://127.0.0.1:${port}/v1", env_key="GAMEBRAIN_CODEX_REVIEW_TOKEN", wire_api="responses", request_max_retries=0, stream_max_retries=0 }`,
     '-c', `model=${JSON.stringify(model)}`, '-c', 'model_context_window=8192', '-c', 'model_auto_compact_token_limit=7000',
     '--disable', 'plugins', '--disable', 'shell_tool', '--disable', 'unified_exec', '--disable', 'multi_agent',
     '--disable', 'skill_mcp_dependency_install'];
 }
 
-export async function reviewWithCodex({ scratchRoot, executable, model, port, payload, open = openCodexStdio, turnTimeout = 120_000 }) {
+export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt, instructions, produceEvents,
+  open = openCodexStdio, turnTimeout = 120_000, deliverable = 'text handoff' }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
-  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'source-review-'));
+  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'codex-turn-'));
   let client;
   let modelBridge;
   let timer;
@@ -34,9 +35,7 @@ export async function reviewWithCodex({ scratchRoot, executable, model, port, pa
   try {
     const privateConfig = join(scratch, 'codex');
     await mkdir(privateConfig, { mode: 0o700 });
-    const prompt = JSON.stringify(payload);
-    const instructions = payload.proposeChange ? `${baseInstructions}\n${changeInstructions}` : baseInstructions;
-    modelBridge = await openReviewModelBridge({ port, model, prompt, instructions, timeout: turnTimeout });
+    modelBridge = await openLocalModelBridge({ model, prompt, timeout: turnTimeout, produceEvents });
     const env = { CODEX_HOME: privateConfig, GAMEBRAIN_CODEX_REVIEW_TOKEN: modelBridge.token };
     for (const name of ['PATH', 'SystemRoot', 'WINDIR']) if (process.env[name]) env[name] = process.env[name];
     client = open(executable, settings(model, modelBridge.port), { cwd: scratch, env, timeoutMs: 15_000,
@@ -51,28 +50,28 @@ export async function reviewWithCodex({ scratchRoot, executable, model, port, pa
     let answer = '';
     const completed = new Promise((resolve, reject) => {
       rejectTurn = reject;
-      timer = setTimeout(() => reject(new Error('The local source review did not finish in time.')), turnTimeout);
+      timer = setTimeout(() => reject(new Error('The local Codex turn did not finish in time.')), turnTimeout);
       consume = ({ method, params }) => {
         if (!['item/started', 'item/completed', 'turn/started', 'turn/completed'].includes(method)) return;
         const eventId = params?.turnId ?? params?.turn?.id;
         if (params?.threadId !== threadId || typeof eventId !== 'string' || !eventId || (turnId && turnId !== eventId)) {
-          throw new Error('Unexpected review thread or turn.');
+          throw new Error('Unexpected Codex thread or turn.');
         }
         turnId = eventId;
-        if (method.startsWith('item/') && !textItems.has(params?.item?.type)) throw new Error('Unexpected review tool activity.');
+        if (method.startsWith('item/') && !textItems.has(params?.item?.type)) throw new Error('Unexpected Codex tool activity.');
         if (method === 'item/completed' && params.item.type === 'agentMessage') {
-          if (typeof params.item.text !== 'string' || params.item.text.length + answer.length > 12_000) throw new Error('Invalid review report.');
+          if (typeof params.item.text !== 'string' || params.item.text.length + answer.length > 12_000) throw new Error('Invalid local text handoff.');
           answer += `${answer ? '\n\n' : ''}${params.item.text}`;
         }
         if (method === 'turn/completed') {
-          if (params.turn?.status !== 'completed' || !answer.trim()) reject(new Error('Codex returned no completed source review.'));
+          if (params.turn?.status !== 'completed' || !answer.trim()) reject(new Error('Codex returned no completed ' + deliverable + '.'));
           else resolve(answer.trim().slice(0, 8000));
         }
       };
     });
     const begin = client.request('turn/start', { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] });
     const [response, report] = await Promise.all([begin, completed]);
-    if (response?.turn?.id !== turnId) throw new Error('Codex returned a different turn for the source review.');
+    if (response?.turn?.id !== turnId || !modelBridge.delivered) throw new Error('Codex did not confirm the authorized local model delivery.');
     return report;
   } finally {
     clearTimeout(timer);
@@ -82,4 +81,11 @@ export async function reviewWithCodex({ scratchRoot, executable, model, port, pa
       try { await client?.stop(); } finally { await rm(scratch, { recursive: true, force: true }); }
     }
   }
+}
+
+export function reviewWithCodex({ scratchRoot, executable, model, port, payload, open }) {
+  const prompt = JSON.stringify(payload);
+  const instructions = payload.proposeChange ? `${baseInstructions}\n${changeInstructions}` : baseInstructions;
+  return runLocalCodexTurn({ scratchRoot, executable, model, prompt, instructions, open, deliverable: 'source review',
+    produceEvents: signal => ollamaResponseEvents({ port, model, prompt, instructions, signal }) });
 }
