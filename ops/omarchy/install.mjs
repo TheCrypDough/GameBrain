@@ -4,11 +4,10 @@ import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'nod
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopId, unit } from './desktop-runtime.mjs';
 
 const managed = '# Managed by the GameBrain Omarchy installer.';
 const here = new URL('./', import.meta.url);
-const unit = 'gamebrain.service';
-const desktopId = 'com.github.TheCrypDough.GameBrain.desktop';
 
 async function currentFile(path) {
   try {

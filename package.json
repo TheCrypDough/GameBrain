@@ -10,6 +10,7 @@
     "start": "node src/studio-server.mjs",
     "worker:build": "node src/build-worker-server.mjs",
     "setup:omarchy": "node ops/omarchy/install.mjs",
+    "check:omarchy": "node ops/omarchy/check.mjs",
     "test": "node --test",
     "inspect-project": "node src/inspect-project.mjs",
     "inspect:codex": "node src/inspect-codex.mjs",
