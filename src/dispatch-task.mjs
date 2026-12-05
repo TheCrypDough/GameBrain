@@ -21,6 +21,9 @@ export async function dispatchTask({ project, mission, taskId }, runner) {
     throw new Error('The workspace, specialist and action must be allowed by the project scope.');
   }
   if (!['mission', 'yolo'].includes(project.executionMode)) throw new Error('Select a project execution mode first.');
+  if (task.input?.voiceTake?.provider === 'elevenlabs' && !mission.approvedBy) {
+    throw new Error('The ElevenLabs voice take needs explicit provider approval before dispatch.');
+  }
   if (project.executionMode === 'mission' && (typeof mission.approvedBy !== 'string' || !mission.approvedBy.trim())) {
     throw new Error('Approve the mission or use the project’s scoped YOLO mode before dispatch.');
   }

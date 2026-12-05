@@ -27,6 +27,14 @@ export const contentSchema = `
   PRAGMA user_version = 13;
 `;
 
+export const narrationSchema = `
+  CREATE TABLE content_narration (
+    cut_id TEXT PRIMARY KEY REFERENCES content_cut(id),
+    version_id TEXT NOT NULL REFERENCES library_version(id)
+  ) STRICT;
+  PRAGMA user_version = 19;
+`;
+
 const now = () => new Date().toISOString();
 
 function milliseconds(value) {
@@ -42,13 +50,17 @@ function clipTimes(input) {
   return [start, end];
 }
 
+const completedTask = `FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+  JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'`;
+const finishedInProject = `WHERE m.project_id = ? AND j.action = 'render' AND j.status = 'completed'`;
 const completedRender = `
-  SELECT j.id, j.created_at, j.result, m.id AS mission_id, p.revision_id
-  FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
-  JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+  SELECT j.id, j.created_at, j.result, m.id AS mission_id, p.revision_id ${completedTask}
   LEFT JOIN revision_preview p ON p.id = json_extract(j.result, '$.preview.id')
-  WHERE m.project_id = ? AND j.provider IN ('ffmpeg', 'blender') AND j.action = 'render' AND j.status = 'completed'
-    AND json_extract(j.result, '$.preview') IS NOT NULL
+  ${finishedInProject} AND j.provider IN ('ffmpeg', 'blender') AND json_extract(j.result, '$.preview') IS NOT NULL
+`;
+const completedVoice = `
+  SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  ${finishedInProject} AND j.provider = 'voice' AND json_extract(j.result, '$.audio') IS NOT NULL
 `;
 
 function renderRecord({ result, ...row }) {
@@ -76,6 +88,19 @@ export function createContentStore(db, write, project) {
     const row = db.prepare('SELECT * FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!row) throw new StudioError('Cut not found in this project.', 404);
     return row;
+  }
+
+  const narrationSources = `
+    SELECT v.id AS version_id, v.asset_id, v.filename, v.size, v.sha256, v.label, a.title
+    FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+    JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('audio/mpeg', 'audio/wav')`;
+
+  function narration(id) {
+    return db.prepare(`
+      SELECT v.id AS version_id, v.asset_id, v.filename, v.size, v.sha256, v.label, a.title
+      FROM content_narration n JOIN library_version v ON v.id = n.version_id
+      JOIN library_asset a ON a.id = v.asset_id WHERE n.cut_id = ?
+    `).get(id) ?? null;
   }
 
   function clips(id) {
@@ -107,6 +132,14 @@ export function createContentStore(db, write, project) {
     blenderRenders(projectId) {
       return db.prepare(`${completedRender} AND j.provider = 'blender' ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
+    voiceTakes(projectId) {
+      return db.prepare(`${completedVoice} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    voiceTake(projectId, jobId) {
+      const row = db.prepare(`${completedVoice} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('Voice take not found in this project.', 404);
+      return renderRecord(row);
+    },
     list(projectId) {
       project(projectId);
       return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
@@ -125,7 +158,22 @@ export function createContentStore(db, write, project) {
         JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
         ORDER BY a.title, v.created_at DESC
       `).all(projectId);
-      return { cut: selected, clips: clips(id), sources };
+      return { cut: selected, clips: clips(id), sources, narration: narration(id),
+        audioSources: db.prepare(`${narrationSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
+    },
+    setNarration(projectId, id, input) {
+      write(() => {
+        cut(projectId, id);
+        if (input.versionId === '') {
+          db.prepare('DELETE FROM content_narration WHERE cut_id = ?').run(id);
+          return;
+        }
+        if (narration(id)?.version_id === input.versionId) return;
+        const pinned = db.prepare(`${narrationSources} AND v.id = ?`).get(projectId, input.versionId ?? '');
+        if (!pinned) throw new StudioError('Pin an MP3 or WAV version to this project first.', 409);
+        db.prepare(`INSERT INTO content_narration VALUES (?, ?) ON CONFLICT(cut_id)
+          DO UPDATE SET version_id = excluded.version_id`).run(id, pinned.version_id);
+      });
     },
     addClip(projectId, id, input) {
       const [start, end] = clipTimes(input);
@@ -177,8 +225,10 @@ export function createContentStore(db, write, project) {
         throw new StudioError('Keep a local cut to 20 minutes or less.');
       }
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
+      const voice = narration(id);
+      if (voice) bytes.set(voice.version_id, voice.size);
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
-      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots };
+      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots, ...(voice && { narration: voice }) };
     },
     renders(projectId, cutId) {
       if (cutId) return db.prepare(`${completedRender} AND json_extract(j.input, '$.cutId') = ?

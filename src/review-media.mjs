@@ -16,8 +16,8 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
   const stream = createPrivateStreamer();
 
   function storedMedia(media) {
-    if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm'].includes(media.type)) {
-      throw new StudioError('This revision has no private preview.', 404);
+    if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm', 'audio/mpeg'].includes(media.type)) {
+      throw new StudioError('This private preview is unavailable.', 404);
     }
     return { path: join(storageDirectory, media.id), size: media.size, digest: media.sha256, type: media.type };
   }
@@ -59,6 +59,17 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       const { handle, info } = await regularFile(path);
       try {
         return await snapshot(handle, info, 'video/mp4');
+      } finally {
+        await handle.close();
+      }
+    },
+    async retainSpeech(path, limit) {
+      const { handle, info } = await regularFile(path);
+      try {
+        if (!info.size || info.size > limit) throw new StudioError('The finished voice take exceeds the audio limit.');
+        await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+        const id = randomUUID();
+        return { id, type: 'audio/mpeg', ...await saveSnapshot(handle, info, join(storageDirectory, id)) };
       } finally {
         await handle.close();
       }

@@ -21,7 +21,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   const ffmpeg = args => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout);
 
   async function render(job) {
-    const { title, format, clips } = job.input;
+    const { title, format, clips, narration } = job.input;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -67,20 +67,37 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
+      const joined = narration ? join(scratch, 'joined.mp4') : final;
       await writeFile(list, outputs.map(output => `file '${output}'\n`).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
-        '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), final]);
+        '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
+      if (narration) {
+        const extension = extname(narration.filename).toLowerCase();
+        const voice = join(scratch, `narration${extension}`);
+        const voiceFormat = extension === '.mp3' ? 'mp3' : 'wav';
+        await libraryFiles.stageNarration(narration, voice);
+        const recording = await inspectMedia(voice, { executable: probe, formatWhitelist: voiceFormat });
+        if (recording.streams.length !== 1 || recording.streams[0].type !== 'audio' || !recording.durationSeconds) {
+          throw new Error('The selected narration needs one valid audio track.');
+        }
+        await ffmpeg(['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined,
+          '-protocol_whitelist', 'file', '-f', voiceFormat, '-i', voice, '-filter_complex_threads', '1',
+          '-filter_complex', "[0:a:0][1:a:0]amix=inputs=2:duration=first:normalize=0:weights='0.3 1',alimiter=limit=0.95:level=false:latency=true[mix]",
+          '-map', '0:v:0', '-map', '[mix]', '-map_metadata', '-1', '-c:v', 'copy', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+          '-movflags', '+faststart', '-fs', String(maxOutputBytes), final]);
+      }
       const result = await inspectMedia(final, { executable: probe, formatWhitelist: 'mov' });
       const video = result.streams.find(track => track.type === 'video');
       const audio = result.streams.find(track => track.type === 'audio');
-      if (video?.codec !== 'h264' || video.width !== width || video.height !== height || audio?.codec !== 'aac'
+      if ((await stat(final)).size >= maxOutputBytes || video?.codec !== 'h264' || video.width !== width || video.height !== height || audio?.codec !== 'aac'
         || audio.sampleRate !== 48000 || audio.channels !== 2 || result.durationSeconds === null
         || Math.abs(result.durationSeconds - expectedDuration / 1000) > 0.08 + clips.length * 0.05) {
         throw new Error('The finished preview failed its picture, audio or duration check.');
       }
       const preview = await reviewMedia.retainRender(final);
-      return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4 with stereo audio.`,
-        data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length } };
+      return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4 with ${narration ? 'the selected narration and ' : ''}stereo audio.`,
+        data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
+          ...(narration && { narration }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

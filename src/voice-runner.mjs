@@ -1,0 +1,148 @@
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { promisify } from 'node:util';
+import { inspectMedia } from './inspect-media.mjs';
+import { createLocalWorker } from './local-worker.mjs';
+import { StudioError, required } from './studio-fields.mjs';
+import { readChunks, regularFile } from './studio-files.mjs';
+
+export const voiceSpecialist = { id: 'gamebrain-voice', name: 'Voice and Narration Specialist', actions: ['render'] };
+export const voiceScriptLimit = 3000;
+export const voiceByteLimit = 8 * 1024 * 1024;
+export const voiceProviders = { espeak: 'eSpeak NG', elevenlabs: 'ElevenLabs' };
+const elevenModel = 'eleven_multilingual_v2';
+const execute = promisify(execFile);
+const voiceId = /^[a-zA-Z0-9]{10,64}$/u;
+const run = (application, args, timeout) => execute(application, args, { timeout, maxBuffer: 256 * 1024, windowsHide: true });
+
+function providerVoices(source) {
+  try {
+    const list = JSON.parse(source);
+    if (!Array.isArray(list) || !list.length || list.length > 40 || new Set(list.map(voice => voice?.id)).size !== list.length ||
+      list.some(voice => typeof voice?.id !== 'string' || !voiceId.test(voice.id) || typeof voice.name !== 'string' ||
+        !voice.name.trim() || voice.name.length > 80 || /[\u0000-\u001f\u007f]/u.test(voice.name))) throw new Error();
+    return list.map(({ id, name }) => ({ id, name: name.trim(), provider: 'elevenlabs', model: elevenModel }));
+  } catch {
+    throw new Error('Set GAMEBRAIN_ELEVENLABS_VOICES to a JSON list of allowed voice IDs and names.');
+  }
+}
+
+async function providerKey(path) {
+  let handle;
+  try {
+    const file = await regularFile(path);
+    handle = file.handle;
+    if (file.info.size < 10 || file.info.size > 256 || (process.getuid && process.getuid() !== file.info.uid) ||
+      (process.platform !== 'win32' && (file.info.mode & 0o077))) throw new Error();
+    const bytes = [];
+    for await (const chunk of readChunks(handle, 0, file.info.size - 1)) bytes.push(chunk);
+    const key = Buffer.concat(bytes).toString('utf8').trim();
+    if (!/^[a-zA-Z0-9_-]{10,255}$/u.test(key)) throw new Error();
+    return key;
+  } catch {
+    throw new Error('Use a readable, owner-only ElevenLabs key file.');
+  } finally {
+    await handle?.close();
+  }
+}
+
+async function providerSpeech({ request, key, take }) {
+  try {
+    const url = new URL(`https://api.elevenlabs.io/v1/text-to-speech/${take.id}`);
+    url.searchParams.set('output_format', 'mp3_44100_128');
+    const response = await request(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90_000),
+      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text: take.script, model_id: take.model }) });
+    if (response.status !== 200 || response.headers.get('content-type')?.split(';')[0]?.trim() !== 'audio/mpeg' || !response.body) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of response.body) {
+      bytes += chunk.length;
+      if (bytes > voiceByteLimit) throw new Error();
+      chunks.push(chunk);
+    }
+    if (!bytes) throw new Error();
+    return Buffer.concat(chunks, bytes);
+  } catch {
+    throw new Error('ElevenLabs returned no usable audio. Check provider usage before authorizing another take.');
+  }
+}
+
+export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, espeak, keyFile, allowedVoices, request = fetch,
+  ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
+  if (espeak && espeak !== 'espeak-ng' && !isAbsolute(espeak)) throw new Error('Set GAMEBRAIN_ESPEAK to espeak-ng on PATH or an absolute executable path.');
+  if (Boolean(keyFile) !== Boolean(allowedVoices) || (keyFile && !isAbsolute(keyFile))) {
+    throw new Error('Set an absolute GAMEBRAIN_ELEVENLABS_KEY_FILE and a GAMEBRAIN_ELEVENLABS_VOICES allowlist together.');
+  }
+  const localVoices = espeak ? [['en-us', 'English (US)'], ['en-gb', 'English (UK)']]
+    .map(([id, name]) => ({ id, name, provider: 'espeak', model: 'espeak-ng' })) : [];
+  const cloudVoices = keyFile ? providerVoices(allowedVoices) : [];
+  const voiceKey = voice => `${voice.provider}:${voice.id}`;
+  const configured = [...localVoices, ...cloudVoices];
+
+  async function options() {
+    const tools = await Promise.all([run(probe, ['-version'], 5000), run(ffmpeg, ['-encoders'], 5000)]).catch(() => null);
+    if (!tools) return [];
+    const [local, cloud] = await Promise.all([
+      espeak && /\blibmp3lame\b/u.test(tools[1].stdout) ? run(espeak, ['--version'], 5000).then(() => localVoices).catch(() => []) : [],
+      keyFile ? providerKey(keyFile).then(() => cloudVoices).catch(() => []) : []
+    ]);
+    return [...local, ...cloud];
+  }
+
+  function validate(take) {
+    if (!take || !configured.some(voice => ['id', 'name', 'provider', 'model'].every(key => take[key] === voice[key])) ||
+      typeof take.script !== 'string' || !take.script.trim() || take.script.length > voiceScriptLimit || /\0/u.test(take.script)) {
+      throw new StudioError('Draft a voice take with an available voice and a script in Content Studio.', 409);
+    }
+  }
+
+  async function perform(job) {
+    const take = job.input.voiceTake;
+    validate(take);
+    await Promise.all([run(probe, ['-version'], 5000), run(ffmpeg, ['-version'], 5000)])
+      .catch(() => { throw new Error('FFmpeg and FFprobe are required to verify a voice take.'); });
+    await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+    const scratch = await mkdtemp(join(scratchRoot, 'voice-'));
+    try {
+      const output = join(scratch, 'take.mp3');
+      if (take.provider === 'espeak') {
+        const script = join(scratch, 'script.txt');
+        const wave = join(scratch, 'take.wav');
+        await writeFile(script, take.script, { mode: 0o600 });
+        await run(espeak, ['-b', '1', '-v', take.id, '-f', script, '-w', wave], 30_000);
+        await run(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'wav', '-i', wave,
+          '-map_metadata', '-1', '-c:a', 'libmp3lame', '-ar', '44100', '-b:a', '128k', output], 30_000);
+      } else {
+        const key = await providerKey(keyFile);
+        await writeFile(output, await providerSpeech({ request, key, take }), { mode: 0o600 });
+      }
+      const { durationSeconds, streams } = await inspectMedia(output, { executable: probe, formatWhitelist: 'mp3' })
+        .catch(() => { throw new Error('The generated file could not be verified as MP3 audio.'); });
+      if (streams.length !== 1 || streams[0].codec !== 'mp3' || streams[0].sampleRate !== 44100 ||
+        !durationSeconds || durationSeconds > 300) throw new Error('The rendered take failed its MP3 or duration check.');
+      await run(ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-protocol_whitelist', 'file', '-f', 'mp3', '-i', output,
+        '-map', '0:a:0', '-f', 'null', '-'], 30_000).catch(() => { throw new Error('The finished MP3 failed the audio decode check.'); });
+      const audio = await reviewMedia.retainSpeech(output, voiceByteLimit);
+      const { title, provider, name, model, id } = take;
+      return { status: 'completed', answer: `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`,
+        data: { audio, title, durationSeconds, voice: { provider, name, model, id } } };
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+
+  return {
+    ...createLocalWorker({ jobs, perform }), options, validate,
+    async draft(input) {
+      const selected = (await options()).find(voice => voiceKey(voice) === input.voice);
+      const take = { ...selected, title: required(input.title, 'Take title', 100), script: required(input.script, 'Script', voiceScriptLimit) };
+      validate(take);
+      return take;
+    }
+  };
+}

@@ -92,6 +92,12 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (extname(version.filename).toLowerCase() !== '.blend') throw new StudioError('Select a pinned .blend file.');
       await stage(version, target);
     },
+    async stageNarration(version, target) {
+      if (!['audio/mpeg', 'audio/wav'].includes(classify(version.filename).preview)) {
+        throw new StudioError('Select a pinned MP3 or WAV narration file.');
+      }
+      await stage(version, target);
+    },
     async attach(input, save) {
       if (!sourceDirectory) throw new StudioError('Library import is unavailable on this host.');
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
@@ -102,11 +108,12 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async retainShot(handle, info, media, save) {
-      if (!snapshotId.test(media.id) || media.type !== 'video/mp4') throw new StudioError('Select a finished Blender MP4.');
+    async retainRender(handle, info, media, save) {
+      const filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : media.type === 'audio/mpeg' ? 'voice-take.mp3' : null;
+      if (!snapshotId.test(media.id) || !filename) throw new StudioError('Select a finished MP4 shot or MP3 voice take.');
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const id = randomUUID();
-      const result = await retain(handle, info, { id, filename: 'blender-shot.mp4', sha256: media.sha256 }, save);
+      const result = await retain(handle, info, { id, filename, sha256: media.sha256 }, save);
       if (result.versionId !== id) await unlink(join(storageDirectory, id));
       return result;
     },
@@ -116,6 +123,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (preview && (!type || version.preview !== type)) throw new StudioError('This asset has no inline preview.', 404);
       return stream(request, response, { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256,
         type: preview ? type : 'application/octet-stream', disposition: preview ? undefined : attachment(version.filename) });
+    },
+    verify(version) {
+      if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
+      return stream.verify({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
     }
   };
 }

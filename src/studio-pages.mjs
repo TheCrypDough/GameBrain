@@ -10,6 +10,7 @@ import { maxScreenshotBytes } from './workbench-files.mjs';
 import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -555,13 +556,40 @@ export function contentPage(project, cuts) {
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
-      <p><a class="quiet" href="${path}/content/shots">Blender shots</a></p></div>
+      <div class="row"><a class="quiet" href="${path}/content/shots">Blender shots</a>
+        <a class="quiet" href="${path}/content/voice">Voice takes</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
         <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
       <section class="panel"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
         ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
         <button class="action">Create cut</button></form></section></div>`, 'studio');
+}
+
+export function voiceTakesPage(project, voices, takes, scope) {
+  const base = projectPath(project.id);
+  const path = `${base}/content/voice`;
+  const enabled = scope?.agents.includes(voiceSpecialist.id) && scope.actions.includes('render');
+  return layout('Voice takes', `
+    <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>Voice takes</h1>
+      <p>Review spoken lines and pin the takes you want to use in a cut.</p></div>
+    <section class="panel"><h2>Draft a take</h2>
+      ${!voices.length ? '<p>Enable eSpeak NG or configure ElevenLabs on the Studio host to render a take.</p>'
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Voice and Narration Specialist</a>.</p>`
+        : `<form method="post" action="${path}">
+          ${input('title', 'Take title', 100)}
+          <label>Voice<select name="voice">${options(Object.fromEntries(voices.map(voice =>
+            [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`])))}</select></label>
+          ${area('script', 'Script', voiceScriptLimit)}<button class="action">Review voice mission</button>
+        </form>`}
+    </section>
+    ${takes.length ? `<section class="feedback"><h2>Finished takes</h2>${takes.map(take => `
+      <article class="revision panel"><h3>${e(take.title)}</h3>
+        <p class="muted">${e(take.voice.name)} · ${e(voiceProviders[take.voice.provider])} · ${take.durationSeconds.toFixed(2)} seconds</p>
+        <audio class="library-audio" controls preload="none" src="${path}/${e(take.id)}/preview" aria-label="${e(take.title)}"></audio>
+        <div class="row"><a class="quiet" href="${base}/missions/${e(take.mission_id)}">Open voice mission</a>
+          <form method="post" action="${path}/${e(take.id)}/library"><button class="quiet">Pin take to Library</button></form></div>
+      </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
 export function blenderShotsPage(project, sources, renders, scope) {
@@ -613,10 +641,13 @@ function cutClip(clip, index, count, path) {
       ${trimFields(clip)}<button class="quiet">Save trim</button></form></details></li>`;
 }
 
-export function cutPage(project, { cut, clips, sources }, renders) {
+export function cutPage(project, { cut, clips, sources, audioSources, narration }, renders) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
+  const audioOptions = { '': 'No narration', ...Object.fromEntries(audioSources.map(audio =>
+    [audio.version_id, `${audio.title} · ${audio.label}`])) };
+  if (narration && !audioOptions[narration.version_id]) audioOptions[narration.version_id] = `${narration.title} · ${narration.label}`;
   return layout(cut.title, `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p></div>
@@ -631,9 +662,18 @@ export function cutPage(project, { cut, clips, sources }, renders) {
         ${trimFields()}<button class="quiet">Add clip</button></form>`
         : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
     </section></div>
+    <section class="panel feedback"><h2>Narration</h2>
+      ${narration ? `<p>Selected take <a href="${assetPath(narration.asset_id)}#version-${e(narration.version_id)}">${e(narration.title)} · ${e(narration.label)}</a></p>` : ''}
+      ${audioSources.length || narration ? `<p>The take starts at the beginning of the cut. Clip audio plays at 30% while narration is enabled.</p>
+      <form method="post" action="${path}/narration"><label>Audio version<select name="versionId">
+        ${options(audioOptions, narration?.version_id)}</select></label>
+        <button class="quiet">Save narration</button></form>`
+        : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
+    </section>
     ${latest ? `<section class="panel feedback"><h2>Latest verified render</h2>
       <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview"></video>
       <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
+      ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
@@ -777,9 +817,11 @@ export function specialistDirectory(project, query, enabled) {
 export function specialistConversationPage(project, role, history, scope) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
+  const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
   return layout(role.name, `
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
-      <p>${e(role.team)} · ${e(project.title)}</p><a class="quiet" href="${base}#conversation">Project conversation</a></div>
+      <p>${e(role.team)} · ${e(project.title)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
+      ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}</div></div>
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
@@ -864,7 +906,17 @@ function taskCard(task, mission, path) {
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
+      ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
       <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
+    ${edit?.voiceTake ? `<div class="review"><h4>Voice take</h4>
+      <p>${e(edit.voiceTake.name)} · ${e(voiceProviders[edit.voiceTake.provider])} · <code>${e(edit.voiceTake.id)}</code> · ${e(edit.voiceTake.model)}</p>
+      <p class="muted">${[...edit.voiceTake.script].length} characters</p>
+      <p class="prose">${e(edit.voiceTake.script)}</p>
+      ${task.run_state === 'completed' && task.delivery_id ? `<div class="row">
+        <a href="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/preview">Play finished take</a>
+        <form method="post" action="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/library"><button class="quiet">Pin take to Library</button></form>
+      </div>` : ''}
+      <a href="${projectPath(mission.project_id)}/content/voice">Open voice takes</a></div>` : ''}
     ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
@@ -912,10 +964,14 @@ export function missionPage(project, mission, scope, groups) {
         </form></section>` : ''}
     </section>
     <section class="panel"><h2>Mission authority</h2>
+      ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
       ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">
           <input type="hidden" name="mode" value="${e(scope.mode)}"><input type="hidden" name="reviewed" value="${e(mission.reviewKey)}">
+          ${mission.voiceCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="elevenlabs" required>
+              Send the reviewed script to ElevenLabs and use credits for this take.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

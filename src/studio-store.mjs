@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { contentSchema, createContentStore } from './content-store.mjs';
+import { contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
@@ -151,7 +151,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 18) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 19) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -170,6 +170,7 @@ export function openStudio(filename) {
       if (version <= 15) db.exec(reviewCouncilSchema);
       if (version <= 16) db.exec(workbenchSchema);
       if (version <= 17) db.exec(libraryShotSchema);
+      if (version <= 18) db.exec('ALTER TABLE library_shot RENAME TO library_render;' + narrationSchema);
     });
   } catch (error) {
     db.close();
@@ -210,6 +211,7 @@ export function openStudio(filename) {
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
     ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
     blenderJobs: createLocalJobStore(db, write, 'blender'),
+    voiceJobs: createLocalJobStore(db, write, 'voice'),
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),
