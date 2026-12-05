@@ -18,6 +18,7 @@ func _ready() -> void:
 	instructions.text = "Tune to channel 7 and pulse three times to restore the station."
 	controls.add_child(instructions)
 	var frequency_picker := OptionButton.new()
+	frequency_picker.name = "ChannelPicker"
 	for frequency in [3, 5, 7, 9]:
 		frequency_picker.add_item("Channel %d" % frequency, frequency)
 	frequency_picker.select(0)
@@ -26,12 +27,14 @@ func _ready() -> void:
 		station.set_frequency(frequency_picker.get_item_id(index)))
 	controls.add_child(frequency_picker)
 	var pulse := Button.new()
+	pulse.name = "SendPulse"
 	pulse.text = "Send a pulse"
 	pulse.pressed.connect(func() -> void:
 		station.advance()
 		status.text = "Signal restored." if station.signal_restored() else "Signal charge %d / 3" % station.charge)
 	controls.add_child(pulse)
 	status = Label.new()
+	status.name = "SignalStatus"
 	status.text = "Signal charge 0 / 3"
 	controls.add_child(status)
 	print("Weather Signal station panel ready.")
