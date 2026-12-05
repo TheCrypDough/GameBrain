@@ -411,6 +411,12 @@ The private browser player records the current tab through Chromium Region Captu
 
 On December 5, 2026, a local Windows Chrome test used real tab capture and changed the relay's state while recording. Native FFmpeg decoded the cropped game's colors before and after the action. At 390 CSS pixels a separate browser session uploaded an MP4 for a native revision and retained its audio. The recording and uploaded clip then supplied both sides of an approved comparison render. Tests cover sign-in, origin checks, project isolation, malformed and overlong clips, duplicate uploads and temporary file cleanup. Physical phone and native Omarchy desktop capture remain open. [Gameplay footage tests](../test/gameplay-footage.test.mjs) · [Chrome Region Capture](https://developer.chrome.com/docs/web-platform/region-capture)
 
+### Desktop game window capture
+
+The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.
+
+On Windows, Godot 4.7.2 exported a graphical *Weather Signal* test build. Chrome recorded the running game window while scripted input sent three pulses and restored the signal. FFmpeg verified different rendered frames before and after the input. The browser test also stopped an attempted full-screen capture before recording started. Run the native proof with `GAMEBRAIN_TEST_GODOT_WINDOW` set to an installed Godot editor with matching Windows export templates and `GAMEBRAIN_TEST_CHROMIUM` set to Chrome. Native Omarchy capture and other engine runs remain open. [Native gameplay capture verification](../test/gameplay-footage.test.mjs)
+
 ### Local model prototype trials
 
 Two configured local models can each build a self-contained browser prototype from one saved Canvas brief. Studio freezes the prompt and model identities in a scoped mission and runs the variants independently. Each resulting revision can show its provider, model fingerprint, prompt fingerprint and measured generation time. The creator adds both generated snapshots to revision comparison for playtesting.

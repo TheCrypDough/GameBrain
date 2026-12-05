@@ -966,13 +966,14 @@ export function previewPage(project, revisionId, label, media, captions) {
     </section>${findingCaptureForm(project.id, revisionId, 'video')}`, 'studio');
 }
 
-function gameplayTools(path, recording = false) {
+function gameplayTools(path, capture) {
   const bytesMiB = gameplayLimits.bytes / (1024 * 1024);
   return `<section class="panel gameplay-tools" data-gameplay-footage="${e(path)}"
-    data-byte-limit="${gameplayLimits.bytes}" data-recording-seconds="${gameplayLimits.recordingSeconds}">
+    data-byte-limit="${gameplayLimits.bytes}" data-recording-seconds="${gameplayLimits.recordingSeconds}" data-capture-mode="${e(capture ?? '')}">
     <h2>Gameplay footage</h2>
-    <div class="row">${recording ? `<button class="quiet" type="button" data-record hidden>Record gameplay</button>
-      <button class="quiet" type="button" data-stop hidden>Stop recording</button><a href="${e(path)}">Saved footage</a>` : ''}
+    <div class="row">${capture ? `<button class="quiet" type="button" data-record hidden>${capture === 'window' ? 'Record game window' : 'Record gameplay'}</button>
+      <button class="quiet" type="button" data-stop hidden>Stop recording</button>` : ''}
+      ${capture === 'player' ? `<a href="${e(path)}">Saved footage</a>` : ''}
       <label>Upload a clip<input type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-describedby="gameplay-limits"></label>
       <button class="action" type="button" data-save disabled>Save to Library</button></div>
     <p class="muted" id="gameplay-limits">MP4 or WebM up to ${gameplayLimits.seconds} seconds and ${bytesMiB} MiB.</p>
@@ -987,7 +988,8 @@ export function gameplayPage(project, revision, clips, configured) {
   return layout('Gameplay footage', `
     <div class="hero"><a class="back" href="${base}#revision-${e(revision.id)}">← ${e(project.title)}</a>
       <h1>Gameplay footage</h1><p>${e(revision.label)}</p></div>
-    ${configured ? gameplayTools(path) : '<p class="panel">Enable the local FFmpeg worker to save gameplay footage.</p>'}
+    ${configured ? gameplayTools(path, project.media === 'game' ? 'window' : undefined)
+      : '<p class="panel">Enable the local FFmpeg worker to save gameplay footage.</p>'}
     ${clips.length ? `<section class="panel"><h2>Recent footage</h2><ul class="index">${clips.map(clip => `<li>
       <a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a>
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
@@ -999,7 +1001,7 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
-    ${gameplay ? gameplayTools(gameplay, true) : ''}
+    ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>

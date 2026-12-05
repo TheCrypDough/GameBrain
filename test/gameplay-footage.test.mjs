@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { buildGodotDesktopRelease } from '../src/godot-release.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -20,6 +22,7 @@ import { createWebBuilds } from '../src/web-build.mjs';
 
 const execute = promisify(execFile);
 const chromiumPath = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const godotWindow = process.env.GAMEBRAIN_TEST_GODOT_WINDOW;
 const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const ffmpeg = (args, options) => execute(executable, ['-hide_banner', '-v', 'error', ...args],
   { timeout: 15000, windowsHide: true, ...options });
@@ -92,7 +95,23 @@ test('gameplay footage is checked, pinned to its source revision and reusable as
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getDisplayMedia = async options => {
+          const stream = document.createElement('canvas').captureStream(2);
+          const [track] = stream.getVideoTracks();
+          track.getSettings = () => ({ displaySurface: 'monitor' });
+          window.captureAttempt = { options, track };
+          return stream;
+        };
+      });
       await page.goto(origin + nativePage);
+      await page.getByRole('button', { name: 'Record game window' }).click();
+      await page.getByText('Choose a game window in a browser that supports window capture.', { exact: false }).waitFor();
+      assert.deepEqual(await page.evaluate(() => {
+        const { options, track } = window.captureAttempt;
+        return [options.video.displaySurface, options.monitorTypeSurfaces, options.audio, track.readyState];
+      }), ['window', 'exclude', false, 'ended']);
+      assert.equal(await page.getByRole('button', { name: 'Save to Library' }).isEnabled(), false);
       await page.getByLabel('Upload a clip').setInputFiles({ name: 'mobile.mp4', mimeType: 'video/mp4', buffer: bytes });
       await page.locator('video').evaluate(video => video.play());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -180,6 +199,110 @@ test('gameplay footage is checked, pinned to its source revision and reusable as
         assert.equal(mission.complete, true, mission.tasks[0].answer);
         const [render] = store.content.comparisonRenders(project, comparison.split('/').at(-1));
         assert.deepEqual(render.comparisonVideo.sources.map(source => source.asset.version_id), [video.version_id, recorded.version_id]);
+      }
+    } finally { await browser.close(); }
+  });
+
+  await t.test('records a running Godot desktop export as private revision footage', {
+    skip: process.platform !== 'win32' || !godotWindow || !chromiumPath, timeout: 55_000
+  }, async t => {
+    const workspace = join(root, 'godot-window-project');
+    const output = join(root, 'godot-window-build');
+    const log = join(root, 'godot-window.log');
+    const trigger = join(root, 'send-pulses');
+    const title = 'Weather Signal Studio Check ' + randomUUID().slice(0, 8);
+    await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    const projectFile = join(workspace, 'project.godot');
+    const panel = join(workspace, 'station-panel.gd');
+    await writeFile(projectFile, (await readFile(projectFile, 'utf8')).replace('config/name="Weather Signal"', `config/name="${title}"`));
+    const source = (await readFile(panel, 'utf8'))
+      .replace('\tadd_child(center)', '\tadd_child(center)\n\tadd_child(capture_indicator)\n\tcapture_indicator.position = Vector2(32, 64)\n\tcapture_indicator.size = Vector2(96, 64)\n\tcapture_indicator.color = Color.RED\n\tcapture_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE')
+      .replace('\tpulse.name = "SendPulse"', '\tpulse.name = "SendPulse"\n\tcapture_pulse = pulse\n\tcapture_picker = frequency_picker')
+      .replace('\tprint("Weather Signal station panel ready.")', '\tprint("Weather Signal station panel ready.")\n\tcapture_state("ready")');
+    await writeFile(panel, source + `
+
+var capture_indicator := ColorRect.new()
+var capture_pulse: Button
+var capture_picker: OptionButton
+var capture_started := false
+
+func capture_state(phase: String) -> void:
+	var base := OS.get_environment("GAMEBRAIN_FIXTURE_PULSE")
+	if not base.is_empty():
+		FileAccess.open(base + "." + phase, FileAccess.WRITE).store_string(phase)
+
+func _process(_delta: float) -> void:
+	var trigger := OS.get_environment("GAMEBRAIN_FIXTURE_PULSE")
+	if capture_started or trigger.is_empty() or not FileAccess.file_exists(trigger):
+		return
+	capture_started = true
+	capture_picker.select(2)
+	capture_picker.item_selected.emit(2)
+	for step in range(3):
+		for pressed in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = capture_pulse.get_global_rect().get_center()
+			click.pressed = pressed
+			Input.parse_input_event(click)
+			await get_tree().process_frame
+	if station.signal_restored():
+		capture_indicator.color = Color.GREEN
+		capture_state("restored")
+`);
+    const manifest = await buildGodotDesktopRelease('windows', { directory: workspace, entry: 'smoke.gd', outputDirectory: output,
+      readyMarker: 'Weather Signal station panel ready.', executable: godotWindow });
+    const revision = store.addRevision(project, { label: 'Weather Signal desktop', destination: 'external',
+      url: 'https://example.test/weather-signal', notes: 'Record the exact desktop export.' }, manifest);
+    const route = `/studio/projects/${project}/revisions/${revision}/gameplay`;
+    const player = spawn(join(output, manifest.executable), ['--windowed', '--resolution', '640x480', '--audio-driver', 'Dummy', '--log-file', log], {
+      cwd: output, env: { ...process.env, APPDATA: root, LOCALAPPDATA: root, GAMEBRAIN_FIXTURE_PULSE: trigger }, stdio: 'ignore'
+    });
+    const closed = new Promise(resolve => player.once('close', resolve));
+    t.after(async () => {
+      if (player.exitCode === null && player.signalCode === null) player.kill();
+      await closed;
+    });
+    await once(player, 'spawn');
+    async function waitForPlayState(phase) {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const state = await readFile(trigger + '.' + phase, 'utf8').catch(error => {
+          if (error.code === 'ENOENT') return '';
+          throw error;
+        });
+        if (state === phase) return;
+        await delay(100);
+      }
+      assert.fail('The exported game did not reach ' + phase + '.');
+    }
+    await waitForPlayState('ready');
+
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chromiumPath, chromiumSandbox: true,
+      args: [`--auto-select-window-capture-source-by-title=${title}`] });
+    try {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10_000);
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + route);
+      await page.getByRole('button', { name: 'Record game window' }).click();
+      await page.getByText('Recording the game window.', { exact: false }).waitFor();
+      await delay(700);
+      await writeFile(trigger, 'play');
+      await waitForPlayState('restored');
+      await delay(700);
+      await page.getByRole('button', { name: 'Stop recording' }).click();
+      assert.deepEqual(store.library.gameplayFootage(project, revision), []);
+      await page.getByRole('button', { name: 'Save to Library' }).click();
+      await page.getByRole('link', { name: 'Source revision · Weather Signal desktop' }).waitFor();
+      const [recorded] = store.library.gameplayFootage(project, revision);
+      const media = join(libraryDirectory, recorded.version_id);
+      const clip = await inspectMedia(media);
+      assert.ok(clip.streams[0].width < 850, 'Capture should contain the game window.');
+      for (const [time, channel] of [['0.15', 0], [String(clip.durationSeconds - 0.15), 1]]) {
+        const { stdout: pixel } = await ffmpeg(['-ss', time, '-i', media, '-vf', 'crop=2:2:64:100,format=rgb24', '-frames:v', '1',
+          '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+        assert.ok(pixel[channel] > 180 && pixel[1 - channel] < 80, 'Expected the rendered station state before and after the pulses.');
       }
     } finally { await browser.close(); }
   });
