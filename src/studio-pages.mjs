@@ -10,6 +10,7 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
+import { steamPlatforms } from './steam-kit.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
@@ -511,7 +512,8 @@ function revisionCard(revision, path) {
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
-    ${revision.buildEvidence?.jobId ? `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
+    ${revision.buildEvidence?.platform === 'android' && revision.buildEvidence.jobId ?
+      `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
@@ -1105,12 +1107,39 @@ function pressAsset(asset, path) {
   </article>`;
 }
 
+export function steamKitPage(project, revisions) {
+  const path = `${projectPath(project.id)}/marketing`;
+  const fields = Object.entries(steamPlatforms).map(([platform, name]) => {
+    const builds = revisions.filter(revision => revision.platform === platform);
+    if (!builds.length) return '';
+    return `<fieldset class="panel"><legend>${name} depot</legend>
+      <label>Accepted ${name} revision<select name="${platform}Revision"><option value="">Skip ${name}</option>
+        ${builds.map(({ id, label, evidence }) => `<option value="${e(id)}">${e(label)} · ${e(evidence.architecture)} ·
+          ${evidence.jobId ? 'mission export' : 'folder required'}</option>`).join('')}</select></label>
+      <label>${name} depot ID<input name="${platform}Depot" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10"></label>
+      ${builds.some(revision => !revision.evidence.jobId) ? `<label>Original ${name} build folder (for revisions without a mission export)
+        <input name="${platform}Folder" maxlength="2048" autocomplete="off" spellcheck="false"></label>` : ''}
+    </fieldset>`;
+  }).join('');
+  return layout(`${project.title} SteamPipe kit`, `
+    <div class="hero"><a class="back" href="${path}">← Marketing</a><h1>SteamPipe preview kit</h1></div>
+    <section class="panel"><p>Download the accepted game files, depot scripts and file checksums for a SteamPipe preview.
+      Use the app and depot IDs assigned in Steamworks.</p>
+      ${fields ? `<form method="post" action="${path}/steam">
+        <label>Steam app ID<input name="appId" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10" required></label>
+        ${fields}<button class="action">Download preview kit</button></form>` :
+      `<p><a href="${projectPath(project.id)}#revisions">Accept a verified Windows or Linux revision</a> to prepare a depot.</p>`}
+      <p class="muted">GameBrain prepares the ZIP locally. The scripts enable SteamPipe preview mode for your review in Steamworks.</p>
+    </section>`);
+}
+
 export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
-      <a class="quiet" href="${path}/audience">Audience activity</a></div>
+      <a class="quiet" href="${path}/audience">Audience activity</a>
+      <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
     <div class="detail-grid studio-grid">
       <section class="panel"><h2>Campaign brief</h2>
         <form method="post" action="${path}/brief">

@@ -63,7 +63,7 @@ On December 5, 2026, an authenticated Studio rehearsal on Ubuntu under WSL took 
 ## Release destinations
 
 - **Browser player.** Validate the export and run it on a separate player origin. Pin feedback, reports and analytics to the public build. Prove update and withdrawal behavior.
-- **Steam.** Verify a packaged game through a test branch with the requisite owner access, confirm the selected build and support a public listing and campaign. A store URL can represent a title published outside GameBrain.
+- **Steam.** Studio prepares SteamPipe preview kits from accepted Windows and Linux Godot builds. A live SteamCMD preview, test-branch install and Steamworks release still need owner access. A store URL can represent a title published outside GameBrain. [SteamPipe kit evidence](#steampipe-preview-kits)
 - **iOS.** Verify a signed build through an authorized TestFlight path. The Studio needs a suitable build and signing machine or service, device proof, and an explicit release approval path.
 - **Android.** A Godot mission can build a signed debug APK, verify emulator startup, and attach a privately downloadable package to a revision. Physical-device qualification, signed release bundles and an authorized Google Play internal test remain open. [Android build evidence](#godot-android-build-and-emulator-check)
 - **Other stores, consoles and direct distribution.** Accept creator-owned official destinations and record release metadata. Add packaging or publishing connectors by platform and qualify each with the appropriate access. Track what is playable, requires installation, or links to another service.
@@ -72,6 +72,10 @@ On December 5, 2026, an authenticated Studio rehearsal on Ubuntu under WSL took 
 ## Release acceptance
 
 Demonstrate an approved or scoped automatic mission, at least two specialist handoffs, review of the exact revision, a meaningful improvement after feedback, an explicit release decision and a marketing asset tied to that release. The public flow must show the game or content, the creator, the correct destination, and a version-aware way to respond. Capability claims require evidence from real tools or destinations.
+
+### SteamPipe preview kits
+
+On December 5, 2026, Studio reviewed genuine Windows and Linux x86-64 Godot 4.7.2 exports of Weather Signal. A signed-in Chrome session at 375 pixels downloaded one ZIP with both depots. The extracted game files matched all four recorded SHA-256 hashes. The Windows package booted on Windows and the Linux package booted under Linux in WSL with the archived launcher permissions. The Studio tests reject pending or unrelated revisions, invalid depot IDs and changes to reviewed files. SteamCMD preview validation with a Steamworks app and installation from a Steam test branch remain open. [SteamPipe preview builds](https://partner.steamgames.com/doc/sdk/uploading)
 
 ### Local Studio and discovery check
 

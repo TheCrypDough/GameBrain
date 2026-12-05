@@ -283,6 +283,15 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
       const { build_evidence: evidence } = revision(projectId, revisionId);
       return evidence && JSON.parse(evidence);
     },
+    steamRevisions(projectId) {
+      project(projectId);
+      return db.prepare(`SELECT v.id, v.label, v.build_evidence,
+          json_extract(v.build_evidence, '$.platform') AS platform
+        FROM revision v JOIN review w ON w.revision_id = v.id
+        WHERE v.project_id = ? AND w.decision = 'accepted' AND ${activeHold('v.id')} IS NULL
+          AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux') ORDER BY v.rowid DESC`)
+        .all(projectId).map(({ id, label, platform, build_evidence }) => ({ id, label, platform, evidence: JSON.parse(build_evidence) }));
+    },
     browserQaRevisions(projectId, finding) {
       project(projectId);
       return db.prepare(`SELECT v.id, v.label FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
