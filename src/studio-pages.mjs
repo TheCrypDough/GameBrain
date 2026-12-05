@@ -1977,13 +1977,15 @@ function sourceReplacement(change) {
     <p class="prose">Suggested playtest · ${e(change.check)}</p></div>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
+  const allowCandidate = canRetestProposal && mission.sourceBrowserFinding && allowBrowserBuild &&
+    scope.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') && scope.workspace === task.proposal_workspace;
   const project = projectPath(mission.project_id);
   return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
@@ -2037,6 +2039,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <p>${edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
+      ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
+        <button class="quiet">Build and retest proposal</button></form>` : ''}
       ${allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
@@ -2046,12 +2050,17 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
       <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
+    ${edit?.browserCandidate ? `${sourceReplacement(edit.browserCandidate.change)}
+      <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
-    ${task.browser_build && mission.complete ? `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
+    ${task.browser_build && mission.complete ? edit?.browserCandidate
+      ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
+      : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
-      <p>Build SHA-256 <code class="preview-hash">${e(edit.browserQa.manifestSha256)}</code></p>
+      ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
+        : '<p>The retest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
       ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
@@ -2124,7 +2133,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
   </li>`;
 }
 
-export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [] } = {}) {
+export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
@@ -2142,7 +2151,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
-      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
+      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>

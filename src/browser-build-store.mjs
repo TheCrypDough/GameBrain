@@ -5,10 +5,12 @@ const completedBuild = `FROM local_job j JOIN mission_task t ON t.id = j.task_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
   WHERE m.project_id = ? AND j.provider IN ('vite', 'model-trial') AND j.action = 'build' AND j.status = 'completed'
     AND json_extract(j.result, '$.browserBuild.id') IS NOT NULL
-    AND NOT EXISTS (
+`;
+const finishedMission = ` AND NOT EXISTS (
       SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
       WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed')
     )
+    AND json_extract(t.input, '$.browserCandidate') IS NULL
 `;
 
 const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(snapshot) });
@@ -18,13 +20,19 @@ export function createBrowserBuildStore(db) {
     list(projectId) {
       return db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild.provenance.version') AS version,
         json_extract(j.result, '$.browserBuild.modelTrial.model') AS model
-        ${completedBuild} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
+        ${completedBuild} ${finishedMission} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
     },
     get(projectId, id) {
       const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
-        ${completedBuild} AND j.id = ?`).get(projectId, id);
+        ${completedBuild} ${finishedMission} AND j.id = ?`).get(projectId, id);
       if (!result) throw new StudioError('Select a completed browser build from this project.', 404);
       return record(result);
+    },
+    candidate(projectId, missionId) {
+      const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
+        ${completedBuild} AND m.id = ? AND t.position = 1 AND j.provider = 'vite'
+          AND json_extract(t.input, '$.browserCandidate') IS NOT NULL`).get(projectId, missionId);
+      return result ? record(result) : null;
     }
   };
 }

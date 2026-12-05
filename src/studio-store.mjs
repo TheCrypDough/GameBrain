@@ -6,6 +6,7 @@ import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStor
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
@@ -298,13 +299,30 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   }
 
   const browserQa = createBrowserQaStore(db);
+  const browserBuilds = createBrowserBuildStore(db);
   const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
   const library = createLibraryStore(db, write, project, revision);
-  const missions = createMissionStore(db, write, project, projectBrief, workbench, library);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds);
   const content = createContentStore(db, write, project);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
+  function saveBrowserCandidate(input, data) {
+    const plan = input.browserQa;
+    if (!plan?.candidate) return;
+    const { projectId, revisionId, revisionLabel, buildId, manifestSha256 } = plan;
+    const candidate = browserBuilds.candidate(projectId, revisionId);
+    if (!candidate || candidate.build.id !== buildId || webBuildFingerprint(candidate.build) !== manifestSha256 ||
+        data?.browserQa?.revisionId !== revisionId || data.browserQa.manifestSha256 !== manifestSha256 ||
+        !['passed', 'failed'].includes(data.browserQa.outcome)) {
+      throw new StudioError('The completed candidate differs from the browser retest.', 409);
+    }
+    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
+      VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, projectId, revisionLabel,
+      'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.',
+      now(), revisionId);
+    db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
+  }
   return {
     missions,
     publication,
@@ -326,9 +344,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     tripoJobs: createLocalJobStore(db, write, 'tripo', { resumePending: true }),
     higgsfieldJobs: createLocalJobStore(db, write, 'higgsfield', { resumePending: true }),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
-    browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
+    browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...browserBuilds },
     modelTrialJobs: createLocalJobStore(db, write, 'model-trial'),
-    browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
+    browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa', { onCompleted: saveBrowserCandidate }), ...browserQa },
     content,
     playableFilms,
     npcCards,

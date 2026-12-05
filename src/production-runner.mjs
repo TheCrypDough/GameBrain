@@ -144,6 +144,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(networkBuild?.specialists ?? []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
+    browserBuildConfigured: Boolean(browserBuild),
     browserQaConfigured: Boolean(browserQa),
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
