@@ -17,4 +17,6 @@ The studio, evidence and release workflow should be usable with projects from an
 
 With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The runtime also includes a client for the optional OpenBot Local scripts API. The tests exercise the documented API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and a dedicated agent opted into Local scripts.
 
+To run the Godot fixture, provide a Godot console executable on `PATH` or set `GAMEBRAIN_GODOT` to its path. Run `npm run test:godot -- fixtures/godot/weather-signal smoke.gd`. The same fixture can open and play in the editor with its main scene. From the repo root, export a resource pack with `godot --headless --path fixtures/godot/weather-signal --export-pack "Windows Desktop" weather-signal.pck` and launch it with the matching runtime using `godot --main-pack fixtures/godot/weather-signal/weather-signal.pck`.
+
 The [production-loop prototype](https://github.com/TheCrypDough/GameBrain/blob/prototype/production-loop/prototypes/production-loop.html) is a standalone HTML file. Download it and open it in a browser to simulate a game release, a short film and a native update.

@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "test": "node --test",
-    "inspect-project": "node src/inspect-project.mjs"
+    "inspect-project": "node src/inspect-project.mjs",
+    "test:godot": "node src/godot-smoke.mjs"
   }
 }
