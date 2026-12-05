@@ -1,0 +1,139 @@
+import { execFile } from 'node:child_process';
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { runGodotSmoke } from './godot-smoke.mjs';
+import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
+
+const runFile = promisify(execFile);
+const maxLogBytes = 4 * 1024 * 1024;
+const godotError = /^(?:SCRIPT ERROR|ERROR):/mu;
+const frames = 30;
+const windowsArchitectures = new Map([[0x014c, 'x86'], [0x8664, 'x64'], [0xaa64, 'arm64']]);
+const linuxArchitectures = new Map([
+  [0x03, [1, 'x86']], [0x3e, [2, 'x64']], [0x28, [1, 'arm32']], [0xb7, [2, 'arm64']],
+  [0x15, [2, 'ppc64']], [0xf3, [2, 'rv64']], [0x102, [2, 'loongarch64']]
+]);
+const targets = new Map([
+  ['windows', { host: 'win32', label: 'Windows', launcher: 'game.exe', preset: 'Windows Desktop', architecture: windowsArchitecture }],
+  ['linux', { host: 'linux', label: 'Linux', launcher: 'game', preset: 'Linux Desktop', architecture: linuxArchitecture }]
+]);
+
+async function windowsArchitecture(executable) {
+  const binary = await open(executable, 'r');
+  try {
+    const header = Buffer.alloc(64);
+    const dos = await binary.read(header, 0, header.length, 0);
+    if (dos.bytesRead !== header.length || header.toString('latin1', 0, 2) !== 'MZ') {
+      throw new Error('Godot did not export a Windows PE executable.');
+    }
+    const pointer = header.readUInt32LE(0x3c);
+    const pe = await binary.read(header, 0, 6, pointer);
+    if (pointer < 64 || pe.bytesRead !== 6 || header.toString('latin1', 0, 4) !== 'PE\0\0') {
+      throw new Error('The Windows executable has an invalid PE header.');
+    }
+    const architecture = windowsArchitectures.get(header.readUInt16LE(4));
+    if (!architecture) throw new Error('The Windows executable has an unsupported architecture.');
+    return architecture;
+  } finally {
+    await binary.close();
+  }
+}
+
+async function linuxArchitecture(executable) {
+  const binary = await open(executable, 'r');
+  try {
+    // The ELF identification bytes specify the byte order and header class.
+    const header = Buffer.alloc(20);
+    const { bytesRead } = await binary.read(header);
+    const elfClass = header[4];
+    const byteOrder = header[5];
+    if (bytesRead !== header.length || header.readUInt32BE(0) !== 0x7f454c46 || ![1, 2].includes(byteOrder)) {
+      throw new Error('Godot did not export a Linux ELF executable.');
+    }
+    const machine = byteOrder === 1 ? header.readUInt16LE(18) : header.readUInt16BE(18);
+    const identified = linuxArchitectures.get(machine);
+    if (!identified || elfClass !== identified[0]) throw new Error('The Linux executable has an unsupported ELF architecture.');
+    return identified[1];
+  } finally {
+    await binary.close();
+  }
+}
+
+async function checkPackagedBoot(binary, output, marker) {
+  const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-godot-boot-'));
+  try {
+    const log = join(scratch, 'boot.log');
+    const started = await runFile(binary, ['--headless', '--quit-after', String(frames), '--log-file', log], {
+      cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes
+    });
+    const info = await lstat(log);
+    if (!info.isFile() || info.size > maxLogBytes) throw new Error('Godot did not produce a usable packaged startup log.');
+    const text = await readFile(log, 'utf8');
+    if ([started.stderr, started.stdout, text].some(value => godotError.test(value)) || !text.split(/\r?\n/u).includes(marker)) {
+      throw new Error('The packaged build reported a startup error or did not log the expected scene marker.');
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
+  preset, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
+  const target = targets.get(platform);
+  if (!target) throw new Error('Choose a Windows or Linux desktop export.');
+  if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
+  preset ??= target.preset;
+  if (!directory || !entry || !outputDirectory || !readyMarker?.trim() || /[\r\n]/u.test(readyMarker) || !preset.trim()) {
+    throw new Error('Provide a Godot project, smoke script, new output directory and single-line startup marker.');
+  }
+  const project = await realpath(directory);
+  const outputPath = resolve(outputDirectory);
+  const output = join(await realpath(dirname(outputPath)), basename(outputPath));
+  const fromProject = relative(project, output);
+  if (fromProject === '' || (!isAbsolute(fromProject) && fromProject !== '..' && !fromProject.startsWith(`..${sep}`))) {
+    throw new Error('Choose a new output directory outside the Godot project.');
+  }
+  await mkdir(output);
+
+  const smoke = await runGodotSmoke({ directory: project, entry, executable });
+  const binary = join(output, target.launcher);
+  const exported = await runFile(executable, ['--headless', '--path', project, '--export-release', preset, binary], {
+    windowsHide: true, timeout: 5 * 60_000, maxBuffer: maxLogBytes
+  });
+  if (godotError.test(exported.stderr) || godotError.test(exported.stdout)) {
+    throw new Error(exported.stderr.trim() || 'Godot reported an export error.');
+  }
+  if (!(await lstat(binary)).isFile()) throw new Error(`Godot did not export a regular ${target.label} executable.`);
+  const architecture = await target.architecture(binary);
+  await checkPackagedBoot(binary, output, readyMarker);
+  const manifest = {
+    engine: smoke.engine, version: smoke.version, platform, architecture, preset,
+    smoke: { resource: smoke.resource, passed: true },
+    boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true },
+    executable: target.launcher, artifacts: await exportedFiles(output)
+  };
+  await writeFile(join(output, releaseManifestName), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });
+  return manifest;
+}
+
+export async function runGodotReleaseCli(platform, args) {
+  const [directory, entry, outputDirectory, readyMarker, preset] = args;
+  try {
+    if (!directory || !entry || !outputDirectory || !readyMarker) {
+      throw new Error(`Usage: npm run build:godot-${platform} -- <project> <smoke.gd> <new-output-directory> <startup-marker> [preset]`);
+    }
+    const manifest = await buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker, preset });
+    console.log(JSON.stringify(manifest, null, 2));
+  } catch (error) {
+    console.error(String(error.stderr?.trim() || error.message));
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const [platform, ...args] = process.argv.slice(2);
+  await runGodotReleaseCli(platform, args);
+}

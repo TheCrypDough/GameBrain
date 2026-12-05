@@ -146,7 +146,7 @@ export function studioHome(projects, groups) {
 
 function buildEvidencePanel(build) {
   return `<details><summary>Build files matched the manifest</summary>
-    <p>Godot ${e(build.version)} · Windows ${e(build.architecture)} · ${e(build.preset)}</p>
+    <p>Godot ${e(build.version)} · ${build.platform === 'linux' ? 'Linux' : 'Windows'} ${e(build.architecture)} · ${e(build.preset)}</p>
     <p>Files checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time>.</p>
     <p>The export reported a passing smoke test (<code>${e(build.smoke.resource)}</code>) and a headless startup (${e(build.boot.frameLimit)}-frame limit).</p>
     <p>Startup marker <code>${e(build.boot.marker)}</code></p>
@@ -233,7 +233,7 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
       <details><summary>Attach local build evidence</summary>
-        <label>Godot Windows build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
+        <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
         <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>
       </details>
       ${completed.length ? `<label>Completed mission<select name="missionId">
