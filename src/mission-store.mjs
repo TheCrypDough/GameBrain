@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { productionActions } from './dispatch-task.mjs';
+import { blenderSpecialist } from './blender-runner.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
@@ -292,6 +293,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
           instructions: 'Render this saved clip order and trim times. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace });
+        return draft;
+      });
+    },
+    draftBlenderShot(projectId, shot) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(blenderSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the Blender Camera and Shots Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Render ${shot.title}`,
+          goal: 'Render the selected camera and frame range from the pinned Blender scene into a verified private MP4.' });
+        insertTask(draft, 1, { specialist: blenderSpecialist.name, agentId: blenderSpecialist.id, action: 'render',
+          instructions: 'Render the reviewed shot and open the resulting preview for review.' },
+        { workspace: current.workspace, blenderShot: shot });
         return draft;
       });
     },

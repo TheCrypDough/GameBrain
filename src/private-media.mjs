@@ -62,7 +62,7 @@ export function createPrivateStreamer() {
     try {
       if (info.size !== size) throw new StudioError('The stored file no longer matches this version.', 409);
       await confirmDigest(path, handle, info, digest);
-      return handle;
+      return { handle, info };
     } catch (error) {
       await handle.close();
       throw error;
@@ -70,7 +70,7 @@ export function createPrivateStreamer() {
   }
 
   async function stream(request, response, { path, size, digest, type, disposition }) {
-    const handle = await openVerified({ path, size, digest });
+    const { handle } = await openVerified({ path, size, digest });
     try {
       const range = request.method === 'GET' && !request.headers['if-range'] ? byteRange(request.headers.range, size) : null;
       response.setHeader('Accept-Ranges', 'bytes');
@@ -89,9 +89,11 @@ export function createPrivateStreamer() {
       await handle.close();
     }
   }
-  stream.verify = async input => {
-    const handle = await openVerified(input);
-    await handle.close();
+  stream.withVerified = async (input, use) => {
+    const { handle, info } = await openVerified(input);
+    try { return await use(handle, info); }
+    finally { await handle.close(); }
   };
+  stream.verify = input => stream.withVerified(input, () => {});
   return stream;
 }

@@ -64,6 +64,7 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       }
     },
     verify(media) { return stream.verify(storedMedia(media)); },
+    withVerified(media, use) { return stream.withVerified(storedMedia(media), use); },
     async attach(input, save) {
       const { handle, info, type } = await openSource(input);
       let target;

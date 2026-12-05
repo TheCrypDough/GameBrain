@@ -33,6 +33,14 @@ export const librarySchema = `
   PRAGMA user_version = 12;
 `;
 
+export const libraryShotSchema = `
+  CREATE TABLE library_shot (
+    render_id TEXT PRIMARY KEY REFERENCES local_job(id),
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id)
+  ) STRICT;
+  PRAGMA user_version = 18;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 
@@ -62,6 +70,38 @@ export function createLibraryStore(db, write, project) {
     return value;
   }
 
+  function saveVersion(assetId, input, snapshot) {
+    const label = required(input.label, 'Version label', 80);
+    const [credit, rights, tool, source] = provenance(input);
+    const kind = choice(snapshot.kind, assetKinds, 'asset type');
+    if (assetId) {
+      if (asset(assetId).kind !== kind) throw new StudioError('Choose a file of the same asset type for this version.');
+      if (db.prepare('SELECT 1 FROM library_version WHERE asset_id = ? AND label = ?').get(assetId, label)) {
+        throw new StudioError('That version label already exists for this asset.', 409);
+      }
+    } else {
+      assetId = randomUUID();
+      db.prepare('INSERT INTO library_asset VALUES (?, ?, ?, ?)').run(assetId, required(input.title, 'Asset title', 120), kind, now());
+    }
+    db.prepare('INSERT INTO library_version VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(snapshot.id, assetId, label,
+      snapshot.filename, snapshot.preview, snapshot.size, snapshot.sha256, credit, rights, tool, source, now());
+    return { assetId, versionId: snapshot.id };
+  }
+
+  function pinVersion(projectId, versionId) {
+    db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now());
+  }
+
+  function savedShot(render) {
+    const version = db.prepare(`
+      SELECT v.id, v.asset_id, v.sha256 FROM library_shot s
+      JOIN library_version v ON v.id = s.version_id WHERE s.render_id = ?
+    `).get(render.id);
+    if (!version) return null;
+    if (version.sha256 !== render.preview.sha256) throw new StudioError('The Library version differs from this render.', 409);
+    return { assetId: version.asset_id, versionId: version.id };
+  }
+
   return {
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
@@ -86,29 +126,29 @@ export function createLibraryStore(db, write, project) {
     },
     version,
     save(assetId, input, snapshot) {
-      const label = required(input.label, 'Version label', 80);
-      const [credit, rights, tool, source] = provenance(input);
-      const kind = choice(snapshot.kind, assetKinds, 'asset type');
+      return write(() => saveVersion(assetId, input, snapshot));
+    },
+    savedShot,
+    saveShot(projectId, render, snapshot) {
       return write(() => {
-        if (assetId) {
-          if (asset(assetId).kind !== kind) throw new StudioError('Choose a file of the same asset type for this version.');
-          if (db.prepare('SELECT 1 FROM library_version WHERE asset_id = ? AND label = ?').get(assetId, label)) {
-            throw new StudioError('That version label already exists for this asset.', 409);
-          }
-        } else {
-          assetId = randomUUID();
-          db.prepare('INSERT INTO library_asset VALUES (?, ?, ?, ?)').run(assetId, required(input.title, 'Asset title', 120), kind, now());
+        project(projectId);
+        const previous = savedShot(render);
+        if (previous) {
+          pinVersion(projectId, previous.versionId);
+          return previous;
         }
-        db.prepare('INSERT INTO library_version VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(snapshot.id, assetId, label,
-          snapshot.filename, snapshot.preview, snapshot.size, snapshot.sha256, credit, rights, tool, source, now());
-        return { assetId, versionId: snapshot.id };
+        const saved = saveVersion(null, { title: render.title, label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`,
+          tool: `Blender ${render.blender.version}` }, snapshot);
+        db.prepare('INSERT INTO library_shot VALUES (?, ?)').run(render.id, saved.versionId);
+        pinVersion(projectId, saved.versionId);
+        return saved;
       });
     },
     pin(projectId, assetId, versionId) {
       return write(() => {
         project(projectId);
         version(assetId, versionId);
-        db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now());
+        pinVersion(projectId, versionId);
       });
     },
     unpin(projectId, versionId) {

@@ -1,3 +1,4 @@
+import { blenderSpecialist } from './blender-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
@@ -7,12 +8,13 @@ import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 
-export function createProductionRunner({ openBot, godot, ollama, unity, unreal, ffmpeg }) {
+export function createProductionRunner({ openBot, godot, ollama, unity, unreal, ffmpeg, blender }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
     [editorSpecialists.unreal.id, { specialist: editorSpecialists.unreal, runner: unreal }],
     [ffmpegSpecialist.id, { specialist: ffmpegSpecialist, runner: ffmpeg }],
+    [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
     ...ollamaSpecialists.map(specialist => [specialist.id, { specialist, runner: ollama }])
   ]);
 
@@ -29,6 +31,9 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     if (agentId === ffmpegSpecialist.id && action === 'render' && (!input?.cutId || !input.clips?.length)) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
     }
+    if (agentId === blenderSpecialist.id && action === 'render' && !input?.blenderShot?.source?.version_id) {
+      throw new StudioError('Draft the Blender task from a pinned shot in Content Studio.');
+    }
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
@@ -43,13 +48,15 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
 
   return {
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady] = await Promise.all([
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady] = await Promise.all([
         openBot.listAgents().catch(() => []), ollama?.ready().catch(() => false),
-        unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false)
+        unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
+        blender?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
+        ...(blenderReady ? [blenderSpecialist] : []),
         ...(localModel ? ollamaSpecialists : []), ...agents];
     },
     validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
@@ -60,6 +67,6 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     async pending(agentId) {
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
-    async stop() { await Promise.all([godot?.stop(), ollama?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop()]); }
+    async stop() { await Promise.all([godot?.stop(), ollama?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop()]); }
   };
 }

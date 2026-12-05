@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -20,7 +21,7 @@ import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome, workbenchPage } from './studio-pages.mjs';
+import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome, workbenchPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -34,7 +35,9 @@ const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(vers
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
+const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/preview$`);
+const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest))?)?$`);
@@ -356,6 +359,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/content`;
           return await reviewMedia.serve(request, response, store.content.render(projectId, renderId).preview);
         }
+        const saveBlender = path.match(blenderLibraryRoute);
+        if (method === 'POST' && saveBlender && libraryFiles && reviewMedia) {
+          const [, projectId, renderId] = saveBlender;
+          back = `/studio/projects/${projectId}/content/shots`;
+          const render = store.content.render(projectId, renderId);
+          if (!render.blender) throw new StudioError('Select a finished Blender shot.', 404);
+          const existing = store.library.savedShot(render);
+          const saved = existing ?? await reviewMedia.withVerified(render.preview, (handle, info) =>
+            libraryFiles.retainShot(handle, info, render.preview, snapshot => store.library.saveShot(projectId, render, snapshot)));
+          if (existing) store.library.pin(projectId, saved.assetId, saved.versionId);
+          return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+        }
+        const blenderTarget = path.match(blenderShotsRoute);
+        if (blenderTarget) {
+          const [, projectId] = blenderTarget;
+          back = path;
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
+              store.content.blenderRenders(projectId), store.missions.scope(projectId)));
+          }
+          const shot = store.content.blenderShot(projectId, await formData(request));
+          runner.validateTask?.({ agentId: blenderSpecialist.id, action: 'render' }, { blenderShot: shot });
+          const missionId = store.missions.draftBlenderShot(projectId, shot);
+          return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
+        }
         const contentTarget = path.match(contentRoute);
         if (contentTarget) {
           const [, projectId, resource, cutId, operation, clipId, action] = contentTarget;
@@ -667,7 +696,9 @@ async function start() {
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
     jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
   }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal, ffmpeg });
+  const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
+    executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama, unity, unreal, ffmpeg, blender });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())
