@@ -1,0 +1,38 @@
+import { execFile } from 'node:child_process';
+import { realpath, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execute = promisify(execFile);
+
+export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' } = {}) {
+  const input = await realpath(file);
+  if (!(await stat(input)).isFile()) throw new Error('Select a local media file.');
+  const args = ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-of', 'json', '-i', input];
+  const { stdout } = await execute(executable, args, { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
+  const { streams, format } = JSON.parse(stdout);
+  return {
+    container: format.format_name,
+    durationSeconds: format.duration != null && Number.isFinite(Number(format.duration)) ? Number(format.duration) : null,
+    streams: streams.filter(stream => ['video', 'audio', 'subtitle'].includes(stream.codec_type)).map(stream => ({
+      track: stream.index,
+      type: stream.codec_type,
+      codec: stream.codec_name,
+      ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate }),
+      ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null }),
+      language: stream.tags?.language ?? null
+    }))
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  try {
+    const file = process.argv[2];
+    if (!file) throw new Error('Usage: npm run inspect-media -- <file>');
+    console.log(JSON.stringify(await inspectMedia(file), null, 2));
+  } catch (error) {
+    console.error(error.stderr?.trim() || error.message);
+    process.exitCode = 1;
+  }
+}

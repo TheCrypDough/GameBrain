@@ -2,6 +2,8 @@
 
 Founder scope confirmed 2026-12-04. The first release is meant to demonstrate building, testing, improving, shipping and marketing across games, film and other content. Engine compatibility and distribution are qualified separately for each tool, target and version.
 
+GameBrain has one public discovery site for games, films and other content. A release can offer browser play, a watch or screening destination, a storefront, or an authorized download. Creators can share listings to people, social channels and platforms and export the release or associated promotional assets. Connections that post on an external account require the relevant authorization.
+
 ## Studio and integrations
 
 | Surface | Required evidence | Current evidence |
@@ -12,7 +14,7 @@ Founder scope confirmed 2026-12-04. The first release is meant to demonstrate bu
 | Three.js | Inspect a workspace, make a playable change, automate browser play and produce the browser bundle. | Weather Signal built with Three.js 0.187.0 and Vite 8.4.1. Verified the rendered station and its tuning, incorrect-channel reset, restored signal and reset controls in a browser using the production files. Studio handoff, public hosting and mobile distribution remain pending. [Three.js installation](https://threejs.org/manual/en/installation.html) |
 | Other engines and editors | Register an existing project and take it through a portable mission, artifact review, feedback and release destination. Qualify live connections as they are added. | Descriptor-free project recognition implemented. Full portable Studio and public catalog pending. |
 | OpenBot | Opt a dedicated agent into Local scripts, send a scoped mission from GameBrain, surface pending questions, track status and collect verifiable evidence. Repeat a multi-specialist handoff. | HTTP queue and status contract verified against a local test double, with mission approval and YOLO checks. Live opted-in agent and commercial terms remain to be qualified. [OpenBot automation](https://github.com/nightly-labs/openbot/blob/main/docs/automation.md) |
-| Film and other content | Trace a brief into a reviewable cut or deliverable, record feedback, revise it, verify render, audio, captions or delivery specs as applicable, and produce release and campaign materials. | Browser-tested logic prototype simulates a film revision after QA feedback. Render, review and publishing integration pending. |
+| Film and other content | Trace a brief into a reviewable cut or deliverable, record feedback, revise it, verify render, audio, captions or delivery specs as applicable, and produce release and campaign materials. | Browser-tested logic prototype simulates a film revision after QA feedback. The original film fixture uses an FFmpeg render and ffprobe manifest to check picture, audio and captions. Live creative editor, public review and publishing integration remain pending. [ffprobe](https://ffmpeg.org/ffprobe.html) |
 
 ## Release destinations
 
