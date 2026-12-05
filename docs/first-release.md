@@ -175,6 +175,12 @@ On 2026-12-05, the freshly built *Weather Signal* 0.2 bundle also passed a touch
 
 On 2026-12-05, Windows Chrome played a fresh production build of *Weather Signal* 0.2 from a private Studio preview, then from Discover after the revision was accepted and published. In a separate anonymous context at 390 CSS pixels, touch input triggered the wrong-channel response and restored the signal after tuning and three pulses. Reset and release feedback worked. The frame had an opaque origin, and its game code could access neither the parent document nor its cookies. Automated checks on Windows and Ubuntu under WSL cover saved-file integrity, session revocation, old revision assets and withdrawal. The tested profile is a self-contained static export with relative asset links. Physical clients, additional browser engine exports and a public deployment still need acceptance. [HTML iframe sandbox](https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-sandbox) · [Vite public base path](https://vite.dev/guide/build.html#public-base-path)
 
+### Dedicated public player origin
+
+GameBrain can use a separate HTTPS hostname for public browser game and playable film assets. The catalog's play page frames that origin. The asset host serves only published files and limits framing to configured Studio addresses. Release links and public package downloads stay on the catalog. Private work and live dialogue stay in Studio.
+
+A 390-pixel Chrome rehearsal signed in over HTTPS and then played a published build through a second hostname on a local TLS relay. The player loaded a relative JavaScript module and responded to touch input. The relay saw no Studio cookies on the player hostname. HTTP checks cover refusal of private routes, exact version retention across updates, moderation holds, withdrawal and incompatible origin configuration. The certificates, domains and release data belonged to the rehearsal. A deployed catalog and native Omarchy acceptance remain open. [Public player regression](../test/public-player.test.mjs) · [Frame ancestor policy](https://www.w3.org/TR/CSP3/#directive-frame-ancestors)
+
 ### Browser export uploads
 
 A signed-in creator can upload an HTML file or ZIP directly from the project's Revisions panel. Studio checks the ZIP structure and per-file checksums, then saves the same private snapshot used by hosted browser builds. The review queue and explicit publication use that saved snapshot.
