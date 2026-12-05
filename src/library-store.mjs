@@ -187,6 +187,14 @@ export function createLibraryStore(db, write, project) {
       };
     },
     version,
+    videoSources(projectId) {
+      return db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') ORDER BY a.title, v.rowid DESC`).all(projectId);
+    },
+    videoSource(projectId, versionId) {
+      const asset = db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') AND v.id = ?`).get(projectId, versionId ?? '');
+      if (!asset) throw new StudioError('Choose a video version pinned to this project.', 409);
+      return asset;
+    },
     browserAssets(projectId) {
       return db.prepare(`${pinnedAssets} ORDER BY a.title, p.rowid DESC`).all(projectId).filter(asset => asset.size && isBrowserAsset(asset.filename));
     },

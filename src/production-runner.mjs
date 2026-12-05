@@ -74,7 +74,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === godotSpecialist.id && action === 'build' && input?.androidBuild && !godot.canBuildAndroid) {
       throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
     }
-    if (agentId === ffmpegSpecialist.id && action === 'render' && (!input?.cutId || !input.clips?.length)) {
+    if (agentId === ffmpegSpecialist.id && action === 'render' &&
+      !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
     }
     if (agentId === blenderSpecialist.id && action === 'render' && !input?.blenderShot?.source?.version_id) {
@@ -147,6 +148,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
+    comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
+    async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
     draftModelTrial(baseline, candidate) {
       if (!modelTrial) throw new StudioError('Configure two local models for trials on the Studio host.', 409);

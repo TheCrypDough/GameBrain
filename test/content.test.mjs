@@ -5,12 +5,15 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import yauzl from 'yauzl';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { inspectMedia } from '../src/inspect-media.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -159,9 +162,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
       '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
     assert.ok(pixel[channel] > 200, `Expected approved clip color at ${time} seconds.`);
   }
-  async function levels(at, duration) {
+  async function levels(at, duration, file = renderedFile) {
     const rate = 16000;
-    const { stdout } = await ffmpeg(['-ss', at, '-i', renderedFile, '-t', duration, '-vn', '-ac', '1', '-ar', String(rate),
+    const { stdout } = await ffmpeg(['-ss', at, '-i', file, '-t', duration, '-vn', '-ac', '1', '-ar', String(rate),
       '-f', 's16le', '-'], { encoding: 'buffer' });
     const count = stdout.length / 2;
     return Object.fromEntries([310, 440, 520, 660, 880].map(frequency => {
@@ -252,6 +255,95 @@ test('renders the approved timeline and publishes a verified captioned cut after
   assert.equal((comparisonHtml.match(/<video /gu) ?? []).length, 2);
   assert.ok(comparisonHtml.includes(`${privatePreview}/captions`));
   assert.equal((await send(comparePath, { authenticated: false })).headers.get('location'), '/studio/sign-in');
+  const comparisonReady = await runner.comparisonVideoReady().catch(() => false);
+  await t.test('exports labeled comparison footage and retains its bytes in a press kit', {
+    skip: comparisonReady ? false : 'Comparison export needs FFmpeg text and stacking filters and a local font.'
+  }, async () => {
+    const compareId = comparePath.split('/').at(-1);
+    const renderPath = comparePath + '/render';
+    const comparisonFields = { title: 'Festival comparison', format: 'landscape', baselineSource: 'preview', candidateSource: 'preview',
+      baselineStart: '0', candidateStart: '1', duration: '0.6', audio: 'baseline' };
+    assert.equal((await send(renderPath, { fields: { ...comparisonFields, duration: '31' } })).status, 400);
+    assert.equal((await send(renderPath, { fields: { ...comparisonFields, candidateSource: randomUUID() } })).status, 409);
+    const wideMissionPath = await post(renderPath, comparisonFields);
+    const wideMissionId = wideMissionPath.split('/').at(-1);
+    const widePlan = store.missions.details(project, wideMissionId);
+    assert.equal(widePlan.state, 'draft');
+    assert.match(await (await send(wideMissionPath)).text(), /Approved video sources[\s\S]*Baseline audio[\s\S]*Start 1 s/u);
+    assert.equal(await worker.tick(), false);
+    assert.deepEqual(store.content.comparisonRenders(project, compareId), []);
+    async function runComparison(path) {
+      const id = path.split('/').at(-1);
+      await post(path + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, id).reviewKey });
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      at += 4000;
+      assert.equal(await worker.tick(), true);
+      at += 4000;
+      return store.missions.details(project, id);
+    }
+    const wideDone = await runComparison(wideMissionPath);
+    assert.equal(wideDone.complete, true, wideDone.tasks[0].answer);
+    const [wide] = store.content.comparisonRenders(project, compareId);
+    assert.deepEqual([wide.width, wide.height, wide.comparisonVideo.audio], [1280, 720, 'baseline']);
+    assert.deepEqual(wide.comparisonVideo.sources.map(source => source.revisionId), [cameraOriginal.id, saved.id]);
+    const wideFile = join(storageDirectory, wide.preview.id);
+    const wideSound = await levels('0.15', '0.2', wideFile);
+    assert.ok(wideSound[440] > 0.05 && wideSound[520] < 0.01, JSON.stringify(wideSound));
+
+    const verticalFields = { ...comparisonFields, title: 'Vertical comparison', format: 'portrait', audio: 'mute', candidateStart: '0.2',
+      baselineSource: red.versionId, candidateSource: blue.versionId };
+    assert.equal((await send(renderPath, { fields: { ...verticalFields, baselineSource: narration.versionId } })).status, 409);
+    const verticalPath = await post(renderPath, verticalFields);
+    const verticalDone = await runComparison(verticalPath);
+    assert.equal(verticalDone.complete, true, verticalDone.tasks[0].answer);
+    const vertical = store.content.comparisonRenders(project, compareId).find(item => item.mission_id === verticalDone.id);
+    assert.deepEqual([vertical.width, vertical.height, vertical.comparisonVideo.audio], [720, 1280, 'mute']);
+    assert.deepEqual(vertical.comparisonVideo.sources.map(source => source.asset.version_id), [red.versionId, blue.versionId]);
+    const verticalFile = join(storageDirectory, vertical.preview.id);
+    assert.deepEqual((await inspectMedia(verticalFile)).streams.map(track => track.type), ['video']);
+    for (const [file, left, right] of [[wideFile, '320:374', '960:374'], [verticalFile, '360:290', '360:930']]) {
+      for (const [position, channel] of [[left, 0], [right, 2]]) {
+        const { stdout: pixel } = await ffmpeg(['-ss', '0.2', '-i', file, '-vf', 'crop=2:2:' + position + ',format=rgb24',
+          '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+        assert.ok(pixel[channel] > 200, `Expected the approved picture at ${position}.`);
+      }
+    }
+    for (const [file, x, y] of [[wideFile, 24, 0], [wideFile, 664, 0], [verticalFile, 24, 0], [verticalFile, 24, 640]]) {
+      const { stdout: band } = await ffmpeg(['-ss', '0.2', '-i', file, '-vf', `crop=280:80:${x}:${y},format=gray`,
+        '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+      assert.ok(band.filter(value => value > 200).length > 100, 'Expected a visible revision label in the header band.');
+    }
+    const outputClip = `${base}/content/renders/${vertical.id}/preview`;
+    assert.equal((await send(outputClip, { authenticated: false })).status, 401);
+    const libraryRoute = `${comparePath}/renders/${vertical.id}/library`;
+    const pinnedExport = await post(libraryRoute, {});
+    assert.equal(await post(libraryRoute, {}), pinnedExport);
+    const [assetPath, versionId] = pinnedExport.split('#version-');
+    const downloaded = await send(`${assetPath}/versions/${versionId}/download`);
+    const exportedBytes = await readFile(verticalFile);
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), exportedBytes);
+    const pressPath = await post(base + '/marketing/media', { revisionId: saved.id, versionId });
+    await post(base + '/marketing/media/' + pressPath.split('#media-').at(-1) + '/approve', {});
+    const kit = await send(`${base}/marketing/releases/${releaseId}/export?format=zip`);
+    assert.equal(kit.status, 200);
+    const archive = await yauzl.fromBufferPromise(Buffer.from(await kit.arrayBuffer()));
+    const kitFiles = new Map();
+    for await (const entry of archive.eachEntry()) kitFiles.set(entry.fileName, await buffer(await archive.openReadStreamPromise(entry)));
+    assert.deepEqual(kitFiles.get('media/001-comparison.mp4'), exportedBytes);
+    const unrelatedComparison = await post(base + '/comparisons', { id: randomUUID(), baseline: saved.id,
+      candidate: cameraOriginal.id, criterion: 'Confirm picture order.' });
+    assert.equal((await send(`${unrelatedComparison}/renders/${vertical.id}/library`, { fields: {} })).status, 404);
+    const stalePath = await post(renderPath, { ...comparisonFields, title: 'Tampered comparison' });
+    await writeFile(renderedFile, Buffer.alloc(bytes.length));
+    try {
+      const stale = await runComparison(stalePath);
+      assert.equal(stale.tasks[0].run_state, 'failed');
+      assert.match(stale.tasks[0].answer, /no longer matches this version/u);
+    } finally { await writeFile(renderedFile, bytes); }
+    assert.equal(store.content.comparisonRenders(project, compareId).length, 2);
+    assert.deepEqual(await readdir(scratchRoot), []);
+  });
   if (testChromium) {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
@@ -280,9 +372,15 @@ test('renders the approved timeline and publishes a verified captioned cut after
       const [name, value] = cookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + comparePath);
-      await page.waitForFunction(() => [...document.querySelectorAll('video')].every(player => player.readyState >= 1),
+      await page.waitForFunction(() => [...document.querySelectorAll('.comparison-version video')].every(player => player.readyState >= 1),
         undefined, { timeout: 10000 });
-      assert.deepEqual(await page.locator('video').evaluateAll(players => players.map(player => player.textTracks.length)), [0, 1]);
+      assert.deepEqual(await page.locator('.comparison-version video').evaluateAll(players => players.map(player => player.textTracks.length)), [0, 1]);
+      if (comparisonReady) {
+        const player = page.locator('video[aria-label="Vertical comparison"]');
+        assert.equal(await player.count(), 1);
+        await player.evaluate(video => video.play());
+        assert.deepEqual(await player.evaluate(video => [video.videoWidth, video.videoHeight]), [720, 1280]);
+      }
       await page.goto(origin + cut);
       const audioEditor = page.locator('#audio-cues');
       await audioEditor.getByText('Edit cue', { exact: true }).click();

@@ -10,6 +10,7 @@ import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-buil
 import { browserQaPlan, browserQaSpecialist, canPlanBrowserQa } from './browser-qa-plan.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
+import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, verifyEditorReport } from './editor-tests.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -79,7 +80,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid}))?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(render|renders/([a-f0-9]{64})/library))?)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -632,13 +633,38 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const comparisonTarget = path.match(comparisonRoute);
         if (comparisonTarget) {
-          const [, projectId, id] = comparisonTarget;
+          const [, projectId, id, operation, renderId] = comparisonTarget;
           const project = store.project(projectId);
           const index = `/studio/projects/${projectId}/comparisons`;
-          back = index;
+          back = id ? `${index}/${id}` : index;
+          if (id && operation && method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          if (renderId) {
+            const saved = store.comparisons.get(projectId, id);
+            const render = store.content.render(projectId, renderId);
+            if (render.comparisonVideo?.id !== saved.id || !libraryFiles || !reviewMedia) {
+              throw new StudioError('Choose a saved video export from this comparison.', 404);
+            }
+            const pinned = await pinRender(projectId, render.id, render.preview, { title: render.title,
+              label: render.width + ' × ' + render.height + ' comparison', tool: 'GameBrain comparison video · FFmpeg' }, 'comparison.mp4');
+            return redirect(response, `/studio/library/assets/${pinned.assetId}#version-${pinned.versionId}`);
+          }
           if (method === 'POST') {
             const fields = await formData(request);
             if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (operation === 'render') {
+              const scope = store.missions.scope(projectId);
+              if (!scope?.agents.includes(ffmpegSpecialist.id) || !scope.actions.includes('render')) {
+                throw new StudioError('Allow Render for the local FFmpeg worker in this project.', 409);
+              }
+              if (!await runner.comparisonVideoReady?.().catch(() => false)) {
+                throw new StudioError('Comparison exports need FFmpeg text and stacking filters and a readable local font.', 409);
+              }
+              const saved = store.comparisons.get(projectId, id);
+              const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => store.comparisonVariant(projectId, revisionId));
+              const comparisonVideo = comparisonVideoPlan(saved, variants, fields, version => store.library.videoSource(projectId, version));
+              const mission = store.missions.draftRender(projectId, { title: comparisonVideo.title, comparisonVideo });
+              return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+            }
             store.comparisons.review(projectId, id, fields);
             return redirect(response, path);
           }
@@ -651,7 +677,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ...(webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session)) };
           });
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'`);
-          return page(response, comparisonPage(project, saved, variants));
+          const scope = store.missions.scope(projectId);
+          return page(response, comparisonPage(project, saved, variants, {
+            configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
+            sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
+            canPin: Boolean(reviewMedia && libraryFiles)
+          }));
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId, mediaRequest] = preview;

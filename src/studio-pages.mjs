@@ -23,6 +23,7 @@ import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
+import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { modelTrialProviders } from './model-trial.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
@@ -620,7 +621,37 @@ export function modelTrialPage(project, brief, models, permitted) {
     </section></div>`, 'studio');
 }
 
-export function comparisonPage(project, saved, [baseline, candidate]) {
+function comparisonVideoExport(base, path, [baseline, candidate], { configured, scoped, sources, renders, canPin }) {
+  const labels = Object.fromEntries(sources.map(source => [source.version_id, source.title + ' · ' + source.label]));
+  const field = (name, role, variant) => `
+    <label>${role} footage<select name="${name}Source" required>
+      ${variant.media ? '<option value="preview">Saved revision preview</option>' : '<option value="">Choose a pinned video</option>'}
+      ${options(labels)}</select></label>
+    <label>${role} start (seconds)<input type="number" name="${name}Start" value="0" min="0" max="3600" step=".001" required></label>`;
+  const haveFootage = (baseline.media || sources.length) && (candidate.media || sources.length);
+  return `<section class="panel comparison-export"><h2>Comparison video</h2>
+    ${configured ? !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the local FFmpeg worker</a></p>`
+      : !haveFootage ? `<p><a href="/studio/library">Pin video footage</a> for each side to render the comparison.</p>`
+      : `<details><summary>Draft MP4 export</summary><form method="post" action="${path}/render">
+        ${input('title', 'Export title', 100)}
+        <label>Layout<select name="format">${options(comparisonLayouts)}</select></label>
+        <div class="detail-grid">${field('baseline', 'Baseline', baseline)}${field('candidate', 'Candidate', candidate)}</div>
+        <label>Duration (seconds)<input type="number" name="duration" value="5" min=".5" max="30" step=".001" required></label>
+        <label>Audio<select name="audio">${options(comparisonAudio)}</select></label>
+        <button class="action">Draft comparison render</button>
+      </form></details>` : ''}
+    ${renders.length ? `<ul class="index">${renders.map(render => {
+      const media = `${base}/content/renders/${e(render.id)}/preview`;
+      return `<li><h3>${e(render.title)}</h3><p class="muted">${render.width} × ${render.height} · ${render.durationSeconds.toFixed(2)} s</p>
+        <video class="review-video" controls playsinline preload="none" aria-label="${e(render.title)}" src="${media}"></video>
+        <div class="row"><a class="quiet" href="${media}" download="comparison.mp4">Download MP4</a>
+          <a class="quiet" href="${base}/missions/${e(render.mission_id)}">Render evidence</a>
+          ${canPin ? `<form method="post" action="${path}/renders/${e(render.id)}/library">
+            <button class="quiet">Save to Library</button></form>` : ''}</div></li>`;
+    }).join('')}</ul>` : ''}</section>`;
+}
+
+export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
   return layout('Revision comparison', `
@@ -636,7 +667,8 @@ export function comparisonPage(project, saved, [baseline, candidate]) {
           <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(comparisonVerdicts)}</select></label>
           ${area('observations', 'What did you observe?', comparisonLimits.observations)}
           <button class="action">Record verdict</button></form>`}
-    </section>`, 'studio');
+    </section>${exportOptions.configured || exportOptions.renders.length
+      ? comparisonVideoExport(base, path, [baseline, candidate], exportOptions) : ''}`, 'studio');
 }
 
 function browserAssetEvidence(assets) {
@@ -1924,6 +1956,15 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
+    ${edit?.comparisonVideo ? `<div class="review"><h4>Approved video sources</h4>
+      <p>${e(comparisonLayouts[edit.comparisonVideo.format])} · ${clipSeconds(edit.comparisonVideo.durationMs)} s ·
+        ${e(comparisonAudio[edit.comparisonVideo.audio])}</p>
+      <ul class="artifact-list">${edit.comparisonVideo.sources.map(source => `<li>
+        <strong>${e(source.label)}</strong> · Start ${clipSeconds(source.startMs)} s<br>
+        ${source.asset ? `<a href="${assetPath(source.asset.asset_id)}#version-${e(source.asset.version_id)}">${e(source.asset.title)} · ${e(source.asset.label)}</a>`
+          : `<a href="${project}/revisions/${e(source.revisionId)}/preview">Saved revision preview</a>`}<br>
+        SHA-256 <code>${e((source.asset ?? source.preview).sha256)}</code></li>`).join('')}</ul>
+      <a href="${project}/comparisons/${e(edit.comparisonVideo.id)}">Open comparison</a></div>` : ''}
     ${task.model_trial_result ? modelTrialEvidence(JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
