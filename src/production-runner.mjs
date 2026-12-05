@@ -4,7 +4,7 @@ import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
-import { studioLead } from './lead-review.mjs';
+import { roundtableSeat, studioLead } from './lead-review.mjs';
 import { localTextSpecialists } from './local-text-runner.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -51,7 +51,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
-    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId)) {
+    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId)
+      && !(input?.leadReview?.roundtable && roundtableSeat(input.leadReview.roleId))) {
       throw new StudioError('Ask for this reply from a specialist conversation in the project team directory.');
     }
     if (agentId === councilSpecialist.id && action === 'plan' && !Object.hasOwn(councilSeats, input?.council?.seat)) {

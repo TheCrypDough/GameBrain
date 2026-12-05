@@ -6,7 +6,7 @@ import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, leadReviewTeam, leadScopeMessage, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -342,20 +342,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftLeadReview(projectId, { briefId, scopeId, assignments }) {
+    draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false }) {
       return write(() => {
         const current = scope(projectId);
-        if (current?.id !== scopeId || !canConveneLeads(current)) {
-          throw new StudioError('Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.', 409);
+        if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
+          throw new StudioError(leadScopeMessage(roundtable), 409);
         }
         if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
         const brief = projectBrief(projectId, briefId);
         const { title, media, description } = requireProject(projectId);
-        const draft = create(projectId, { briefId, title: 'Review the next milestone',
+        const ownerContext = roundtable ? db.prepare(`
+          SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
+          ORDER BY rowid DESC LIMIT 3`
+        ).all(projectId, briefId).reverse().map(post => post.body.slice(0, 380)) : [];
+        const draft = create(projectId, { briefId, title: roundtable ? 'Project lead roundtable' : 'Review the next milestone',
           goal: 'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
-        for (const [index, role] of leadReviewTeam.entries()) {
+        for (const [index, role] of reviewTeam(roundtable).entries()) {
+          const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions: role.instructions },
             { workspace: current.workspace, leadReview: { project: { title, media, description }, brief: brief.body,
+              ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
+              ...(role.roleId && { roleId: role.roleId }),
               ...(role.id === studioLead.id ? { assignments } : {}) } });
         }
         if (current.mode === 'yolo') startReady(draft, current);
@@ -610,7 +617,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
-      const priorLimit = input?.leadReview ? leadReviewTeam.length - 1
+      const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
@@ -624,7 +631,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
             instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
-              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : 900) })) }),
+              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview.roundtable ? 400 : 900) })) }),
             ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id
       };
