@@ -198,9 +198,15 @@ async function exercise(t, liveBackends) {
       await form.getByLabel('Browser profile').selectOption('phone');
       await form.getByLabel('Playtest steps').fill(plan);
       submittedId = await form.locator('input[name=requestId]').inputValue();
-      await form.getByRole('button', { name: 'Draft comparison playtest' }).click();
+      const [submission] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === playtestPath && response.request().method() === 'POST'),
+        form.getByRole('button', { name: 'Draft comparison playtest' }).click()
+      ]);
+      assert.equal(submission.status(), 303, submission.status() === 303 ? undefined : await submission.text());
+      playtestMission = await submission.headerValue('location');
+      assert.ok(playtestMission.startsWith(`${base}/missions/`));
+      await page.waitForURL(url => url.pathname === playtestMission);
       await page.getByRole('link', { name: 'Source comparison' }).waitFor();
-      playtestMission = new URL(page.url()).pathname;
     } finally { await browser.close(); }
     assert.equal(await post(playtestPath, { ...valid, requestId: submittedId }), playtestMission);
     assert.equal((await send(playtestPath, { ...valid, requestId: submittedId, plan: 'expect visible text="Signal offline"' })).status, 409);
