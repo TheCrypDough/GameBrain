@@ -38,6 +38,11 @@
   #history { max-height:15rem; overflow:auto; }
   #sequence { display:grid; gap:.25rem; }
   #listing { padding-top:.8rem; margin-top:.8rem; border-top:1px solid var(--edge); }
+  details { border-bottom:1px solid #dae1de; padding:.5rem 0; }
+  summary { cursor:pointer; font-weight:650; }
+  details p { margin:.4rem 0; }
+  .catalog-entry { border-top:1px solid var(--edge); padding:.8rem 0; }
+  textarea { font:inherit; width:100%; border:1px solid var(--edge); min-height:4.5rem; }
   @media (max-width:44rem) { .grid { grid-template-columns:1fr; } }
 </style>
 <header>
@@ -58,6 +63,12 @@
     </div>
     <p id="capabilities" class="hint"></p>
   </section>
+  <section class="panel" aria-labelledby="org-title">
+    <p class="label">Studio organization</p>
+    <h2 id="org-title">Creative Director &amp; Producer</h2>
+    <p>Find the department that owns each craft and see the specialists under its lead.</p>
+    <div id="organization"></div>
+  </section>
   <div class="grid">
     <section class="panel" aria-labelledby="studio-title">
       <p class="label">Private studio</p>
@@ -68,8 +79,9 @@
     </section>
     <section class="panel" aria-labelledby="public-title">
       <p class="label">Public preview</p>
-      <h2 id="public-title">Release page</h2>
-      <p class="hint">Compare the public version with the studio’s current revision.</p>
+      <h2 id="public-title">GameBrain discovery</h2>
+      <p class="hint">Games, films and other content appear together here when you publish a revision in a walkthrough.</p>
+      <div id="public-filters" class="toolbar" aria-label="Filter discovery"></div>
       <div id="listing"></div>
     </section>
     <section class="panel" aria-labelledby="steps-title">
@@ -107,28 +119,35 @@
 
   const scenarios = {
     game: {
-      name:'Game', title:'Weather Signal', brief:'Build a playable station-repair loop, review it, and release it with a playtest request.',
+      name:'Game', medium:'Games', title:'Weather Signal', brief:'Build a playable station-repair loop, review it, and release it with a playtest request.',
       crew:'Producer → Systems Designer → Engine Engineer → QA → Release & Marketing',
       tools:['Three.js','Unreal','Unity','Godot','Manual game project'],
       steps:['draft','build','approve','build','pass','accept','ship','market','feedback']
     },
     film: {
-      name:'Short film', title:'No Light on Channel Five', brief:'Review a cut, fix a sound issue, accept the revised cut, and prepare a screening campaign.',
+      name:'Short film', medium:'Films', title:'No Light on Channel Five', brief:'Review a cut, fix a sound issue, accept the revised cut, and prepare a screening campaign.',
       crew:'Producer → Cinematics & Audio → Editor → Screening reviewers → Release & Marketing',
       tools:['Blender / editor handoff','Manual content project'],
       steps:['draft','approve','build','changes','build','pass','accept','ship','market','feedback']
     },
     native: {
-      name:'Native release update', title:'After the Long Rain', brief:'Use a scoped YOLO mission to make a patch. Confirm the published build stays available while QA reviews the update.',
+      name:'Native release update', medium:'Games', title:'After the Long Rain', brief:'Use a scoped YOLO mission to make a patch. Confirm the published build stays available while QA reviews the update.',
       crew:'Producer → Engine Engineer → QA → Release & Marketing',
       tools:['Unreal','Unity','Godot','Three.js','Manual game project'],
       steps:['yolo','draft','build','changes','build','pass','accept','ship','market','feedback']
+    },
+    content: {
+      name:'Content project', medium:'Other content', title:'Station Field Notes', brief:'Prepare an illustrated guide, approve it, and publish and share it from the same discovery site.',
+      crew:'Producer → Writing & Art → Editorial → QA → Release & Marketing',
+      tools:['Manual content project','Blender / editor handoff'],
+      steps:['draft','approve','build','pass','accept','market','ship','feedback']
     }
   };
 
   function initialState(key) {
     const tool = scenarios[key].tools[0];
-    const destination = key === 'native' ? 'Steam' : Object.keys(releaseEligibility).find(name => releaseEligibility[name].includes(tool));
+    const defaults = { native:'Steam', content:'Creator website or content platform' };
+    const destination = defaults[key] ?? Object.keys(releaseEligibility).find(name => releaseEligibility[name].includes(tool));
     const native = key === 'native';
     return { key, tool, destination, mode:'mission', mission:'none', revision:native ? 1 : 0,
       review:'none', accepted:native ? 1 : null, published:native ? { [destination]:1 } : {},
@@ -172,8 +191,8 @@
         if (state.published[state.destination] === state.revision) return fail('This revision is already public at the selected destination.');
         return apply({published:{...state.published,[state.destination]:state.revision}},`The creator published revision ${state.revision} to ${state.destination} in this simulation.`);
       case 'market':
-        if (!state.published[state.destination]) return fail('Publish a release at the selected destination before preparing its campaign.');
-        return apply({campaigns:{...state.campaigns,[state.destination]:state.published[state.destination]}},`Release & Marketing prepared copy and footage selections for public revision ${state.published[state.destination]}.`);
+        if (!state.accepted) return fail('Accept a revision before preparing its campaign.');
+        return apply({campaigns:{...state.campaigns,[state.destination]:state.accepted}},`Release & Marketing prepared a campaign draft for accepted revision ${state.accepted}.`);
       case 'feedback':
         if (!state.published[state.destination]) return fail('The audience needs a published revision at the selected destination to review.');
         return apply({feedback:[...state.feedback,{revision:state.published[state.destination],destination:state.destination}]},`The Producer received an audience note tied to public revision ${state.published[state.destination]}.`);
@@ -184,8 +203,22 @@
 </script>
 <script>
   const byId = id => document.getElementById(id);
-  let state = initialState('game');
+  const departments = {
+    'Game Systems Lead':'Gameplay, mechanics, progression, crafting, combat, enemies, level design, maps and controls.',
+    'Narrative & Worlds Lead':'Story, writing, quests, worlds, NPCs, characters and dialogue.',
+    'Art & Assets Lead':'Concepts, asset licensing, 2D and 3D, voxels, textures, makeup and fashion.',
+    'Technical Art Lead':'VFX, lighting, rendering, animation, rigging, Blender builds and world backdrops.',
+    'Cinematics & Editorial Lead':'Storyboards, cutaways, camera, Blender shots, editing and lip-sync integration.',
+    'Audio & Performance Lead':'Casting, voice, narration, score, music, sound effects and lip-sync timing.',
+    'UI/UX & Accessibility Lead':'HUD, menus, onboarding, interaction and accessible design.',
+    'Engineering Lead':'Unreal, Unity, Godot, Three.js, editor automation, gameplay, physics, databases, online and multiplayer.',
+    'QA & Playtest Lead':'Testing, debugging evidence, player observation, accessibility and independent review.',
+    'Release & Marketing Lead':'Web, Steam, iOS, Android, film delivery, trailers, social, storefronts and creator analytics.'
+  };
+  const runs = Object.fromEntries(Object.keys(scenarios).map(key => [key, { state:initialState(key), step:0 }]));
+  let state = runs.game.state;
   let step = 0;
+  let publicFilter = 'All';
   let message = 'Draft a mission, or try to produce work before you approve one.';
   const option = value => new Option(value,value);
   const publicTarget = byId('destination');
@@ -232,19 +265,7 @@
     }
     byId('result').textContent = message;
 
-    const listing = byId('listing');
-    listing.replaceChildren();
-    const releases = Object.entries(state.published);
-    if (releases.length) {
-      appendText(listing,'h3',scenario.title);
-      for (const [destination,revision] of releases) {
-        appendText(listing,'p',`Public revision ${revision} · ${destination}`);
-        const campaign = state.campaigns[destination];
-        appendText(listing,'p',campaign ? `Campaign prepared for revision ${campaign}` : 'Campaign draft pending.');
-      }
-    } else {
-      appendText(listing,'p','A public listing will appear when you publish an accepted revision.');
-    }
+    renderDiscovery();
 
     const sequence = byId('sequence');
     sequence.replaceChildren();
@@ -261,24 +282,83 @@
     if (state.history.length === 0) appendText(history,'li','No studio activity yet.');
   }
 
+  function renderDiscovery() {
+    const listing = byId('listing');
+    listing.replaceChildren();
+    for (const node of byId('public-filters').children) node.setAttribute('aria-pressed', String(node.textContent === publicFilter));
+    for (const [key,run] of Object.entries(runs)) {
+      const project = scenarios[key];
+      if (publicFilter !== 'All' && project.medium !== publicFilter) continue;
+      for (const [destination,revision] of Object.entries(run.state.published)) {
+        const entry = document.createElement('article');
+        entry.className = 'catalog-entry';
+        appendText(entry,'h3',project.title);
+        appendText(entry,'p',`${project.medium} · Public revision ${revision} · ${destination}`);
+        const campaign = run.state.campaigns[destination];
+        appendText(entry,'p',campaign ? `Campaign prepared for revision ${campaign}` : 'Campaign draft pending.');
+        const actions = document.createElement('div');
+        actions.className = 'toolbar';
+        const share = document.createElement('textarea');
+        share.readOnly = true;
+        share.hidden = true;
+        share.setAttribute('aria-label','Sample share text');
+        actions.append(button('Prepare share text', () => {
+          share.value = `${project.title} · Revision ${revision} · ${destination}\nAdd the live release link before sharing.`;
+          share.hidden = false;
+          share.focus();
+          share.select();
+        }));
+        actions.append(button('Export release snapshot', () => {
+          const report = JSON.stringify({ title:project.title, medium:project.medium, destination, revision, sample:true },null,2);
+          const download = document.createElement('a');
+          download.href = URL.createObjectURL(new Blob([report],{type:'application/json'}));
+          download.download = `${key}-release-snapshot.json`;
+          download.click();
+          const url = download.href;
+          setTimeout(() => URL.revokeObjectURL(url),1000);
+        }));
+        entry.append(actions,share);
+        listing.append(entry);
+      }
+    }
+    if (!listing.children.length) appendText(listing,'p','No published revisions in this section.');
+  }
+
   function act(action) {
     const outcome = transition(state,action);
     state = outcome.state;
+    runs[state.key].state = state;
     message = outcome.message;
   }
 
   function restart(key) {
     state = initialState(key);
+    runs[key] = { state, step:0 };
     step = 0;
     message = 'Walkthrough ready.';
     render();
   }
 
-  for (const [key,scenario] of Object.entries(scenarios)) byId('scenarios').append(button(scenario.name,() => restart(key)));
+  for (const [lead,specialists] of Object.entries(departments)) {
+    const row = document.createElement('details');
+    appendText(row,'summary',lead);
+    appendText(row,'p',specialists);
+    byId('organization').append(row);
+  }
+  for (const filter of ['All','Games','Films','Other content']) byId('public-filters').append(button(filter, () => {
+    publicFilter = filter;
+    renderDiscovery();
+  }));
+  for (const [key,scenario] of Object.entries(scenarios)) byId('scenarios').append(button(scenario.name,() => {
+    ({ state, step } = runs[key]);
+    message = `${scenario.title} selected.`;
+    render();
+  }));
   for (const [action,label] of Object.entries(actionNames)) byId('controls').append(button(label,() => { act(action); render(); }));
   next.addEventListener('click',() => {
     act(scenarios[state.key].steps[step]);
     step += 1;
+    runs[state.key].step = step;
     render();
   });
   byId('reset').addEventListener('click',() => restart(state.key));
@@ -286,10 +366,12 @@
     const tool = event.target.value;
     const destination = releaseEligibility[state.destination].includes(tool) ? state.destination : Object.keys(releaseEligibility).find(name => releaseEligibility[name].includes(tool));
     state = {...state,tool,destination};
+    runs[state.key].state = state;
     render();
   });
   publicTarget.addEventListener('change',event => {
     state = {...state,destination:event.target.value};
+    runs[state.key].state = state;
     render();
   });
   render();
