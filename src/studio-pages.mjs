@@ -216,6 +216,7 @@ function assetVersion(asset, version, projects, pins) {
     <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
+    ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">Source specialist handoff</a></p>` : ''}
     <dl class="asset-metadata">
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
@@ -977,7 +978,7 @@ function sourceReplacement(change) {
     <p class="prose">Suggested playtest · ${e(change.check)}</p></div>`;
 }
 
-function taskCard(task, mission, path, scope) {
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
@@ -1041,6 +1042,16 @@ function taskCard(task, mission, path, scope) {
       <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
+    ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>
+      <a href="${assetPath(edit.specialistWork.reference.assetId)}#version-${e(edit.specialistWork.reference.id)}">${e(edit.specialistWork.reference.title)} · ${e(edit.specialistWork.reference.label)}</a>
+      <p>SHA-256 <code class="preview-hash">${e(edit.specialistWork.reference.sha256)}</code></p></div>` : ''}
+    ${task.handoff_version_id ? `<p><a href="${assetPath(task.handoff_asset_id)}#version-${e(task.handoff_version_id)}">Open saved Library handoff</a></p>`
+      : canSaveDocuments && edit?.specialistWork && task.run_state === 'completed' && task.answer
+      ? `<details class="review"><summary>Save handoff to Library</summary><form method="post" action="${path}/tasks/${e(task.id)}/library">
+        ${documents.length ? `<label>Document<select name="assetId">${options(Object.fromEntries([['', 'New document'], ...documents.map(document => [document.id, document.title])]))}</select></label>` : ''}
+        <label>New document title<input name="title" maxlength="120"></label>
+        ${input('label', 'Version label', 80)}
+        <button class="quiet">Save and pin version</button></form></details>` : ''}
     ${task.run_state === 'needs-evidence' ? `<form method="post" action="${path}/tasks/${e(task.id)}/handoff">
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
@@ -1049,7 +1060,7 @@ function taskCard(task, mission, path, scope) {
   </li>`;
 }
 
-export function missionPage(project, mission, scope, groups) {
+export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
@@ -1067,7 +1078,7 @@ export function missionPage(project, mission, scope, groups) {
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
-      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope)).join('')}</ol>`
+      ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
@@ -1078,6 +1089,8 @@ export function missionPage(project, mission, scope, groups) {
           ${scope?.agents.includes('gamebrain-godot') ? '<p class="muted">The local Godot worker uses the workspace’s gamebrain-godot.json settings for Build and Test.</p>' : ''}
           ${scope?.agents.includes(browserBuildSpecialist.id) ? '<p class="muted">Browser builds use the workspace’s npm lockfile and installed Vite.</p>' : ''}
           ${canConsultSpecialists(scope) ? '<p class="muted">For a written deliverable, select the role, Local named specialist, and Plan.</p>' : ''}
+          ${canConsultSpecialists(scope) && references.length ? `<label>Library reference for a named local specialist<select name="referenceId">
+            ${options(Object.fromEntries([['', 'No reference'], ...references.map(version => [version.id, `${version.title} · ${version.label}`])]))}</select></label>` : ''}
           ${scope?.agents.some(id => id.startsWith('gamebrain-ollama-')) ? '<p class="muted">Local model specialists produce text handoffs for planning and marketing.</p>' : ''}
           ${area('instructions', 'Instructions and expected evidence', 2800)}
           <button class="quiet">Add task</button>

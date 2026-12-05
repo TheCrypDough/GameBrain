@@ -21,7 +21,7 @@ test('Godot job receipts survive migration and stale jobs stay interrupted', asy
   const filename = join(root, 'studio.sqlite');
   let store = openStudio(filename);
   t.after(async () => {
-    store.close();
+    store?.close();
     await rm(root, { recursive: true });
   });
   const project = store.createProject(fields);
@@ -41,12 +41,14 @@ test('Godot job receipts survive migration and stale jobs stay interrupted', asy
   assert.equal(jobs.claim(second.id, at), null);
   jobs.renew(first.id, claim.token, at + 30_000);
   store.close();
+  store = undefined;
   const legacy = new DatabaseSync(filename);
   try {
     legacy.exec(godotJobSchema);
     legacy.exec(`
       INSERT INTO godot_job SELECT id, task_id, workspace, action, status, token, lease_until,
         answer, output_directory, manifest_hash, created_at FROM local_job WHERE provider = 'godot';
+      DROP TABLE library_handoff;
       DROP TABLE content_narration;
       DROP TABLE library_render;
       DROP TABLE workbench_retest;

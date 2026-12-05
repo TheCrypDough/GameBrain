@@ -33,6 +33,6 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434' 
   return { provider: 'ollama', model, port, installedDigest, complete };
 }
 
-export function createOllamaRunner({ jobs, model, address, clock = Date.now }) {
-  return createLocalTextRunner({ jobs, backend: createOllamaBackend({ model, address }), clock });
+export function createOllamaRunner({ jobs, model, address, loadReference, clock = Date.now }) {
+  return createLocalTextRunner({ jobs, backend: createOllamaBackend({ model, address }), loadReference, clock });
 }

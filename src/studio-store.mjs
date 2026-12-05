@@ -8,7 +8,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
-import { createLibraryStore, librarySchema, libraryShotSchema } from './library-store.mjs';
+import { createLibraryStore, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
@@ -153,7 +153,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 19) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 20) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -173,6 +173,7 @@ export function openStudio(filename) {
       if (version <= 16) db.exec(workbenchSchema);
       if (version <= 17) db.exec(libraryShotSchema);
       if (version <= 18) db.exec('ALTER TABLE library_shot RENAME TO library_render;' + narrationSchema);
+      if (version <= 19) db.exec(libraryHandoffSchema);
     });
   } catch (error) {
     db.close();
@@ -203,7 +204,8 @@ export function openStudio(filename) {
   }
 
   const workbench = createWorkbenchStore(db, write, project, revision);
-  const missions = createMissionStore(db, write, project, projectBrief, workbench);
+  const library = createLibraryStore(db, write, project);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench, library);
   const browserQa = createBrowserQaStore(db);
   return {
     missions,
@@ -220,7 +222,7 @@ export function openStudio(filename) {
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa'), ...browserQa },
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
-    library: createLibraryStore(db, write, project),
+    library,
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
