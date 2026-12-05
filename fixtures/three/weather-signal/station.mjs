@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+const beaconPath = 'gamebrain-assets/beacon.glb';
+const suppliedAssets = JSON.parse(import.meta.env.VITE_GAMEBRAIN_ASSETS ?? '[]');
+
 function createStationPreview(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const scene = new THREE.Scene();
@@ -38,6 +41,46 @@ function createStationPreview(container) {
     renderer.render(scene, camera);
   }
 
+  let beaconAnimation;
+  let stationCharge = 0;
+  function poseBeacon() {
+    if (beaconAnimation) beaconAnimation.action.time = beaconAnimation.duration * stationCharge / 3 * 0.98;
+    beaconAnimation?.mixer.update(0);
+  }
+
+  if (suppliedAssets.includes(beaconPath)) {
+    import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) =>
+      new GLTFLoader().loadAsync(import.meta.env.BASE_URL + beaconPath)
+    ).then(({ scene: beacon, animations }) => {
+      const box = new THREE.Box3().setFromObject(beacon);
+      const size = box.getSize(new THREE.Vector3());
+      const longest = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(longest) || longest <= 0) throw new Error('The beacon has no visible geometry.');
+      const scale = 0.8 / longest;
+      beacon.scale.multiplyScalar(scale);
+      const center = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+      beacon.position.add(new THREE.Vector3(0.57 - center.x, 0.63 - box.min.y * scale, -0.24 - center.z));
+      scene.add(beacon);
+      if (animations.length) {
+        const clip = animations[0];
+        const mixer = new THREE.AnimationMixer(beacon);
+        const action = mixer.clipAction(clip).play();
+        action.paused = true;
+        beaconAnimation = { action, mixer, duration: clip.duration };
+        poseBeacon();
+      }
+      container.dataset.beacon = 'loaded';
+      container.setAttribute('aria-label', '3D station preview with Library beacon');
+      render();
+    }).catch(error => {
+      container.dataset.beacon = 'unavailable';
+      const notice = document.querySelector('#renderer-status');
+      notice.hidden = false;
+      notice.textContent = 'The beacon model could not load. The station controls still work.';
+      console.warn(error);
+    });
+  }
+
   new ResizeObserver(render).observe(container);
   render();
   window.addEventListener('message', event => {
@@ -51,6 +94,8 @@ function createStationPreview(container) {
     }, event.origin), 'image/jpeg', 0.87);
   });
   return charge => {
+    stationCharge = charge;
+    poseBeacon();
     for (const [index, ring] of rings.entries()) ring.material.color.set(index < charge ? '#9dfab7' : '#556361');
     renderer.render(scene, camera);
   };

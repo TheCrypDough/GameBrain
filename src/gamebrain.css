@@ -80,6 +80,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .review-evidence dd { margin: 4px 0 0; }
 .review-evidence dd p { margin-top: 4px; }
 .finding-capture [hidden] { display: none; }
+[data-add-asset][hidden] { display: none; }
+[data-asset-rows] fieldset { min-width: 0; margin: 0 0 1rem; }
 .finding-capture [data-capture], .finding-capture [data-image-preview] { margin-bottom: 12px; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-list li, .revision details code { overflow-wrap: anywhere; }

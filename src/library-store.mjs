@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -55,6 +56,10 @@ const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
   JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id
   WHERE p.project_id = ? AND a.kind = 'document' AND v.size <= ${maxReferenceBytes}
     AND (lower(v.filename) LIKE '%.md' OR lower(v.filename) LIKE '%.txt')`;
+
+const pinnedAssets = `SELECT v.id AS version_id, a.id AS asset_id, a.title, v.label, v.filename, v.size, v.sha256, v.credit, v.rights
+  FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+  JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -164,6 +169,16 @@ export function createLibraryStore(db, write, project) {
       };
     },
     version,
+    browserAssets(projectId) {
+      return db.prepare(`${pinnedAssets} ORDER BY a.title, p.rowid DESC`).all(projectId).filter(asset => asset.size && isBrowserAsset(asset.filename));
+    },
+    browserAsset(projectId, versionId) {
+      const asset = db.prepare(`${pinnedAssets} AND v.id = ?`).get(projectId, versionId);
+      if (!asset || !isBrowserAsset(asset.filename) || !asset.size) {
+        throw new StudioError('Pin a supported browser asset version to this project first.', 409);
+      }
+      return asset;
+    },
     save(assetId, input, snapshot) {
       return write(() => saveVersion(assetId, input, snapshot));
     },

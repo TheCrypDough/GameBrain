@@ -1,21 +1,24 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from '../src/blender-model-runner.mjs';
+import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const runFile = promisify(execFile);
+const runShell = promisify(exec);
 const blenderExecutable = process.env.GAMEBRAIN_TEST_BLENDER;
 const godotExecutable = process.env.GAMEBRAIN_TEST_GODOT_MODEL;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -133,9 +136,14 @@ test('exports only the reviewed Blender collection, verifies the GLB and pins th
   const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory });
   const blenderModel = createBlenderModelRunner({ jobs: store.blenderModelJobs, executable: blenderExecutable, scratchRoot, libraryFiles,
     loadSource: store.content.blenderSource });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, blenderModel });
   const key = 'blender-model-studio-fixture-key';
-  const server = createStudioServer({ store, accessKey: key, libraryFiles, runner });
+  const withVite = process.env.GAMEBRAIN_TEST_VITE === '1';
+  const studioState = join(root, 'browser-state');
+  const webBuilds = withVite ? createWebBuilds({ storageDirectory: join(studioState, 'builds') }) : undefined;
+  const browserBuild = withVite ? createBrowserBuildRunner({ jobs: store.browserBuildJobs, studioState, webBuilds, libraryFiles,
+    loadAsset: store.library.browserAsset, scratchRoot: join(studioState, 'scratch') }) : undefined;
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, blenderModel, browserBuild });
+  const server = createStudioServer({ store, accessKey: key, libraryFiles, webBuilds, runner });
   let clock = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   t.after(async () => {
@@ -266,6 +274,113 @@ test('exports only the reviewed Blender collection, verifies the GLB and pins th
       { timeout: 45_000, windowsHide: true });
     assert.match(imported.stdout, /Imported one textured, skinned and animated Beacon mesh: true/u);
     t.diagnostic(imported.stdout.trim());
+  }
+  if (withVite) {
+    const browserSource = join(root, 'browser-source');
+    await cp(new URL('../fixtures/three/weather-signal/', import.meta.url), browserSource, {
+      recursive: true, filter: name => !/(?:^|[/\\])(?:node_modules|dist)$/u.test(name)
+    });
+    await runShell('npm ci --ignore-scripts --no-audit --no-fund', { cwd: browserSource, timeout: 120_000 });
+    const modelsBefore = await readFile(join(browserSource, 'station.mjs'), 'utf8');
+    store.missions.saveScope(project, { workspace: browserSource, mode: 'mission', agentIds: [browserBuildSpecialist.id], actions: ['build'] });
+    const assets = `${base}/missions/browser-assets`;
+    assert.equal((await send(assets, { fields: { 'asset-0': versionId, 'path-0': '../beacon.glb' }, cookie })).status, 400);
+    assert.equal((await send(assets, { fields: { 'asset-0': versionId, 'path-0': 'beacon.glb', 'asset-1': versionId, 'path-1': 'Beacon.glb' }, cookie })).status, 400);
+
+    let buildMission;
+    if (browserPath) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: browserPath, chromiumSandbox: true });
+      try {
+        const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        await phone.goto(origin + `${base}/missions`);
+        await phone.getByLabel('Studio access key').fill(key);
+        await phone.getByRole('button', { name: 'Open Studio' }).click();
+        await phone.goto(origin + `${base}/missions`);
+        await phone.getByRole('link', { name: 'Build with Library assets' }).click();
+        await phone.getByLabel('Pinned asset version').selectOption(versionId);
+        await phone.getByLabel('Path inside gamebrain-assets').fill('beacon.glb');
+        await phone.getByRole('button', { name: 'Add another asset' }).click();
+        await phone.getByLabel('Pinned asset version').nth(1).selectOption(versionId);
+        await phone.getByLabel('Path inside gamebrain-assets').nth(1).fill('comparison/beacon.glb');
+        await phone.getByRole('button', { name: 'Draft browser build', exact: true }).click();
+        await phone.getByText('Library assets in this build', { exact: true }).waitFor();
+        assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        buildMission = phone.url().slice(origin.length);
+      } finally { await browser.close(); }
+    } else {
+      const next = await send(assets, { fields: { 'asset-0': versionId, 'path-0': 'beacon.glb',
+        'asset-1': versionId, 'path-1': 'comparison/beacon.glb' }, cookie });
+      assert.equal(next.status, 303, await next.text());
+      buildMission = next.headers.get('location');
+    }
+
+    const buildId = buildMission.split('/').at(-1);
+    assert.equal((await send(`${buildMission}/authorize`, { cookie,
+      fields: { mode: 'mission', reviewed: store.missions.details(project, buildId).reviewKey } })).status, 303);
+    const buildTask = await waitForTask(buildId);
+    assert.equal(buildTask.run_state, 'completed', buildTask.answer);
+    const receipt = store.browserBuildJobs.get(project, buildTask.delivery_id).build;
+    const link = 'gamebrain-assets/beacon.glb';
+    assert.equal(receipt.files.find(file => file.path === link).sha256, sha256(bytes));
+    assert.deepEqual(receipt.provenance.libraryAssets.map(asset => [asset.version_id, asset.path]),
+      [[versionId, link], [versionId, 'gamebrain-assets/comparison/beacon.glb']]);
+    assert.equal(await access(join(browserSource, 'public')).then(() => true, () => false), false);
+    assert.equal(await readFile(join(browserSource, 'station.mjs'), 'utf8'), modelsBefore);
+
+    const created = await send(`${base}/revisions`, { cookie, fields: { label: 'Beacon in play', destination: 'browser',
+      notes: 'Play the station with the verified model.', browserBuildId: buildTask.delivery_id } });
+    assert.equal(created.status, 303, await created.text());
+    const [revision] = store.projectDetails(project).revisions;
+    assert.equal(revision.browserBuild.libraryAssets[0].sha256, sha256(bytes));
+    const revisionPath = `${base}/revisions/${revision.id}`;
+    const preview = await send(`${revisionPath}/play`, { cookie });
+    const privateAssets = (await preview.text()).match(/src="(\/screen-assets\/[^"/]+\/)"/u)?.[1];
+    assert.ok(privateAssets);
+    assert.equal(sha256(Buffer.from(await (await send(privateAssets + link)).arrayBuffer())), sha256(bytes));
+    assert.equal((await send(`${revisionPath}/publish`, { fields: {}, cookie })).status, 409);
+    assert.equal((await send(`${revisionPath}/review`, { cookie,
+      fields: { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the model and controls.' } })).status, 303);
+    assert.equal((await send(`${revisionPath}/publish`, { fields: {}, cookie })).status, 303);
+    const releaseId = store.projectDetails(project).listing.release_id;
+    assert.equal(sha256(Buffer.from(await (await send(`/play-assets/${releaseId}/${link}`)).arrayBuffer())), sha256(bytes));
+    assert.doesNotMatch(await (await send(`/releases/${releaseId}/export`)).text(), /Fixture artist|Original game fixture/u);
+    if (browserPath) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: browserPath, chromiumSandbox: true });
+      try {
+        const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const errors = [];
+        phone.on('pageerror', error => errors.push(error.message));
+        await phone.goto(`${origin}/releases/${releaseId}/play`);
+        const game = phone.frameLocator('iframe');
+        await game.locator('#scene[data-beacon="loaded"]').waitFor();
+        await game.getByRole('button', { name: 'Send a pulse' }).tap();
+        await game.getByText('Pulse lost.', { exact: false }).waitFor();
+        await game.getByLabel('Channel').selectOption('7');
+        for (let pulse = 0; pulse < 3; pulse += 1) await game.getByRole('button', { name: 'Send a pulse' }).tap();
+        await game.getByText('Signal restored.', { exact: true }).waitFor();
+        assert.deepEqual(errors, []);
+        assert.equal(await game.locator('#scene').evaluate(async () => {
+          try { await fetch(`${location.origin}/studio`); return true; }
+          catch { return false; }
+        }), false);
+        t.diagnostic('Verified the pinned Blender GLB and gameplay controls in the published Weather Signal browser build.');
+      } finally { await browser.close(); }
+    }
+    const staleAsset = await send(assets, { fields: { 'asset-0': versionId, 'path-0': 'beacon.glb' }, cookie });
+    assert.equal(staleAsset.status, 303);
+    const staleBuild = staleAsset.headers.get('location');
+    const staleBuildId = staleBuild.split('/').at(-1);
+    assert.equal((await send(`${staleBuild}/authorize`, { cookie,
+      fields: { mode: 'mission', reviewed: store.missions.details(project, staleBuildId).reviewKey } })).status, 303);
+    store.library.unpin(project, versionId);
+    const staleAssetTask = await waitForTask(staleBuildId);
+    assert.equal(staleAssetTask.run_state, 'failed');
+    assert.match(staleAssetTask.answer, /Pin a supported browser asset version/u);
+    assert.equal(sha256(Buffer.from(await (await send(`/play-assets/${releaseId}/${link}`)).arrayBuffer())), sha256(bytes));
+    store.library.pin(project, assetId, versionId);
+    store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [blenderModelSpecialist.id], actions: ['build'] });
   }
   const changed = Buffer.from(bytes);
   changed[changed.length - 1] ^= 1;

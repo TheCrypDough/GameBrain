@@ -32,7 +32,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -40,6 +40,7 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const releaseActivityScript = await readFile(new URL('./release-activity.js', import.meta.url), 'utf8');
+const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
@@ -66,7 +67,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|browser-assets|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -235,6 +236,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/release-activity.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(releaseActivityScript);
+      }
+      if (method === 'GET' && path === '/browser-asset-form.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(browserAssetScript);
       }
       if (method === 'GET' && (path === '/' || path === '/creators')) {
         const sort = url.searchParams.get('sort');
@@ -887,6 +892,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const draft = missions.draftAndroidBuild(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
             return redirect(response, `${index}/${draft}`);
           }
+          if (resource === 'browser-assets') {
+            back = `${index}/browser-assets`;
+            if (method === 'GET') {
+              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'`);
+              return page(response, browserAssetsPage(project, store.library.browserAssets(projectId), missions.scope(projectId)));
+            }
+            if (!libraryFiles || !runner.validateTask) throw new StudioError('Configure the Library and local Vite worker on this host.', 409);
+            runner.validateTask({ agentId: browserBuildSpecialist.id, action: 'build' });
+            const id = missions.draftBrowserAssetBuild(projectId, await formData(request));
+            return redirect(response, `${index}/${id}`);
+          }
           if (method === 'POST' && resource === 'lead-review') {
             const { briefId, group } = await formData(request);
             if (group !== undefined && group !== 'roundtable') throw new StudioError('Choose a studio review group.');
@@ -1108,7 +1124,8 @@ async function start() {
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const browserBuild = process.env.GAMEBRAIN_LOCAL_VITE === '1' ? createBrowserBuildRunner({ jobs: store.browserBuildJobs,
-    scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds }) : undefined;
+    scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds, libraryFiles,
+    loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild, webBuilds, workbenchFiles }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, sourceReview, browserBuild, browserQa });
