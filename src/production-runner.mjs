@@ -17,6 +17,7 @@ import { tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
+import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 
 export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield,
   sourceReview, browserBuild, browserQa, portableEngine }) {
@@ -36,6 +37,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [browserQaSpecialist.id, { specialist: browserQaSpecialist, runner: browserQa }],
     [portableSpecialist.id, { specialist: portableSpecialist, runner: portableEngine?.hasPortableTools ? portableEngine : undefined }],
     [unityBuildSpecialist.id, { specialist: unityBuildSpecialist, runner: portableEngine?.canBuildUnity ? portableEngine : undefined }],
+    [unrealBuildSpecialist.id, { specialist: unrealBuildSpecialist, runner: portableEngine?.canBuildUnreal ? portableEngine : undefined }],
     ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
@@ -70,11 +72,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length && input?.browserQa?.inspect !== true) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
-    if (agentId === portableSpecialist.id && action && (!input?.portable?.commands?.[action] || input.portable.unityDesktop)) {
+    if (agentId === portableSpecialist.id && action && (!input?.portable?.commands?.[action] || input.portable.unityDesktop ||
+      input.portable.unrealDesktop)) {
       throw new StudioError('Start the portable engine task from a configured project pipeline.');
     }
     if (agentId === unityBuildSpecialist.id && action && !input?.portable?.unityDesktop) {
       throw new StudioError('Draft the Unity desktop build from Missions.');
+    }
+    if (agentId === unrealBuildSpecialist.id && action && !input?.portable?.unrealDesktop) {
+      throw new StudioError('Draft the Unreal desktop build from Missions.');
     }
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
@@ -103,6 +109,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine?.hasPortableTools ? [portableSpecialist] : []),
         ...(unityReady ? [editorSpecialists.unity] : []), ...(portableEngine?.canBuildUnity ? [unityBuildSpecialist] : []),
+        ...(portableEngine?.canBuildUnreal ? [unrealBuildSpecialist] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
@@ -113,6 +120,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     browserQaConfigured: Boolean(browserQa),
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
+    canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
     draftPortableEngine(workspace, actions) {
       if (!portableEngine?.hasPortableTools) throw new StudioError('Register the project’s native tools on this Studio host.', 409);
       return portableEngine.draft(workspace, actions);
@@ -120,6 +128,10 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     draftUnity(workspace) {
       if (!portableEngine?.canBuildUnity) throw new StudioError('Configure Unity on a Linux or Windows Studio host.', 409);
       return portableEngine.draftUnity(workspace);
+    },
+    draftUnreal(workspace) {
+      if (!portableEngine?.canBuildUnreal) throw new StudioError('Configure Unreal on a Linux or Windows Studio host.', 409);
+      return portableEngine.draftUnreal(workspace);
     },
     draftSourceReview(workspace, input) {
       if (!sourceReview) throw new StudioError('Local source review is unavailable on this host.', 409);
