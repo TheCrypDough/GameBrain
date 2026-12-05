@@ -25,6 +25,7 @@ import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -421,7 +422,8 @@ function assetVersion(asset, version, projects, pins) {
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
-      ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', 'blender-model': 'Source Blender model mission' })[version.source_kind]
+      ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
+        'blender-model': 'Source Blender model mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     <dl class="asset-metadata">
@@ -921,6 +923,7 @@ export function contentPage(project, cuts) {
       <div class="row"><a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
+        <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -1116,6 +1119,31 @@ function audioCueEvidence(cue) {
       Fades ${clipSeconds(cue.fade_in_ms)} s in / ${clipSeconds(cue.fade_out_ms)} s out</p>`;
 }
 
+export function musicPage(project, ready, cues, scope) {
+  const base = projectPath(project.id);
+  const path = base + '/content/music';
+  const enabled = scope?.agents.includes(musicSpecialist.id) && scope.actions.includes('render');
+  return layout('Generate music', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Generate music</h1><p>Audition Google Lyria music before pinning it to the project Library.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>New music request</h2>
+      ${!ready ? '<p>Configure the Gemini API key, FFmpeg and FFprobe on the Studio host.</p>'
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Music and Score Specialist</a>.</p>`
+        : `<form method="post" action="${path}">
+          <label>Music title<input name="title" maxlength="100" required></label>
+          ${area('prompt', 'Music prompt', musicPromptLimit)}
+          <p class="muted">Describe the mood, instruments and approximate length. Google Lyria 3.5 generates one MP3 per approved request.</p>
+          <button class="action">Review music mission</button>
+        </form>`}</section>
+    <section><h2>Generated music</h2>
+      ${cues.length ? `<ul class="mission-steps">${cues.map(cue => `<li class="panel">
+        <h3>${e(cue.title)}</h3><p class="muted">Google · ${e(cue.model)} · ${cue.durationSeconds.toFixed(2)} s</p>
+        <audio class="library-audio" controls preload="none" src="${path}/${e(cue.id)}/preview" aria-label="${e(cue.title)}"></audio>
+        <div class="row"><a class="quiet" href="${base}/missions/${e(cue.mission_id)}">Open music mission</a>
+        <form method="post" action="${path}/${e(cue.id)}/library"><button class="quiet">Pin music to Library</button></form></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No generated music yet.</p>'}
+    </section></div>`, 'studio');
+}
+
 export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
@@ -1149,6 +1177,7 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
         : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
     </section>
     <section class="panel feedback" id="audio-cues"><h2>Music and sound effects</h2>
+      <p><a href="${base}/content/music">Generate music</a></p>
       ${audioCues.length ? `<ol class="mission-steps">${audioCues.map(cue => `<li>
         ${audioCueEvidence(cue)}<details><summary>Edit cue</summary>
           ${audioCueForm(cuePath, { [cue.version_id]: `${cue.title} · ${cue.label}`, ...audioOptions }, cue)}
@@ -1477,10 +1506,12 @@ export function specialistConversationPage(project, role, history, scope) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
+  const musicRole = ['score-composer', 'music-specialist', 'audio-performance-lead'].includes(role.id);
   return layout(role.name, `
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
       <p>${e(role.team)} · ${e(project.title)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
-      ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}</div></div>
+      ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
+      ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}</div></div>
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
@@ -1630,6 +1661,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
         <form method="post" action="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/library"><button class="quiet">Pin take to Library</button></form>
       </div>` : ''}
       <a href="${projectPath(mission.project_id)}/content/voice">Open voice takes</a></div>` : ''}
+    ${edit?.musicCue ? `<div class="review"><h4>Music generation</h4>
+      <p>Google · <code>${e(edit.musicCue.model)}</code></p><p class="prose">${e(edit.musicCue.prompt)}</p>
+      <a href="${project}/content/music">${task.run_state === 'completed' ? 'Listen and pin to Library' : 'Open music requests'}</a></div>` : ''}
     ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
@@ -1656,7 +1690,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -1680,7 +1714,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -1698,6 +1732,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     </section>
     <section class="panel"><h2>Mission authority</h2>
       ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
+      ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
       ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">
@@ -1705,6 +1740,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.voiceCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="elevenlabs" required>
               Send the reviewed script to ElevenLabs and use credits for this take.</label></fieldset>` : ''}
+          ${mission.musicCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="lyria" required>
+              Send this prompt to Google and authorize one billable Lyria request.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

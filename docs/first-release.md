@@ -40,6 +40,12 @@ Content Studio mixes timed music and sound effect excerpts from pinned Library v
 
 The native FFmpeg check decoded moments from the finished film to verify the selected source trim, cue placement, overlap, level and fades. Changing the music level and removing a sound effect after drafting left the approved render intact. A cue that exceeded the actual source audio failed to render. Chrome at 390 CSS pixels edited a cue and played the published cut with captions. The source recordings in this proof are generated test tones. Live music generation and native Omarchy desktop acceptance remain open. [Content Studio checks](../test/content.test.mjs) · [FFmpeg audio mixing](https://ffmpeg.org/ffmpeg-filters.html#amix)
 
+### Google Lyria music
+
+Studio drafts a single request to Google Lyria 3.5. The mission presents the exact prompt and requires approval to send it and use paid API access in both execution modes. Studio verifies the returned stereo MP3 with FFmpeg, then offers a private audition and a Library pin with a link to the source mission. A cut can use an excerpt of the exact pinned version. Studio keeps the Gemini API key in a host-only file and does not automatically retry generation.
+
+The connector test simulated the Google Interactions response with a real stereo MP3. Native FFmpeg verified the file and rendered the selected excerpt into a cut. A 390-pixel Chrome session auditioned the private track and pinned it to Library. The test checked explicit approval under Scoped YOLO, one request per approved mission, cross-project and anonymous access, duplicate pinning, and a failed provider response. A live Google request requires a configured, authorized paid Gemini project. [Google Lyria REST examples](https://aistudio.google.com/docs/music-generation) · [Connector test](../test/lyria.test.mjs)
+
 ### Blender shot rendering
 
 On 2026-12-05, Windows Blender 4.4.3 used the exact pinned `.blend` snapshot to render frames 2–5 from the named Story Camera in a test scene. Native FFmpeg created a checked 1280 × 720 MP4. Studio pinned those same bytes in Library, added the clip to a cut, and attached the preview to a private revision. The source file remained unchanged, and a fixture with an external unpacked image was rejected. The Windows proof used a Cycles CPU preview. Native Blender execution on Omarchy and broader production rendering profiles remain open. [Blender command-line arguments](https://docs.blender.org/manual/en/4.2/advanced/command_line/arguments.html)

@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { StudioError, required } from './studio-fields.mjs';
-import { readChunks, regularFile } from './studio-files.mjs';
+import { readProviderKey } from './studio-files.mjs';
 
 export const voiceSpecialist = { id: 'gamebrain-voice', name: 'Voice and Narration Specialist', actions: ['render'] };
 export const voiceScriptLimit = 3000;
@@ -25,25 +25,6 @@ function providerVoices(source) {
     return list.map(({ id, name }) => ({ id, name: name.trim(), provider: 'elevenlabs', model: elevenModel }));
   } catch {
     throw new Error('Set GAMEBRAIN_ELEVENLABS_VOICES to a JSON list of allowed voice IDs and names.');
-  }
-}
-
-async function providerKey(path) {
-  let handle;
-  try {
-    const file = await regularFile(path);
-    handle = file.handle;
-    if (file.info.size < 10 || file.info.size > 256 || (process.getuid && process.getuid() !== file.info.uid) ||
-      (process.platform !== 'win32' && (file.info.mode & 0o077))) throw new Error();
-    const bytes = [];
-    for await (const chunk of readChunks(handle, 0, file.info.size - 1)) bytes.push(chunk);
-    const key = Buffer.concat(bytes).toString('utf8').trim();
-    if (!/^[a-zA-Z0-9_-]{10,255}$/u.test(key)) throw new Error();
-    return key;
-  } catch {
-    throw new Error('Use a readable, owner-only ElevenLabs key file.');
-  } finally {
-    await handle?.close();
   }
 }
 
@@ -89,7 +70,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
     if (!tools) return [];
     const [local, cloud] = await Promise.all([
       espeak && /\blibmp3lame\b/u.test(tools[1].stdout) ? run(espeak, ['--version'], 5000).then(() => localVoices).catch(() => []) : [],
-      keyFile ? providerKey(keyFile).then(() => cloudVoices).catch(() => []) : []
+      keyFile ? readProviderKey(keyFile, 'ElevenLabs').then(() => cloudVoices).catch(() => []) : []
     ]);
     return [...local, ...cloud];
   }
@@ -121,7 +102,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
         await run(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'wav', '-i', wave,
           '-map_metadata', '-1', '-c:a', 'libmp3lame', '-ar', '44100', '-b:a', '128k', output], 30_000);
       } else {
-        const key = await providerKey(keyFile);
+        const key = await readProviderKey(keyFile, 'ElevenLabs');
         await writeFile(output, await providerSpeech({ request, key, take }), { mode: 0o600 });
       }
       const { durationSeconds, streams } = await inspectMedia(output, { executable: probe, formatWhitelist: 'mp3' })
@@ -130,7 +111,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
         !durationSeconds || durationSeconds > 300) throw new Error('The rendered take failed its MP3 or duration check.');
       await run(ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-protocol_whitelist', 'file', '-f', 'mp3', '-i', output,
         '-map', '0:a:0', '-f', 'null', '-'], 30_000).catch(() => { throw new Error('The finished MP3 failed the audio decode check.'); });
-      const audio = await reviewMedia.retainSpeech(output, voiceByteLimit);
+      const audio = await reviewMedia.retainAudio(output, voiceByteLimit);
       const { title, provider, name, model, id } = take;
       return { status: 'completed', answer: `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`,
         data: { audio, title, durationSeconds, voice: { provider, name, model, id },

@@ -35,6 +35,25 @@ export async function* readChunks(handle, start, end) {
   }
 }
 
+export async function readProviderKey(path, provider) {
+  let handle;
+  try {
+    const file = await regularFile(path);
+    handle = file.handle;
+    if (file.info.size < 10 || file.info.size > 256 || (process.getuid && process.getuid() !== file.info.uid) ||
+      (process.platform !== 'win32' && (file.info.mode & 0o077))) throw new Error();
+    const bytes = [];
+    for await (const chunk of readChunks(handle, 0, file.info.size - 1)) bytes.push(chunk);
+    const key = Buffer.concat(bytes).toString('utf8').trim();
+    if (!/^[a-zA-Z0-9_-]{10,255}$/u.test(key)) throw new Error();
+    return key;
+  } catch {
+    throw new Error(`Use a readable, owner-only ${provider} key file.`);
+  } finally {
+    await handle?.close();
+  }
+}
+
 export async function replaceProjectFile(path, bytes, mode, confirm, verify) {
   const temporary = join(dirname(path), `.gamebrain-${randomUUID()}${verify ? extname(path) : '.tmp'}`);
   const handle = await open(temporary, 'wx', mode);

@@ -41,6 +41,8 @@ import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
+import { createLyriaRunner } from './lyria-runner.mjs';
+import { musicPage } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -66,6 +68,7 @@ const portablePackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
+const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
@@ -205,7 +208,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
-  async function pinRender(projectId, renderId, media, provenance) {
+  async function pinRender(projectId, renderId, media, provenance, audioFilename) {
     const existing = store.library.savedRender(renderId, media);
     if (existing) {
       await libraryFiles.verify(store.library.version(existing.assetId, existing.versionId));
@@ -213,7 +216,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       return existing;
     }
     return reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media,
-      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot)));
+      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot), audioFilename));
   }
 
   const server = createServer(async (request, response) => {
@@ -241,6 +244,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
+      const musicTarget = path.match(musicRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
       const studioPlay = path.match(studioPlayRoute);
@@ -248,7 +252,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || portablePackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
+        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
         throw new StudioError('Method not allowed.', 405);
@@ -737,6 +741,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await pinRender(projectId, take.id, take.audio, { title: take.title, label: 'Voice take',
               credit: take.voice.name, tool: voiceProviders[take.voice.provider] });
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+          }
+        }
+        if (musicTarget) {
+          const [, projectId, renderId, action] = musicTarget;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/music';
+          if (method === 'GET' && !renderId) {
+            const project = store.project(projectId);
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            return page(response, musicPage(project, await runner.musicReady?.() ?? false,
+              store.content.musicCues(projectId), store.missions.scope(projectId)));
+          }
+          if (method === 'POST' && !renderId) {
+            if (!runner.draftMusic || !reviewMedia) throw new StudioError('Music generation is unavailable on this host.', 409);
+            store.project(projectId);
+            const draft = store.missions.draftMusicCue(projectId, await runner.draftMusic(await formData(request)));
+            return redirect(response, base + '/missions/' + draft);
+          }
+          if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
+            return await reviewMedia.serve(request, response, store.content.musicCue(projectId, renderId).audio);
+          }
+          if (reviewMedia && libraryFiles && action === 'library' && method === 'POST') {
+            const cue = store.content.musicCue(projectId, renderId);
+            const saved = await pinRender(projectId, cue.id, cue.audio, { title: cue.title, label: 'Generated music',
+              tool: 'Google ' + cue.model }, 'lyria-music.mp3');
+            return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
           }
         }
         if (blenderModelsTarget) {
@@ -1329,6 +1359,8 @@ async function start() {
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
+  const music = process.env.GAMEBRAIN_LYRIA_KEY_FILE ? createLyriaRunner({ jobs: store.musicJobs, scratchRoot: join(directory, 'render-work'),
+    reviewMedia, keyFile: process.env.GAMEBRAIN_LYRIA_KEY_FILE }) : undefined;
   const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
     scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
     address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
@@ -1340,7 +1372,7 @@ async function start() {
   const portableEngine = process.env.GAMEBRAIN_PORTABLE_TOOLS ? createPortableEngineRunner({ jobs: store.portableEngines,
     outputRoot: join(directory, 'portable-packages'), tools: readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS) }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel,
-    voice, sourceReview, browserBuild, browserQa, portableEngine });
+    voice, music, sourceReview, browserBuild, browserQa, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
