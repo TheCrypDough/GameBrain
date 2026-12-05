@@ -28,3 +28,7 @@ GameBrain has one public discovery site for games, films and other content. A re
 ## Release acceptance
 
 Demonstrate an approved or scoped automatic mission, at least two specialist handoffs, review of the exact revision, a meaningful improvement after feedback, an explicit release decision and a marketing asset tied to that release. The public flow must show the game or content, the creator, the correct destination, and a version-aware way to respond. Capability claims require evidence from real tools or destinations.
+
+### Local Studio and discovery check
+
+On 2026-12-05, the browser displayed the original playable *Weather Signal* and the three-second *No Light on Channel Five* film in the same catalog. A test visitor's note on the opening tuning step was saved against game revision 0.1. The separately built 0.2 added a channel-lock announcement and wrong-channel guidance. Browser QA checked both messages and restored the signal with three pulses. Recording acceptance and clicking Publish promoted 0.2, while the 0.1 release link still opened the original build and its feedback stayed on 0.1. HTTP tests verify anonymous feedback, private review and notes, export, release withdrawal and revocation after republishing, and persistence across database reopen. This was a local operator workflow. Live specialist handoffs, a promotional asset pipeline and authorization through public creator accounts remain pending.

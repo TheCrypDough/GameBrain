@@ -77,6 +77,7 @@ test('normal HTTP routes keep studio actions gated and export only the published
   });
 
   assert.equal((await get('/studio')).headers.get('location'), '/studio/sign-in');
+  assert.equal((await get('/studio/sign-in')).headers.get('referrer-policy'), 'same-origin');
   assert.equal((await post('/studio/projects', project)).status, 401);
   assert.equal((await post('/studio/sign-in', { key: 'wrong' })).status, 401);
   const signIn = await post('/studio/sign-in', { key: loginKey });
