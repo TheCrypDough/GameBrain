@@ -28,11 +28,12 @@ import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
+import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -71,6 +72,7 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
+const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -763,6 +765,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           return redirect(response, `${back}#media-${id}`);
         }
+        const steamTarget = path.match(steamKitRoute);
+        if (steamTarget && (method === 'GET' || method === 'POST')) {
+          const [, projectId] = steamTarget;
+          back = path;
+          const project = store.project(projectId);
+          if (method === 'GET') return page(response, steamKitPage(project, store.steamRevisions(projectId)));
+          const { appId, depots } = steamKitInput(await formData(request));
+          const revisions = store.steamRevisions(projectId);
+          const prepared = [];
+          for (const selection of depots) {
+            const revision = revisions.find(item => item.id === selection.revisionId);
+            if (!revision) throw new StudioError('Select an accepted desktop revision available for this project.', 409);
+            const job = revision.evidence.jobId ? store.godotJobs.build(projectId, revision.evidence.jobId) : null;
+            prepared.push(await prepareSteamDepot(selection, revision, job));
+          }
+          const stillAvailable = store.steamRevisions(projectId);
+          if (prepared.some(depot => !stillAvailable.some(revision => revision.id === depot.revision.id))) {
+            throw new StudioError('A selected revision is no longer available for export.', 409);
+          }
+          return await downloadSteamKit(response, appId, prepared);
+        }
         const marketingTarget = path.match(marketingRoute);
         if (marketingTarget) {
           const [, projectId, resource, assetId, operation, releaseId] = marketingTarget;
@@ -1025,7 +1048,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
               const evidence = buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
-              if (evidence?.platform === 'android' && nativeBuild) evidence.jobId = nativeBuild.id;
+              if (evidence && nativeBuild) evidence.jobId = nativeBuild.id;
               const editorTest = fields.editorTestId ? store.editorTests.get(projectId, fields.editorTestId) : null;
               if (editorTest) {
                 await verifyEditorReport(editorTest.output_directory, editorTest.evidence);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -10,10 +10,11 @@ import { inflateRawSync } from 'node:zlib';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { downloadPressKit } from '../src/press-kit.mjs';
+import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
-function zipEntries(archive) {
+function zipEntries(archive, { includeModes = false } = {}) {
   const end = archive.lastIndexOf(Buffer.from('504b0506', 'hex'));
   assert.ok(end >= 0, 'The ZIP needs a complete central directory.');
   const count = archive.readUInt16LE(end + 10);
@@ -28,11 +29,145 @@ function zipEntries(archive) {
     assert.equal(archive.readUInt32LE(local), 0x04034b50);
     const offset = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
     const contents = archive.subarray(offset, offset + size);
-    entries.set(archive.toString('utf8', start + 46, start + 46 + nameLength), method === 8 ? inflateRawSync(contents) : contents);
+    const bytes = method === 8 ? inflateRawSync(contents) : contents;
+    const name = archive.toString('utf8', start + 46, start + 46 + nameLength);
+    entries.set(name, includeModes ? { bytes, mode: archive.readUInt32LE(start + 38) >>> 16 } : bytes);
     start += 46 + nameLength + archive.readUInt16LE(start + 30) + archive.readUInt16LE(start + 32);
   }
   return entries;
 }
+
+async function desktopFixture(directory, platform) {
+  await mkdir(join(directory, 'data'), { recursive: true });
+  const executable = platform === 'linux' ? 'game' : 'game.exe';
+  const launcher = Buffer.alloc(128);
+  if (platform === 'linux') {
+    launcher.writeUInt32BE(0x7f454c46);
+    launcher[4] = 2;
+    launcher[5] = 1;
+    launcher.writeUInt16LE(0x3e, 18);
+  } else {
+    launcher.write('MZ');
+    launcher.writeUInt32LE(64, 0x3c);
+    launcher.write('PE\0\0', 64);
+    launcher.writeUInt16LE(0x8664, 68);
+  }
+  await writeFile(join(directory, executable), launcher, { mode: 0o755 });
+  await writeFile(join(directory, 'data', 'chapter one.pck'), platform);
+  await writeFile(join(directory, releaseManifestName), releaseManifestText({
+    engine: 'godot', version: 'fixture', platform, architecture: 'x64', executable, preset: 'Fixture',
+    smoke: { resource: 'res://smoke.gd', passed: true },
+    boot: { headless: true, frameLimit: 30, marker: 'Scene ready.', passed: true },
+    artifacts: await exportedFiles(directory)
+  }));
+}
+
+test('SteamPipe exports only the accepted exact desktop builds and builds separate portable depots', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'gamebrain-steam-test-'));
+  const store = openStudio(':memory:');
+  const key = 'steam-preview-fixture-key';
+  const server = createStudioServer({ store, accessKey: key });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(directory, { recursive: true });
+  });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let cookie;
+  const send = (path, fields, auth = true) => fetch(origin + path, {
+    redirect: 'manual', headers: { Origin: origin, ...(auth && cookie && { Cookie: cookie }) },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) })
+  });
+  const login = await send('/studio/sign-in', { key });
+  cookie = login.headers.get('set-cookie').split(';')[0];
+  const fields = { title: 'Quiet Beacon', media: 'game', creator: 'Fixture', description: 'Restore a signal.' };
+  const projectId = store.createProject(fields);
+  const otherProject = store.createProject({ ...fields, title: 'Other Beacon' });
+  const studioProject = `/studio/projects/${projectId}`;
+  const steam = `${studioProject}/marketing/steam`;
+  assert.equal((await send(steam, undefined, false)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(steam, { appId: '1000' }, false)).status, 401);
+  assert.match(await (await send(`${studioProject}/marketing`)).text(), /SteamPipe kit/u);
+  assert.match(await (await send(steam)).text(), /Accept a verified Windows or Linux revision/u);
+
+  const windowsFolder = join(directory, 'windows');
+  const linuxFolder = join(directory, 'linux');
+  await desktopFixture(windowsFolder, 'windows');
+  await desktopFixture(linuxFolder, 'linux');
+  async function addRevision(id, label, buildDirectory) {
+    const response = await send(`/studio/projects/${id}/revisions`, { label, destination: 'external', buildDirectory,
+      url: 'https://example.test/beacon', notes: 'Checked desktop export.' });
+    assert.equal(response.status, 303, await response.text());
+    return store.projectDetails(id).revisions[0].id;
+  }
+  const windowsRevision = await addRevision(projectId, 'Windows accepted candidate', windowsFolder);
+  const linuxRevision = await addRevision(projectId, 'Linux accepted candidate', linuxFolder);
+  const foreign = await addRevision(otherProject, 'Foreign desktop', windowsFolder);
+  const request = { appId: '1000', windowsRevision, windowsFolder, windowsDepot: '1001', linuxRevision, linuxFolder, linuxDepot: '1002' };
+  assert.equal((await send(steam, request)).status, 409);
+  const approval = { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the packaged build.' };
+  store.review(projectId, windowsRevision, approval);
+  store.review(projectId, linuxRevision, approval);
+  store.review(otherProject, foreign, approval);
+  const form = await (await send(steam)).text();
+  assert.match(form, /Windows accepted candidate/u);
+  assert.match(form, /Linux accepted candidate/u);
+  assert.doesNotMatch(form, /Foreign desktop/u);
+  for (const invalid of [{ appId: '4294967296' }, { windowsDepot: '0' }, { linuxDepot: '1001' }, { windowsFolder: '' }]) {
+    assert.equal((await send(steam, { ...request, ...invalid })).status, 400);
+  }
+  assert.equal((await send(steam, { ...request, windowsRevision: foreign })).status, 409);
+  assert.equal((await send(steam, { ...request, windowsRevision: linuxRevision })).status, 409);
+
+  const response = await send(steam, request);
+  assert.equal(response.status, 200, response.ok ? undefined : await response.text());
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="gamebrain-steampipe-1000.zip"');
+  const entries = zipEntries(Buffer.from(await response.arrayBuffer()), { includeModes: true });
+  const manifest = JSON.parse(entries.get('steam-kit.json').bytes);
+  assert.equal(manifest.preview, true);
+  assert.ok(entries.has('output/'));
+  const app = entries.get(manifest.appScript).bytes.toString();
+  assert.match(app, /"Preview" "1"/u);
+  assert.doesNotMatch(app, /SetLive|Local"/u);
+  assert.deepEqual(manifest.depots.map(({ id, executable }) => [id, executable]), [['1001', 'game.exe'], ['1002', 'game']]);
+  for (const depot of manifest.depots) {
+    assert.match(app, new RegExp(`"${depot.id}" "depot_build_${depot.id}\\.vdf"`, 'u'));
+    assert.ok(entries.get(depot.script).bytes.toString().includes(`"ContentRoot" "../${depot.content}"`));
+    assert.ok(!entries.has(`${depot.content}/${releaseManifestName}`));
+    for (const file of depot.files) {
+      const { bytes, mode } = entries.get(`${depot.content}/${file.path}`);
+      assert.equal(bytes.length, file.bytes);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256);
+      assert.equal(mode & 0o111, depot.platform === 'linux' && file.path === depot.executable ? 0o111 : 0);
+    }
+  }
+  assert.equal(store.catalog().length, 0);
+
+  const linuxFile = join(linuxFolder, 'data', 'chapter one.pck');
+  await writeFile(linuxFile, 'altered after review');
+  assert.equal((await send(steam, request)).status, 409);
+  const manifestPath = join(linuxFolder, releaseManifestName);
+  const updated = JSON.parse(await readFile(manifestPath, 'utf8'));
+  updated.artifacts = await exportedFiles(linuxFolder, { skipManifest: true });
+  await writeFile(manifestPath, releaseManifestText(updated));
+  assert.equal((await send(steam, request)).status, 409);
+
+  const singleRequest = { appId: '1000', windowsRevision, windowsFolder, windowsDepot: '1001' };
+  const singleResponse = await send(steam, singleRequest);
+  assert.equal(singleResponse.status, 200);
+  const singleKit = zipEntries(Buffer.from(await singleResponse.arrayBuffer()));
+  assert.deepEqual(JSON.parse(singleKit.get('steam-kit.json')).depots.map(depot => depot.platform), ['windows']);
+  const release = store.publish(projectId, windowsRevision);
+  const communityCookie = await store.community.register({ handle: 'kit-player', password: 'test fixture password' }, origin);
+  const viewer = store.community.viewer(origin, communityCookie);
+  store.moderation.fileReport(release, viewer.id, { category: 'rights', details: 'Check the content rights.' });
+  const [report] = store.moderation.dashboard().pending.rows;
+  store.moderation.decide(report.id, { action: 'hold', note: 'Rights review pending.' });
+  assert.equal((await send(steam, singleRequest)).status, 409);
+  assert.doesNotMatch(await (await send(steam)).text(), /Windows accepted candidate/u);
+});
 
 test('aborts the ZIP if an approved asset changes while streaming', async () => {
   const response = new Writable({ write(_chunk, _encoding, done) { done(); } });

@@ -62,6 +62,10 @@ async function linuxArchitecture(executable) {
   }
 }
 
+export function inspectDesktopLauncher(platform, executable) {
+  return targets.get(platform).architecture(executable);
+}
+
 async function checkPackagedBoot(binary, output, marker) {
   const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-godot-boot-'));
   try {
