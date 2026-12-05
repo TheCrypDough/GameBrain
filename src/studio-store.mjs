@@ -16,6 +16,7 @@ import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
+import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -158,7 +159,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 24) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 25) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -183,6 +184,7 @@ export function openStudio(filename) {
       if (version <= 21) db.exec(pressMediaSchema);
       if (version <= 22) db.exec(audienceSchema);
       if (version <= 23) db.exec(communitySchema);
+      if (version <= 24) db.exec(moderationSchema);
     });
   } catch (error) {
     db.close();
@@ -196,7 +198,8 @@ export function openStudio(filename) {
   }
 
   function release(id) {
-    const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL`).get(id);
+    const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL
+      AND ${activeHold('v.id')} IS NULL`).get(id);
     if (!entry) throw new StudioError('This release is unavailable.', 404);
     return entry;
   }
@@ -235,6 +238,7 @@ export function openStudio(filename) {
     missions,
     audience: createAudienceStore(db, write, project, release),
     community: createCommunityStore(db, write, release),
+    moderation: createModerationStore(db, write, release),
     workbench,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db) },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
@@ -298,8 +302,9 @@ export function openStudio(filename) {
     },
     projects() {
       return db.prepare(`
-        SELECT p.*, l.release_id FROM project p LEFT JOIN listing l ON l.project_id = p.id
-        ORDER BY created_at DESC, p.id
+        SELECT p.*, l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
+        FROM project p LEFT JOIN listing l ON l.project_id = p.id LEFT JOIN release r ON r.id = l.release_id
+        ORDER BY p.created_at DESC, p.id
       `).all();
     },
     postBrief(projectId, { id, brief }) {
@@ -347,6 +352,7 @@ export function openStudio(filename) {
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
+            ${activeHold('v.id')} IS NOT NULL AS held,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
@@ -356,7 +362,8 @@ export function openStudio(filename) {
           editorTest: editor_test === null ? null : JSON.parse(editor_test),
           ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) })
         })),
-        listing: db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(id),
+        listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
+          FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
         feedback: db.prepare(`
           SELECT f.note, f.created_at, v.label FROM feedback f
           JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id
@@ -430,6 +437,9 @@ export function openStudio(filename) {
     publish(projectId, revisionId) {
       return write(() => {
         const { url } = revision(projectId, revisionId);
+        if (db.prepare(`SELECT ${activeHold('?')} AS id`).get(revisionId).id) {
+          throw new StudioError('Restore this revision in Moderation before publishing.', 409);
+        }
         if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
           throw new StudioError('Record acceptance of this revision before publishing.', 409);
         }
@@ -457,7 +467,7 @@ export function openStudio(filename) {
     },
     catalog({ filter = '', search = '', creator = '', sort = 'newest' } = {}) {
       return db.prepare(`${readRelease}
-        WHERE r.id = l.release_id AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
+        WHERE r.id = l.release_id AND ${activeHold('v.id')} IS NULL AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
           AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
           WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
@@ -467,11 +477,11 @@ export function openStudio(filename) {
     },
     release,
     addFeedback(releaseId, note) {
-      const result = db.prepare(`
-        INSERT INTO feedback SELECT ?, r.id, ?, ? FROM release r
-        JOIN listing l ON l.project_id = r.project_id WHERE r.id = ? AND r.withdrawn_at IS NULL
-      `).run(randomUUID(), required(note, 'Feedback', 1600), now(), releaseId);
-      if (!result.changes) throw new StudioError('This release is unavailable.', 404);
+      write(() => {
+        release(releaseId);
+        db.prepare('INSERT INTO feedback VALUES (?, ?, ?, ?)')
+          .run(randomUUID(), releaseId, required(note, 'Feedback', 1600), now());
+      });
     }
   };
 }

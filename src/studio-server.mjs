@@ -30,7 +30,7 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderShotsPage, browserQaPage, catalogPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -39,9 +39,10 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const releaseActivityScript = await readFile(new URL('./release-activity.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|export|play|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityReturn = new RegExp(`^/releases/${uuid}(?:\\?campaign=${uuid})?$`);
+const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -262,9 +263,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const viewer = store.community.viewer(origin, request.headers.cookie);
           const vote = store.community.votes(entry.project_id, viewer?.id);
+          const reported = viewer && store.moderation.hasReport(entry.revision_id, viewer.id);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'`);
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
-            url.searchParams.get('feedback') === 'sent', campaign, { viewer, vote }));
+            url.searchParams.get('feedback') === 'sent', campaign, { viewer, vote, reported }));
         }
         if (method === 'GET' && operation === 'play') {
           const entry = store.release(id);
@@ -301,6 +303,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           store.community.vote(id, viewer.id, intent);
           const source = store.audience.campaign(id, campaign);
           return redirect(response, source ? `${back}?campaign=${source}` : back);
+        }
+        if (method === 'POST' && operation === 'report') {
+          const viewer = store.community.viewer(origin, request.headers.cookie);
+          if (!viewer) throw new StudioError('Sign in to Community to report a release.', 401);
+          const fields = await formData(request);
+          store.moderation.fileReport(id, viewer.id, fields);
+          const campaign = store.audience.campaign(id, fields.campaign);
+          return redirect(response, (campaign ? `${back}?campaign=${campaign}` : back) + '#report');
         }
         if (method === 'POST' && operation === 'feedback') {
           const { note, campaign } = await formData(request);
@@ -362,6 +372,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        const moderation = path.match(moderationRoute);
+        if (moderation) {
+          back = '/studio/moderation';
+          const [, item, id] = moderation;
+          if (method === 'GET' && !item) {
+            const filters = Object.fromEntries(['pending', 'holds', 'history'].map(key => [key, Number(url.searchParams.get(key) ?? 1)]));
+            return page(response, moderationPage(store.moderation.dashboard(filters)));
+          }
+          if (method === 'POST' && item) {
+            const fields = await formData(request);
+            if (item === 'reports') store.moderation.decide(id, fields);
+            else store.moderation.restore(id, fields);
+            return redirect(response, back);
+          }
+        }
         if (path === '/studio/library' && method === 'GET') {
           const search = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
           const type = url.searchParams.get('kind');

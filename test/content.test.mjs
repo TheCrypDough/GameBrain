@@ -210,6 +210,24 @@ test('renders the approved timeline and publishes a verified captioned cut after
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     } finally { await browser.close(); }
   }
+  const community = await send('/community/join', { authenticated: false,
+    fields: { handle: 'film-reviewer', password: 'Private fixture account.' } });
+  assert.equal(community.status, 303);
+  const report = await fetch(`${origin}${release}/report`, { method: 'POST', redirect: 'manual',
+    headers: { Origin: origin, Cookie: community.headers.get('set-cookie').split(';')[0] },
+    body: new URLSearchParams({ category: 'rights', details: 'Review the caption credits for this cut.' }) });
+  assert.equal(report.status, 303);
+  const [pending] = store.moderation.dashboard().pending.rows;
+  await post(`/studio/moderation/reports/${pending.id}`, { action: 'hold', note: 'Check the caption attribution.' });
+  for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
+    assert.equal((await send(path, { authenticated: false })).status, 404);
+    assert.equal((await send(path, { authenticated: false, method: 'HEAD' })).status, path === watch ? 405 : 404);
+  }
+  assert.equal(await (await send(`${privatePreview}/captions`)).text(), expectedVtt);
+  const [hold] = store.moderation.dashboard().holds.rows;
+  await post(`/studio/moderation/revisions/${saved.id}`, { heldBy: hold.id, note: 'Caption attribution verified.' });
+  assert.equal(await (await send(`${watch}/captions`, { authenticated: false })).text(), expectedVtt);
+  assert.equal((await send(`${watch}/media`, { authenticated: false, method: 'HEAD' })).headers.get('content-length'), String(bytes.length));
   await post(`${base}/withdraw`, { releaseId });
   for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
     assert.equal((await send(path, { authenticated: false })).status, 404);

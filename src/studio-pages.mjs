@@ -7,6 +7,7 @@ import { cutFormats } from './content-store.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
+import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
@@ -107,7 +108,7 @@ export function catalogPage(entries, { filter = '', search = '', creator = '', s
     </section>`, 'discovery');
 }
 
-export function publicRelease(entry, origin, submitted, campaign, { viewer, vote }) {
+export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo;
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
@@ -117,7 +118,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
-      ${entry.current ? '' : '<p class="muted">This is an earlier release. Find the current release on the creator profile.</p>'}
+      ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
       <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
@@ -134,6 +135,17 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
       <form action="${path}/feedback" method="post">${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
         ${area('note', 'What did you notice?', 1600)}<button class="action">Send feedback</button></form>
+    </section>
+    <section class="panel feedback" id="report">
+      ${reported ? '<p class="notice" role="status">You reported this revision for private review.</p>' : `<details>
+        <summary>Report this release</summary>
+        <p class="muted">Studio moderation receives this report privately for ${e(entry.revision)}.</p>
+        ${viewer ? `<form action="${path}/report" method="post">
+          ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
+          <label>Report reason<select name="category" required><option value="">Choose a reason</option>${options(reportCategories)}</select></label>
+          ${area('details', 'Report details', reportLimit)}<button class="quiet">Send private report</button></form>`
+          : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to report</a>`}
+      </details>`}
     </section><script src="/release-activity.js" defer></script>`, 'discovery');
 }
 
@@ -151,7 +163,7 @@ export function communityPage(viewer, returnTo) {
     : `<div class="detail-grid studio-grid">
       <section class="panel"><h2>Sign in</h2>${form('sign-in', 'Sign in to Community', 'current-password')}</section>
       <section class="panel"><h2>Create account</h2>
-        <p>Choose a handle and a password of at least 15 characters to vote on projects.</p>
+        <p>Choose a handle and a password of at least 15 characters to vote or send a private release report.</p>
         ${form('join', 'Create community account', 'new-password')}</section></div>`}`, 'community');
 }
 
@@ -179,14 +191,15 @@ function organization(groups) {
 export function studioHome(projects, groups) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
-      <div class="row"><a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/sessions">Signed-in devices</a>
+      <div class="row"><a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
+      <a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
     <div class="detail-grid studio-grid">
       <section><h2>Projects</h2>
       ${projects.length ? `<ul class="index">${projects.map(project => `
         <li class="project-row"><div><h3><a href="${projectPath(project.id)}">${e(project.title)}</a></h3>
-        <p class="muted">${e(mediaTypes[project.media])} · ${project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
+        <p class="muted">${e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
         '<p class="empty">Create a project to add a build, cut, or other revision.</p>'}
       </section>
       <section class="panel"><h2>New project</h2>
@@ -196,6 +209,49 @@ export function studioHome(projects, groups) {
         <button class="action">Create project</button></form>
       </section></div>
     ${organization(groups)}`, 'studio');
+}
+
+export function moderationPage({ pending, holds, history }) {
+  const base = '/studio/moderation';
+  const revision = item => `<a href="${projectPath(item.project_id)}#revision-${e(item.revision_id)}">${e(item.title)} · ${e(item.label)}</a>`;
+  const date = item => `<time datetime="${e(item.created_at)}">${e(formatPostTime.format(new Date(item.created_at)))}</time>`;
+  const report = item => `<p class="muted">${e(reportCategories[item.category])} · ${e(item.handle)}</p><p class="prose">${e(item.details)}</p>`;
+  const pagination = (key, panel, heading) => panel.number === 1 && !panel.hasNext ? '' : `
+    <nav class="row" aria-label="${heading} pages">
+      ${panel.number > 1 ? `<a class="quiet" href="${base}?${key}=${panel.number - 1}#${key}">Previous page</a>` : ''}
+      ${panel.hasNext ? `<a class="quiet" href="${base}?${key}=${panel.number + 1}#${key}">Next page</a>` : ''}
+    </nav>`;
+  return layout('Moderation', `<div class="hero"><a class="back" href="/studio">← Studio</a><h1>Moderation</h1>
+    <p>Holding a revision disables all its GameBrain release links. Its Studio preview remains available.</p></div>
+    <div class="detail-grid studio-grid">
+      <section class="panel" id="pending"><h2>Reports to review</h2>
+        ${pending.rows.length ? `<ul class="index">${pending.rows.map(item => `<li class="project-row" id="report-${e(item.id)}">
+          <div><h3>${revision(item)}</h3><p class="muted">Reported ${date(item)}</p>${report(item)}
+          ${item.held ? '<p class="notice">This revision is already on hold.</p>' : ''}</div>
+          <form method="post" action="${base}/reports/${e(item.id)}">
+            <label>Moderation action<select name="action" required><option value="">Choose an action</option>
+              <option value="dismiss">Dismiss report</option>${item.held ? '' : '<option value="hold">Hold revision</option>'}</select></label>
+            ${area('note', 'Review note', reportLimit)}<button class="action">Save decision</button>
+          </form></li>`).join('')}</ul>` : '<p class="muted">No reports on this page.</p>'}
+        ${pagination('pending', pending, 'Report')}
+      </section>
+      <section class="panel" id="holds"><h2>Active holds</h2>
+        ${holds.rows.length ? `<ul class="index">${holds.rows.map(item => `<li class="project-row" id="hold-${e(item.id)}">
+          <div><h3>${revision(item)}</h3><p class="muted">Held ${date(item)}</p><p class="prose">${e(item.note)}</p></div>
+          <form method="post" action="${base}/revisions/${e(item.revision_id)}">
+            <input type="hidden" name="heldBy" value="${e(item.id)}">
+            ${area('note', 'Restore note', reportLimit)}<button class="quiet">Restore revision</button>
+          </form></li>`).join('')}</ul>` : '<p class="muted">No holds on this page.</p>'}
+        ${pagination('holds', holds, 'Hold')}
+      </section>
+    </div>
+    <section class="panel feedback" id="history"><h2>Decision history</h2>
+      ${history.rows.length ? `<ul class="index">${history.rows.map(item => `<li class="project-row"><div><h3>${revision(item)}</h3>
+        <p class="muted">${e(moderationActions[item.action])} · Studio operator · ${date(item)}</p><p class="prose">${e(item.note)}</p>
+        ${item.details ? `<details><summary>Original report</summary>${report(item)}</details>` : ''}</div></li>`).join('')}</ul>`
+        : '<p class="muted">No decisions on this page.</p>'}
+      ${pagination('history', history, 'Decision history')}
+    </section>`, 'studio');
 }
 
 function libraryForm(path, hasTitle) {
@@ -319,6 +375,7 @@ function editorTestPanel(test, path) {
 }
 
 function revisionStatus(revision) {
+  if (revision.held) return 'Moderation hold';
   return revision.current ? 'Current public revision' :
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
@@ -349,7 +406,7 @@ function revisionCard(revision, path) {
     ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
-    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo) && revision.decision === 'accepted' && !revision.current ?
+    ${(revision.url || revision.hasWebBuild || revision.hasHostedVideo) && revision.decision === 'accepted' && !revision.current && !revision.held ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
 }
@@ -634,7 +691,8 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
       <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
-      ${listing ? `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>
+      ${listing ? `${listing.held ? '<a class="quiet" href="/studio/moderation">Current release on moderation hold</a>'
+        : `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>`}
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
@@ -935,7 +993,8 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
 
 export function audiencePage({ project, releases, links }, origin) {
   const base = `${projectPath(project.id)}/marketing`;
-  const available = releases.filter(release => !release.withdrawn_at);
+  const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
+  const available = releases.filter(release => !status(release));
   const counts = ({ visits, opens }) =>
     `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
   return layout('Audience activity', `
@@ -943,9 +1002,9 @@ export function audiencePage({ project, releases, links }, origin) {
       <p>Counts include one reported visit and one destination click per browser, per release, each UTC day.</p></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
-        <h3>${release.withdrawn_at ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
+        <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
         <p>${counts(release)} · ${formatBytes.format(release.notes)} feedback notes</p>
-        ${release.withdrawn_at ? '<p class="muted">Withdrawn</p>' : ''}</div></li>`).join('')}</ul>`
+        ${status(release) ? `<p class="muted">${e(status(release))}</p>` : ''}</div></li>`).join('')}</ul>`
         : '<p>Publish a revision to start measuring release activity.</p>'}</section>
     <section class="panel"><h2>Create campaign link</h2>
       ${available.length ? `<form method="post" action="${base}/audience">
@@ -956,7 +1015,7 @@ export function audiencePage({ project, releases, links }, origin) {
         const release = releases.find(item => item.id === link.release_id);
         return `<li class="project-row" id="campaign-${e(link.id)}"><div><h3>${e(link.label)}</h3>
           <p>${e(release.label)} · ${counts(link)}</p>
-          ${release.withdrawn_at ? '<p class="muted">Withdrawn</p>'
+          ${status(release) ? `<p class="muted">${e(status(release))}</p>`
             : `<label>Campaign URL<input readonly value="${e(origin + releasePath(link.release_id) + '?campaign=' + link.id)}"></label>`}
         </div></li>`;
       }).join('')}</ul>` : '<p>Create a link for a specific channel or outreach effort.</p>'}
