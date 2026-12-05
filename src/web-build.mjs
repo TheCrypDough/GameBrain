@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, open, opendir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { ZipFile } from 'yazl';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 import { byteRange, saveSnapshot } from './private-media.mjs';
@@ -10,6 +12,7 @@ import { receiveWebUpload, zipWebFiles } from './web-upload.mjs';
 const limit = 512 * 1024 * 1024;
 const maxEntries = 2048;
 const topPage = 'index.html';
+const archiveTimestamp = new Date(1980, 0, 1);
 const types = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm',
@@ -28,6 +31,32 @@ const validZipSegment = part => validSegment(part) && !/^(?:con|prn|aux|nul|com[
 const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 
 export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
+
+export async function downloadWebBuild(response, build, webBuilds) {
+  await webBuilds.verify(build);
+  const archive = new ZipFile();
+  const active = new Set();
+  archive.on('error', error => archive.outputStream.destroy(error));
+  for (const file of build.files) {
+    archive.addReadStreamLazy(file.path, { size: file.bytes, compress: false, mtime: archiveTimestamp, forceDosTimestamp: true }, callback => {
+      const stream = Readable.from(webBuilds.archiveChunks(build, file), { objectMode: false });
+      active.add(stream);
+      stream.once('error', error => archive.outputStream.destroy(error));
+      stream.once('close', () => active.delete(stream));
+      callback(null, stream);
+    });
+  }
+  const kind = build.playableFilm ? 'playable-film' : 'browser-build';
+  response.setHeader('Content-Type', 'application/zip');
+  response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${kind}-${build.id}.zip"`);
+  const output = pipeline(archive.outputStream, response);
+  try {
+    archive.end();
+    await output;
+  } finally {
+    for (const stream of active) stream.destroy();
+  }
+}
 
 function mime(path) {
   const extension = extname(path).toLowerCase();

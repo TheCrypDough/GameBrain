@@ -1,7 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { ZipFile } from 'yazl';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -175,29 +172,4 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
   const files = [{ path: 'index.html', content: Buffer.from(playerHtml(film)) }, { path: 'player.js', content: playerScript }, ...mediaEntries.values()];
   return webBuilds.assemble(files, build => save({ ...build, playableFilm: { title: film.title, scenes: film.scenes.length,
     sourceRenders: [...renders.keys()] } }));
-}
-
-export async function downloadPlayableFilm(response, build, webBuilds) {
-  await webBuilds.verify(build);
-  const archive = new ZipFile();
-  const active = new Set();
-  archive.on('error', error => archive.outputStream.destroy(error));
-  for (const file of build.files) {
-    archive.addReadStreamLazy(file.path, { size: file.bytes, compress: false }, callback => {
-      const stream = Readable.from(webBuilds.archiveChunks(build, file), { objectMode: false });
-      active.add(stream);
-      stream.once('error', error => archive.outputStream.destroy(error));
-      stream.once('close', () => active.delete(stream));
-      callback(null, stream);
-    });
-  }
-  response.setHeader('Content-Type', 'application/zip');
-  response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-playable-film-' + build.id + '.zip"');
-  const output = pipeline(archive.outputStream, response);
-  try {
-    archive.end();
-    await output;
-  } finally {
-    for (const stream of active) stream.destroy();
-  }
 }

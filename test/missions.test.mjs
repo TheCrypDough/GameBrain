@@ -75,11 +75,12 @@ test('preserves v1 release tables and adds mission evidence during migration', a
   }
   const migrated = new DatabaseSync(path);
   try {
-    const revision = migrated.prepare('SELECT label, mission_id FROM revision WHERE id = ?').get('legacy-revision');
+    const revision = migrated.prepare('SELECT label, mission_id, web_download FROM revision WHERE id = ?').get('legacy-revision');
     assert.equal(revision.label, 'First cut');
     assert.equal(revision.mission_id, null);
+    assert.equal(revision.web_download, 0);
     assert.equal(migrated.prepare('SELECT revision_id FROM release WHERE id = ?').get('legacy-release').revision_id, 'legacy-revision');
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 36);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 37);
   } finally {
     migrated.close();
   }

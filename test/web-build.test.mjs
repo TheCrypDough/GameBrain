@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { ZipFile } from 'yazl';
+import * as yauzl from 'yauzl';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
-import { createWebBuilds } from '../src/web-build.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 
 test('hosts the reviewed snapshot in a sandbox and tracks visibility per release', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-web-build-test-'));
@@ -63,7 +65,9 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   const revision = store.projectDetails(projectId).revisions[0].id;
   const path = `${project}/revisions/${revision}`;
   assert.equal((await send(`${path}/publish`, { cookie: desktop, fields: {} })).status, 409);
+  assert.equal((await send(`${path}/web-download`, { cookie: desktop, fields: { visibility: 'public' } })).status, 409);
   assert.equal((await send(`${path}/play`)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(`${path}/play/export`)).status, 401);
 
   const screening = await send(`${path}/play`, { cookie: phone });
   assert.equal(screening.headers.get('referrer-policy'), 'same-origin');
@@ -73,6 +77,54 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   assert.match(screenHtml, /sandbox="allow-scripts allow-pointer-lock"/u);
   assert.match(screenHtml, /View SHA-256 hashes/u);
   assert.match(screenHtml, /Record a finding/u);
+  assert.ok(screenHtml.includes(`href="${path}/play/export"`));
+  const download = await send(`${path}/play/export`, { cookie: phone });
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-type'), 'application/zip');
+  assert.match(download.headers.get('content-disposition'), /attachment; filename="gamebrain-browser-build-/u);
+  const downloadBytes = Buffer.from(await download.arrayBuffer());
+  async function zipContents(bytes) {
+    const zip = await yauzl.fromBufferPromise(bytes);
+    const files = new Map();
+    for await (const entry of zip.eachEntry()) files.set(entry.fileName, await buffer(await zip.openReadStreamPromise(entry)));
+    return files;
+  }
+  const entries = await zipContents(downloadBytes);
+  assert.deepEqual(entries, new Map([['assets/game.js', Buffer.from(script)], ['index.html', Buffer.from(game)]]));
+  const other = store.createProject({ title: 'Mirror', media: 'game', creator: 'Studio', description: 'A copy on another project.' });
+  assert.equal((await send(path.replace(projectId, other) + '/play/export', { cookie: desktop })).status, 404);
+  const upload = new FormData();
+  upload.set('label', 'Reimported build');
+  upload.set('notes', 'The original ZIP from Studio.');
+  upload.set('build', new Blob([downloadBytes]), 'browser.zip');
+  const reimport = await fetch(`${origin}/studio/projects/${other}/web-import`, {
+    method: 'POST', redirect: 'manual', headers: { Origin: origin, Cookie: desktop }, body: upload
+  });
+  assert.equal(reimport.status, 303, await reimport.text());
+  const imported = store.projectDetails(other).revisions[0].id;
+  assert.equal(webBuildFingerprint(store.revisionWebBuild(other, imported).build),
+    webBuildFingerprint(store.revisionWebBuild(projectId, revision).build));
+  await t.test('the extracted ZIP runs on another web host', { skip: !process.env.GAMEBRAIN_TEST_CHROMIUM }, async () => {
+    const prefix = '/games/signal/';
+    const host = createServer((request, response) => {
+      const file = request.url?.startsWith(prefix) ? request.url.slice(prefix.length) || 'index.html' : '';
+      if (!entries.has(file)) return response.writeHead(404).end();
+      response.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : 'text/html' });
+      return response.end(entries.get(file));
+    }).listen(0, '127.0.0.1');
+    let browser;
+    try {
+      await once(host, 'listening');
+      const { chromium } = await import('playwright-core');
+      browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.goto(`http://127.0.0.1:${host.address().port}${prefix}`);
+      await page.getByText('Initial release', { exact: true }).waitFor();
+    } finally {
+      await browser?.close();
+      await new Promise(resolve => host.close(resolve));
+    }
+  });
   assert.equal((await send(privateAssets)).headers.get('cache-control'), 'no-store');
   assert.equal(await (await send(`${privateAssets}assets/game.js`, { opaque: true })).text(), script);
   await send('/studio/sign-out', { cookie: phone, fields: {} });
@@ -102,13 +154,29 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   assert.equal((await send(`${assets}assets/missing.js`)).status, 404);
   const exported = await (await send(`/releases/${first}/export`)).json();
   assert.equal(exported.destination.url, `${origin}/releases/${first}/play`);
+  assert.equal(exported.browserBuild, undefined);
+  const publicZip = `/releases/${first}/download`;
+  assert.equal((await send(publicZip)).status, 404);
+  const visibility = path + '/web-download';
+  assert.equal((await send(visibility, { fields: { visibility: 'public' } })).status, 401);
+  assert.equal((await send(visibility, { cookie: desktop, opaque: true, fields: { visibility: 'public' } })).status, 403);
+  assert.equal((await send(visibility, { cookie: desktop, fields: { visibility: 'public' } })).status, 303);
+  assert.ok((await (await send(`/releases/${first}`)).text()).includes(`href="${publicZip}"`));
+  assert.ok((await (await send(`/releases/${first}/play`)).text()).includes(`href="${publicZip}"`));
+  assert.deepEqual((await (await send(`/releases/${first}/export`)).json()).browserBuild, { url: origin + publicZip, format: 'ZIP' });
+  const releasedZip = await send(publicZip);
+  assert.equal(releasedZip.status, 200);
+  assert.deepEqual(Buffer.from(await releasedZip.arrayBuffer()), downloadBytes);
 
-  const [snapshot] = await readdir(saved);
+  const snapshot = store.revisionWebBuild(projectId, revision).build.id;
   const storedModule = join(saved, snapshot, 'assets', 'game.js');
   const replacedModule = join(saved, snapshot, 'assets', randomUUID());
   await writeFile(replacedModule, Buffer.alloc(Buffer.byteLength(script), 65));
   await rename(replacedModule, storedModule);
   assert.equal((await send(`${assets}assets/game.js`)).status, 409);
+  assert.equal((await send(publicZip)).status, 409);
+  assert.equal((await send(`${path}/play/export`, { cookie: desktop })).status, 409);
+  assert.equal((await send(`${path}/publish`, { cookie: desktop, fields: {} })).status, 409);
   await writeFile(storedModule, script);
   assert.equal(await (await send(`${assets}assets/game.js`)).text(), script);
 
@@ -116,11 +184,18 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   const next = store.projectDetails(projectId).revisions[0].id;
   store.review(projectId, next, review);
   const nextRelease = store.publish(projectId, next);
+  assert.equal((await send(`/releases/${nextRelease}/download`)).status, 404);
+  assert.equal((await send(publicZip)).status, 200);
+  assert.equal((await send(visibility, { cookie: desktop, fields: { visibility: 'private' } })).status, 303);
+  assert.equal((await send(publicZip)).status, 404);
+  assert.equal((await (await send(`/releases/${first}/export`)).json()).browserBuild, undefined);
+  assert.equal((await send(visibility, { cookie: desktop, fields: { visibility: 'public' } })).status, 303);
   assert.match(await (await send(`/play-assets/${nextRelease}/assets/game.js`)).text(), /The next release/u);
   assert.equal(await (await send(`${assets}assets/game.js`)).text(), script);
   assert.equal((await send(`${project}/withdraw`, { cookie: desktop, fields: { releaseId: nextRelease } })).status, 303);
   assert.equal((await send(assets)).status, 404);
   assert.equal((await send(`/releases/${nextRelease}/play`)).status, 404);
+  assert.equal((await send(publicZip)).status, 404);
 });
 
 test('an export uploaded from a browser becomes a private playable revision before publication', async t => {

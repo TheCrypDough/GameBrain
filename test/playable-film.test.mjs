@@ -194,6 +194,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     }
   }
   if (page) {
+    assert.equal(await page.getByRole('link', { name: 'Download playable film ZIP' }).getAttribute('href'), privatePlay + '/export');
     const screening = page.frameLocator('iframe');
     await screening.getByRole('button', { name: 'Start film', exact: true }).click();
     await screening.getByRole('button', { name: 'Restore the beacon' }).click();
