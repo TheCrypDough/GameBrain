@@ -28,6 +28,18 @@ A capability a specialist can call to do work, such as capturing gameplay, readi
 
 A connection that gives GameBrain a defined set of capabilities for a specific engine and supported versions.
 
+### Mission
+
+An actionable piece of production work with a goal, a project's scope, assigned specialists and acceptance criteria.
+
+### Mission approval
+
+A project mode in which a creator authorizes an individual mission before its specialists can execute it.
+
+### YOLO
+
+A project mode in which ready missions can run automatically under a scope a creator has configured in advance.
+
 ## Release and discovery
 
 ### Revision

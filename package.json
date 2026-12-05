@@ -1,0 +1,11 @@
+{
+  "name": "gamebrain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test",
+    "inspect-project": "node src/inspect-project.mjs"
+  }
+}

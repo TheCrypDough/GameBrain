@@ -1,0 +1,42 @@
+import { createHash } from 'node:crypto';
+
+const productionActions = new Set(['plan', 'build', 'test', 'improve', 'capture', 'render', 'prepare-marketing']);
+
+/** The authenticated Studio service supplies the project and mission records. */
+export async function dispatchTask({ project, mission, taskId }, runner) {
+  if (!project?.id || !mission?.id || mission.projectId !== project.id) throw new Error('The mission must belong to the selected project.');
+  if (mission.state !== 'ready') throw new Error('Only a ready mission can dispatch work.');
+  if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('A task ID is required.');
+
+  const task = Array.isArray(mission.tasks) ? mission.tasks.find(candidate => candidate?.id === taskId) : null;
+  if (!task || !task.agentId || typeof task.instructions !== 'string' || !task.instructions.trim()) {
+    throw new Error('The mission needs a task with an assigned specialist and instructions.');
+  }
+  if (!productionActions.has(task.action)) throw new Error('This operation is outside the production runner.');
+
+  const scope = project.executionScope;
+  if (!scope || scope.workspace !== project.workspace || typeof project.workspace !== 'string' || !project.workspace.trim()
+    || !Array.isArray(scope.agentIds) || !scope.agentIds.includes(task.agentId)
+    || !Array.isArray(scope.actions) || !scope.actions.includes(task.action)) {
+    throw new Error('The workspace, specialist and action must be allowed by the project scope.');
+  }
+  if (!['mission', 'yolo'].includes(project.executionMode)) throw new Error('Select a project execution mode first.');
+  if (project.executionMode === 'mission' && (typeof mission.approvedBy !== 'string' || !mission.approvedBy.trim())) {
+    throw new Error('Approve the mission or use the project’s scoped YOLO mode before dispatch.');
+  }
+
+  const taskAttempt = task.attempt ?? 1;
+  if (!Number.isSafeInteger(taskAttempt) || taskAttempt < 1) throw new Error('A task attempt must be a positive integer.');
+  const requestId = createHash('sha256').update(JSON.stringify([project.id, mission.id, task.id, taskAttempt])).digest('hex');
+  const text = [
+    `GameBrain task ${task.id} (attempt ${taskAttempt})`,
+    `Project workspace: ${project.workspace}`,
+    `Approved action: ${task.action}`,
+    'Use the dedicated project workspace. Keep execution within the configured host permissions. Report what changed, the output path or revision, checks run, and any follow-up or approval needed.',
+    '',
+    task.instructions
+  ].join('\n');
+
+  const delivery = await runner.queue({ agentId: task.agentId, text, requestId });
+  return { ...delivery, agentId: task.agentId, requestId };
+}

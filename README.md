@@ -10,5 +10,11 @@ The studio, evidence and release workflow should be usable with projects from an
 - [Reference study](docs/reference-study.md) traces GameBrain's scope to observed Marker workflows and the other source projects.
 - [Proposed specialist roster](docs/specialist-roster.md) covers the studio roles, genres and review councils.
 - [Glossary](CONTEXT.md) defines the terms used across the project.
+- [First-release evidence matrix](docs/first-release.md) records the engine, media and platform qualifications.
+- [Mission approval and YOLO](docs/adr/0001-project-execution-modes.md) records the execution authority decision.
 
-The repo currently holds research and design records. [The first-release decision](https://github.com/TheCrypDough/GameBrain/issues/2) records the production loop the implementation should prove.
+## Development
+
+With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The runtime also includes a client for the optional OpenBot Local scripts API. The tests exercise the documented API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and a dedicated agent opted into Local scripts.
+
+The [production-loop prototype](https://github.com/TheCrypDough/GameBrain/blob/prototype/production-loop/prototypes/production-loop.html) is a standalone HTML file. Download it and open it in a browser to simulate a game release, a short film and a native update.
