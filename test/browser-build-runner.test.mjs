@@ -62,11 +62,15 @@ async function setup(t, native) {
   const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, scratchRoot, studioState, webBuilds });
   const browserQa = native && testChromium ? createBrowserQaRunner({ jobs: store.browserQaJobs, executable: testChromium,
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
+  const repairHandoffs = [];
   const sourceReview = browserQa && {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
       const [selected] = await readSelected(job.workspace, ['index.html']);
-      return sourceChangeProposal(selected, JSON.stringify({ before: '<option value="7">', after: '<option value="7" selected>',
-        summary: 'Start on channel seven.', check: 'Send three pulses from startup.' }));
+      const repair = job.input.sourceReview.repair;
+      if (repair) repairHandoffs.push(repair);
+      const value = repair && repair.tried.length === 0 ? 5 : 7;
+      return sourceChangeProposal(selected, JSON.stringify({ before: `<option value="${value}">`, after: `<option value="${value}" selected>`,
+        summary: `Start on channel ${value}.`, check: 'Send three pulses from startup.' }));
     } }),
     ready: async () => true,
     validate: () => {},
@@ -473,6 +477,117 @@ async function setup(t, native) {
     }
     assert.deepEqual(store.missions.details(project, automaticId).retestOutcomes, { passed: 1, failed: 1, total: 2 });
     t.diagnostic('One approved batch replayed the original desktop and phone failures on the same build and recorded one fail and one pass.');
+
+    await writeFile(join(workspace, 'index.html'), html);
+    const scopeId = store.missions.saveScope(project, candidateScope);
+    const repairPath = regressionFinding + '/browser-repair';
+    const repairFields = { scopeId, requestId: randomUUID(), file: 'index.html',
+      question: 'Find a replacement that starts on the channel in the original check.', attempts: '3', minutes: '5' };
+    assert.equal((await send(repairPath, repairFields, true)).status, 401);
+    assert.equal((await send(repairPath, { ...repairFields, attempts: '4' })).status, 400);
+    assert.equal((await send(repairPath, { ...repairFields, file: 'vite.config.js' })).status, 400);
+    assert.equal((await send(repairPath.replace(project, other), repairFields)).status, 409);
+
+    const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    let repair;
+    try {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await context.addCookies([{ name, value, url: origin }]);
+      const page = await context.newPage();
+      await page.goto(origin + regressionFinding);
+      await page.getByText('Browser repair loop', { exact: true }).click();
+      await page.getByLabel('Browser source file').fill(repairFields.file);
+      await page.getByLabel('Repair objective').fill(repairFields.question);
+      await page.getByLabel('Attempt limit').selectOption(repairFields.attempts);
+      await page.getByLabel('Time to start another attempt').selectOption(repairFields.minutes);
+      repairFields.requestId = await page.locator('form[action$="/browser-repair"] input[name=requestId]').inputValue();
+      await page.getByRole('button', { name: 'Draft browser repair' }).click();
+      await page.waitForURL(/\/missions\/[a-f0-9-]+$/u);
+      await page.getByText('3 attempts maximum · 5 minutes to start another attempt.', { exact: true }).waitFor();
+      repair = new URL(page.url()).pathname;
+      assert.equal(await worker.tick(), false);
+      await page.getByRole('button', { name: 'Approve mission and queue work' }).click();
+      await page.getByText('Status · ready', { exact: true }).waitFor();
+    } finally {
+      await browser.close();
+    }
+    assert.equal(await post(repairPath, repairFields), repair);
+    const repairId = repair.split('/').at(-1);
+    const repairMission = () => store.missions.details(project, repairId);
+    async function settleRepairTask() {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      time += 4000;
+      assert.equal(await worker.tick(), true);
+    }
+    for (let task = 0; task < 3; task += 1) await settleRepairTask();
+    assert.equal(repairMission().tasks[2].browser_qa_outcome, 'failed', JSON.stringify(repairMission().tasks.map(task =>
+      [task.action, task.run_state, task.answer, task.last_error])));
+    await post(repair + '/pause', {});
+    assert.equal(await worker.tick(), false);
+    await post(repair + '/resume', {});
+    for (let task = 0; task < 3; task += 1) await settleRepairTask();
+    assert.equal(await worker.tick(), false);
+    assert.deepEqual(repairMission().tasks.map(task => task.action), ['plan', 'build', 'test', 'plan', 'build', 'test']);
+    assert.equal(repairMission().browserRepair.status, 'Passed');
+    assert.match(await (await send(repair)).text(), /Open candidate revision[\s\S]*Open candidate revision/u);
+    assert.equal(repairHandoffs.length, 2);
+    assert.match(repairHandoffs[1].tried[0].firstFailed, /expect value #frequency \| 7/u);
+    assert.match(repairHandoffs[1].tried[0].replacement, /value="5" selected/u);
+    const repairReports = details().retests.filter(item => store.revision(project, item.revision_id).mission_id === repairId);
+    assert.equal(new Set(repairReports.map(report => report.revision_id)).size, 2);
+    assert.deepEqual(repairReports.map(report => report.result).sort(), ['failed', 'passed']);
+    for (const report of repairReports) {
+      const observation = store.browserQaJobs.get(project, report.report_id);
+      assert.equal(observation.profile, failed.profile);
+      assert.deepEqual(observation.steps, failed.steps);
+      assert.equal((await send(base + '/revisions/' + report.revision_id + '/publish', {})).status, 409);
+    }
+    assert.equal(details().missions.find(item => item.id === repairId).browser_qa_outcome, 'passed');
+    assert.equal(await readFile(join(workspace, 'index.html'), 'utf8'), html);
+
+    const staleDraft = await post(repairPath, { ...repairFields, requestId: randomUUID() });
+    const yoloScope = store.missions.saveScope(project, { ...candidateScope, mode: 'yolo' });
+    const staleReview = store.missions.details(project, staleDraft.split('/').at(-1)).reviewKey;
+    assert.equal((await send(staleDraft + '/authorize', { mode: 'yolo', reviewed: staleReview })).status, 409);
+    const timed = await post(repairPath, { ...repairFields, requestId: randomUUID(), scopeId: yoloScope });
+    const timedMission = () => store.missions.details(project, timed.split('/').at(-1));
+    assert.equal(timedMission().state, 'ready');
+    for (let task = 0; task < 3; task += 1) await settleRepairTask();
+    time += 300_001;
+    assert.equal(await worker.tick(), false);
+    assert.equal(timedMission().tasks[3].run_state, 'cancelled');
+    assert.equal(timedMission().browserRepair.status, 'Time limit reached');
+    assert.equal(repairHandoffs.length, 3);
+    const cap = await post(repairPath, { ...repairFields, requestId: randomUUID(), scopeId: yoloScope, attempts: '1' });
+    const cappedMission = () => store.missions.details(project, cap.split('/').at(-1));
+    for (let task = 0; task < 3; task += 1) await settleRepairTask();
+    assert.equal(await worker.tick(), false);
+    assert.equal(cappedMission().tasks.length, 3);
+    assert.equal(cappedMission().browserRepair.status, 'Attempt limit reached');
+
+    const drift = await post(repairPath, { ...repairFields, requestId: randomUUID(), scopeId: yoloScope });
+    const driftMission = () => store.missions.details(project, drift.split('/').at(-1));
+    const radio = join(workspace, 'radio.mjs');
+    const originalRadio = await readFile(radio, 'utf8');
+    try {
+      await writeFile(radio, originalRadio + '\n// Simulated workspace edit.\n');
+      await settleRepairTask();
+      await settleRepairTask();
+      assert.equal(driftMission().tasks[1].run_state, 'failed');
+      assert.match(driftMission().tasks[1].answer, /workspace no longer matches/u);
+      assert.equal(await worker.tick(), false);
+    } finally {
+      await writeFile(radio, originalRadio);
+    }
+    store.missions.saveScope(project, { ...candidateScope, actions: [...candidateScope.actions, 'improve'] });
+    const [failedChange, , , passingChange] = repairMission().tasks;
+    assert.equal((await send(`${repair}/tasks/${failedChange.id}/source-change`, {})).status, 409);
+    const apply = await post(`${repair}/tasks/${passingChange.id}/source-change`, {});
+    assert.equal(store.missions.details(project, apply.split('/').at(-1)).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    t.diagnostic('A reviewed repair ran two independent Vite and Chromium attempts. Scoped YOLO stopped its next attempt at the time limit.');
   }
 
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-vite/u);

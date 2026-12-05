@@ -115,3 +115,7 @@ A public identity that connects a creator's work and links.
 ### Playtest feedback
 
 A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
+
+### Browser repair loop
+
+A scoped Workbench mission that uses a failed browser playtest to guide a series of private candidate builds. Each attempt replays the original test, and its result guides the next attempt or ends the loop.

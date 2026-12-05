@@ -5,6 +5,7 @@ import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
@@ -991,7 +992,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline }, scope, groups,
-  { browserRevisions, browserQaConfigured }) {
+  { browserRevisions, browserQaConfigured, browserRepair }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1010,6 +1011,17 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <span class="type">${e(mission.browser_qa_outcome ? `QA ${mission.browser_qa_outcome}` : mission.complete ? 'Completed' : mission.state)}</span></li>`).join('')}</ul>`
           : '<p class="muted">No missions linked yet.</p>'}</div>
     </section><section class="panel"><h2>Draft a follow-up</h2>
+      ${browserRepair ? `<details><summary>Browser repair loop</summary>
+        <form class="review" method="post" action="${path}/browser-repair">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <p>Source Review, Vite and Browser Playtest will build private candidates from a staged copy and repeat the original failed check. You can review each candidate before publishing.</p>
+          ${input('file', 'Browser source file', 300)}
+          ${area('question', 'Repair objective', sourceReviewLimits.question, 'Fix the recorded failure while preserving the rest of the experience.')}
+          <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
+          <label>Time to start another attempt<select name="minutes">${options(repairMinutes, '15')}</select></label>
+          <button class="action">${scope.mode === 'yolo' ? 'Start scoped browser repair' : 'Draft browser repair'}</button>
+        </form></details>` : ''}
       <p><a href="${base}/workbench/source-review?finding=${e(item.id)}">Review project source for this finding</a></p>
       ${scope ? `<form class="review" method="post" action="${path}/mission">
         <label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
@@ -2136,6 +2148,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
+  const passingRepair = mission.tasks.some(step => step.position === task.position + 2 &&
+    step.run_state === 'completed' && step.browser_qa_outcome === 'passed');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const allowCandidate = canRetestProposal && mission.sourceBrowserFinding && allowBrowserBuild &&
     scope.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') && scope.workspace === task.proposal_workspace;
@@ -2193,12 +2207,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
       <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
         <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
-      <p>${edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
+      <p>${edit.sourceReview.repair ? 'Codex proposes a replacement for this attempt against the original file.'
+        : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
       ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
         <button class="quiet">Build and retest proposal</button></form>` : ''}
-      ${allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
+      ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
       <p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>` : ''}
@@ -2211,7 +2226,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
-    ${task.browser_build && mission.complete ? edit?.browserCandidate
+    ${task.browser_build && mission.complete && !edit?.repairBuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -2228,7 +2243,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
-      ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>` : ''}</div>` : ''}
+      ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
+        ${edit.repair ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -2304,6 +2320,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
+      ${mission.browserRepair ? `<p>${e(mission.browserRepair.attempts)} attempts maximum · ${e(mission.browserRepair.minutes)} minutes to start another attempt.
+        ${mission.browserRepair.status ? `<strong>${e(mission.browserRepair.status)}</strong>` : ''}</p>` : ''}
       ${retests ? `<p>${retests.passed + retests.failed} of ${retests.total} retests reported · ${retests.passed} passed · ${retests.failed} failed</p>` : ''}
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}

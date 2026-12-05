@@ -48,6 +48,7 @@ import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
+import { browserRepairFile, canRepairBrowser } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
@@ -102,7 +103,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
@@ -930,8 +931,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
             const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item) : [];
-            return page(response, findingPage(project, details, store.missions.scope(projectId), departments,
-              { browserRevisions, browserQaConfigured: runner.browserQaConfigured }));
+            const scope = store.missions.scope(projectId);
+            const browserRepair = details.baseline && runner.sourceReviewConfigured && runner.browserBuildConfigured && runner.browserQaConfigured &&
+              canRepairBrowser(scope) && store.revisionWebBuild(projectId, details.baseline.revisionId).build.provenance?.tool === 'vite';
+            return page(response, findingPage(project, details, scope, departments,
+              { browserRevisions, browserRepair, browserQaConfigured: runner.browserQaConfigured }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -948,6 +952,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const { revisionId } = await formData(request);
             const draft = store.missions.draftBrowserRegression(projectId, id, revisionId);
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'browser-repair') {
+            const scope = store.missions.scope(projectId);
+            const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
+            if (!runner.sourceReviewConfigured || !runner.browserBuildConfigured || !runner.browserQaConfigured ||
+                !canRepairBrowser(scope) || scope.id !== scopeId) {
+              throw new StudioError('Configure Source Review, Vite and Browser Playtest for the current project scope.', 409);
+            }
+            workbench.finding(projectId, id);
+            const workspace = await resolveWorkspace(scope.workspace);
+            if (workspace !== scope.workspace) throw new StudioError('The project workspace has been redirected. Update its scope.', 409);
+            const source = browserRepairFile(required(file, 'Browser source file', 300));
+            const review = await runner.draftSourceReview(workspace, { paths: source, question, proposeChange: 'yes' });
+            const draft = store.missions.draftBrowserRepair(projectId, { findingId: id, scopeId, review, attempts, minutes, requestId });
             return redirect(response, `${base}/missions/${draft}`);
           }
         }
