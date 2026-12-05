@@ -18,7 +18,10 @@ import { openStudio } from '../src/studio-store.mjs';
 const execute = promisify(execFile);
 const love = process.env.GAMEBRAIN_TEST_LOVE;
 const python = process.env.GAMEBRAIN_TEST_PYTHON;
+const assembler = process.env.GAMEBRAIN_TEST_AS;
+const linker = process.env.GAMEBRAIN_TEST_LD;
 const marker = 'Signal Garden: the relay route passed.';
+const desktopMarker = 'The standalone relay started from the Steam depot.';
 
 async function exercise(t, live) {
   const temp = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-portable-test-')));
@@ -27,25 +30,53 @@ async function exercise(t, live) {
   const outputRoot = join(state, 'portable-packages');
   const probe = { tool: 'node', args: ['--version'], line: process.version };
   const engine = live ? 'LÖVE' : 'Fixture engine';
-  const artifactPath = live ? 'signal-garden.love' : 'fixture.bin';
+  const platform = ({ win32: 'windows', linux: 'linux', darwin: 'macos' })[process.platform];
+  const desktop = !live && ['linux', 'windows'].includes(platform);
+  const nativeLinux = desktop && platform === 'linux' && process.arch === 'x64' && assembler && linker && python;
+  const artifactPath = live ? 'signal-garden.love' : platform === 'windows' ? 'relay.exe' : 'relay';
   if (live) {
     await cp(new URL('../fixtures/love/signal-garden/', import.meta.url), workspace, { recursive: true });
   } else {
     await mkdir(join(workspace, 'src'), { recursive: true });
-    const profile = { probe, test: [{ tool: 'node', args: ['produce.mjs'], line: 'Fixture verified' }],
-      build: [{ tool: 'node', args: ['produce.mjs', '{output}/' + artifactPath], line: 'Fixture verified' }] };
+    const check = { tool: 'node', args: ['produce.mjs'], line: 'Fixture verified' };
+    const build = nativeLinux
+      ? [check, { tool: 'as', args: ['src/player.s', '-o', 'player.o'] },
+        { tool: 'ld', args: ['player.o', '-o', '{output}/' + artifactPath] }]
+      : [{ ...check, args: ['produce.mjs', '{output}/' + artifactPath] }];
+    const profile = { probe, test: [check], build, ...(desktop && { desktopLauncher: artifactPath }) };
     await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({ engine, version: process.version.slice(1),
       inputs: ['produce.mjs', 'src'], profiles: { linux: profile, windows: profile, macos: profile } }));
     await writeFile(join(workspace, 'src', 'source.txt'), 'Approved game data');
+    if (nativeLinux) await writeFile(join(workspace, 'src', 'player.s'), [
+      '.section .rodata', 'message: .ascii "' + desktopMarker + '\\n"', 'message_size = . - message',
+      '.text', '.globl _start', '_start:',
+      '  mov $1, %rax', '  mov $1, %rdi', '  lea message(%rip), %rsi', '  mov $message_size, %rdx', '  syscall',
+      '  mov $60, %rax', '  xor %rdi, %rdi', '  syscall', ''
+    ].join('\n'));
     await writeFile(join(workspace, 'produce.mjs'), `import assert from 'node:assert/strict';
       import { readFile, writeFile } from 'node:fs/promises';
       assert.equal(process.env.GAMEBRAIN_TEST_PRIVATE, undefined);
       const source = await readFile('src/source.txt');
-      if (process.argv[2]) await writeFile(process.argv[2], source);
+      if (process.argv[2]) {
+        const header = Buffer.alloc(72);
+        if (process.platform === 'win32') {
+          header.write('MZ');
+          header.writeUInt32LE(64, 0x3c);
+          header.write('PE\\0\\0', 64);
+          header.writeUInt16LE(0x8664, 68);
+        } else if (process.platform === 'linux') {
+          header.writeUInt32BE(0x7f454c46);
+          header[4] = 2;
+          header[5] = 1;
+          header.writeUInt16LE(0x3e, 18);
+        }
+        await writeFile(process.argv[2], Buffer.concat([header, source]), { mode: 0o755 });
+      }
       console.log('Fixture verified');
     `);
   }
-  const tools = readPortableTools(JSON.stringify(live ? { love, python } : { node: process.execPath }));
+  const tools = readPortableTools(JSON.stringify(live ? { love, python } : { node: process.execPath,
+    ...(nativeLinux && { as: assembler, ld: linker }) }));
   assert.throws(() => readPortableTools('{"engine":"not-an-absolute-path"}'), /absolute executable paths/u);
   await mkdir(state);
   let store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
@@ -120,6 +151,17 @@ async function exercise(t, live) {
     assert.equal(failedBuild.tasks[0].run_state, 'failed');
     assert.match(failedBuild.tasks[0].answer, /Missing package check/u);
     assert.deepEqual(await readdir(outputRoot), []);
+    if (desktop) {
+      const settings = JSON.parse(original);
+      settings.profiles[platform].desktopLauncher = '../outside.exe';
+      await writeFile(pipeline, JSON.stringify(settings));
+      assert.equal((await send(draft, { plan: 'build' })).status, 400);
+      settings.profiles[platform].desktopLauncher = platform === 'windows' ? 'absent.exe' : 'absent';
+      await writeFile(pipeline, JSON.stringify(settings));
+      const missing = await authorize(await post(draft, { plan: 'build' }), 2);
+      assert.equal(missing.tasks[0].run_state, 'failed');
+      assert.match(missing.tasks[0].answer, /desktop launcher is missing/u);
+    }
     await writeFile(pipeline, original);
   }
 
@@ -143,6 +185,7 @@ async function exercise(t, live) {
   const approvalPage = await (await send(missionPath)).text();
   assert.match(approvalPage, /Review pipeline commands and inputs/u);
   assert.match(approvalPage, /--version/u);
+  if (desktop) assert.match(approvalPage, /Desktop launcher/u);
   const completed = await authorize(missionPath, 4);
   assert.equal(completed.complete, true, JSON.stringify(completed.tasks.map(task => task.answer)));
   const results = store.portableEngines.list(project);
@@ -150,7 +193,8 @@ async function exercise(t, live) {
   const checked = results.find(run => run.action === 'test');
   assert.equal(checked.evidence.checks[0].line, live ? marker : 'Fixture verified');
   assert.equal(checked.evidence.inputs.sha256, build.evidence.inputs.sha256);
-  assert.equal(checked.evidence.inputs.count, live ? 3 : 2);
+  assert.equal(checked.evidence.inputs.count, live || nativeLinux ? 3 : 2);
+  if (desktop) assert.deepEqual(build.evidence.desktopLauncher, { path: artifactPath, architecture: 'x64' });
   assert.deepEqual(build.evidence.artifacts.map(file => file.path), [artifactPath]);
   assert.equal(await readdir(outputRoot).then(files => files.length), 1);
   let artifact = join(build.output_directory, artifactPath);
@@ -190,7 +234,40 @@ async function exercise(t, live) {
   const install = join(steamapps, 'common', 'Signal Garden');
   await mkdir(install, { recursive: true });
   const installedArtifact = join(install, artifactPath);
-  await writeFile(installedArtifact, bytes);
+  const kitPath = base + '/marketing/steam';
+  const steamTarget = { appId: '2000', [platform + 'Revision']: revision.id, [platform + 'Depot']: '2001' };
+  if (desktop) {
+    assert.match(await (await send(kitPath)).text(), /First release · Fixture engine ·\s*x64/u);
+    assert.equal((await send(kitPath, steamTarget, false)).status, 401);
+    assert.equal((await send('/studio/projects/' + other + '/marketing/steam', steamTarget)).status, 409);
+    assert.equal((await send(kitPath, { ...steamTarget, [platform + 'Folder']: workspace })).status, 409);
+    const kit = await send(kitPath, steamTarget);
+    assert.equal(kit.status, 200, kit.ok ? undefined : await kit.text());
+    const preview = Buffer.from(await kit.arrayBuffer());
+    assert.ok(preview.includes(Buffer.from('content/' + platform + '/' + artifactPath)));
+    assert.ok(preview.includes(bytes));
+    if (nativeLinux) {
+      const zipPath = join(temp, 'steampipe.zip');
+      await writeFile(zipPath, preview);
+      const unpack = await execute(python, ['-c', [
+        'import os, pathlib, sys, zipfile',
+        'with zipfile.ZipFile(sys.argv[1]) as archive:',
+        '    entry = archive.getinfo(sys.argv[2])',
+        '    pathlib.Path(sys.argv[3]).write_bytes(archive.read(entry))',
+        '    os.chmod(sys.argv[3], (entry.external_attr >> 16) & 0o777)',
+        '    print(archive.read("steam-kit.json").decode())'
+      ].join('\n'), zipPath, 'content/linux/' + artifactPath, installedArtifact], { timeout: 15_000 });
+      const [depot] = JSON.parse(unpack.stdout).depots;
+      assert.equal(depot.executable, artifactPath);
+      assert.equal(depot.files[0].sha256, build.evidence.artifacts[0].sha256);
+      const launch = await execute(installedArtifact, [], { timeout: 15_000 });
+      assert.equal(launch.stdout.trim(), desktopMarker);
+      t.diagnostic('Built the Linux launcher, extracted the reviewed SteamPipe ZIP with its execute permission, and ran the staged Steam install.');
+    }
+  } else if (live) {
+    assert.deepEqual(store.steamRevisions(project), []);
+  }
+  if (!nativeLinux) await writeFile(installedArtifact, bytes, { mode: 0o755 });
   await writeFile(join(steamapps, 'appmanifest_2000.acf'), '"AppState" { "appid" "2000" "buildid" "2007" "StateFlags" "4" ' +
     '"installdir" "Signal Garden" "InstalledDepots" { "2001" { "manifest" "7833456789000000123" } } }');
   await post(base + '/marketing/steam/install', { revisionId: revision.id, appId: '2000', depotId: '2001', buildId: '2007', branch: 'default' });
@@ -204,6 +281,7 @@ async function exercise(t, live) {
   }
   await appendFile(artifact, 'unreviewed modification');
   assert.equal((await send(ownerPackage)).status, 409);
+  if (desktop) assert.equal((await send(kitPath, steamTarget)).status, 409);
   assert.equal((await send(target + '/publish', {})).status, 409);
   await writeFile(artifact, bytes);
   await post(target + '/publish', {});

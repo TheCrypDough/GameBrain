@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ZipFile } from 'yazl';
 import { inspectDesktopLauncher } from './godot-release.mjs';
+import { verifyPortableResult } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -72,24 +73,37 @@ export async function prepareSteamDepot(selection, revision, job) {
     throw new StudioError(`Enter the original absolute build folder for the ${steamPlatforms[platform]} revision.`);
   }
   const directory = await realpath(path).catch(() => { throw new StudioError('The original build folder is unavailable.', 409); });
-  const evidence = await verifyRevisionBuild(directory, job?.manifest_hash);
-  if (!isDeepStrictEqual(reviewedEvidence(evidence), reviewedEvidence(revision.evidence))) {
-    throw new StudioError('The export differs from the accepted revision. Restore the original folder or accept a new revision.', 409);
+  const evidence = revision.evidence;
+  let executable = evidence.executable;
+  let expectedArchitecture = evidence.architecture;
+  if (evidence.kind === 'portable-engine') {
+    if (!job) throw new StudioError('Use the original mission export for this revision.', 409);
+    await verifyPortableResult(job, evidence);
+    executable = evidence.desktopLauncher?.path ?? evidence.unityDesktop?.launcher;
+    expectedArchitecture = evidence.desktopLauncher?.architecture ?? evidence.unityDesktop?.architecture;
+  } else {
+    const verified = await verifyRevisionBuild(directory, job?.manifest_hash);
+    if (!isDeepStrictEqual(reviewedEvidence(verified), reviewedEvidence(evidence))) {
+      throw new StudioError('The export differs from the accepted revision. Restore the original folder or accept a new revision.', 409);
+    }
   }
   assertPortablePaths(evidence.artifacts);
-  const architecture = await inspectDesktopLauncher(platform, join(directory, evidence.executable)).catch(() => null);
-  if (architecture !== evidence.architecture) throw new StudioError('The launcher does not match the accepted architecture.', 409);
+  if (!expectedArchitecture || !evidence.artifacts.some(file => file.path === executable)) {
+    throw new StudioError('Select a desktop revision with a verified launcher.', 409);
+  }
+  const architecture = await inspectDesktopLauncher(platform, join(directory, ...executable.split('/'))).catch(() => null);
+  if (architecture !== expectedArchitecture) throw new StudioError('The launcher does not match the accepted architecture.', 409);
   const files = [];
   for (const file of evidence.artifacts) {
     const source = join(directory, ...file.path.split('/'));
     const info = await lstat(source).catch(() => null);
     if (!info?.isFile()) throw new StudioError('An accepted build file is unavailable.', 409);
-    const executable = file.path === evidence.executable || (info.mode & 0o111) !== 0;
-    const mode = platform === 'linux' && executable ? 0o100755 : 0o100644;
+    const canExecute = file.path === executable || (file.executable ?? ((info.mode & 0o111) !== 0));
+    const mode = platform === 'linux' && canExecute ? 0o100755 : 0o100644;
     files.push({ ...file, source, mode });
   }
   return { id: depotId, platform, architecture, engine: evidence.engine, engineVersion: evidence.version,
-    revision: { id: revision.id, label: revision.label }, executable: evidence.executable, files };
+    revision: { id: revision.id, label: revision.label }, executable, files };
 }
 
 function appScript(appId, depots) {

@@ -1058,7 +1058,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           for (const selection of depots) {
             const revision = revisions.find(item => item.id === selection.revisionId);
             if (!revision) throw new StudioError('Select an accepted desktop revision available for this project.', 409);
-            const job = revision.evidence.jobId ? store.godotJobs.build(projectId, revision.evidence.jobId) : null;
+            const { jobId, kind } = revision.evidence;
+            let job = null;
+            if (jobId) job = kind === 'portable-engine' ? store.portableEngines.get(projectId, jobId) : store.godotJobs.build(projectId, jobId);
             prepared.push(await prepareSteamDepot(selection, revision, job));
           }
           const stillAvailable = store.steamRevisions(projectId);
