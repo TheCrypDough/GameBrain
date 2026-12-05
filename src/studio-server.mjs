@@ -30,7 +30,7 @@ const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -316,6 +316,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, index);
           }
           if (method === 'POST' && missionId && operation) {
+            if (operation === 'tasks' && taskAction === 'tuning') {
+              const draftId = missions.draftTuning(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
             if (operation === 'tasks' && taskAction === 'remove') missions.removeTask(projectId, missionId, taskId);
             else if (operation === 'tasks' && taskAction === 'close') missions.closeUnconfirmed(projectId, missionId, taskId);
             else if (operation === 'tasks' && taskAction === 'handoff') {

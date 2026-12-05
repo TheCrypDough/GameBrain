@@ -235,6 +235,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
     DROP TABLE local_job;
+    ALTER TABLE mission_task DROP COLUMN input;
     DROP TABLE revision_web_build;
     DROP TABLE marketing_asset;
     DROP TABLE campaign_brief;

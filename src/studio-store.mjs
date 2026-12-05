@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
-import { createLocalJobStore, localJobSchema } from './local-jobs.mjs';
+import { createLocalJobStore, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema } from './marketing-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -144,7 +144,7 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 9) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 10) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -154,6 +154,7 @@ export function openStudio(filename) {
       if (version <= 6) db.exec(webBuildSchema);
       if (version <= 7) db.exec(godotJobSchema);
       if (version <= 8) db.exec(localJobSchema);
+      if (version <= 9) db.exec(localResultSchema);
     });
   } catch (error) {
     db.close();

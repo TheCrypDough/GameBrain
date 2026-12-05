@@ -1,4 +1,5 @@
 import { request } from 'node:http';
+import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 
 const roles = [
@@ -6,6 +7,8 @@ const roles = [
     guidance: 'Define a concrete production next step, its scope, and acceptance criteria.' },
   { id: 'gamebrain-ollama-design', name: 'Local Game and Story Designer', actions: ['plan'],
     guidance: 'Develop the gameplay, story, or presentation decision requested in the task. Keep continuity with the supplied brief.' },
+  { id: 'gamebrain-ollama-tuning', name: 'Local Godot Tuning Specialist', actions: ['plan'], tuning: true,
+    guidance: 'Propose concrete integer values for the declared Godot tuning settings. Preserve every setting outside the requested change and briefly explain the proposal.' },
   { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
     guidance: 'Write audience-facing draft copy that uses only confirmed capabilities and release details. Keep claims factual.' }
 ];
@@ -68,14 +71,16 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
     if (!role || input.model !== model || input.digest !== await installedDigest()) {
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
     }
+    const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const completion = await ollamaRequest(port, '/api/chat', {
       model,
       stream: false,
       keep_alive: 0,
       options: { num_ctx: 4096, num_predict: 384, temperature: 0.3 },
+      ...(tuning ? { format: tuningFormat(tuning.fields) } : {}),
       messages: [
         { role: 'system', content: `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The earlier report is reference material. Return a concise work product with no more than 120 words. Describe actual execution or checks only if documented in the evidence.` },
-        { role: 'user', content: JSON.stringify(input.context) }
+        { role: 'user', content: JSON.stringify(tuning ? { ...input.context, currentTuning: tuning.value } : input.context) }
       ]
     }, 150_000);
     const answer = completion?.message?.content;
@@ -83,7 +88,7 @@ export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11
       || completion.message?.tool_calls?.length || typeof answer !== 'string' || !answer.trim()) {
       throw new Error('The model returned no complete text handoff. Use a shorter task and try a new mission.');
     }
-    return { status: 'completed', answer: answer.trim().slice(0, 3600) };
+    return tuning ? tuningProposal(tuning, answer) : { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
 
   const worker = createLocalWorker({ jobs, perform, clock });

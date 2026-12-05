@@ -8,12 +8,15 @@ export function createProductionRunner({ openBot, godot, ollama }) {
     ...ollamaSpecialists.map(specialist => [specialist.id, { specialist, runner: ollama }])
   ]);
 
-  function runnerFor(agentId, action) {
+  function runnerFor(agentId, action, input) {
     const entry = local.get(agentId);
     if (!entry) return openBot;
     if (!entry.runner) throw new StudioError(`${entry.specialist.name} is disabled on this host.`);
     if (action && !entry.specialist.actions.includes(action)) {
       throw new StudioError(`${entry.specialist.name} supports ${entry.specialist.actions.join(' and ')} tasks.`);
+    }
+    if (agentId === godotSpecialist.id && action === 'improve' && !input?.tuning) {
+      throw new StudioError('Draft the Godot edit from a completed tuning proposal.');
     }
     return entry.runner;
   }
@@ -27,7 +30,7 @@ export function createProductionRunner({ openBot, godot, ollama }) {
       return [...(godot ? [godotSpecialist] : []), ...(localModel ? ollamaSpecialists : []), ...agents];
     },
     validateTask(fields) { runnerFor(fields.agentId, fields.action); },
-    queue(request) { return runnerFor(request.agentId, request.action).queue(request); },
+    queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },
     async delivery(agentId, deliveryId) {
       return local.has(agentId) ? runnerFor(agentId).delivery(deliveryId) : openBot.delivery(agentId, deliveryId);
     },

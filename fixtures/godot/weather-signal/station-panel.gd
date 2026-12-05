@@ -15,7 +15,8 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 32)
 	controls.add_child(title)
 	var instructions := Label.new()
-	instructions.text = "Tune to channel 7 and pulse three times to restore the station."
+	instructions.name = "TuningInstructions"
+	instructions.text = "Tune to channel %d and pulse %d times to restore the station." % [station.target_channel, station.required_pulses]
 	controls.add_child(instructions)
 	var frequency_picker := OptionButton.new()
 	frequency_picker.name = "ChannelPicker"
@@ -31,10 +32,11 @@ func _ready() -> void:
 	pulse.text = "Send a pulse"
 	pulse.pressed.connect(func() -> void:
 		station.advance()
-		status.text = "Signal restored." if station.signal_restored() else "Signal charge %d / 3" % station.charge)
+		status.text = "Signal restored." if station.signal_restored() else "Signal charge %d / %d" % [station.charge, station.required_pulses])
 	controls.add_child(pulse)
 	status = Label.new()
 	status.name = "SignalStatus"
-	status.text = "Signal charge 0 / 3"
+	status.text = "Signal charge 0 / %d" % station.required_pulses
 	controls.add_child(status)
+	print("Weather Signal tuning: channel %d, %d pulses." % [station.target_channel, station.required_pulses])
 	print("Weather Signal station panel ready.")

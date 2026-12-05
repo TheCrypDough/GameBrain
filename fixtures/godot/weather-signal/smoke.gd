@@ -7,27 +7,29 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var station = Station.new()
-	station.set_frequency(7)
-	station.advance()
-	station.advance()
+	var channel: int = station.target_channel
+	var pulses: int = station.required_pulses
+	station.set_frequency(channel)
+	for tick in range(pulses - 1):
+		station.advance()
 	if station.signal_restored():
-		push_error("Signal restored before three consecutive correct ticks.")
+		push_error("Signal restored before the configured pulse count.")
 		quit(1)
 		return
-	station.set_frequency(3)
+	station.set_frequency(5 if channel == 3 else 3)
 	station.advance()
-	station.set_frequency(7)
-	for tick in range(3):
+	station.set_frequency(channel)
+	for tick in range(pulses):
 		if station.signal_restored():
 			push_error("Wrong frequency failed to reset progress.")
 			quit(1)
 			return
 		station.advance()
 	if not station.signal_restored():
-		push_error("Three correct ticks failed to restore the signal.")
+		push_error("The configured pulses failed to restore the signal.")
 		quit(1)
 		return
-	print("Weather Signal passed: incorrect tuning resets charge and three correct ticks restore the signal.")
+	print("Weather Signal passed: incorrect tuning resets charge; channel %d and %d correct pulses restore the signal." % [channel, pulses])
 
 	var scene_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
 	if change_scene_to_file(scene_path) != OK:
@@ -43,20 +45,25 @@ func _run() -> void:
 	var picker := panel.find_child("ChannelPicker", true, false) as OptionButton
 	var pulse := panel.find_child("SendPulse", true, false) as Button
 	var status := panel.find_child("SignalStatus", true, false) as Label
-	if not picker or not pulse or not status:
+	var instructions := panel.find_child("TuningInstructions", true, false) as Label
+	if not picker or not pulse or not status or not instructions:
 		push_error("The station panel is missing a gameplay control.")
 		quit(1)
 		return
-	var channel := picker.get_item_index(7)
-	if channel < 0:
+	if instructions.text != "Tune to channel %d and pulse %d times to restore the station." % [channel, pulses]:
+		push_error("The station instructions do not match the configured tuning.")
+		quit(1)
+		return
+	var choice := picker.get_item_index(channel)
+	if choice < 0:
 		push_error("The channel picker does not offer the required frequency.")
 		quit(1)
 		return
-	picker.select(channel)
-	picker.item_selected.emit(channel)
-	for count in range(1, 4):
+	picker.select(choice)
+	picker.item_selected.emit(choice)
+	for count in range(1, pulses + 1):
 		pulse.pressed.emit()
-		var expected := "Signal restored." if count == 3 else "Signal charge %d / 3" % count
+		var expected := "Signal restored." if count == pulses else "Signal charge %d / %d" % [count, pulses]
 		if status.text != expected:
 			push_error("The station panel reported '%s' after pulse %d. Expected '%s'." % [status.text, count, expected])
 			quit(1)
