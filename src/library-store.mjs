@@ -61,6 +61,17 @@ export const libraryFlowSchema = `
   PRAGMA user_version = 30;
 `;
 
+export const gameplayFootageSchema = `
+  CREATE TABLE library_gameplay (
+    revision_id TEXT NOT NULL REFERENCES revision(id),
+    input_sha256 TEXT NOT NULL,
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    duration REAL NOT NULL CHECK(duration > 0),
+    PRIMARY KEY (revision_id, input_sha256)
+  ) STRICT;
+  PRAGMA user_version = 36;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -90,7 +101,7 @@ function provenance(input) {
     optional(input.tool, 'Source tool', 100), url?.href ?? ''];
 }
 
-export function createLibraryStore(db, write, project) {
+export function createLibraryStore(db, write, project, revision) {
   function asset(id) {
     const value = db.prepare('SELECT * FROM library_asset WHERE id = ?').get(id);
     if (!value) throw new StudioError('Library asset not found.', 404);
@@ -172,12 +183,16 @@ export function createLibraryStore(db, write, project) {
           json_extract(j.input, '$.blenderModel.source.version_id') AS blender_source_version,
           json_extract(j.input, '$.blenderModel.source.title') AS blender_source_title,
           json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label,
+          gameplay.revision_id AS gameplay_revision_id, gameplay_source.project_id AS gameplay_project_id,
+          gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
           flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
           LEFT JOIN mission_task t ON t.id = COALESCE(h.task_id, j.task_id) LEFT JOIN mission m ON m.id = t.mission_id
           LEFT JOIN library_flow f ON f.media_version = v.id LEFT JOIN library_version flow_metadata ON flow_metadata.id = f.metadata_version
+          LEFT JOIN library_gameplay gameplay ON gameplay.version_id = v.id
+          LEFT JOIN revision gameplay_source ON gameplay_source.id = gameplay.revision_id
           WHERE v.asset_id = ? ORDER BY v.rowid DESC`).all(id),
         projects: db.prepare(`
           SELECT p.id, p.title, r.version_id FROM project_library_version r
@@ -187,6 +202,29 @@ export function createLibraryStore(db, write, project) {
       };
     },
     version,
+    gameplayFootage(projectId, revisionId) {
+      revision(projectId, revisionId);
+      return db.prepare(`SELECT a.id AS asset_id, a.title, v.id AS version_id, g.duration FROM library_gameplay g
+        JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id
+        WHERE g.revision_id = ? ORDER BY v.created_at DESC, v.rowid DESC LIMIT 30`).all(revisionId);
+    },
+    saveGameplayFootage(projectId, revisionId, snapshot, { inputSha256, durationSeconds }) {
+      return write(() => {
+        const savedRevision = revision(projectId, revisionId);
+        const previous = db.prepare(`SELECT v.asset_id AS assetId, v.id AS versionId
+          FROM library_gameplay g JOIN library_version v ON v.id = g.version_id
+          WHERE g.revision_id = ? AND g.input_sha256 = ?`).get(revisionId, inputSha256);
+        if (previous) {
+          pinVersion(projectId, previous.versionId);
+          return previous;
+        }
+        const saved = saveVersion(null, { title: 'Gameplay · ' + savedRevision.label, label: 'Studio footage',
+          tool: 'GameBrain gameplay footage · FFmpeg' }, snapshot);
+        db.prepare('INSERT INTO library_gameplay VALUES (?, ?, ?, ?)').run(revisionId, inputSha256, saved.versionId, durationSeconds);
+        pinVersion(projectId, saved.versionId);
+        return saved;
+      });
+    },
     videoSources(projectId) {
       return db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') ORDER BY a.title, v.rowid DESC`).all(projectId);
     },

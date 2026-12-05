@@ -13,7 +13,7 @@ import { reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, workbenchBrowserSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
-import { createLibraryStore, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
+import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -200,7 +200,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 35) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 36) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -236,6 +236,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 32) db.exec(steamInstallSchema);
       if (version <= 33) db.exec(playPublicationSchema);
       if (version <= 34) db.exec(comparisonSchema);
+      if (version <= 35) db.exec(gameplayFootageSchema);
     });
   } catch (error) {
     db.close();
@@ -299,7 +300,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const browserQa = createBrowserQaStore(db);
   const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
-  const library = createLibraryStore(db, write, project);
+  const library = createLibraryStore(db, write, project, revision);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library);
   const content = createContentStore(db, write, project);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
@@ -337,6 +338,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     library,
     marketing: createMarketingStore(db, write, project, revision),
     project,
+    revision,
     projectBrief,
     comparisons,
     comparisonRevisions(projectId) {

@@ -92,6 +92,10 @@ A private evaluation of a baseline and candidate revision against one shared cri
 
 A mission in which two identified local model installations independently use the same saved brief and generation prompt to produce browser prototypes for comparison.
 
+### Gameplay footage
+
+A recorded or uploaded clip normalized to a private video version in Library and linked to the revision the creator selected. It can supply a cut, comparison or release promotion.
+
 ### Build
 
 A specific playable or testable version of a project.
