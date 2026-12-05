@@ -43,11 +43,20 @@ export function createSourceReviewRunner({ jobs, scratchRoot, model, address,
     }
     if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed. Draft a new source review.');
     const payload = { question: sourceReview.question, ...(sourceReview.finding && { finding: sourceReview.finding }),
+      ...(sourceReview.repair && { repair: sourceReview.repair }),
       ...(sourceReview.proposeChange && { proposeChange: true }),
       files: selected.map(({ file, source }) => ({ path: file.path, source })) };
     const answer = await reviewWithCodex({ scratchRoot, executable, model, port: backend.port, payload, open });
     if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed during the review.');
-    if (sourceReview.proposeChange) return sourceChangeProposal(selected[0], answer);
+    if (sourceReview.proposeChange) {
+      const result = sourceChangeProposal(selected[0], answer);
+      if (sourceReview.repair && (!result.data?.sourceChange ||
+        sourceReview.repair.tried.some(change => change.resultHash === result.data.sourceChange.resultHash))) {
+        return { status: 'failed', answer: result.data?.sourceChange
+          ? 'The specialist proposed the same replacement as an earlier failed attempt.' : result.answer };
+      }
+      return result;
+    }
     return { status: 'completed', answer };
   }
 

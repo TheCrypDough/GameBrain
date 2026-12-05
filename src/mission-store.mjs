@@ -5,6 +5,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
+import { browserRepairFile, browserRepairStatus, canRepairBrowser, repairAttempts, repairFeedback, repairMinutes, repairTimeEnded, repairTimeout } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -106,6 +107,8 @@ const findTask = job => `
   FROM mission_task t JOIN mission m ON m.id = t.mission_id
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
+const repairExpired = `t.action = 'plan' AND json_extract(t.input, '$.repair.attempt') > 1
+  AND unixepoch(m.ready_at, 'subsec') * 1000 + json_extract(t.input, '$.repair.minutes') * 60000 <= ?`;
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds) {
   function scope(projectId) {
@@ -254,10 +257,59 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function insertTask(missionId, position, input, metadata = null) {
+    const id = randomUUID();
     db.prepare(`INSERT INTO mission_task (id, mission_id, position, specialist, agent_id, action, instructions, input)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), missionId, position, required(input.specialist, 'Specialist role', 80), input.agentId, input.action,
+      .run(id, missionId, position, required(input.specialist, 'Specialist role', 80), input.agentId, input.action,
         required(input.instructions, 'Task instructions', 2800), metadata && JSON.stringify(metadata));
+    return id;
+  }
+
+  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets }) {
+    const position = (repair.attempt - 1) * 3 + 1;
+    const revisionId = randomUUID();
+    const revisionLabel = `Repair attempt ${repair.attempt} · ${revisionId}`;
+    const sourceTaskId = insertTask(missionId, position, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id,
+      action: 'plan', instructions: 'Propose one exact replacement against the original source and recorded failure.' },
+    { workspace, sourceReview, repair });
+    insertTask(missionId, position + 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id,
+      action: 'build', instructions: 'Check the original source and stage the proposed replacement in a private browser build.' },
+    { workspace, repairBuild: { sourceTaskId, revisionId, sourceSha256, earlierHashes: sourceReview.repair.tried.map(change => change.resultHash) },
+      ...(browserAssets && { browserAssets }) });
+    insertTask(missionId, position + 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id,
+      action: 'test', instructions: 'Replay the original steps in the saved browser profile and record the candidate and result.' },
+    { workspace, repair, browserQa: { ...browserQa, projectId, missionId, candidate: true, revisionId, revisionLabel } });
+  }
+
+  function repairResult(missionId, taskId, provider) {
+    const job = db.prepare(`SELECT j.result FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+      WHERE t.mission_id = ? AND t.id = ? AND j.provider = ?`).get(missionId, taskId, provider);
+    return job?.result && JSON.parse(job.result);
+  }
+
+  function advanceRepair(claim, at) {
+    const input = claim.input && JSON.parse(claim.input);
+    if (!input?.repair || !input.browserQa) return;
+    const report = repairResult(claim.mission_id, claim.id, 'browser-qa')?.browserQa;
+    const repair = input.repair;
+    const saved = mission(claim.project_id, claim.mission_id);
+    if (report?.outcome !== 'failed' || repair.attempt >= repair.attempts || repairTimeEnded(saved.ready_at, repair.minutes, at)) return;
+    // Record the next attempt while committing this result. Ready state, pause, and scope still govern its dispatch.
+    const [source, build] = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? AND position IN (?, ?) ORDER BY position')
+      .all(claim.mission_id, claim.position - 2, claim.position - 1);
+    const { sourceReview } = JSON.parse(source.input);
+    const { repairBuild, browserAssets } = JSON.parse(build.input);
+    const change = repairResult(claim.mission_id, source.id, 'codex-source')?.sourceChange;
+    if (!change) return;
+    const tried = [...sourceReview.repair.tried, {
+      resultHash: change.resultHash, summary: change.summary, replacement: change.after.slice(0, 500), ...repairFeedback(report)
+    }];
+    addRepairAttempt(claim.project_id, claim.mission_id, {
+      workspace: input.workspace, sourceReview: { ...sourceReview, repair: { ...sourceReview.repair, tried } },
+      repair: { ...repair, attempt: repair.attempt + 1 }, browserQa: input.browserQa,
+      sourceSha256: repairBuild.sourceSha256, browserAssets
+    });
   }
 
   function startReady(missionId, current, explicitApproval = false) {
@@ -461,11 +513,54 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftBrowserRepair(projectId, { findingId, scopeId, review, attempts, minutes, requestId }) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the finding before drafting a browser repair.');
+      attempts = Number(choice(attempts, repairAttempts, 'attempt count'));
+      minutes = Number(choice(minutes, repairMinutes, 'time limit'));
+      return write(() => {
+        const current = scope(projectId);
+        if (!canRepairBrowser(current) || current.id !== scopeId) {
+          throw new StudioError('Allow Source Review, Vite and Browser Playtest in the current project scope.', 409);
+        }
+        if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
+        browserRepairFile(review.files[0].path);
+        const replay = browserRegression(projectId, findingId);
+        const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
+        if (provenance?.tool !== 'vite' || !/^[a-f0-9]{64}$/u.test(provenance.sourceSha256)) {
+          throw new StudioError('Start from a failed test on a saved GameBrain Vite build with source evidence.', 409);
+        }
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.repair.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.repair.requestId') = ?`).get(projectId, requestId);
+        const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes])).digest('hex');
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the finding before changing a submitted repair.', 409);
+          return existing.id;
+        }
+        const item = workbench.finding(projectId, findingId);
+        const id = create(projectId, { title: 'Browser repair loop', goal: review.question });
+        addRepairAttempt(projectId, id, {
+          workspace: current.workspace, repair: { requestId, signature, scopeId, attempts, minutes, attempt: 1 },
+          sourceReview: { ...review, finding: { title: item.title, observed: item.observed, expected: item.expected },
+            repair: { baseline: repairFeedback(workbench.baseline(projectId, findingId)), tried: [] } },
+          browserQa: replay, sourceSha256: provenance.sourceSha256,
+          browserAssets: provenance.libraryAssets?.length ? { projectId, assets: provenance.libraryAssets } : null
+        });
+        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftSourceChange(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
-        const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
+        const steps = tasks(missionId);
+        const step = steps.find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
         if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
+        if (JSON.parse(step.input)?.repair && !steps.some(task => task.position === step.position + 2 &&
+          task.run_state === 'completed' && task.browser_qa_outcome === 'passed')) {
+          throw new StudioError('Choose the replacement from a passing browser repair attempt.', 409);
+        }
         const current = scope(projectId);
         if (!current || current.workspace !== step.proposal_workspace || !current.agents.includes(sourceSpecialist.id) ||
           !current.actions.includes('improve')) {
@@ -866,9 +961,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       `).get(missionId);
       const council = db.prepare('SELECT revision_id FROM revision_council WHERE mission_id = ?').get(missionId);
       const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
-      const sourceBrowserFinding = workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
+      const firstInput = steps[0]?.input && JSON.parse(steps[0].input);
+      const repair = firstInput?.repair;
+      const sourceBrowserFinding = !repair && workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
         Boolean(workbench.baseline(projectId, workbenchFinding.finding_id));
-      const retestBatch = steps[0]?.input && JSON.parse(steps[0].input).retestBatch;
+      const retestBatch = firstInput?.retestBatch;
       const retestOutcomes = retestBatch ? {
         passed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'passed').length,
         failed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'failed').length,
@@ -887,6 +984,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
+        browserRepair: repair && { ...repair, status: browserRepairStatus(steps, repair) },
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -944,6 +1042,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.repair && input.repair.scopeId !== current.id) {
+            throw new StudioError('The execution scope changed. Draft a new browser repair for this scope.', 409);
+          }
           const reference = input?.specialistWork?.reference ?? input?.voiceTake?.scriptSource;
           if (reference && library.reference(projectId, reference.id).sha256 !== reference.sha256) {
             throw new StudioError('The Library reference changed after review.', 409);
@@ -1009,6 +1110,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           WHERE state = 'sending' AND delivery_id IS NULL AND first_sent_at <= ? AND lease_until <= ?
         `).run(at, at - requestWindow, at);
 
+        db.prepare(`
+          INSERT INTO mission_run (task_id, state, last_error, updated_at)
+          SELECT t.id, 'cancelled', ?, ?
+          FROM mission_task t JOIN mission m ON m.id = t.mission_id JOIN execution_scope s ON s.id = m.scope_id
+          LEFT JOIN mission_run r ON r.task_id = t.id
+          WHERE m.state = 'ready' AND s.active = 1 AND (r.task_id IS NULL OR
+            (r.state = 'sending' AND r.first_sent_at IS NULL AND r.lease_until <= ?))
+            AND ${repairExpired}
+          ON CONFLICT (task_id) DO UPDATE SET state = excluded.state, last_error = excluded.last_error,
+            lease_token = NULL, lease_until = 0, updated_at = excluded.updated_at
+        `).run(repairTimeout, at, at, at);
+
         const poll = () => db.prepare(`
           ${findTask('poll')} JOIN mission_run r ON r.task_id = t.id
           WHERE r.state IN ('queued', 'starting', 'running') AND r.next_at <= ? AND r.lease_until <= ?
@@ -1053,14 +1166,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND (first_sent_at IS NULL OR first_sent_at > ?)
           AND EXISTS (
             SELECT 1 FROM mission m JOIN execution_scope s ON s.id = m.scope_id
+            JOIN mission_task t ON t.mission_id = m.id AND t.id = mission_run.task_id
             WHERE m.id = ? AND m.state = 'ready' AND s.active = 1
+              AND (mission_run.first_sent_at IS NOT NULL OR NOT COALESCE((${repairExpired}), 0))
           )
-      `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id).changes);
+      `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id, at).changes);
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.repairBuild) {
+        const { sourceTaskId, sourceSha256, earlierHashes } = input.repairBuild;
+        const result = repairResult(claim.mission_id, sourceTaskId, 'codex-source');
+        input.browserCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
+          change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes };
+      }
       if (input?.browserQa?.candidate) {
-        const candidate = browserBuilds.candidate(claim.project_id, claim.mission_id);
+        const candidate = browserBuilds.candidate(claim.project_id, input.browserQa.revisionId);
         if (candidate) {
           input.browserQa.buildId = candidate.build.id;
           input.browserQa.manifestSha256 = webBuildFingerprint(candidate.build);
@@ -1107,13 +1228,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       };
     },
     record(claim, { state, deliveryId, requestId, answer, attentionCount, error, nextAt }, at) {
-      return Boolean(db.prepare(`
+      const save = () => Boolean(db.prepare(`
         UPDATE mission_run SET state = ?, delivery_id = COALESCE(?, delivery_id),
           request_id = COALESCE(?, request_id), answer = COALESCE(?, answer),
           attention_count = ?, last_error = ?, lease_until = 0, lease_token = NULL, next_at = ?, updated_at = ?
         WHERE task_id = ? AND lease_token = ?
       `).run(state, deliveryId ?? null, requestId ?? null, answer ?? null, attentionCount ?? null,
         error ?? null, nextAt, at, claim.id, claim.token).changes);
+      if (state !== 'completed' || claim.agent_id !== browserQaSpecialist.id) return save();
+      return write(() => {
+        const saved = save();
+        if (saved) advanceRepair(claim, at);
+        return saved;
+      });
     }
   };
 }

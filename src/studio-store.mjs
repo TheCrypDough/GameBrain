@@ -334,7 +334,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   function saveBrowserCandidate(input, data) {
     const plan = input.browserQa;
     if (!plan?.candidate) return;
-    const { projectId, revisionId, revisionLabel, buildId, manifestSha256 } = plan;
+    const { projectId, revisionId, revisionLabel, buildId, manifestSha256, missionId = revisionId } = plan;
     const candidate = browserBuilds.candidate(projectId, revisionId);
     if (!candidate || candidate.build.id !== buildId || webBuildFingerprint(candidate.build) !== manifestSha256 ||
         data?.browserQa?.revisionId !== revisionId || data.browserQa.manifestSha256 !== manifestSha256 ||
@@ -344,7 +344,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, projectId, revisionLabel,
       'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.',
-      now(), revisionId);
+      now(), missionId);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
   }
   const creators = createCreatorStore(db, write, `${catalogReleases} AND cp.id = profile.id`);

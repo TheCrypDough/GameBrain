@@ -196,7 +196,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
          WHERE t.mission_id = m.id AND r.state = 'completed'
            AND (json_extract(t.input, '$.browserQa.baselineReport') = ? OR
              (w.finding_id = ? AND json_extract(t.input, '$.browserQa.baselineReport') IS NULL))
-         ORDER BY t.position LIMIT 1) AS browser_qa_outcome,
+         ORDER BY t.position DESC LIMIT 1) AS browser_qa_outcome,
         EXISTS (SELECT 1 FROM mission_task t WHERE t.mission_id = m.id) AND
         NOT EXISTS (SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
           WHERE t.mission_id = m.id AND r.state IS NOT 'completed') AS complete

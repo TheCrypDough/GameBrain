@@ -11,6 +11,7 @@ const finishedMission = ` AND NOT EXISTS (
       WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed')
     )
     AND json_extract(t.input, '$.browserCandidate') IS NULL
+    AND json_extract(t.input, '$.repairBuild') IS NULL
 `;
 
 const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(snapshot) });
@@ -29,10 +30,11 @@ export function createBrowserBuildStore(db) {
       if (!result) throw new StudioError('Select a completed browser build from this project.', 404);
       return record(result);
     },
-    candidate(projectId, missionId) {
+    candidate(projectId, revisionId) {
       const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
-        ${completedBuild} AND m.id = ? AND t.position = 1 AND j.provider = 'vite'
-          AND json_extract(t.input, '$.browserCandidate') IS NOT NULL`).get(projectId, missionId);
+        ${completedBuild} AND j.provider = 'vite' AND (
+          (m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL)
+          OR json_extract(t.input, '$.repairBuild.revisionId') = ?)`).get(projectId, revisionId, revisionId);
       return result ? record(result) : null;
     }
   };

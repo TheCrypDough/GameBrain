@@ -96,9 +96,15 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       const files = await stageWorkspace(job.workspace, source, await realpath(studioState),
         (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name)));
       const candidate = job.input.browserCandidate;
+      const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
+      const fingerprint = () => createHash('sha256').update(JSON.stringify(files)).digest('hex');
+      if (candidate?.baselineSource && fingerprint() !== candidate.baselineSource) {
+        throw new Error('The workspace no longer matches the browser repair baseline. Build and test the current source before starting another repair.');
+      }
       let stagedChange;
       if (candidate) {
-        const { change, missionId, taskId } = candidate;
+        const { change, missionId, taskId, earlierHashes = [] } = candidate;
+        if (!change || earlierHashes.includes(change.resultHash)) throw new Error('The repair produced no new source replacement.');
         const file = files.find(entry => entry.path === change.file.path);
         if (!file || file.sha256 !== change.file.sha256 || file.bytes !== change.file.bytes) {
           throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
@@ -113,7 +119,6 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
       }
-      const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
       const { cli, version } = await stageToolchain(job.workspace, source);
       try {
         await execute(process.execPath, [cli, 'build', '--base', './', '--outDir', output], { cwd: source,
@@ -124,7 +129,7 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         throw new Error(`Vite did not produce a browser build.\n${detail}`);
       }
       const provenance = { tool: 'vite', version, node: process.versions.node, sourceFiles: files.length,
-        sourceSha256: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
+        sourceSha256: fingerprint(),
         ...(job.input.browserSource && { from: job.input.browserSource }), ...(stagedChange && { stagedChange }),
         ...(assets.length && { libraryAssets: assets }) };
       const browserBuild = await webBuilds.snapshot(output, build => {
