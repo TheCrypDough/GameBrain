@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 test('Studio starts with a private key file and restores service-managed project state', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-service-test-'));
   const credential = join(root, 'studio.key');
+  const runtime = join(root, 'runtime');
   const key = 'fixture-for-service-key-file';
   const inheritedKey = 'fixture-inherited-studio-key';
   let child;
@@ -23,7 +24,7 @@ test('Studio starts with a private key file and restores service-managed project
   }
   async function start() {
     const env = { ...process.env, GAMEBRAIN_PORT: '0', STATE_DIRECTORY: join(root, 'persistent'),
-      GAMEBRAIN_STUDIO_KEY: inheritedKey, GAMEBRAIN_STUDIO_KEY_FILE: credential };
+      GAMEBRAIN_STUDIO_KEY: inheritedKey, GAMEBRAIN_STUDIO_KEY_FILE: credential, GAMEBRAIN_DESKTOP_RUNTIME: runtime };
     delete env.GAMEBRAIN_DATA_DIR;
     child = spawn(process.execPath, [fileURLToPath(new URL('../src/studio-server.mjs', import.meta.url))], {
       cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000
@@ -33,7 +34,11 @@ test('Studio starts with a private key file and restores service-managed project
     const lines = createInterface({ input: child.stdout });
     for await (const line of lines) {
       const startup = /^GameBrain is running at (http:\/\/127\.0\.0\.1:\d+)$/u.exec(line);
-      if (startup) return startup[1];
+      if (startup) {
+        const address = new URL(startup[1]);
+        assert.equal(await readFile(join(runtime, 'studio.ready'), 'utf8'), `${child.pid} ${address.port}\n`);
+        return address.origin;
+      }
     }
     assert.fail(`Studio did not start.\n${output}`);
   }
@@ -41,6 +46,7 @@ test('Studio starts with a private key file and restores service-managed project
     headers: { Origin: origin }, body: new URLSearchParams({ key: submittedKey }) });
 
   try {
+    await mkdir(runtime, { mode: 0o700 });
     await writeFile(credential, `${key}\r\n`, { mode: 0o600 });
     let origin = await start();
     assert.equal((await signIn(origin, inheritedKey)).status, 401);

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const managed = '# Managed by the GameBrain Omarchy installer.';
 const here = new URL('./', import.meta.url);
 const unit = 'gamebrain.service';
+const desktopId = 'com.github.TheCrypDough.GameBrain.desktop';
 
 async function currentFile(path) {
   try {
@@ -22,7 +23,7 @@ async function currentFile(path) {
 
 async function allowManagedFile(path) {
   if (await currentFile(path) && (await readFile(path, 'utf8')).split(/\r?\n/u, 1)[0] !== managed) {
-    throw new Error(`Preserving your existing file at ${path}. Move it or transfer your edits to a systemd override before reinstalling.`);
+    throw new Error(`Preserving your existing file at ${path}. Move that file before reinstalling, or transfer service customizations to a systemd override.`);
   }
 }
 
@@ -50,6 +51,10 @@ function environmentValue(value) {
   return `"${value.replace(/[\\"]/gu, '\\$&')}"`;
 }
 
+function desktopArgument(value) {
+  return `"${value.replace(/%/gu, '%%').replace(/["`$\\]/gu, '\\$&').replace(/\\/gu, '\\\\')}"`;
+}
+
 function systemctl(...args) {
   execFileSync('systemctl', ['--user', ...args], { stdio: 'inherit', timeout: 30_000 });
 }
@@ -63,14 +68,17 @@ async function install() {
     throw new Error('Run setup on Linux with native Node.js 24 or later as your regular user.');
   }
   const config = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  if (!isAbsolute(config)) throw new Error('XDG_CONFIG_HOME must be an absolute path.');
+  const data = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+  if (!isAbsolute(config) || !isAbsolute(data)) throw new Error('XDG_CONFIG_HOME and XDG_DATA_HOME must be absolute paths.');
   const settings = join(config, 'gamebrain');
   const userUnits = join(config, 'systemd', 'user');
+  const applications = join(data, 'applications');
+  const desktopFile = join(applications, desktopId);
   const runtimeFile = join(settings, 'runtime.env');
   const settingsFile = join(settings, 'studio.env');
   const unitFile = join(userUnits, unit);
   const key = join(settings, 'studio.key');
-  await Promise.all([allowManagedFile(unitFile), allowManagedFile(runtimeFile), currentFile(settingsFile)]);
+  await Promise.all([allowManagedFile(unitFile), allowManagedFile(runtimeFile), allowManagedFile(desktopFile), currentFile(settingsFile)]);
   await mkdir(settings, { recursive: true, mode: 0o700 });
   await mkdir(userUnits, { recursive: true });
   await createOnce(key, `${randomBytes(32).toString('base64url')}\n`);
@@ -82,10 +90,23 @@ async function install() {
   }
   const entry = fileURLToPath(new URL('../../src/studio-server.mjs', here));
   const runtime = `${managed}\nGAMEBRAIN_NODE=${environmentValue(process.execPath)}\nGAMEBRAIN_ENTRYPOINT=${environmentValue(entry)}\n`;
+  const opener = fileURLToPath(new URL('open-studio.mjs', here));
+  const desktop = `${managed}
+[Desktop Entry]
+Type=Application
+Name=GameBrain Studio
+Comment=Open the local GameBrain workspace
+Exec=${desktopArgument(process.execPath)} ${desktopArgument(opener)}
+Icon=applications-development
+Terminal=false
+Categories=Development;
+`;
   const [sample, service] = await Promise.all([readFile(new URL('studio.env.example', here)), readFile(new URL(unit, here), 'utf8')]);
   await createOnce(settingsFile, sample);
   await writeManaged(runtimeFile, runtime, 0o600);
   await writeManaged(unitFile, service.replace(/\r\n/gu, '\n'), 0o644);
+  await mkdir(applications, { recursive: true });
+  await writeManaged(desktopFile, desktop, 0o644);
   systemctl('daemon-reload');
   if (args[0] === '--start') {
     const loadedUnit = execFileSync('systemctl', ['--user', 'show', '--property=FragmentPath', '--value', unit],
@@ -96,7 +117,8 @@ async function install() {
     systemctl('enable', '--now', unit);
   }
   console.log(`Studio settings: ${settingsFile}\nStudio access key file: ${key}`);
-  if (!args.length) console.log(`Start at login and now with systemctl --user enable --now ${unit}.`);
+  console.log('Open GameBrain Studio from your apps menu.');
+  if (!args.length) console.log(`To also start at login, run systemctl --user enable --now ${unit}.`);
 }
 
 try {
