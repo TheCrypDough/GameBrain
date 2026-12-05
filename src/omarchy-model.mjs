@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { localModelPort, localModelRequest } from './local-model-http.mjs';
+import { localChatCompletion, localModelPort, localModelRequest } from './local-model-http.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 
 async function ownerFile(path, limit, secret = false) {
@@ -64,18 +64,12 @@ export function createOmarchyModel({ model, home = homedir() }) {
       }
       return endpoint.digest;
     },
-    async complete({ digest, messages, structured, specialistWork, format, dialogue, prototype, signal }) {
+    async complete({ digest, ...request }) {
       const endpoint = await connection();
       if (endpoint.digest !== digest) throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
-      const result = await localModelRequest({ ...endpoint, path: '/v1/chat/completions', timeout: 150_000, signal, fields: {
-        model, messages, stream: false, max_tokens: prototype ? 3600 : dialogue ? 130 : structured ? 1100 : specialistWork ? 700 : 384,
-        temperature: dialogue ? 0.2 : structured ? 0 : 0.3,
-        ...(format ? { response_format: { type: 'json_schema', json_schema: { name: 'gamebrain_handoff', schema: format } } } : {})
-      } });
+      const result = await localChatCompletion(endpoint, model, request);
       if ((await connection()).digest !== digest) throw new Error('The Omarchy model changed during the task. Draft a new mission with the current specialist.');
-      const choice = result?.choices?.[0];
-      return { complete: result?.model === model && choice?.finish_reason === 'stop',
-        truncated: result?.model === model && choice?.finish_reason === 'length', message: choice?.message };
+      return result;
     }
   };
 }

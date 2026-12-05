@@ -3,10 +3,11 @@ import { performance } from 'node:perf_hooks';
 import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
+import { createLmStudioModel } from './lm-studio-model.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
-export const modelTrialProviders = { ollama: 'Ollama', omarchy: 'Omarchy' };
+export const modelTrialProviders = { ollama: 'Ollama', omarchy: 'Omarchy', 'lm-studio': 'LM Studio' };
 const maxHtml = 32 * 1024;
 const system = 'Build one original small playable browser game from the supplied brief. ' +
   'Use a single index.html with inline CSS and JavaScript. Use no external assets, imports, URLs or libraries. ' +
@@ -21,7 +22,7 @@ export function modelTrialInput(ref, brief) {
   return { ...ref, messages, format, promptSha256: hash(JSON.stringify(messages)) };
 }
 
-export function readTrialModels(json, address) {
+export function readTrialModels(json, address, lmStudioOptions) {
   const invalid = () => new Error('Set GAMEBRAIN_TRIAL_MODELS to a JSON map of 2–6 distinct local model IDs with provider and model.');
   let config;
   try { config = JSON.parse(json); } catch { throw invalid(); }
@@ -36,6 +37,7 @@ export function readTrialModels(json, address) {
     if (used.has(ref)) throw invalid();
     used.add(ref);
     const backend = entry.provider === 'ollama' ? createOllamaBackend({ model: entry.model, address })
+      : entry.provider === 'lm-studio' ? createLmStudioModel({ model: entry.model, ...lmStudioOptions })
       : createOmarchyModel({ model: entry.model });
     return [id, backend];
   }));

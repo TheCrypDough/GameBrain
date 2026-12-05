@@ -1,18 +1,98 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+const lmStudioGuideModel = process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_LM_MODEL;
+const liveGuideModel = lmStudioGuideModel || process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL;
+
+test('a live local specialist follows the guide version frozen for each question', {
+  skip: !liveGuideModel && 'Configure a live Ollama or LM Studio guide test model.', timeout: 330_000
+}, async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-live-guide-')));
+  const store = openStudio(join(workspace, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory: join(workspace, 'library') });
+  const { missions } = store;
+  const tokenFile = lmStudioGuideModel && process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const backend = lmStudioGuideModel
+    ? createLmStudioModel({ model: liveGuideModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+      key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined })
+    : createOllamaBackend({ model: liveGuideModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend,
+      loadReference: libraryReferenceLoader(store.library, libraryFiles) }) });
+  const accessKey = randomUUID();
+  const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await new Promise(resolve => studio.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+  await once(studio, 'listening');
+  const origin = `http://127.0.0.1:${studio.address().port}`;
+  let cookie = '';
+  async function post(path, fields) {
+    const response = await fetch(origin + path, { method: 'POST', body: new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: cookie }, redirect: 'manual' });
+    assert.equal(response.status, 303, await response.text());
+    return response.headers;
+  }
+  cookie = (await post('/studio/sign-in', { key: accessKey })).get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Tidal Archive', media: 'game', creator: 'Studio', description: 'A quiet puzzle game.' });
+  const base = `/studio/projects/${project}`;
+  const writer = `${base}/team/npc-writer`;
+  missions.saveScope(project, { workspace, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  const codes = ['BRASS-ORCHARD-421', 'VELVET-COMET-876'];
+  const drafts = [];
+  let asset = '/studio/library/assets';
+  for (const [index, code] of codes.entries()) {
+    const label = `Edition ${index + 1}`;
+    await writeFile(join(workspace, 'ritual.md'), `# Ritual reference\nThe approved archive ritual codename for this edition is ${code}.\n`);
+    const headers = await post(index ? `${asset}/versions` : asset, { file: 'ritual.md', title: 'Ritual reference', label });
+    const [assetPath, versionId] = headers.get('location').split('#version-');
+    asset = assetPath;
+    await post(`${asset}/versions/${versionId}/pin`, { projectId: project });
+    if (drafts.length) await post(`${writer}/guides`, { operation: 'remove', versionId: drafts[0].versionId });
+    await post(`${writer}/guides`, { operation: 'add', versionId });
+    const id = randomUUID();
+    await post(writer, { id, message: 'Return only the approved archive ritual codename from the guide for this question.' });
+    const { mission_id: missionId } = missions.consultations.thread(project, 'npc-writer', 1).messages.find(message => message.id === id);
+    drafts.push({ missionId, versionId });
+  }
+
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  assert.equal(await worker.tick(), false);
+  for (const [index, { missionId, versionId }] of drafts.entries()) {
+    const draft = missions.details(project, missionId);
+    assert.equal(JSON.parse(draft.tasks[0].input).specialistGuides[0].id, versionId);
+    await post(`${base}/missions/${missionId}/authorize`, { mode: 'mission', reviewed: draft.reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+    const [completed] = missions.details(project, missionId).tasks;
+    assert.equal(completed.run_state, 'completed', completed.answer ?? completed.last_error);
+    assert.ok(completed.answer.includes(codes[index]), completed.answer);
+    assert.ok(!completed.answer.includes(codes[1 - index]), completed.answer);
+    assert.equal(completed.local_model, liveGuideModel);
+    assert.equal(completed.model_provider, lmStudioGuideModel ? 'LM Studio' : 'Ollama');
+    assert.match(completed.model_digest, /^[a-f0-9]{64}$/u);
+  }
+  t.diagnostic(`${liveGuideModel} returned the distinct codename from each approved guide version.`);
+});
 
 test('specialist conversations are scoped, persist across reopen and share only chosen replies with Canvas', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-specialist-test-')));

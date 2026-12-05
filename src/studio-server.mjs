@@ -26,6 +26,7 @@ import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
+import { createLmStudioModel } from './lm-studio-model.mjs';
 import { createNpcPreview, npcSelection } from './npc-preview.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
@@ -1939,13 +1940,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
 }
 
 async function start() {
-  const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel,
+  const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
-  if (omarchyModel && ollamaModel) throw new Error('Set either GAMEBRAIN_OMARCHY_MODEL or GAMEBRAIN_OLLAMA_MODEL.');
+  const configuredModels = [omarchyModel, ollamaModel, lmStudioModel].filter(Boolean);
+  if (configuredModels.length > 1) throw new Error('Configure one Omarchy, Ollama or LM Studio text model for Studio.');
   if (dispatch !== undefined && dispatch !== '0' && dispatch !== '1') throw new Error('Set GAMEBRAIN_MISSION_DISPATCH to 0 or 1.');
   if (!['direct', 'codex'].includes(localTransport)) throw new Error('Set GAMEBRAIN_LOCAL_TEXT_TRANSPORT to direct or codex.');
-  if (localTransport === 'codex' && !omarchyModel && !ollamaModel) {
-    throw new Error('Configure an Omarchy or Ollama text model for the Codex transport.');
+  if (localTransport === 'codex' && !configuredModels.length) {
+    throw new Error('Configure an Omarchy, Ollama or LM Studio text model for the Codex transport.');
   }
   const configuredDirectory = resolve(process.env.GAMEBRAIN_DATA_DIR ?? process.env.STATE_DIRECTORY ?? '.gamebrain');
   const port = Number(process.env.GAMEBRAIN_PORT ?? 4390);
@@ -1968,8 +1970,12 @@ async function start() {
   const libraryFiles = createLibraryFiles({ sourceDirectory: process.env.GAMEBRAIN_LIBRARY_SOURCE_DIR, storageDirectory: join(directory, 'library') });
   const loadReference = libraryReferenceLoader(store.library, libraryFiles);
   const workbenchFiles = createWorkbenchFiles(join(directory, 'workbench'));
+  const lmStudioTokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const lmStudioOptions = { address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: lmStudioTokenFile ? (await readFile(lmStudioTokenFile, 'utf8')).trim() : undefined };
   const modelBackend = omarchyModel ? createOmarchyModel({ model: omarchyModel })
-    : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+    : ollamaModel ? createOllamaBackend({ model: ollamaModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN })
+    : lmStudioModel ? createLmStudioModel({ model: lmStudioModel, ...lmStudioOptions }) : undefined;
   if (process.env.GAMEBRAIN_LIVE_NPCS === '1' && !modelBackend) throw new Error('Configure a local text model for live characters.');
   const npcPreview = process.env.GAMEBRAIN_LIVE_NPCS === '1' ? createNpcPreview(modelBackend) : undefined;
   const visionBackend = process.env.GAMEBRAIN_OLLAMA_VISION_MODEL ? createOllamaBackend({ vision: true,
@@ -1992,7 +1998,7 @@ async function start() {
       web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
   const modelTrialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
   const modelTrial = modelTrialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds,
-    backends: readTrialModels(modelTrialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN) }) : undefined;
+    backends: readTrialModels(modelTrialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions) }) : undefined;
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     java: process.env.GAMEBRAIN_ANDROID_JAVA });

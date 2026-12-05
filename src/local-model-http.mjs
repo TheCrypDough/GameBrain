@@ -39,3 +39,13 @@ export function localModelRequest({ port, path, label, fields, key, timeout, sig
     connection.end(body);
   });
 }
+
+export async function localChatCompletion(endpoint, model, { messages, structured, specialistWork, format, dialogue, prototype, signal }) {
+  const result = await localModelRequest({ ...endpoint, path: '/v1/chat/completions', timeout: 150_000, signal, fields: {
+    model, messages, stream: false, max_tokens: prototype ? 3600 : dialogue ? 130 : structured ? 1100 : specialistWork ? 700 : 384,
+    temperature: dialogue ? 0.2 : structured ? 0 : 0.3,
+    ...(format ? { response_format: { type: 'json_schema', json_schema: { name: 'gamebrain_handoff', schema: format } } } : {})
+  } });
+  const choice = result?.model === model ? result.choices?.[0] : null;
+  return { complete: choice?.finish_reason === 'stop', truncated: choice?.finish_reason === 'length', message: choice?.message };
+}
