@@ -3,6 +3,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
+import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const missionSchema = `
@@ -106,6 +107,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
@@ -134,8 +136,16 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
         required(input.instructions, 'Task instructions', 2800), metadata && JSON.stringify(metadata));
   }
 
+  function startReady(missionId, current) {
+    db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
+      .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);
+  }
+
+  const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady });
+
   return {
     scope,
+    consultations,
     saveScope(projectId, { workspace, agentIds, actions, mode }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
       const agentList = [...new Set(agentIds)].sort();
@@ -177,8 +187,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
             { workspace: current.workspace, leadReview: { project: { title, media, description }, brief: brief.body,
               ...(role.id === studioLead.id ? { assignments } : {}) } });
         }
-        if (current.mode === 'yolo') db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, ready_at = ? WHERE id = ?")
-          .run(current.id, now(), draft);
+        if (current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },
@@ -257,6 +266,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
+        consultation: consultations.byMission(missionId),
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
     },
@@ -296,8 +306,7 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
         if (steps.some(task => task.input && JSON.parse(task.input).workspace !== current.workspace)) {
           throw new StudioError('This task was drafted for a different workspace.', 409);
         }
-        db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
-          .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);
+        startReady(missionId, current);
       });
     },
     setPaused(projectId, missionId, paused) {
@@ -403,7 +412,8 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
             instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
             ...(input?.leadReview && { priorReports: prior.toReversed().map(report =>
-              ({ specialist: report.specialist, report: report.answer.slice(0, 900) })) }) }] },
+              ({ specialist: report.specialist, report: report.answer.slice(0, 900) })) }),
+            ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id
       };
     },

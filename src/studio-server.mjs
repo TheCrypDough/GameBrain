@@ -16,20 +16,17 @@ import { createOpenBotClient } from './openbot.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
+import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, catalogPage, contentPage, cutPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { assetPage, catalogPage, contentPage, cutPage, errorPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome } from './studio-pages.mjs';
 import { createWebBuilds } from './web-build.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
-const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
-const departments = roster.split('| Department lead |')[1].split('| Specialist |')[0].split('\n')
-  .filter(line => line.startsWith('| ') && !line.startsWith('| ---'))
-  .map(line => line.split('|').slice(1, 3).map(value => value.trim()))
-  .map(([lead, specialists]) => ({ lead, specialists, roles: specialists.replace(/\.$/u, '').split(', ') }));
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets)(?:/(${uuid})/(review|publish|destination))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
@@ -367,6 +364,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, assetId ? `${back}#asset-${assetId}` : back);
           }
         }
+        const teamTarget = path.match(teamRoute);
+        if (teamTarget) {
+          const [, projectId, roleId, messageId] = teamTarget;
+          const project = store.project(projectId);
+          const directory = `/studio/projects/${projectId}/team`;
+          const scope = store.missions.scope(projectId);
+          const enabled = canConsultSpecialists(scope);
+          back = roleId ? `${directory}/${roleId}` : directory;
+          if (method === 'GET' && !roleId) {
+            return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), enabled));
+          }
+          const role = findSpecialist(roleId);
+          if (!role) throw new StudioError('Specialist not found.', 404);
+          const conversations = store.missions.consultations;
+          if (method === 'GET' && !messageId) {
+            const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
+            return page(response, specialistConversationPage(project, role, history, scope));
+          }
+          if (method === 'POST' && messageId) {
+            conversations.share(projectId, roleId, messageId);
+            return redirect(response, `${back}#message-${messageId}`);
+          }
+          if (method === 'POST') {
+            if (!enabled) throw new StudioError('Allow Plan for local specialist conversations in the project scope.', 409);
+            const fields = await formData(request);
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local Ollama runner.', 409);
+            runner.validateTask({ agentId: specialistConsultant.id, action: 'plan' }, { consultation: { roleId } });
+            const agents = await runner.listAgents().catch(() => []);
+            if (!Array.isArray(agents) || !agents.some(agent => agent?.id === specialistConsultant.id)) {
+              throw new StudioError('The local specialist model is unavailable. Check Ollama and the installed model settings.', 409);
+            }
+            const { id } = conversations.ask(projectId, roleId, { ...fields, scopeId: scope.id });
+            return redirect(response, `${back}#message-${id}`);
+          }
+        }
         const missionTarget = path.match(missionsRoute);
         if (missionTarget) {
           const [, projectId, resource, missionId, operation, taskId, taskAction] = missionTarget;
@@ -458,7 +490,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
-            return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
+            return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport,
               godotBuilds: store.godotJobs.builds(projectId), editorTests: store.editorTests.list(projectId),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),

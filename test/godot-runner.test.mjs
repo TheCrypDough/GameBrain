@@ -47,6 +47,7 @@ test('Godot job receipts survive migration and stale jobs stay interrupted', asy
     legacy.exec(`
       INSERT INTO godot_job SELECT id, task_id, workspace, action, status, token, lease_until,
         answer, output_directory, manifest_hash, created_at FROM local_job WHERE provider = 'godot';
+      DROP TABLE specialist_message;
       DROP TABLE mission_proposal_draft;
       DROP TABLE content_clip;
       DROP TABLE content_cut;

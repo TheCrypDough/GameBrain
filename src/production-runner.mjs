@@ -3,6 +3,7 @@ import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { studioLead } from './lead-review.mjs';
 import { ollamaSpecialists } from './ollama-runner.mjs';
+import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 export function createProductionRunner({ openBot, godot, ollama, unity, unreal, ffmpeg }) {
@@ -29,6 +30,9 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     }
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
+    }
+    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId)) {
+      throw new StudioError('Ask for this reply from a specialist conversation in the project team directory.');
     }
     return entry.runner;
   }

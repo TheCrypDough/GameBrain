@@ -6,6 +6,8 @@ The founder confirmed a visible studio hierarchy with specialists grouped under 
 
 The studio owner sets direction. The main studio agent orchestrates work across the Project Lead, Producer, Creative Director and department heads. The Project Lead owns the state of one project. The Creative Director owns the artistic brief and the Producer/Coordinator handles schedules, handoffs and delivery. Each department lead assigns and reviews its work. The directory shows every named specialist, including those without an active assignment. Shared role templates can supply common practices while each specialist remains individually callable. [Studio direction](studio-direction.md)
 
+The Studio **Team** directory exposes the named craft specialists, department leads and project leadership as individual project conversations. Local Ollama provides planning and craft advice. Each conversation uses its own history, and the owner can share a selected reply to Canvas. Tool-backed production work and independent review councils have their own qualification. [First-release evidence](first-release.md#specialist-conversations)
+
 | Department lead | Specialists in the department |
 | --- | --- |
 | Creative Direction | Dreamer, Inspiration Researcher, Overall Design Specialist, Styling Specialist, Color Direction Specialist, Immersiveness Specialist. |
