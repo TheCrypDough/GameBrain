@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { iosChannels } from './apple-distribution.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
@@ -225,6 +226,8 @@ export function studioSpotlightPage(rounds, selected) {
 export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo;
+  const action = entry.ios_channel === 'testflight' ? 'Join TestFlight' :
+    entry.ios_channel === 'app-store' ? 'View on the App Store' : destinations[entry.destination];
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(entry.title)}</h1>
@@ -233,7 +236,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
       <p class="prose">${e(entry.description)}</p>
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
-      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(destinations[entry.destination])}${hosted ? '' : ' ↗'}</a>
+      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
         ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
@@ -473,7 +476,14 @@ export function sessionsPage(sessions, currentId) {
     }).join('')}</ul>`, 'studio');
 }
 
-function buildEvidencePanel(build) {
+function buildEvidencePanel(build, iosCheckedAt) {
+  if (build.kind === 'apple-distribution') {
+    return `<details><summary>Verified App Store Connect build</summary>
+      <p><code>${e(build.bundleId)}</code> · Version ${e(build.version)} · Build ${e(build.buildNumber)}</p>
+      <p>iOS · ${e(iosChannels[build.channel])} · Upload checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time></p>
+      ${iosCheckedAt ? `<p>Distribution confirmed at publication <time datetime="${e(iosCheckedAt)}">${e(iosCheckedAt.slice(0, 10))}</time>.</p>` :
+        '<p>Studio rechecks Apple’s distribution status when you publish.</p>'}</details>`;
+  }
   if (build.kind === 'android-bundle') {
     return `<details><summary>Verified Android App Bundle</summary>
       <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
@@ -548,7 +558,7 @@ function revisionCard(revision, path) {
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
-    ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
+    ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision.ios_checked_at) : ''}
     ${revision.browserBuild ? `<details><summary>Vite ${e(revision.browserBuild.version)} build evidence</summary>
       <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
@@ -865,7 +875,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
-  { canImportPreview, canImportWeb, canImportAndroidBundle, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canImportAndroidBundle, canCheckApple, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -903,6 +913,13 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>
         <label>Upload certificate SHA-256<input name="androidUploadCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
         <p>Choose View storefront and use a file from the configured Android bundle folder. You can add the storefront URL later.</p>
+      </details>` : ''}
+      ${canCheckApple ? `<details><summary>Verify an iOS build in App Store Connect</summary>
+        <label>Apple release channel<select name="iosChannel"><option value="">Choose a channel</option>${options(iosChannels)}</select></label>
+        <label>iOS bundle ID<input name="iosBundleId" maxlength="200" placeholder="com.example.game" autocapitalize="off" spellcheck="false"></label>
+        <label>iOS version<input name="iosVersion" maxlength="40" placeholder="1.0.0"></label>
+        <label>iOS build number<input name="iosBuildNumber" maxlength="40" placeholder="42"></label>
+        <p>Choose View storefront. Use the exact version and build number shown in App Store Connect. Add the public TestFlight or App Store URL now or after reviewing the build.</p>
       </details>` : ''}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
         <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>

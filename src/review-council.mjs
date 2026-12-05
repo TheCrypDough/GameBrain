@@ -59,7 +59,10 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(test.firstFailed && { firstFailed: test.firstFailed })
     }));
   }
-  if (nativeBuild) {
+  if (nativeBuild?.kind === 'apple-distribution') {
+    artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
+      buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false });
+  } else if (nativeBuild) {
     artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
       engine: nativeBuild.engine, version: nativeBuild.version,
       platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
