@@ -134,6 +134,16 @@ Both desktop commands write `gamebrain-release.json` after the packaged startup 
 
 To attach the package to a Studio revision, open **Attach local build evidence** on the revision form and enter the absolute path to the export folder on the machine running Studio. Studio checks the folder against the manifest and saves the result with the revision. The local package evidence is private and the revision still requires review. The destination URL has its own release review.
 
+For **Godot Android builds**, configure matching Godot Android export templates, JDK 17, and Android SDK tools on the Linux Studio host. Set the SDK and JDK paths in the same user's Godot editor settings. Start a dedicated emulator with an ABI enabled in the Android export preset, then configure `GAMEBRAIN_ANDROID_EMULATOR`, `GAMEBRAIN_ANDROID_ADB`, `GAMEBRAIN_ANDROID_AAPT2` and `GAMEBRAIN_ANDROID_APKSIGNER` as shown in the Omarchy service example. [Godot 4.7 Android setup](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html) · [Service settings](ops/omarchy/studio.env.example)
+
+Allow **Build** for `gamebrain-godot` in the project scope and choose **Draft Godot Android build** in Missions. The approved mission checks the project smoke test and APK signature, installs the debug APK on the configured emulator, waits for the startup marker, and removes the test install. Select the completed build in the revision form to make the checked APK available through **Download private Android APK**. Keep the managed `godot-builds` folder with the Studio database. Google Play submission uses a separate signed release bundle and its own review. [Android build evidence](docs/first-release.md#godot-android-build-and-emulator-check) · [Android APK signature tools](https://developer.android.com/tools/apksigner)
+
+For the same export and emulator checks from a terminal on the configured Linux host, supply a new output directory whose parent already exists.
+
+```sh
+npm run build:godot-android -- fixtures/godot/weather-signal smoke.gd ../weather-signal-android 'Weather Signal station panel ready.'
+```
+
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
 
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.

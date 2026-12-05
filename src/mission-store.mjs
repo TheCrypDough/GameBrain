@@ -207,6 +207,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    draftAndroidBuild(projectId, { preset }, validateTask) {
+      const selected = required(preset ?? 'Android', 'Godot Android export preset', 100);
+      if (/[\r\n]/u.test(selected)) throw new StudioError('Enter the preset name on one line.');
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(godotSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the local Godot worker in the current project scope.', 409);
+        }
+        const input = { workspace: current.workspace, androidBuild: { preset: selected } };
+        const task = { specialist: 'Godot Android build', agentId: godotSpecialist.id, action: 'build',
+          instructions: `Export a debug APK with the ${selected} preset. Verify its signature and boot on the configured Android test emulator.` };
+        validateTask(task, input);
+        const missionId = create(projectId, { title: 'Build Godot for Android',
+          goal: 'Pass the project smoke test and launch the signed debug APK on the dedicated emulator. Keep the verified APK available for private revision review.' });
+        insertTask(missionId, 1, task, input);
+        return missionId;
+      });
+    },
     draftFinding(projectId, findingId, fields, validateTask) {
       return write(() => {
         const item = workbench.finding(projectId, findingId);

@@ -61,7 +61,7 @@ On December 5, 2026, an authenticated Studio rehearsal on Ubuntu under WSL took 
 - **Browser player.** Validate the export and run it on a separate player origin. Pin feedback, reports and analytics to the public build. Prove update and withdrawal behavior.
 - **Steam.** Verify a packaged game through a test branch with the requisite owner access, confirm the selected build and support a public listing and campaign. A store URL can represent a title published outside GameBrain.
 - **iOS.** Verify a signed build through an authorized TestFlight path. The Studio needs a suitable build and signing machine or service, device proof, and an explicit release approval path.
-- **Android.** Verify a signed Android package or bundle, a device or emulator run, and an authorized internal test destination for Google Play submission.
+- **Android.** A Godot mission can build a signed debug APK, verify emulator startup, and attach a privately downloadable package to a revision. Physical-device qualification, signed release bundles and an authorized Google Play internal test remain open. [Android build evidence](#godot-android-build-and-emulator-check)
 - **Other stores, consoles and direct distribution.** Accept creator-owned official destinations and record release metadata. Add packaging or publishing connectors by platform and qualify each with the appropriate access. Track what is playable, requires installation, or links to another service.
 - **Film and content.** Support watch or screening destinations plus representative delivery packages. Track variants, cuts, captions, credits, rights, accessibility information and promotion assets by accepted revision.
 
@@ -128,6 +128,12 @@ On 2026-12-05, `build:godot-linux` ran the fixture's smoke test, used the offici
 ### Local Godot mission worker
 
 On 2026-12-05, the Studio CLI on Ubuntu under WSL discovered the local Godot worker and dispatched Test followed by Build after mission approval. The worker used native Godot 4.7.2 and the official Linux x86-64 release template. It ran the fixture's scene and control checks, exported the game, and passed packaged headless startup. An independent SHA-256 check matched the recorded artifact hashes. The normal revision route detected a modified manifest. With the original manifest restored, it verified the files, linked the completed mission and held publication for review. Automated tests cover durable receipts, interruption and failed task visibility. This evidence covers the engine-tool worker. The Windows worker in Studio and desktop Omarchy still need acceptance. [Godot Linux exports](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_linux.html)
+
+### Godot Android build and emulator check
+
+Native Godot 4.7.2 on Ubuntu under WSL built a signed *Weather Signal* debug APK through an approved Studio mission. Android SDK Build Tools 35.0.1 verified the signature. An Android API 30 x86‑64 emulator launched the app and logged the main scene startup marker. A separately exported APK responded to a wrong-channel tap with zero charge, then restored the signal after selecting channel 7 and tapping three times. A 390-pixel Chromium session attached the approved build in the normal revision form. Studio verified the artifact hash and served a checked byte range from the private APK. The tests rejected anonymous download, cross-project attachment, a modified package and publication without a destination. The APK also contains an arm64 library. Physical-device play, a Play-ready AAB and native Omarchy host acceptance remain open.
+
+The fixture includes an original radar icon for its Android launcher. It disables Android frame pacing in this fixture because Godot's Vulkan presentation error reproduced on the emulator with that setting enabled. The build worker treats that runtime error as a failing launch. [Godot Android setup](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html) · [Godot emulator issue](https://github.com/godotengine/godot/issues/121035) · [Studio Android test](../test/godot-android.test.mjs)
 
 ### Unity and Unreal editor test evidence
 

@@ -22,6 +22,7 @@ import { createOllamaRunner } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { downloadPressKit } from './press-kit.mjs';
+import { createPrivateStreamer } from './private-media.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
@@ -49,6 +50,7 @@ const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisio
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share)?)?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
+const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions)(?:/(${uuid})/(trim|up|down|remove))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -62,7 +64,7 @@ const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/sour
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/screenshot)?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
@@ -171,6 +173,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const expectedKey = digest(accessKey);
   const trustedAddress = studioOrigin(privateOrigin);
   const sessions = createStudioSessions();
+  const streamApk = createPrivateStreamer();
   const screenings = new Map();
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
@@ -203,13 +206,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const { method } = request;
       const release = path.match(releaseRoute);
       const preview = path.match(previewRoute);
+      const androidApk = path.match(androidApkRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
-      const privateMedia = preview?.[3] || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
+      const privateMedia = preview?.[3] || androidApk || assetMedia || renderPreview || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || browserQaTarget?.[2];
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia))) {
         throw new StudioError('Method not allowed.', 405);
@@ -377,6 +381,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        if (androidApk && (method === 'GET' || method === 'HEAD')) {
+          const [, projectId, revisionId] = androidApk;
+          back = `/studio/projects/${projectId}#revision-${revisionId}`;
+          const evidence = store.revisionBuildEvidence(projectId, revisionId);
+          if (evidence?.platform !== 'android' || !evidence.jobId) throw new StudioError('This revision has no private Android APK.', 404);
+          const { output_directory: output } = store.godotJobs.build(projectId, evidence.jobId);
+          const file = evidence.artifacts.find(artifact => artifact.path === 'game.apk');
+          return await streamApk(request, response, { path: join(output, 'game.apk'), size: file.bytes, digest: file.sha256,
+            type: 'application/vnd.android.package-archive', disposition: `attachment; filename="gamebrain-${revisionId}.apk"` });
+        }
         if (method === 'POST' && path === '/studio/sign-out') {
           sessions.revoke(session.id);
           response.setHeader('Set-Cookie', sessions.clearCookie(origin));
@@ -815,7 +829,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const briefId = url.searchParams.get('brief');
             const brief = briefId ? store.projectBrief(projectId, briefId) : null;
-            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief));
+            return page(response, missionIndex(project, missions.list(projectId), missions.scope(projectId), discovered, brief, runner.canBuildAndroid));
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
@@ -835,6 +849,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             missions.saveScope(projectId, { workspace, mode: fields.mode, agentIds: (fields.agents ?? '').split(/[\s,]+/u).filter(Boolean),
               actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes') });
             return redirect(response, index);
+          }
+          if (method === 'POST' && resource === 'godot-android') {
+            if (!runner.canBuildAndroid) throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
+            const draft = missions.draftAndroidBuild(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${index}/${draft}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
             const { briefId, group } = await formData(request);
@@ -958,6 +977,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
               const evidence = buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
+              if (evidence?.platform === 'android' && nativeBuild) evidence.jobId = nativeBuild.id;
               const editorTest = fields.editorTestId ? store.editorTests.get(projectId, fields.editorTestId) : null;
               if (editorTest) {
                 await verifyEditorReport(editorTest.output_directory, editorTest.evidence);

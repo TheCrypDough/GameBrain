@@ -15,6 +15,7 @@
     "test:godot": "node src/godot-smoke.mjs",
     "build:godot-linux": "node src/godot-release.mjs linux",
     "build:godot-windows": "node src/godot-windows-release.mjs",
+    "build:godot-android": "node src/godot-android.mjs",
     "inspect-media": "node src/inspect-media.mjs"
   },
   "optionalDependencies": {

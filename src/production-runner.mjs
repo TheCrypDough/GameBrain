@@ -36,6 +36,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === godotSpecialist.id && action === 'improve' && !input?.tuning) {
       throw new StudioError('Draft the Godot edit from a completed tuning proposal.');
     }
+    if (agentId === godotSpecialist.id && action === 'build' && input?.androidBuild && !godot.canBuildAndroid) {
+      throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
+    }
     if (agentId === ffmpegSpecialist.id && action === 'render' && (!input?.cutId || !input.clips?.length)) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
     }
@@ -62,6 +65,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   }
 
   return {
+    canBuildAndroid: Boolean(godot?.canBuildAndroid),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, voices, sourceReady, browserQaReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
