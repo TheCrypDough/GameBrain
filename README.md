@@ -19,4 +19,6 @@ With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm 
 
 To run the Godot fixture, provide a Godot console executable on `PATH` or set `GAMEBRAIN_GODOT` to its path. Run `npm run test:godot -- fixtures/godot/weather-signal smoke.gd`. The same fixture can open and play in the editor with its main scene. From the repo root, export a resource pack with `godot --headless --path fixtures/godot/weather-signal --export-pack "Windows Desktop" weather-signal.pck` and launch it with the matching runtime using `godot --main-pack fixtures/godot/weather-signal/weather-signal.pck`.
 
+The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
+
 The [production-loop prototype](https://github.com/TheCrypDough/GameBrain/blob/prototype/production-loop/prototypes/production-loop.html) is a standalone HTML file. Download it and open it in a browser to simulate a game release, a short film and a native update.
