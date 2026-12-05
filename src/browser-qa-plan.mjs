@@ -3,6 +3,9 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 export const browserQaSpecialist = { id: 'gamebrain-browser-qa', name: 'Browser Playtest Specialist', actions: ['test'] };
 export const browserQaProfiles = { desktop: 'Desktop · 1280 × 720', phone: 'Phone emulation · 390 × 844' };
 export const browserQaPlanLimit = 2400;
+export const qaPlanningRole = 'qa-playtest-lead';
+export const qaObjectiveLimit = 1000;
+const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
 const pattern = /^(click|tap|press|select|expect text|expect value|expect visible) (.+)$/u;
 const needsValue = new Set(['press', 'select', 'expect text', 'expect value']);
 
@@ -28,4 +31,43 @@ export function browserQaPlan(input) {
   });
   if (!steps.some(step => step.operation.startsWith('expect '))) throw new StudioError('Add at least one expected result to the playtest.');
   return { profile, steps };
+}
+
+export function canPlanBrowserQa(scope, plannerId) {
+  return Boolean(scope?.agents.includes(browserQaSpecialist.id) && scope.agents.includes(plannerId) &&
+    scope.actions.includes('test') && scope.actions.includes('plan'));
+}
+
+export function browserQaProposalFormat(controls) {
+  return { type: 'object', additionalProperties: false, required: ['rationale', 'steps'], properties: {
+    rationale: { type: 'string', minLength: 1, maxLength: 320 },
+    steps: { type: 'array', minItems: 1, maxItems: 10, items: {
+      type: 'object', additionalProperties: false, required: ['operation', 'target', 'value'], properties: {
+        operation: { type: 'string', enum: plannedOperations },
+        target: { type: 'integer', enum: controls.map(control => control.number) },
+        value: { type: 'string', maxLength: 200 }
+      }
+    } }
+  } };
+}
+
+export function browserQaProposal(planning, answer) {
+  try {
+    const result = JSON.parse(answer);
+    const rationale = required(result.rationale, 'Playtest rationale', 320);
+    if (!Array.isArray(result.steps) || !result.steps.length || result.steps.length > 10) throw new Error();
+    const lines = result.steps.map(({ target, operation, value }) => {
+      const control = planning.controls.find(item => item.number === target);
+      if (!control || !plannedOperations.includes(operation) || !control.operations.includes(operation) ||
+          typeof value !== 'string' || value.length > 200 || /[\u0000-\u001f\u007f]/u.test(value)) throw new Error();
+      if (operation === 'select' && !control.options?.some(option => option.value === value)) throw new Error();
+      if (operation === 'press' && !/^[A-Za-z0-9+ -]{1,40}$/u.test(value)) throw new Error();
+      if (['click', 'tap', 'expect visible'].includes(operation) && value !== '') throw new Error();
+      return operation + ' ' + control.selector + (value ? ' | ' + value : '');
+    });
+    const plan = browserQaPlan({ profile: planning.profile, plan: lines.join('\n') });
+    return { status: 'completed', answer: rationale, data: { browserQaProposal: { ...plan, rationale } } };
+  } catch {
+    throw new Error('The QA Lead did not propose a valid test for the inspected controls. Request a new plan or write steps in Workbench.');
+  }
 }

@@ -65,7 +65,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === higgsfieldSpecialist.id && action === 'render') higgsfield.validate(input?.higgsfieldShot);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
-    if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length) {
+    if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length && input?.browserQa?.inspect !== true) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
     if (agentId === portableSpecialist.id && action && !input?.portable?.commands?.[action]) {
@@ -74,7 +74,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
-    if (agentId === specialistConsultant.id && action === 'plan' && !findSpecialist(input?.consultation?.roleId ?? input?.specialistWork?.roleId)
+    if (agentId === specialistConsultant.id && action === 'plan' && !input?.qaPlanning && !findSpecialist(input?.consultation?.roleId ?? input?.specialistWork?.roleId)
       && !(input?.leadReview?.roundtable && roundtableSeat(input.leadReview.roleId))) {
       throw new StudioError('Choose a named Studio specialist for this planning task.');
     }

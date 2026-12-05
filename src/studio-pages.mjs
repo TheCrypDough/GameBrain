@@ -3,7 +3,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
-import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
+import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -746,6 +746,7 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
   const findingField = finding ? `<input type="hidden" name="finding" value="${e(finding.id)}">` : '';
   const scoped = scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test');
+  const canPlan = configured && canPlanBrowserQa(scope, specialistConsultant.id);
   return layout('Browser QA', `<div class="hero"><a class="back" href="${back}">← ${finding ? 'Finding' : 'Workbench'}</a>
     <h1>Browser QA</h1>${finding ? `<p>Retest <a href="${back}">${e(finding.title)}</a> on a later revision.</p>` : '<p>Playtest a saved browser revision.</p>'}</div>
     ${selected ? `<div class="detail-grid studio-grid"><section class="panel"><h2>Saved revision</h2>
@@ -758,6 +759,14 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         <details><summary>Final frame</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
         <a href="${base}/missions/${e(report.mission_id)}">Open mission</a></li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
+      ${canPlan ? `<form method="post" action="${path}">
+        <input type="hidden" name="intent" value="plan"><input type="hidden" name="revisionId" value="${e(selected.id)}">
+        ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
+        <label>Planning profile<select name="profile">${options(browserQaProfiles)}</select></label>
+        ${area('objective', 'What should the QA Lead check?', qaObjectiveLimit)}
+        <p>GameBrain opens the saved build to identify visible controls. The QA Lead proposes steps for you to review before running the test.</p>
+        <button class="action">Ask the QA Lead to plan</button></form>
+        <h3>Write your own steps</h3>` : ''}
       ${!configured ? '<p>Set the Chromium or Chrome executable on the Studio host to enable browser playtesting.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>`
         : `<form method="post" action="${path}"><input type="hidden" name="revisionId" value="${e(selected.id)}">
@@ -1703,6 +1712,7 @@ function sourceReplacement(change) {
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
+  const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
@@ -1727,6 +1737,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${path}/tasks/${e(task.id)}/proposal`) : ''}
+    ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
+        <p>${e(edit.qaPlanning.revisionLabel)} · ${e(browserQaProfiles[qaProposal.profile])}</p>
+        <p>Build SHA-256 <code class="preview-hash">${e(edit.qaPlanning.manifestSha256)}</code></p>
+        <ol>${qaProposal.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>
+        <form method="post" action="${path}/tasks/${e(task.id)}/qa-playtest"><button class="quiet">Draft this playtest</button></form></div>` : ''}
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
@@ -1749,10 +1764,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${task.browser_build && mission.complete ? `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
-    ${edit?.browserQa ? `<div class="review"><h4>Browser playtest steps</h4>
+    ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       <p>Build SHA-256 <code class="preview-hash">${e(edit.browserQa.manifestSha256)}</code></p>
-      <ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>
+      ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
+        <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
+          ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
+      ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${project}/workbench/browser-qa?revision=${e(edit.browserQa.revisionId)}">Open browser QA report</a>` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
