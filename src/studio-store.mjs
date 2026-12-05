@@ -212,6 +212,7 @@ export function openStudio(filename) {
     ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
     blenderJobs: createLocalJobStore(db, write, 'blender'),
     voiceJobs: createLocalJobStore(db, write, 'voice'),
+    sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     content: createContentStore(db, write, project),
     editorTests: createEditorTestStore(db),
     library: createLibraryStore(db, write, project),

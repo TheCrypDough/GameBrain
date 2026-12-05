@@ -1,8 +1,8 @@
-import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveWorkspace } from './mission-worker.mjs';
 import { openCodexStdio } from './openbot-source/codex-stdio.mjs';
+import { startReadOnlySession } from './openbot-source/read-only-session.mjs';
 
 export async function inspectCodexWorkspace(directory, {
   executable = process.env.GAMEBRAIN_CODEX ?? (process.platform === 'win32' ? 'codex.exe' : 'codex'),
@@ -13,16 +13,7 @@ export async function inspectCodexWorkspace(directory, {
   const client = openCodexStdio(executable, args, { cwd: workspace, timeoutMs });
 
   try {
-    await client.request('initialize', { clientInfo: { name: 'gamebrain', title: 'GameBrain', version: '0.1.0' } });
-    client.notify('initialized');
-    const started = await client.request('thread/start', {
-      cwd: workspace, ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never'
-    });
-    const reportedWorkspace = typeof started?.cwd === 'string' ? await realpath(started.cwd).catch(() => null) : null;
-    if (reportedWorkspace !== workspace || started.thread?.ephemeral !== true || started.approvalPolicy !== 'never'
-      || started.sandbox?.type !== 'readOnly' || started.sandbox.networkAccess !== false) {
-      throw new Error('Codex did not confirm the selected workspace and read-only readiness settings.');
-    }
+    await startReadOnlySession(client, workspace);
     return {
       provider: 'codex', transport: 'stdio', host: process.platform, workspace,
       thread: 'ephemeral', sandbox: 'read-only', commandNetworkAccess: false, approvalPolicy: 'never'

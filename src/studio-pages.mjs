@@ -6,6 +6,7 @@ import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { briefLimit, destinations, mediaTypes } from './studio-store.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
+import { sourceReviewLimits } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
 import { findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
@@ -384,7 +385,8 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
   const capture = selected ?? revisions[0];
   const pageUrl = number => `${path}?${new URLSearchParams({ revision: revisionId, page: number })}`;
   return layout('Workbench', `<div class="hero"><a class="back" href="${base}">← ${e(project.title)}</a>
-    <h1>Workbench</h1><p>Playtest findings and retests</p></div>
+    <h1>Workbench</h1><p>Playtest findings and retests</p>
+    <a class="quiet" href="${path}/source-review">Review project source</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Findings</h2>
       ${revisions.length ? `<form class="search feedback" method="get" action="${path}">
         <label>Revision<select name="revision">
@@ -421,6 +423,7 @@ export function findingPage(project, { item, missions, retests, candidates }, sc
           <span class="type">${e(mission.complete ? 'Completed' : mission.state)}</span></li>`).join('')}</ul>`
           : '<p class="muted">No missions linked yet.</p>'}</div>
     </section><section class="panel"><h2>Draft a follow-up</h2>
+      <p><a href="${base}/workbench/source-review?finding=${e(item.id)}">Review project source for this finding</a></p>
       ${scope ? `<form class="review" method="post" action="${path}/mission">
         <label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
         <label>Worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>
@@ -439,6 +442,24 @@ export function findingPage(project, { item, missions, retests, candidates }, sc
         ${area('notes', 'Retest observations', 1400)}<button class="quiet">Record retest</button></form>`
         : `<p><a href="${base}#revisions">Add a later revision</a> before recording a retest.</p>`}
     </section>`, 'studio');
+}
+
+export function sourceReviewPage(project, scoped, configured, finding) {
+  const base = projectPath(project.id);
+  const workbench = `${base}/workbench`;
+  const back = finding ? `${workbench}/${e(finding.id)}` : workbench;
+  return layout('Source review', `<div class="hero"><a class="back" href="${back}">← ${finding ? 'Finding' : 'Workbench'}</a>
+    <h1>Source review</h1><p>Ask a local specialist to read selected project files and propose a check for a later build.</p>
+    ${finding ? `<p><a href="${back}">${e(finding.title)}</a> · Observed on ${e(finding.revision_label)}</p>` : ''}</div>
+    <section class="panel"><h2>Choose the files to review</h2>
+    ${!configured ? '<p>Configure Codex and an installed Ollama text model on the Studio host.</p>'
+      : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Plan for the Project Source Review Specialist</a>.</p>`
+      : `<form method="post" action="${workbench}/source-review">
+        ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
+        ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
+        <p class="muted">Select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
+        ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
+        <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
 function projectCanvas(path, conversation, missions, revision, leadReviewConfigured) {
@@ -904,6 +925,11 @@ function taskCard(task, mission, path) {
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
+    ${edit?.sourceReview ? `<div class="review"><h4>Selected source files</h4>
+      <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
+      <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
+        <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
+      <p>Codex will read these exact file versions through the local model and return a report.</p></div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -928,7 +954,7 @@ function taskCard(task, mission, path) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -952,7 +978,7 @@ export function missionPage(project, mission, scope, groups) {
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path)).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent => [agent, agent])))}</select></label>`
             : input('agentId', 'Specialist or worker ID', 128)}

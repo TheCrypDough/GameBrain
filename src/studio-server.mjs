@@ -21,9 +21,10 @@ import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
+import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, blenderShotsPage, catalogPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, studioHome, voiceTakesPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders } from './voice-runner.mjs';
 import { createWebBuilds } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -45,6 +46,7 @@ const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/rend
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest))?)?$`);
+const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal))?)?))?$`);
@@ -344,6 +346,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (image && !workbenchFiles) throw new StudioError('Screenshot storage is unavailable on this host.', 409);
           const id = image ? await workbenchFiles.save(image, save) : save(null);
           return redirect(response, `${back}/${id}`);
+        }
+        const sourceReviewTarget = path.match(sourceReviewRoute);
+        if (sourceReviewTarget) {
+          const [, projectId] = sourceReviewTarget;
+          const project = store.project(projectId);
+          const scope = store.missions.scope(projectId);
+          const scoped = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('plan');
+          back = path;
+          if (method === 'GET') {
+            const findingId = url.searchParams.get('finding');
+            const finding = findingId && store.workbench.finding(projectId, findingId);
+            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding));
+          }
+          if (!runner.sourceReviewConfigured) throw new StudioError('Local source review is unavailable on this host.', 409);
+          if (!scoped) throw new StudioError('Allow Plan for the Project Source Review Specialist in the project scope first.', 409);
+          const input = await formData(request);
+          if (input.findingId) store.workbench.finding(projectId, input.findingId);
+          const workspace = await resolveWorkspace(scope.workspace);
+          if (workspace !== scope.workspace) throw new StudioError('The project workspace has been redirected. Update its scope.', 409);
+          const review = await runner.draftSourceReview(workspace, input);
+          const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId);
+          return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
         }
         if (workbenchTarget) {
           const [, projectId, id, action] = workbenchTarget;
@@ -746,7 +770,10 @@ async function start() {
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice });
+  const sourceReview = process.env.GAMEBRAIN_CODEX_REVIEW_MODEL ? createSourceReviewRunner({ jobs: store.sourceReviewJobs,
+    scratchRoot: join(directory, 'review-work'), model: process.env.GAMEBRAIN_CODEX_REVIEW_MODEL,
+    address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, voice, sourceReview });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, workbenchFiles, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().then(() => runner.stop())

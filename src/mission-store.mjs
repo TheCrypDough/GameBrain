@@ -6,6 +6,7 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, leadReviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
+import { sourceSpecialist } from './source-review.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 
@@ -99,11 +100,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
-        CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' ELSE 'Ollama' END AS model_provider,
+        CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' WHEN 'codex-local' THEN 'Codex / Ollama' ELSE 'Ollama' END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source')
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -120,6 +121,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, sourceSpecialist.id)) {
+      throw new StudioError('Draft a new source review to change the selected files or question.', 409);
     }
   }
 
@@ -209,6 +213,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist, agentId, action, instructions }, { workspace: current.workspace });
         db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, findingId);
         return draft;
+      });
+    },
+    draftSourceReview(projectId, scopeId, review, findingId) {
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !current?.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
+          throw new StudioError('Allow Plan for the Project Source Review Specialist in this project’s mission scope.', 409);
+        }
+        const item = findingId ? workbench.finding(projectId, findingId) : null;
+        const finding = item && { title: item.title, revision: item.revision_label, observed: item.observed, expected: item.expected };
+        const id = create(projectId, { title: item ? `Source review · ${item.title}` : 'Review project source', goal: review.question });
+        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan',
+          instructions: 'Read the selected project files and report the observed behavior and a concrete check for a later build.' },
+        { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) } });
+        if (item) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, item.id);
+        return id;
       });
     },
     revisionCouncils(projectId, revisionId) {
@@ -368,6 +388,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
+        sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
