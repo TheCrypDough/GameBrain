@@ -9,6 +9,7 @@ import { verifyPortableResult } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { assertPortablePaths } from './studio-files.mjs';
 
 export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux' });
 const streamFile = createPrivateStreamer();
@@ -39,29 +40,8 @@ export function steamKitInput(body) {
   return { appId, depots };
 }
 
-function reviewedEvidence({ checkedAt, jobId, ...evidence }) {
+function reviewedEvidence({ checkedAt, jobId, hostedPackage, ...evidence }) {
   return evidence;
-}
-
-export function assertPortablePaths(files) {
-  const seen = new Map();
-  for (const { path } of files) {
-    const parts = path.split('/');
-    for (let length = 1; length <= parts.length; length++) {
-      const part = parts[length - 1];
-      if (!part || /[\x00-\x1f\x7f\\:<>"|?*]|[. ]$/u.test(part)
-          || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(part)) {
-        throw new StudioError('The build contains a filename that cannot be extracted on Windows.', 409);
-      }
-      const name = parts.slice(0, length).join('/');
-      const key = name.normalize('NFC').toLowerCase();
-      const entry = { name, file: length === parts.length };
-      if (seen.has(key) && !isDeepStrictEqual(seen.get(key), entry)) {
-        throw new StudioError('The build contains conflicting portable paths.', 409);
-      }
-      seen.set(key, entry);
-    }
-  }
 }
 
 export async function prepareSteamDepot(selection, revision, job) {

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import yauzl from 'yauzl';
 import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget } from '../src/desktop-startup.mjs';
 import { godotSpecialist } from '../src/godot-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
@@ -265,17 +266,18 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
     if (mode === 'crash') baseline = broken.revision;
   }
   const comparisonScope = store.missions.saveScope(project, { ...mixedScope, agentIds: [...mixedScope.agentIds, godotSpecialist.id] });
-  async function buildGodotRevision(mode) {
+  async function buildGodotRevision(mode, hostPackage = false) {
     await writeFile(modeFile, mode);
     const draft = await post(home + '/missions', { title: 'Build Godot fixture', goal: 'Attach its exact exported player.' });
     await post(draft + '/tasks', { specialist: godotSpecialist.name, agentId: godotSpecialist.id, action: 'build', instructions: 'Build the desktop package.' });
     const task = await approveAndRun(draft);
     assert.equal(task.run_state, 'completed', task.answer);
-    await post(home + '/revisions', { label: 'Godot ' + mode, destination: 'external', url: 'https://example.test/fixture',
+    const release = hostPackage ? { destination: 'download', hostedPackage: 'yes' } : { destination: 'external', url: 'https://example.test/fixture' };
+    await post(home + '/revisions', { label: 'Godot ' + mode, ...release,
       notes: 'Godot desktop revision', nativeBuildId: task.delivery_id });
     return store.projectDetails(project).revisions.find(item => item.buildEvidence?.jobId === task.delivery_id);
   }
-  const candidate = await buildGodotRevision('ready');
+  const candidate = await buildGodotRevision('ready', true);
   const invalid = await buildGodotRevision('godot-error');
   const errored = await approveAndRun(await post(`${home}/revisions/${invalid.id}/desktop-startup`, { expectedLog: marker }));
   assert.equal(JSON.parse(errored.desktop_startup).reason, 'Godot reported a runtime error');
@@ -287,10 +289,26 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.equal((await send(compareRoute, { ...fields, scopeId: randomUUID() })).status, 409);
   assert.equal((await send(compareRoute, { ...fields, expectedLog: marker + '\ninvalid' })).status, 400);
   const candidateRun = store.godotJobs.build(project, candidate.buildEvidence.jobId);
+  const packageRoute = `${home}/revisions/${candidate.id}/package`;
+  assert.equal((await send(packageRoute, undefined, false)).status, 401);
+  assert.equal((await send(packageRoute.replace(project, other))).status, 404);
+  assert.equal((await send(home + '/revisions', { label: 'Local-only receipt', destination: 'download',
+    notes: 'A manually selected directory.', hostedPackage: 'yes', buildDirectory: candidateRun.output_directory })).status, 400);
+  const privateDownload = await send(packageRoute);
+  assert.equal(privateDownload.status, 200);
+  const privateZip = Buffer.from(await privateDownload.arrayBuffer());
+  const zip = await yauzl.fromBufferPromise(privateZip);
+  const zipNames = [];
+  for await (const file of zip.eachEntry()) {
+    zipNames.push(file.fileName);
+    if (file.fileName === 'build/' + godotPlayer) assert.equal((file.externalFileAttributes >>> 16) & 0o777, windows ? 0o644 : 0o755);
+  }
+  assert.deepEqual(zipNames.sort(), ['build-evidence.json', 'build/' + releaseManifestName, 'build/' + godotPlayer, 'build/mode.txt'].sort());
   const candidateMode = join(candidateRun.output_directory, 'mode.txt');
   await writeFile(candidateMode, 'changed');
   try {
     assert.equal((await send(compareRoute, fields)).status, 409);
+    assert.equal((await send(packageRoute)).status, 409);
   } finally {
     await writeFile(candidateMode, 'ready');
   }
@@ -393,5 +411,25 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.equal(authorization.status, 409);
   assert.equal((await send(staleRetest + '/authorize', { mode: 'mission', reviewed: details(staleRetest).reviewKey })).status, 409);
   assert.equal(await worker.tick(), false);
+  const candidatePath = `${home}/revisions/${candidate.id}`;
+  await post(candidatePath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the managed package.' });
+  await writeFile(candidateMode, 'changed');
+  try {
+    assert.equal((await send(candidatePath + '/publish', {})).status, 409);
+  } finally {
+    await writeFile(candidateMode, 'ready');
+  }
+  await post(candidatePath + '/publish', {});
+  const [listed] = store.catalog();
+  assert.equal(listed.revision_id, candidate.id);
+  const publicRoute = `/releases/${listed.id}/download`;
+  const publicDownload = await send(publicRoute, undefined, false);
+  assert.equal(publicDownload.status, 200);
+  assert.deepEqual(Buffer.from(await publicDownload.arrayBuffer()), privateZip);
+  await post(home + '/withdraw', { releaseId: listed.id });
+  assert.equal((await send(publicRoute, undefined, false)).status, 404);
+  const stillPrivate = await send(packageRoute);
+  assert.equal(stillPrivate.status, 200);
+  await stillPrivate.arrayBuffer();
   assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
 });

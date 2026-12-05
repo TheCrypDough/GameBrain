@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { fileParts, verifyPortableResult } from './portable-engine.mjs';
-import { verifyRevisionBuild } from './revision-build-evidence.mjs';
+import { isManagedGodotDesktop, verifyManagedGodotDesktop } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -21,8 +21,7 @@ export const desktopStartupMarkerLimit = 240;
 
 export function desktopStartupTarget(evidence, platform) {
   if (!platform || evidence?.platform !== platform) return null;
-  if (!evidence.kind && evidence.engine === 'godot' && evidence.jobId && evidence.boot?.headless && evidence.boot.passed &&
-      evidence.architecture && evidence.artifacts?.some(file => file.path === evidence.executable && file.bytes > 0)) {
+  if (isManagedGodotDesktop(evidence)) {
     return { path: evidence.executable, architecture: evidence.architecture, profile: 'godot' };
   }
   if (evidence.kind !== 'portable-engine' || evidence.action !== 'build') return null;
@@ -46,12 +45,7 @@ function profileArguments(profile, log) {
 
 async function verifyStartupPackage(run, evidence = run.evidence, directory = run.output_directory) {
   if (evidence.kind === 'portable-engine') return verifyPortableResult({ ...run, output_directory: directory }, evidence);
-  if (evidence.jobId !== run.id || !/^[a-f0-9]{64}$/u.test(run.manifest_hash)) {
-    throw new StudioError('Choose the completed Godot export used by this revision.', 409);
-  }
-  const { checkedAt, ...actual } = await verifyRevisionBuild(directory, run.manifest_hash);
-  const { checkedAt: reviewedAt, jobId, ...reviewed } = evidence;
-  if (!isDeepStrictEqual(actual, reviewed)) throw new StudioError('The Godot package no longer matches the reviewed revision.', 409);
+  return verifyManagedGodotDesktop(run, evidence, directory);
 }
 
 function isolatedEnvironment(profile) {

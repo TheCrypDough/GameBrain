@@ -12,6 +12,7 @@ import { creatorProfileLimits } from './creator-store.mjs';
 import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
+import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
@@ -861,7 +862,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.buildEvidence?.kind === 'android-bundle' ?
       `<a class="quiet" href="${target}/android-bundle">Download private Android App Bundle</a>` : ''}
-    ${revision.buildEvidence?.kind === 'portable-engine' && revision.buildEvidence.artifacts.length ?
+    ${hasRevisionPackage(revision.buildEvidence) ?
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
@@ -1398,10 +1399,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
           `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])), testedReport ?? selectedEditorTest)}</select></label>` : ''}
       ${portableResults.length ? `<label>Portable pipeline result<select name="portableResultId">
         <option value="">Choose a completed test or build</option>${options(Object.fromEntries(portableResults.map(run => [run.id,
-          run.mission_title + ' · ' + run.evidence.version + ' · ' + run.evidence.platform + ' · ' + run.action])), selectedPortableResult)}</select></label>
-        ${portableResults.some(run => run.evidence.artifacts.length) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
-          <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
-        </fieldset><p class="muted">For package hosting, choose Download and leave the destination URL empty.</p>` : ''}` : ''}
+          run.mission_title + ' · ' + run.evidence.version + ' · ' + run.evidence.platform + ' · ' + run.action])), selectedPortableResult)}</select></label>` : ''}
+      ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
+        <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
+      </fieldset><p class="muted">Choose a completed portable build or Godot desktop build, select Download, and leave the destination URL empty.</p>` : ''}
       ${completed.length ? `<label>Completed mission<select name="missionId">
         <option value="">No mission linked</option>${options(Object.fromEntries(completed.map(mission => [mission.id, mission.title])))}
       </select></label>` : ''}

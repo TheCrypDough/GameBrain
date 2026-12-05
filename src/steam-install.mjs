@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createPrivateStreamer } from './private-media.mjs';
-import { assertPortablePaths, steamId } from './steam-kit.mjs';
+import { steamId } from './steam-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, readChunks, regularFile } from './studio-files.mjs';
+import { assertPortablePaths, inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const steamInstallPlatforms = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
 const fileStream = createPrivateStreamer();

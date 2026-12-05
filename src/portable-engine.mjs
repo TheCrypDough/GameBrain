@@ -2,14 +2,10 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, opendir, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
-import { ZipFile } from 'yazl';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { createPrivateStreamer } from './private-media.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
@@ -25,8 +21,6 @@ const toolName = /^[a-z][a-z0-9-]{0,31}$/u;
 const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };
 export const portableSpecialist = { id: 'gamebrain-portable-engine', name: 'Portable engine worker', actions: ['test', 'build'] };
 export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], build: ['build'] };
-const streamFile = createPrivateStreamer();
-const zipTimestamp = new Date('2000-01-01T00:00:00.000Z');
 
 export function fileParts(value) {
   const path = required(value, 'Relative pipeline path', 1024);
@@ -436,36 +430,5 @@ export async function verifyPortableResult(run, evidence = run.evidence) {
   const reviewed = unixModes ? evidence.artifacts : evidence.artifacts.map(content);
   if (!isDeepStrictEqual(compare, reviewed)) {
     throw new StudioError('Restore the reviewed package files or attach a new build.', 409);
-  }
-}
-
-export async function downloadPortablePackage(response, run, evidence) {
-  if (!evidence.artifacts.length) throw new StudioError('This pipeline result has no package.', 404);
-  await verifyPortableResult(run, evidence);
-  const archive = new ZipFile();
-  const active = new Set();
-  archive.on('error', error => archive.outputStream.destroy(error));
-  const { engine, version, platform, artifacts } = evidence;
-  archive.addBuffer(Buffer.from(JSON.stringify({ engine, version, platform, artifacts }, null, 2) + '\n'), 'build-evidence.json',
-    { mtime: zipTimestamp });
-  for (const file of artifacts) {
-    archive.addReadStreamLazy('build/' + file.path, { size: file.bytes, compress: false,
-      mtime: zipTimestamp, mode: file.executable ? 0o100755 : 0o100644 }, callback => {
-      const input = { path: join(run.output_directory, ...fileParts(file.path)), size: file.bytes, digest: file.sha256 };
-      const stream = Readable.from(streamFile.verifiedChunks(input), { objectMode: false });
-      active.add(stream);
-      stream.once('error', error => archive.outputStream.destroy(error));
-      stream.once('close', () => active.delete(stream));
-      callback(null, stream);
-    });
-  }
-  response.setHeader('Content-Type', 'application/zip');
-  response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-package-' + run.id.slice(0, 12) + '.zip"');
-  const streamed = pipeline(archive.outputStream, response);
-  try {
-    archive.end();
-    await streamed;
-  } finally {
-    for (const stream of active) stream.destroy();
   }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, rename, rm } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { StudioError } from './studio-fields.mjs';
 
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -9,6 +10,27 @@ const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.
 export function inside(directory, file) {
   const path = relative(directory, file);
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+export function assertPortablePaths(files) {
+  const seen = new Map();
+  for (const { path } of files) {
+    const parts = path.split('/');
+    for (let length = 1; length <= parts.length; length++) {
+      const part = parts[length - 1];
+      if (!part || /[\x00-\x1f\x7f\\:<>"|?*]|[. ]$/u.test(part)
+          || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(part)) {
+        throw new StudioError('The build contains a filename that cannot be extracted on Windows.', 409);
+      }
+      const name = parts.slice(0, length).join('/');
+      const key = name.normalize('NFC').toLowerCase();
+      const entry = { name, file: length === parts.length };
+      if (seen.has(key) && !isDeepStrictEqual(seen.get(key), entry)) {
+        throw new StudioError('The build contains conflicting portable paths.', 409);
+      }
+      seen.set(key, entry);
+    }
+  }
 }
 
 export function managedJobOutput(job, stateDirectory, folder, ...subdirectories) {
