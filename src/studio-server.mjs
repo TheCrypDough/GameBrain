@@ -11,7 +11,8 @@ import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { catalogPage, errorPage, marketingPage, missionIndex, missionPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { catalogPage, errorPage, marketingPage, missionIndex, missionPage, playPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, studioHome } from './studio-pages.mjs';
+import { createWebBuilds } from './web-build.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const roster = await readFile(new URL('../docs/specialist-roster.md', import.meta.url), 'utf8');
@@ -20,9 +21,12 @@ const departments = roster.split('| Department lead |')[1].split('| Specialist |
   .map(line => line.split('|').slice(1, 3).map(value => value.trim()))
   .map(([lead, specialists]) => ({ lead, specialists, roles: specialists.replace(/\.$/u, '').split(', ') }));
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|export|play))?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation)(?:/(${uuid})/(review|publish|destination))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(/media)?$`);
+const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play$`);
+const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
+const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
@@ -55,12 +59,23 @@ function redirect(response, location) {
   response.end();
 }
 
+function releaseDestination(entry, origin) {
+  return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
+}
+
+function player(response, settings) {
+  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'`);
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  return page(response, playPage(settings));
+}
+
 function downloadShareKit(response, store, projectId, releaseId, origin, json) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
   const copy = store.marketing.approvedCopy(projectId, release.revision_id);
   if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
-  const { title, creator, media, revision, destination, url } = release;
+  const { title, creator, media, revision, destination } = release;
+  const url = releaseDestination(release, origin);
   const releaseUrl = `${origin}/releases/${releaseId}`;
   response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${json ? 'json' : 'txt'}"`);
   if (json) {
@@ -81,13 +96,14 @@ function studioOrigin(value) {
   throw new Error('Set GAMEBRAIN_PRIVATE_ORIGIN to an HTTPS origin without a path, such as https://studio.example.com.');
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia }) {
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, reviewMedia, webBuilds }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
   const trustedAddress = studioOrigin(privateOrigin);
   const sessions = createStudioSessions();
+  const screenings = new Map();
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -124,11 +140,36 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return page(response, catalogPage(store.catalog(filters), filters));
       }
 
+      const publicAssets = path.match(publicAssetsRoute);
+      if (method === 'GET' && publicAssets && webBuilds) {
+        const [, id, file] = publicAssets;
+        const entry = store.release(id);
+        const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
+        return await webBuilds.serve(response, build, file, origin, `/play-assets/${id}/`);
+      }
+      const privateAssets = path.match(privateAssetsRoute);
+      if (method === 'GET' && privateAssets && webBuilds) {
+        const [, id, file] = privateAssets;
+        const screening = screenings.get(id);
+        if (screening?.origin !== origin || screening.until <= Date.now() || !sessions.list().some(session => session.id === screening.sessionId)) {
+          throw new StudioError('Open a new preview from the revision in Studio.', 404);
+        }
+        return await webBuilds.serve(response, screening.build, file, origin, `/screen-assets/${id}/`);
+      }
+
       const release = path.match(releaseRoute);
       if (release) {
         const [, id, operation] = release;
         back = `/releases/${id}`;
-        if (method === 'GET' && !operation) return page(response, publicRelease(store.release(id), origin, url.searchParams.get('feedback') === 'sent'));
+        if (method === 'GET' && !operation) {
+          const entry = store.release(id);
+          return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin, url.searchParams.get('feedback') === 'sent'));
+        }
+        if (method === 'GET' && operation === 'play') {
+          const entry = store.release(id);
+          if (!webBuilds || !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
+          return player(response, { title: entry.title, label: entry.revision, src: `/play-assets/${id}/`, back, backLabel: 'Release and feedback' });
+        }
         if (method === 'GET' && operation === 'export') {
           const entry = store.release(id);
           response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -136,7 +177,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(JSON.stringify({
             title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
             publishedAt: entry.created_at, description: entry.description,
-            releaseUrl: origin + back, destination: { type: entry.destination, url: entry.url }
+            releaseUrl: origin + back, destination: { type: entry.destination, url: releaseDestination(entry, origin) }
           }, null, 2));
         }
         if (method === 'POST' && operation === 'feedback') {
@@ -176,6 +217,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return redirect(response, '/studio/sessions');
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments));
+        const studioPlay = path.match(studioPlayRoute);
+        if (method === 'GET' && studioPlay && webBuilds) {
+          const [, projectId, revisionId] = studioPlay;
+          back = `/studio/projects/${projectId}#revision-${revisionId}`;
+          const { label, build } = store.revisionWebBuild(projectId, revisionId);
+          const now = Date.now();
+          for (const [id, screening] of screenings) {
+            if (screening.until <= now) screenings.delete(id);
+          }
+          const existing = [...screenings].find(([, screening]) => screening.sessionId === session.id && screening.build.id === build.id);
+          let id = existing?.[0];
+          if (!id) {
+            if (screenings.size >= 128) screenings.delete(screenings.keys().next().value);
+            id = randomBytes(16).toString('base64url');
+          }
+          screenings.set(id, { build, origin, sessionId: session.id, until: now + 15 * 60 * 1000 });
+          return player(response, { title: store.project(projectId).title, label, src: `/screen-assets/${id}/`, back, backLabel: 'Revision review', build });
+        }
         if (preview && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId, mediaRequest] = preview;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
@@ -276,7 +335,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
-            return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, reviewMedia?.canImport));
+            return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
+              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport
+            }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
             const id = store.postBrief(projectId, await formData(request));
@@ -291,10 +352,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!revisionId) {
               const fields = await formData(request);
               const evidence = fields.buildDirectory?.trim() ? await verifyRevisionBuild(fields.buildDirectory) : null;
-              if (fields.previewFile?.trim()) {
+              const attachRevision = build => {
+                const save = media => store.addRevision(projectId, fields, evidence, media, build);
+                if (!fields.previewFile?.trim()) return save(null);
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
-                await reviewMedia.attach(fields.previewFile, media => store.addRevision(projectId, fields, evidence, media));
-              } else store.addRevision(projectId, fields, evidence);
+                return reviewMedia.attach(fields.previewFile, save);
+              };
+              if (fields.webBuildFolder?.trim()) {
+                if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
+                await webBuilds.attach(fields.webBuildFolder, attachRevision);
+              } else await attachRevision(null);
             }
             else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
@@ -328,7 +395,8 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner });
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
-  const server = createStudioServer({ store, accessKey, runner, reviewMedia, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
+  const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
+  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
   server.once('close', () => void worker.stop().catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
     worker.start();

@@ -76,6 +76,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-list li, .revision details code { overflow-wrap: anywhere; }
 .review-video { display: block; width: 100%; max-height: 65vh; background: #000; }
+.web-player { display: block; width: 100%; height: max(70vh, 480px); border: 1px solid var(--rule); background: var(--panel); }
+.web-player:fullscreen { width: 100%; height: 100%; }
 .preview-hash { overflow-wrap: anywhere; }
 #canvas { margin-bottom: 24px; }
 .canvas-team, .conversation-composer { margin-top: 14px; }

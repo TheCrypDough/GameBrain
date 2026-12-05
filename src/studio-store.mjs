@@ -74,7 +74,8 @@ const schema = `
 
 const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, p.media,
-    p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current
+    p.description, v.label AS revision, v.destination, v.url, l.release_id = r.id AS current,
+    EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
   JOIN project p ON p.id = r.project_id
@@ -109,6 +110,14 @@ const reviewMediaSchema = `
   PRAGMA user_version = 5;
 `;
 
+const webBuildSchema = `
+  CREATE TABLE revision_web_build (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    build TEXT NOT NULL CHECK (json_valid(build))
+  ) STRICT;
+  PRAGMA user_version = 7;
+`;
+
 export const briefLimit = 1800;
 const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -133,13 +142,14 @@ export function openStudio(filename) {
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 6) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 7) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
       if (version <= 3) db.exec(canvasSchema);
       if (version <= 4) db.exec(reviewMediaSchema);
       if (version <= 5) db.exec(marketingSchema);
+      if (version <= 6) db.exec(webBuildSchema);
     });
   } catch (error) {
     db.close();
@@ -158,6 +168,11 @@ export function openStudio(filename) {
     return value;
   }
 
+  function webBuild(revisionId) {
+    const row = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
+    return row ? JSON.parse(row.build) : null;
+  }
+
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -170,6 +185,12 @@ export function openStudio(filename) {
     marketing: createMarketingStore(db, write, project, revision),
     project,
     projectBrief,
+    revisionWebBuild(projectId, revisionId) {
+      const { label } = revision(projectId, revisionId);
+      const build = webBuild(revisionId);
+      if (!build) throw new StudioError('This revision has no web build.', 404);
+      return { label, build };
+    },
     revisionPreview(projectId, revisionId) {
       const revisionData = revision(projectId, revisionId);
       const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
@@ -227,6 +248,7 @@ export function openStudio(filename) {
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
+            EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
@@ -241,10 +263,13 @@ export function openStudio(filename) {
         `).all(id)
       };
     },
-    addRevision(projectId, input, buildEvidence = null, preview = null) {
+    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null) {
       const label = required(input.label, 'Revision label', 80);
       const url = typeof input.url === 'string' ? input.url.trim() : '';
-      if (!url && !preview) throw new StudioError('Add a destination URL or attach a private video preview.');
+      if (!url && !preview && !hostedBuild) throw new StudioError('Add a destination URL, a video preview, or a web build.');
+      if (hostedBuild && (url || input.destination !== 'browser')) {
+        throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
+      }
       return write(() => {
         project(projectId);
         const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
@@ -263,12 +288,15 @@ export function openStudio(filename) {
           db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256) VALUES (?, ?, ?, ?, ?)')
             .run(id, preview.id, preview.type, preview.size, preview.sha256);
         }
+        if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
         return id;
       });
     },
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {
-        if (revision(projectId, revisionId).url) throw new StudioError('This revision already has a release destination.', 409);
+        if (revision(projectId, revisionId).url || webBuild(revisionId)) {
+          throw new StudioError('This revision already has a release destination.', 409);
+        }
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
           .run(choice(input.destination, destinations, 'destination type'), destinationUrl(input.url), revisionId);
       });
@@ -290,7 +318,7 @@ export function openStudio(filename) {
         if (db.prepare('SELECT decision FROM review WHERE revision_id = ?').get(revisionId)?.decision !== 'accepted') {
           throw new StudioError('Record acceptance of this revision before publishing.', 409);
         }
-        if (!url) throw new StudioError('Add a release destination before publishing.', 409);
+        if (!url && !webBuild(revisionId)) throw new StudioError('Add a release destination before publishing.', 409);
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
