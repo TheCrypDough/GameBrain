@@ -5,7 +5,7 @@ import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
 import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist } from './browser-qa-plan.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
-import { cutFormats } from './content-store.mjs';
+import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
@@ -1093,13 +1093,39 @@ function cutClip(clip, index, count, path) {
       ${trimFields(clip)}<button class="quiet">Save trim</button></form></details></li>`;
 }
 
-export function cutPage(project, { cut, clips, sources, audioSources, narration, captions }, renders) {
+function audioCueForm(path, audioOptions, cue) {
+  const time = (name, label, value, min = 0) =>
+    `<label>${label}<input type="number" name="${name}" min="${min}" max="3600" step="0.001" value="${clipSeconds(value)}" required></label>`;
+  const action = cue ? path + '/' + e(cue.id) + '/save' : path;
+  return `<form method="post" action="${action}">
+    <label>Audio version<select name="versionId">${options(audioOptions, cue?.version_id)}</select></label>
+    <label>Type<select name="kind">${options(audioCueKinds, cue?.kind)}</select></label>
+    ${time('at', 'Position in cut (seconds)', cue?.at_ms ?? 0)}
+    ${time('start', 'Start in source (seconds)', cue?.start_ms ?? 0)}
+    ${time('end', 'End in source (seconds)', cue?.end_ms ?? 1000, 0.1)}
+    <label>Level (%)<input type="number" name="level" min="1" max="100" step="1" value="${cue?.level ?? 30}" required></label>
+    ${time('fadeIn', 'Fade in (seconds)', cue?.fade_in_ms ?? 0)}
+    ${time('fadeOut', 'Fade out (seconds)', cue?.fade_out_ms ?? 0)}
+    <button class="quiet">${cue ? 'Save cue' : 'Add cue'}</button>
+  </form>`;
+}
+
+function audioCueEvidence(cue) {
+  return `${e(audioCueKinds[cue.kind])} · <a href="${assetPath(cue.asset_id)}#version-${e(cue.version_id)}">${e(cue.title)} · ${e(cue.label)}</a>
+    <p class="muted">At ${clipSeconds(cue.at_ms)} s · Source ${clipSeconds(cue.start_ms)}–${clipSeconds(cue.end_ms)} s · Level ${cue.level}% ·
+      Fades ${clipSeconds(cue.fade_in_ms)} s in / ${clipSeconds(cue.fade_out_ms)} s out</p>`;
+}
+
+export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
-  const audioOptions = { '': 'No narration', ...Object.fromEntries(audioSources.map(audio =>
-    [audio.version_id, `${audio.title} · ${audio.label}`])) };
-  if (narration && !audioOptions[narration.version_id]) audioOptions[narration.version_id] = `${narration.title} · ${narration.label}`;
+  const audioOptions = Object.fromEntries(audioSources.map(audio => [audio.version_id, `${audio.title} · ${audio.label}`]));
+  const narrationOptions = { '': 'No narration', ...audioOptions };
+  if (narration && !narrationOptions[narration.version_id]) {
+    narrationOptions[narration.version_id] = `${narration.title} · ${narration.label}`;
+  }
+  const cuePath = path + '/audio-cues';
   return layout(cut.title, `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p></div>
@@ -1118,9 +1144,18 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
       ${narration ? `<p>Selected take <a href="${assetPath(narration.asset_id)}#version-${e(narration.version_id)}">${e(narration.title)} · ${e(narration.label)}</a></p>` : ''}
       ${audioSources.length || narration ? `<p>The take starts at the beginning of the cut. Clip audio plays at 30% while narration is enabled.</p>
       <form method="post" action="${path}/narration"><label>Audio version<select name="versionId">
-        ${options(audioOptions, narration?.version_id)}</select></label>
+        ${options(narrationOptions, narration?.version_id)}</select></label>
         <button class="quiet">Save narration</button></form>`
         : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
+    </section>
+    <section class="panel feedback" id="audio-cues"><h2>Music and sound effects</h2>
+      ${audioCues.length ? `<ol class="mission-steps">${audioCues.map(cue => `<li>
+        ${audioCueEvidence(cue)}<details><summary>Edit cue</summary>
+          ${audioCueForm(cuePath, { [cue.version_id]: `${cue.title} · ${cue.label}`, ...audioOptions }, cue)}
+          <form method="post" action="${cuePath}/${e(cue.id)}/remove"><button class="quiet">Remove cue</button></form>
+        </details></li>`).join('')}</ol>` : ''}
+      ${!audioSources.length ? '<p>Pin an MP3 or WAV version from the <a href="/studio/library">Library</a>.</p>'
+        : audioCues.length < maxAudioCues ? `<details><summary>Add an audio cue</summary>${audioCueForm(cuePath, audioOptions)}</details>` : ''}
     </section>
     <section class="panel feedback"><h2>Captions</h2>
       <form method="post" action="${path}/captions">
@@ -1140,6 +1175,7 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
       ${captionDownload(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}
       <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
       ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
+      ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
@@ -1577,6 +1613,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
+      ${edit.audioCues?.length ? `<h5>Music and sound effects</h5><ol>${edit.audioCues.map(cue => `<li>
+        ${audioCueEvidence(cue)}<p>SHA-256 <code class="preview-hash">${e(cue.sha256)}</code></p></li>`).join('')}</ol>` : ''}
       ${edit.captions ? `<details><summary>Review caption track · ${e(edit.captions.label)}</summary>
         <p class="prose">${e(captionText(edit.captions.cues))}</p>
         <p>SHA-256 <code class="preview-hash">${e(edit.captions.sha256)}</code></p></details>` : ''}

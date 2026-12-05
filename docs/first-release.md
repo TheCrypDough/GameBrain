@@ -28,11 +28,17 @@ On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, 
 
 ### Content Studio cuts
 
-On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. Multi-track editing, creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
+On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. External creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
 
 ### Captioned film releases
 
 On December 5, 2026, the Studio tests authored two timed caption cues and froze them in an approved cut mission. An edit made after drafting left the rendered track intact. Windows Chrome at 390 CSS pixels loaded the lead-in and second-scene captions and activated the correct cue after seeking. The private track required sign-in. The explicit hosted release required acceptance and a separate publish action. Its watch page served the verified MP4 and WebVTT, and release withdrawal removed both public endpoints. A mismatched video blocked publication. Public deployment, transcription, multiple tracks and native Omarchy desktop acceptance remain open. [Content Studio tests](../test/content.test.mjs) · [HTML timed text tracks](https://html.spec.whatwg.org/multipage/media.html#the-track-element)
+
+### Music and sound effects
+
+Content Studio mixes timed music and sound effect excerpts from pinned Library versions with the cut's original audio and narration. The render mission records source hashes, timing, levels and fades. Cue positions are measured from the start of the cut. The worker verifies that each excerpt fits its source file and mixes the saved instructions into the stereo MP4 within the picture duration.
+
+The native FFmpeg check decoded moments from the finished film to verify the selected source trim, cue placement, overlap, level and fades. Changing the music level and removing a sound effect after drafting left the approved render intact. A cue that exceeded the actual source audio failed to render. Chrome at 390 CSS pixels edited a cue and played the published cut with captions. The source recordings in this proof are generated test tones. Live music generation and native Omarchy desktop acceptance remain open. [Content Studio checks](../test/content.test.mjs) · [FFmpeg audio mixing](https://ffmpeg.org/ffmpeg-filters.html#amix)
 
 ### Blender shot rendering
 

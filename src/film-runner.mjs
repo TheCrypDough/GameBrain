@@ -21,8 +21,57 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   });
   const ffmpeg = args => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout);
 
+  async function mixAudio(joined, final, scratch, narration, cues) {
+    const inputs = ['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined];
+    const audioSources = new Map();
+    async function stageAudio(asset) {
+      if (audioSources.has(asset.version_id)) return audioSources.get(asset.version_id);
+      const index = audioSources.size + 1;
+      const extension = extname(asset.filename).toLowerCase();
+      const input = join(scratch, `audio-${index}${extension}`);
+      const format = extension === '.mp3' ? 'mp3' : 'wav';
+      await libraryFiles.stageAudio(asset, input);
+      const recording = await inspectMedia(input, { executable: probe, formatWhitelist: format });
+      if (recording.streams.length !== 1 || recording.streams[0].type !== 'audio' || !recording.durationSeconds) {
+        throw new Error(`${asset.filename} needs one valid audio track.`);
+      }
+      const source = { index, durationMs: Math.round(recording.durationSeconds * 1000) };
+      audioSources.set(asset.version_id, source);
+      inputs.push('-protocol_whitelist', 'file', '-f', format, '-i', input);
+      return source;
+    }
+
+    const filters = [];
+    const mix = ['[0:a:0]'];
+    if (narration) {
+      mix.push(`[${(await stageAudio(narration)).index}:a:0]`);
+    }
+    for (const cue of cues) {
+      const source = await stageAudio(cue);
+      if (cue.end_ms > source.durationMs) {
+        throw new Error(`${cue.filename} ends before the selected ${seconds(cue.end_ms)} seconds of its audio cue.`);
+      }
+      const duration = cue.end_ms - cue.start_ms;
+      const effects = [`atrim=start=${seconds(cue.start_ms)}:end=${seconds(cue.end_ms)}`, 'asetpts=N/SR/TB',
+        'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo', `volume=${cue.level / 100}`];
+      if (cue.fade_in_ms) effects.push(`afade=t=in:d=${seconds(cue.fade_in_ms)}`);
+      if (cue.fade_out_ms) effects.push(`afade=t=out:st=${seconds(duration - cue.fade_out_ms)}:d=${seconds(cue.fade_out_ms)}`);
+      if (cue.at_ms) effects.push(`adelay=${cue.at_ms}:all=1`);
+      const output = `[cue${mix.length}]`;
+      filters.push(`[${source.index}:a:0]${effects.join(',')}${output}`);
+      mix.push(output);
+    }
+    const weights = narration ? ['0.3', '1'] : ['1'];
+    for (const cue of cues) weights.push('1');
+    filters.push(`${mix.join('')}amix=inputs=${mix.length}:duration=first:normalize=0:weights='${weights.join(' ')}',` +
+      'alimiter=limit=0.95:level=false:latency=true[mix]');
+    await ffmpeg([...inputs, '-filter_complex_threads', '1', '-filter_complex', filters.join(';'),
+      '-map', '0:v:0', '-map', '[mix]', '-map_metadata', '-1', '-c:v', 'copy', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+      '-movflags', '+faststart', '-fs', String(maxOutputBytes), final]);
+  }
+
   async function render(job) {
-    const { title, format, clips, narration, captions } = job.input;
+    const { title, format, clips, narration, audioCues = [], captions } = job.input;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -68,25 +117,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
-      const joined = narration ? join(scratch, 'joined.mp4') : final;
+      const needsMix = narration || audioCues.length;
+      const joined = needsMix ? join(scratch, 'joined.mp4') : final;
       await writeFile(list, outputs.map(output => `file '${output}'\n`).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
-      if (narration) {
-        const extension = extname(narration.filename).toLowerCase();
-        const voice = join(scratch, `narration${extension}`);
-        const voiceFormat = extension === '.mp3' ? 'mp3' : 'wav';
-        await libraryFiles.stageNarration(narration, voice);
-        const recording = await inspectMedia(voice, { executable: probe, formatWhitelist: voiceFormat });
-        if (recording.streams.length !== 1 || recording.streams[0].type !== 'audio' || !recording.durationSeconds) {
-          throw new Error('The selected narration needs one valid audio track.');
-        }
-        await ffmpeg(['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined,
-          '-protocol_whitelist', 'file', '-f', voiceFormat, '-i', voice, '-filter_complex_threads', '1',
-          '-filter_complex', "[0:a:0][1:a:0]amix=inputs=2:duration=first:normalize=0:weights='0.3 1',alimiter=limit=0.95:level=false:latency=true[mix]",
-          '-map', '0:v:0', '-map', '[mix]', '-map_metadata', '-1', '-c:v', 'copy', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
-          '-movflags', '+faststart', '-fs', String(maxOutputBytes), final]);
-      }
+      if (needsMix) await mixAudio(joined, final, scratch, narration, audioCues);
       const result = await inspectMedia(final, { executable: probe, formatWhitelist: 'mov' });
       const video = result.streams.find(track => track.type === 'video');
       const audio = result.streams.find(track => track.type === 'audio');
@@ -97,9 +133,10 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       if (captions) verifyCaptions(captions, Math.round(result.durationSeconds * 1000));
       const preview = await reviewMedia.retainRender(final);
-      return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4 with ${narration ? 'the selected narration and ' : ''}stereo audio.`,
+      const tracks = [narration && 'the selected narration', audioCues.length && `${audioCues.length} timed audio cues`, 'stereo audio'].filter(Boolean);
+      return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4. Mixed ${tracks.join(', ')}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
-          ...(narration && { narration }), ...(captions && { captions }) } };
+          ...(narration && { narration }), ...(audioCues.length && { audioCues }), ...(captions && { captions }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
