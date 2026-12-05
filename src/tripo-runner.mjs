@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { inspectGlb } from './glb-model.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { limitedBody, providerJson } from './provider-http.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { readProviderKey } from './studio-files.mjs';
 
@@ -14,15 +15,6 @@ export const tripoFaceLimits = { 20000: '20,000 · Web and mobile', 50000: '50,0
 const apiOrigin = 'https://openapi.tripo3d.ai';
 const taskId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const waitLimit = 15 * 60_000;
-
-async function* limitedBody(stream, limit) {
-  let bytes = 0;
-  for await (const chunk of stream) {
-    bytes += chunk.length;
-    if (bytes > limit) throw new StudioError('Tripo output exceeded the Studio size limit.');
-    yield chunk;
-  }
-}
 
 export function createTripoRunner({ jobs, scratchRoot, libraryFiles, keyFile, request = fetch, clock = Date.now }) {
   if (!keyFile || !isAbsolute(keyFile)) throw new Error('Set GAMEBRAIN_TRIPO_KEY_FILE to an absolute path.');
@@ -35,9 +27,7 @@ export function createTripoRunner({ jobs, scratchRoot, libraryFiles, keyFile, re
       await response.body?.cancel();
       throw new Error('Tripo API request failed.');
     }
-    const chunks = [];
-    for await (const chunk of limitedBody(response.body, 128 * 1024)) chunks.push(chunk);
-    const result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const result = await providerJson(response.body, 'Tripo');
     if (result?.code !== 0 || !result.data) throw new Error('Tripo API did not return a task receipt.');
     return result.data;
   }
@@ -75,7 +65,7 @@ export function createTripoRunner({ jobs, scratchRoot, libraryFiles, keyFile, re
         throw new Error('The Tripo GLB download failed.');
       }
       const file = join(scratch, 'model.glb');
-      await pipeline(limitedBody(response.body, 512 * 1024 * 1024), createWriteStream(file, { flags: 'wx', mode: 0o600 }));
+      await pipeline(limitedBody(response.body, 512 * 1024 * 1024, 'Tripo'), createWriteStream(file, { flags: 'wx', mode: 0o600 }));
       try {
         return await libraryFiles.retainGlb(file, inspectGlb);
       } catch {

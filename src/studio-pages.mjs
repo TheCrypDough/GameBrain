@@ -27,6 +27,7 @@ import { canConsultSpecialists, leadershipNames, specialistConsultant, specialis
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
+import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } from './higgsfield-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -424,7 +425,7 @@ function assetVersion(asset, version, projects, pins) {
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
-        'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission' })[version.source_kind]
+        'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     <dl class="asset-metadata">
@@ -943,6 +944,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
+        <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -1162,6 +1164,42 @@ export function tripoModelsPage(project, ready, models, scope) {
           <form method="post" action="${path}/${e(model.id)}/library"><button class="quiet">Pin model to Library</button></form></div>
       </li>`).join('')}</ul>` : '<p class="empty">No generated models yet.</p>'}
     </section></div>`, 'studio');
+}
+
+export function higgsfieldShotsPage(project, ready, shots, scope) {
+  const base = projectPath(project.id);
+  const path = base + '/content/higgsfield';
+  const enabled = scope?.agents.includes(higgsfieldSpecialist.id) && scope.actions.includes('render');
+  return layout('Higgsfield shots', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Higgsfield shots</h1><p>Review video before adding it to the project Library and using it in a cut.</p></div>
+    ${!ready ? '<p>Configure the Higgsfield API key, FFmpeg and ffprobe on the Studio host.</p>'
+      : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Cinematic Shot Specialist (Higgsfield)</a>.</p>`
+        : `<div class="detail-grid studio-grid"><section class="panel"><h2>Generate a shot</h2>
+          <form method="post" action="${path}">
+            ${input('title', 'Shot title', 100)}
+            ${area('prompt', 'Shot prompt', shotPromptLimit)}
+            <label>Duration in seconds<input name="duration" type="number" min="4" max="30" value="5" required></label>
+            <label>Resolution<select name="resolution">${options(shotResolutions, '720p')}</select></label>
+            <label>Aspect ratio<select name="ratio">${options(shotRatios, '16:9')}</select></label>
+            <label><input type="checkbox" name="audio" value="yes"> Generate audio</label>
+            <p>Seedance 2.5 uses credits for one reviewed request.</p>
+            <button class="action">Review generation</button>
+          </form></section><section class="panel"><h2>Import an existing shot</h2>
+          <form method="post" action="${path}">
+            ${input('title', 'Shot title', 100)}
+            ${input('existingId', 'Higgsfield API request ID', 36)}
+            <p>Use a request ID accessible to the configured API key. Studio checks the existing request and saves its video when ready.</p>
+            <button class="action">Review import</button>
+          </form></section></div>`}
+    <section><h2>Shots ready for review</h2>
+      ${shots.length ? `<ul class="mission-steps">${shots.map(shot => `<li class="panel">
+        <h3>${e(shot.title)}</h3><p class="muted">${shot.width} × ${shot.height} · ${shot.durationSeconds.toFixed(2)} s · ${shot.hasAudio ? 'With audio' : 'Silent'}</p>
+        <video class="review-video" controls playsinline preload="metadata" aria-label="${e(shot.title)}"
+          src="${path}/${e(shot.id)}/preview"></video>
+        <div class="row"><a class="quiet" href="${base}/missions/${e(shot.mission_id)}">Shot mission</a>
+          <form method="post" action="${path}/${e(shot.id)}/library"><button class="quiet">Pin shot to Library</button></form></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No shots ready for review yet.</p>'}
+    </section>`, 'studio');
 }
 
 export function musicPage(project, ready, cues, scope) {
@@ -1717,6 +1755,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       ${task.tripo_task ? `<p>Task ID <code>${e(task.tripo_task)}</code>
         ${task.tripo_credits != null ? ` · ${e(task.tripo_credits)} credits used` : ''}</p>` : ''}
       <a href="${project}/content/tripo">${task.run_state === 'completed' ? 'Download and pin to Library' : 'Open Tripo models'}</a></div>` : ''}
+    ${edit?.higgsfieldShot ? `<div class="review"><h4>${edit.higgsfieldShot.existingId ? 'Import Higgsfield shot' : 'Generate Higgsfield shot'}</h4>
+      ${edit.higgsfieldShot.existingId ? `<p>Existing request <code>${e(edit.higgsfieldShot.existingId)}</code></p>` : `
+        <p><code>${e(edit.higgsfieldShot.model)}</code> · ${e(edit.higgsfieldShot.duration)} s · ${e(edit.higgsfieldShot.resolution)}
+          · ${e(edit.higgsfieldShot.ratio)} · ${edit.higgsfieldShot.audio ? 'Generate audio' : 'Silent'}</p>
+        <p class="prose">${e(edit.higgsfieldShot.prompt)}</p>
+        ${task.higgsfield_request ? `<p>Request ID <code>${e(task.higgsfield_request)}</code></p>` : ''}`}
+      <a href="${project}/content/higgsfield">${task.run_state === 'completed' ? 'Watch and pin to Library' : 'Open Higgsfield shots'}</a></div>` : ''}
     ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
@@ -1743,7 +1788,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents }) {
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -1767,7 +1812,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope, { canSaveDocuments, documents })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -1787,6 +1832,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
       ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
       ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}
+      ${mission.higgsfieldCredits && mission.approved_by ? '<p>One Higgsfield generation was authorized for this mission.</p>' : ''}
       ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">
@@ -1800,6 +1846,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.tripoCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="tripo" required>
               Send this prompt to Tripo and authorize credits for one model generation.</label></fieldset>` : ''}
+          ${mission.higgsfieldCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="higgsfield" required>
+              Send this prompt to Higgsfield and authorize credits for one shot generation.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

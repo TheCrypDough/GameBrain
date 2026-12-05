@@ -134,9 +134,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async retainRender(handle, info, media, save, audioFilename = 'voice-take.mp3') {
-      const filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : media.type === 'audio/mpeg' ? audioFilename : null;
-      if (!snapshotId.test(media.id) || !filename) throw new StudioError('Select a finished MP4 or MP3.');
+    async retainRender(handle, info, media, save, filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : 'voice-take.mp3') {
+      if (!snapshotId.test(media.id) || !['video/mp4', 'audio/mpeg'].includes(media.type) || classify(filename).preview !== media.type) {
+        throw new StudioError('Select a finished MP4 or MP3.');
+      }
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const id = randomUUID();
       const result = await retain(handle, info, { id, filename, sha256: media.sha256 }, save);

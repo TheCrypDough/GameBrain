@@ -18,6 +18,7 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
+import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -25,6 +26,9 @@ const requiresMusicCredits = steps => steps.some(task => task.agent_id === music
   JSON.parse(task.input).musicCue);
 const requiresTripoCredits = steps => steps.some(task => task.agent_id === tripoSpecialist.id && task.input &&
   JSON.parse(task.input).tripoModel);
+const hasHiggsfieldShot = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id);
+const requiresHiggsfieldCredits = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id && task.input &&
+  JSON.parse(task.input).higgsfieldShot?.model);
 
 export const missionSchema = `
   CREATE TABLE execution_scope (
@@ -124,10 +128,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
+        json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo')
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
@@ -157,6 +162,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, tripoSpecialist.id)) {
       throw new StudioError('Draft a new Tripo mission to change the prompt or face count.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, higgsfieldSpecialist.id)) {
+      throw new StudioError('Draft a new Higgsfield mission to change the shot or request ID.', 409);
     }
   }
 
@@ -589,6 +597,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftHiggsfieldShot(projectId, higgsfieldShot) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(higgsfieldSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the Higgsfield specialist in this project’s mission scope.', 409);
+        }
+        const importing = Boolean(higgsfieldShot.existingId);
+        const title = (importing ? 'Import ' : 'Generate ') + higgsfieldShot.title;
+        const draft = create(projectId, { title, goal: 'Retain a verified Higgsfield MP4 for private review and use in a cut.' });
+        insertTask(draft, 1, { specialist: higgsfieldSpecialist.name, agentId: higgsfieldSpecialist.id, action: 'render',
+          instructions: importing ? 'Check the exact existing API request and verify its returned MP4.'
+            : 'Submit one approved request to Higgsfield. Verify the generated MP4.' }, { workspace: current.workspace, higgsfieldShot });
+        return draft;
+      });
+    },
     draftTuning(projectId, missionId, taskId) {
       return write(() => {
         mission(projectId, missionId);
@@ -633,6 +656,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
         tripoCredits: requiresTripoCredits(steps),
+        higgsfieldShot: hasHiggsfieldShot(steps),
+        higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding,
         stale: Boolean(row.scope_id && active?.id !== row.scope_id),
         reviewKey: active && reviewKey(missionId, active.id, steps) };
@@ -708,7 +733,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (tripoCredits && providerCredits !== 'tripo') {
           throw new StudioError('Approve the Tripo credit use and prompt transfer for this model.', 409);
         }
-        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits);
+        const higgsfieldCredits = requiresHiggsfieldCredits(steps);
+        if (higgsfieldCredits && providerCredits !== 'higgsfield') {
+          throw new StudioError('Approve the Higgsfield charge and prompt transfer for this shot.', 409);
+        }
+        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits || higgsfieldCredits);
       });
     },
     setPaused(projectId, missionId, paused) {

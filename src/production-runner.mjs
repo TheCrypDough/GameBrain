@@ -14,9 +14,11 @@ import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
+import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, sourceReview, browserBuild, browserQa, portableEngine }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield,
+  sourceReview, browserBuild, browserQa, portableEngine }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
@@ -27,6 +29,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
     [musicSpecialist.id, { specialist: musicSpecialist, runner: music }],
     [tripoSpecialist.id, { specialist: tripoSpecialist, runner: tripo }],
+    [higgsfieldSpecialist.id, { specialist: higgsfieldSpecialist, runner: higgsfield }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
     [browserQaSpecialist.id, { specialist: browserQaSpecialist, runner: browserQa }],
@@ -59,6 +62,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
     if (agentId === musicSpecialist.id && action === 'render') music.validate(input?.musicCue);
     if (agentId === tripoSpecialist.id && action === 'build') tripo.validate(input?.tripoModel);
+    if (agentId === higgsfieldSpecialist.id && action === 'render') higgsfield.validate(input?.higgsfieldShot);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length) {
@@ -84,18 +88,19 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
     godotConfigured: Boolean(godot),
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, sourceReady, browserQaReady] = await Promise.all([
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,
+        sourceReady, browserQaReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
-        sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
+        higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine ? [portableSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
-        ...(sourceReady ? [sourceSpecialist] : []),
+        ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []), ...agents];
     },
     sourceReviewConfigured: Boolean(sourceReview),
@@ -124,6 +129,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       if (!await tripo?.ready()) throw new StudioError('Tripo generation is unavailable on this host.', 409);
       return tripo.draft(input);
     },
+    higgsfieldReady() { return higgsfield?.ready() ?? false; },
+    async draftHiggsfield(input) {
+      if (!await higgsfield?.ready()) throw new StudioError('Higgsfield footage is unavailable on this host.', 409);
+      return higgsfield.draft(input);
+    },
     validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
     queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },
     async delivery(agentId, deliveryId) {
@@ -134,7 +144,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
-        sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop()]);
+        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop()]);
     }
   };
 }
