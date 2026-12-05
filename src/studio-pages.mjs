@@ -229,7 +229,8 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo;
   const action = entry.ios_channel === 'testflight' ? 'Join TestFlight' :
-    entry.ios_channel === 'app-store' ? 'View on the App Store' : destinations[entry.destination];
+    entry.ios_channel === 'app-store' ? 'View on the App Store' :
+    entry.play_checked_at ? 'View on Google Play' : destinations[entry.destination];
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(entry.title)}</h1>
@@ -478,7 +479,7 @@ export function sessionsPage(sessions, currentId) {
     }).join('')}</ul>`, 'studio');
 }
 
-function buildEvidencePanel(build, iosCheckedAt) {
+function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_at: playCheckedAt }) {
   if (build.kind === 'apple-distribution') {
     return `<details><summary>Verified App Store Connect build</summary>
       <p><code>${e(build.bundleId)}</code> · Version ${e(build.version)} · Build ${e(build.buildNumber)}</p>
@@ -492,6 +493,8 @@ function buildEvidencePanel(build, iosCheckedAt) {
       <p>Bundletool ${e(build.bundletoolVersion)} · ${e(formatBytes.format(build.bundle.size))} bytes</p>
       <p>Upload certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
       <p>Bundle SHA-256 <code class="preview-hash">${e(build.bundle.sha256)}</code></p>
+      ${playCheckedAt ? `<p>Google Play production confirmed at publication <time datetime="${e(playCheckedAt)}">${e(playCheckedAt.slice(0, 10))}</time>.</p>` :
+        build.googlePlay ? '<p>Studio checks the completed Google Play production release and uploaded bundle when you publish.</p>' : ''}
     </details>`;
   }
   if (build.kind === 'portable-engine') {
@@ -560,7 +563,7 @@ function revisionCard(revision, path) {
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
-    ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision.ios_checked_at) : ''}
+    ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
     ${revision.browserBuild ? `<details><summary>Vite ${e(revision.browserBuild.version)} build evidence</summary>
       <p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
@@ -877,7 +880,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
 }
 
 export function projectPage({ project, revisions, listing, feedback }, missions, conversation,
-  { canImportPreview, canImportWeb, canImportAndroidBundle, canCheckApple, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], browserBuilds = [], selectedBrowserBuild,
     editorTests = [], portableResults = [], npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -914,6 +917,9 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
         <label>AAB file<input name="androidBundleFile" maxlength="1024" placeholder="release/game.aab"></label>
         <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>
         <label>Upload certificate SHA-256<input name="androidUploadCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
+        ${canCheckPlay ? `<fieldset class="scope-actions"><legend>Google Play publication</legend>
+          <label><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the production release before publishing on Discover</label>
+        </fieldset>` : ''}
         <p>Choose View storefront and use a file from the configured Android bundle folder. You can add the storefront URL later.</p>
       </details>` : ''}
       ${canCheckApple ? `<details><summary>Verify an iOS build in App Store Connect</summary>

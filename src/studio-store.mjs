@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { iosDestination } from './apple-distribution.mjs';
+import { googlePlayDestination } from './google-play-distribution.mjs';
 import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
@@ -103,6 +104,7 @@ const readRelease = `
     CASE WHEN json_extract(v.build_evidence, '$.kind') = 'apple-distribution'
       THEN json_extract(v.build_evidence, '$.channel') END AS ios_channel,
     (SELECT c.checked_at FROM release_apple_check c WHERE c.release_id = r.id) AS ios_checked_at,
+    (SELECT c.checked_at FROM release_play_check c WHERE c.release_id = r.id) AS play_checked_at,
     (SELECT json_extract(c.track, '$.language') FROM revision_caption c WHERE c.revision_id = v.id) AS caption_language
   FROM release r
   JOIN listing l ON l.project_id = r.project_id
@@ -124,6 +126,23 @@ const applePublicationSchema = `
   ) STRICT;
   PRAGMA user_version = 32;
 `;
+
+const playPublicationSchema = `
+  CREATE TABLE release_play_check (
+    release_id TEXT PRIMARY KEY REFERENCES release(id),
+    checked_at TEXT NOT NULL,
+    track TEXT NOT NULL CHECK (track = 'production'),
+    version_code INTEGER NOT NULL CHECK (version_code > 0),
+    upload_sha256 TEXT NOT NULL CHECK (length(upload_sha256) = 64)
+  ) STRICT;
+  PRAGMA user_version = 34;
+`;
+
+function checkedDestination(url, evidence) {
+  if (evidence?.kind === 'apple-distribution') return iosDestination(url, evidence.channel, evidence.appId);
+  if (evidence?.kind === 'android-bundle' && evidence.googlePlay) return googlePlayDestination(url, evidence.applicationId);
+  return destinationUrl(url);
+}
 
 const canvasSchema = `
   CREATE TABLE project_brief (
@@ -180,7 +199,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 33) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 34) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -214,6 +233,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 30) db.exec(workbenchBrowserSchema);
       if (version <= 31) db.exec(applePublicationSchema);
       if (version <= 32) db.exec(steamInstallSchema);
+      if (version <= 33) db.exec(playPublicationSchema);
     });
   } catch (error) {
     db.close();
@@ -430,6 +450,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             t.evidence AS editor_test,
             (SELECT c.checked_at FROM release r JOIN release_apple_check c ON c.release_id = r.id
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS ios_checked_at,
+            (SELECT c.checked_at FROM release r JOIN release_play_check c ON c.release_id = r.id
+             WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
@@ -472,7 +494,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (ios && (input.destination !== 'store' || hostedBuild || hostVideo)) {
         throw new StudioError('Choose View storefront for App Store Connect build evidence.');
       }
-      const destination = url && (ios ? iosDestination(url, ios.channel, ios.appId) : destinationUrl(url));
+      const destination = url && checkedDestination(url, buildEvidence);
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
@@ -526,7 +548,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         }
         const ios = evidence?.kind === 'apple-distribution' ? evidence : null;
         if (ios && input.destination !== 'store') throw new StudioError('Choose View storefront for App Store Connect build evidence.');
-        const url = ios ? iosDestination(input.url, ios.channel, ios.appId) : destinationUrl(input.url);
+        const url = checkedDestination(input.url, evidence);
         db.prepare('UPDATE revision SET destination = ?, url = ? WHERE id = ?')
           .run(choice(input.destination, destinations, 'destination type'), url, revisionId);
       });
@@ -542,7 +564,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           required(input.reviewer, 'Reviewer name', 100), required(input.evidence, 'Review evidence', 3000), now());
       });
     },
-    publish(projectId, revisionId, { appleCheck } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck } = {}) {
       return write(() => {
         const { url, evidence } = publication(projectId, revisionId);
         const appleRelease = evidence?.kind === 'apple-distribution';
@@ -550,6 +572,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             appleCheck.appId !== evidence.appId || appleCheck.buildId !== evidence.buildId || !appleCheck.distributionId ||
             !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)))) {
           throw new StudioError('Recheck the reviewed iOS build with App Store Connect before publishing.', 409);
+        }
+        const playRelease = evidence?.kind === 'android-bundle' && evidence.googlePlay;
+        if (playRelease && (playCheck?.url !== url || playCheck.applicationId !== evidence.applicationId ||
+          playCheck.versionCode !== evidence.versionCode || playCheck.sha256 !== evidence.bundle.sha256 || playCheck.track !== 'production' ||
+          !Number.isFinite(Date.parse(playCheck.checkedAt)))) {
+          throw new StudioError('Confirm the reviewed bundle on the Google Play production track before publishing.', 409);
         }
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
@@ -561,6 +589,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (appleRelease) {
           db.prepare('INSERT INTO release_apple_check VALUES (?, ?, ?, ?)')
             .run(id, appleCheck.checkedAt, appleCheck.distributionId, appleCheck.state);
+        }
+        if (playRelease) {
+          db.prepare('INSERT INTO release_play_check VALUES (?, ?, ?, ?, ?)')
+            .run(id, playCheck.checkedAt, playCheck.track, playCheck.versionCode, playCheck.sha256);
         }
         db.prepare(`
           INSERT INTO listing VALUES (?, ?) ON CONFLICT (project_id) DO UPDATE SET release_id = excluded.release_id
