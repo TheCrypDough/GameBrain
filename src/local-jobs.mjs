@@ -1,0 +1,78 @@
+import { randomUUID } from 'node:crypto';
+
+export const localJobSchema = `
+  CREATE TABLE local_job (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL CHECK(provider IN ('godot', 'ollama')),
+    task_id TEXT NOT NULL REFERENCES mission_task(id),
+    workspace TEXT NOT NULL,
+    action TEXT NOT NULL,
+    input TEXT NOT NULL CHECK(json_valid(input)),
+    status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'completed', 'failed', 'interrupted')),
+    token TEXT,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    answer TEXT,
+    output_directory TEXT,
+    manifest_hash TEXT,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO local_job
+    SELECT id, 'godot', task_id, workspace, action, '{}', status, token, lease_until,
+      answer, output_directory, manifest_hash, created_at FROM godot_job;
+  CREATE INDEX local_job_state ON local_job(status, lease_until);
+  DROP TABLE godot_job;
+  PRAGMA user_version = 9;
+`;
+
+const lease = 120_000;
+
+export function createLocalJobStore(db, write, provider) {
+  function read(id) {
+    const job = db.prepare('SELECT * FROM local_job WHERE id = ? AND provider = ?').get(id, provider);
+    return job ? { ...job, input: JSON.parse(job.input) } : null;
+  }
+
+  return {
+    enqueue({ id, taskId, workspace, action, input = {} }, at) {
+      const payload = JSON.stringify(input);
+      return write(() => {
+        db.prepare(`
+          INSERT INTO local_job (id, provider, task_id, workspace, action, input, status, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'queued', ?) ON CONFLICT(id) DO NOTHING
+        `).run(id, provider, taskId, workspace, action, payload, at);
+        const job = read(id);
+        if (!job || job.task_id !== taskId || job.action !== action || job.workspace !== workspace || JSON.stringify(job.input) !== payload) {
+          throw new Error('The saved local delivery no longer matches the approved task.');
+        }
+        return job;
+      });
+    },
+    status(id, at) {
+      db.prepare(`
+        UPDATE local_job SET status = 'interrupted', token = NULL, answer = ?
+        WHERE id = ? AND provider = ? AND status = 'running' AND lease_until <= ?
+      `).run('The local worker stopped before recording a result. Review the task before approving a replacement.', id, provider, at);
+      return read(id);
+    },
+    claim(id, at) {
+      return write(() => {
+        const token = randomUUID();
+        const result = db.prepare(`
+          UPDATE local_job SET status = 'running', token = ?, lease_until = ? WHERE id = ? AND provider = ? AND status = 'queued'
+          AND NOT EXISTS (SELECT 1 FROM local_job WHERE status = 'running' AND lease_until > ?)
+        `).run(token, at + lease, id, provider, at);
+        return result.changes ? read(id) : null;
+      });
+    },
+    renew(id, token, at) {
+      db.prepare(`UPDATE local_job SET lease_until = ? WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?`)
+        .run(at + lease, id, provider, token, at);
+    },
+    finish(id, token, { status, answer, outputDirectory = null, manifestHash = null }, at) {
+      db.prepare(`
+        UPDATE local_job SET status = ?, answer = ?, output_directory = ?, manifest_hash = ?, token = NULL, lease_until = 0
+        WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?
+      `).run(status, answer, outputDirectory, manifestHash, id, provider, token, at);
+    }
+  };
+}

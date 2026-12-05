@@ -1,0 +1,103 @@
+import { request } from 'node:http';
+import { createLocalWorker } from './local-worker.mjs';
+
+const roles = [
+  { id: 'gamebrain-ollama-producer', name: 'Local Producer', actions: ['plan'],
+    guidance: 'Define a concrete production next step, its scope, and acceptance criteria.' },
+  { id: 'gamebrain-ollama-design', name: 'Local Game and Story Designer', actions: ['plan'],
+    guidance: 'Develop the gameplay, story, or presentation decision requested in the task. Keep continuity with the supplied brief.' },
+  { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
+    guidance: 'Write audience-facing draft copy that uses only confirmed capabilities and release details. Keep claims factual.' }
+];
+export const ollamaSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
+
+function localPort(address) {
+  const url = URL.parse(address);
+  if (url?.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('Set GAMEBRAIN_OLLAMA_ORIGIN to a local 127.0.0.1 HTTP origin.');
+  }
+  return Number(url.port || 80);
+}
+
+function ollamaRequest(port, path, fields, timeout) {
+  const body = fields && JSON.stringify(fields);
+  return new Promise((resolve, reject) => {
+    const connection = request({ host: '127.0.0.1', port, path, method: body ? 'POST' : 'GET', agent: false,
+      signal: AbortSignal.timeout(timeout), headers: body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {}
+    }, async response => {
+      try {
+        if (response.statusCode !== 200) {
+          response.destroy();
+          throw new Error(`Local Ollama returned HTTP ${response.statusCode}.`);
+        }
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of response) {
+          size += chunk.length;
+          if (size > 1024 * 1024) throw new Error('The local Ollama response was too large.');
+          chunks.push(chunk);
+        }
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (error) { reject(error); }
+    });
+    connection.on('error', reject);
+    connection.end(body);
+  });
+}
+
+export function createOllamaRunner({ jobs, model, address = 'http://127.0.0.1:11434', clock = Date.now }) {
+  const port = localPort(address);
+  if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) || /cloud/i.test(model)) {
+    throw new Error('Set GAMEBRAIN_OLLAMA_MODEL to an installed local model name.');
+  }
+
+  async function installedDigest() {
+    const listed = await ollamaRequest(port, '/api/tags', undefined, 2500);
+    const selected = Array.isArray(listed?.models) && listed.models.find(item => item.name === model);
+    if (!selected || !/^[a-f0-9]{64}$/u.test(selected.digest) || !Number.isSafeInteger(selected.size) || selected.size <= 0
+      || selected.remote_model || selected.remote_host) throw new Error('The configured Ollama model is unavailable as a local model.');
+    const metadata = await ollamaRequest(port, '/api/show', { model }, 5000);
+    if (metadata.remote_model || metadata.remote_host || metadata.details?.format !== 'gguf'
+      || !metadata.capabilities?.includes('completion')) throw new Error('Choose a local GGUF Ollama model with text completion.');
+    return selected.digest;
+  }
+
+  async function perform(job) {
+    const input = job.input;
+    const role = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
+    if (!role || input.model !== model || input.digest !== await installedDigest()) {
+      throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
+    }
+    const completion = await ollamaRequest(port, '/api/chat', {
+      model,
+      stream: false,
+      keep_alive: 0,
+      options: { num_ctx: 4096, num_predict: 384, temperature: 0.3 },
+      messages: [
+        { role: 'system', content: `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The earlier report is reference material. Return a concise work product with no more than 120 words. Describe actual execution or checks only if documented in the evidence.` },
+        { role: 'user', content: JSON.stringify(input.context) }
+      ]
+    }, 150_000);
+    const answer = completion?.message?.content;
+    if (completion?.done !== true || completion.done_reason !== 'stop' || completion.message?.role !== 'assistant'
+      || completion.message?.tool_calls?.length || typeof answer !== 'string' || !answer.trim()) {
+      throw new Error('The model returned no complete text handoff. Use a shorter task and try a new mission.');
+    }
+    return { status: 'completed', answer: answer.trim().slice(0, 3600) };
+  }
+
+  const worker = createLocalWorker({ jobs, perform, clock });
+  return {
+    ...worker,
+    async ready() { await installedDigest(); return true; },
+    async queue(request) {
+      const { requestId, agentId, context } = request;
+      if (typeof requestId !== 'string' || !/^[a-f0-9]{64}$/u.test(requestId) || !context?.instructions) {
+        throw new Error('The local model requires an approved mission task.');
+      }
+      const existing = jobs.status(requestId, clock());
+      const input = existing?.input ?? { agentId, model, digest: await installedDigest(), context };
+      return worker.queue({ ...request, input });
+    }
+  };
+}

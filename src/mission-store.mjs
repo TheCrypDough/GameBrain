@@ -87,8 +87,10 @@ export function createMissionStore(db, write, requireProject, projectBrief) {
 
   function tasks(missionId) {
     return db.prepare(`
-      SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at
+      SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
+        json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }

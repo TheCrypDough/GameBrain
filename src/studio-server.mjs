@@ -4,10 +4,12 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
-import { createGodotRunner, createProductionRunner } from './godot-runner.mjs';
+import { createGodotRunner } from './godot-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
+import { createOllamaRunner } from './ollama-runner.mjs';
 import { createOpenBotClient } from './openbot.mjs';
+import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
@@ -406,7 +408,9 @@ async function start() {
   const store = openStudio(join(directory, 'studio.sqlite'));
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot });
+  const ollama = process.env.GAMEBRAIN_OLLAMA_MODEL ? createOllamaRunner({ jobs: store.ollamaJobs,
+    model: process.env.GAMEBRAIN_OLLAMA_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, ollama });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
