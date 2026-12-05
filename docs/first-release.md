@@ -109,7 +109,9 @@ On December 5, 2026, Studio reviewed genuine Windows and Linux x86-64 Godot 4.7.
 
 ### Steam install checks
 
-Studio compares a local Steam install manifest and the installed copies of reviewed files with an accepted desktop revision. It records the app, branch, build, depot and exact manifest ID with the checked file count. A 390-pixel Chrome session recorded a check against files extracted from a SteamPipe kit. Tests reject a different branch or build, an unfinished update, altered files and paths outside the configured library. They also exercise a portable package using the same workflow. A live Steamworks download and Steam client playtest remain open. [SteamPipe and install tests](../test/marketing.test.mjs) · [Portable build tests](../test/portable-engine.test.mjs)
+Studio compares a local Steam install manifest and the installed copies of reviewed files with an accepted desktop revision. It records the app, branch, build, depot and exact manifest ID with the checked file count. A 390-pixel Chrome session recorded a check against files extracted from a SteamPipe kit. Tests reject a different branch or build, an unfinished update, altered files and paths outside the configured library. [SteamPipe and install tests](../test/marketing.test.mjs)
+
+Native LÖVE 11.5 and Python under Ubuntu WSL produced the reviewed *Signal Garden* package. Studio matched the packaged file in a staged Steam library with a fixture manifest. LÖVE ran the scripted relay check from that copy and passed. A live Steamworks download, Steam client playtest and native Omarchy verification remain open. [Portable build tests](../test/portable-engine.test.mjs) · [LÖVE 11.5 release](https://github.com/love2d/love/releases/tag/11.5)
 
 ### Portable engine pipelines
 
