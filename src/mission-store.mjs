@@ -1,0 +1,308 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { productionActions } from './dispatch-task.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
+
+export const missionSchema = `
+  CREATE TABLE execution_scope (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    workspace TEXT NOT NULL,
+    workspace_key TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('mission', 'yolo')),
+    agents TEXT NOT NULL,
+    actions TEXT NOT NULL,
+    active INTEGER NOT NULL CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE UNIQUE INDEX execution_scope_active ON execution_scope(project_id) WHERE active = 1;
+  CREATE TABLE mission (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    title TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('draft', 'ready', 'paused')),
+    scope_id TEXT REFERENCES execution_scope(id),
+    approved_by TEXT,
+    ready_at TEXT,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX mission_project ON mission(project_id, created_at);
+  CREATE TABLE mission_task (
+    id TEXT PRIMARY KEY,
+    mission_id TEXT NOT NULL REFERENCES mission(id),
+    position INTEGER NOT NULL,
+    specialist TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    instructions TEXT NOT NULL,
+    UNIQUE (mission_id, position)
+  ) STRICT;
+  CREATE TABLE mission_run (
+    task_id TEXT PRIMARY KEY REFERENCES mission_task(id),
+    state TEXT NOT NULL,
+    delivery_id TEXT,
+    request_id TEXT,
+    answer TEXT,
+    attention_count INTEGER,
+    last_error TEXT,
+    first_sent_at INTEGER,
+    next_at INTEGER NOT NULL DEFAULT 0,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    lease_token TEXT,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  ALTER TABLE revision ADD COLUMN mission_id TEXT REFERENCES mission(id);
+  PRAGMA user_version = 2;
+`;
+
+const requestWindow = 23 * 60 * 60 * 1000;
+const leaseDuration = 60_000;
+const now = () => new Date().toISOString();
+const allowedAgent = /^[A-Za-z0-9_-]{1,128}$/u;
+const parseScope = row => row && { ...row, agents: JSON.parse(row.agents), actions: JSON.parse(row.actions) };
+function workspaceKey(path) {
+  const normalized = process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
+  return normalized.replace(/\/+$/u, '') + '/';
+}
+const reviewKey = (missionId, scopeId, steps) => createHash('sha256').update(JSON.stringify([
+  missionId, scopeId, steps.map(({ id, position, specialist, agent_id, action, instructions }) =>
+    [id, position, specialist, agent_id, action, instructions])
+])).digest('hex');
+const findTask = `
+  SELECT t.*, m.project_id, m.goal, m.state AS mission_state, m.scope_id, m.approved_by, s.workspace, s.mode, s.agents, s.actions
+  FROM mission_task t JOIN mission m ON m.id = t.mission_id
+  LEFT JOIN execution_scope s ON s.id = m.scope_id
+`;
+
+export function createMissionStore(db, write, requireProject) {
+  function scope(projectId) {
+    return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
+  }
+
+  function mission(projectId, missionId) {
+    const row = db.prepare('SELECT * FROM mission WHERE project_id = ? AND id = ?').get(projectId, missionId);
+    if (!row) throw new StudioError('Mission not found in this project.', 404);
+    return row;
+  }
+
+  function tasks(missionId) {
+    return db.prepare(`
+      SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at
+      FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+      WHERE t.mission_id = ? ORDER BY t.position
+    `).all(missionId);
+  }
+
+  function checkDraft(projectId, missionId) {
+    if (mission(projectId, missionId).state !== 'draft') throw new StudioError('Approved task lists are fixed. Use a new mission for different work.', 409);
+  }
+
+  function checkCurrentScope(row) {
+    const active = scope(row.project_id);
+    if (!active || active.id !== row.scope_id) throw new StudioError('This mission’s scope changed. Review it as a new draft before dispatching more work.', 409);
+    return active;
+  }
+
+  return {
+    scope,
+    saveScope(projectId, { workspace, agentIds, actions, mode }) {
+      const workspacePath = required(workspace, 'Workspace', 1024);
+      const agentList = [...new Set(agentIds)].sort();
+      const actionList = [...new Set(actions)].sort();
+      if (!agentList.length || agentList.length > 32 || agentList.some(id => !allowedAgent.test(id))) {
+        throw new StudioError('Enter 1–32 valid OpenBot agent IDs.');
+      }
+      if (!actionList.length || actionList.some(action => !productionActions.includes(action))) {
+        throw new StudioError('Select at least one production action from the supported list.');
+      }
+      choice(mode, { mission: 1, yolo: 1 }, 'execution mode');
+      return write(() => {
+        requireProject(projectId);
+        const active = scope(projectId);
+        if (active?.workspace === workspacePath && active?.mode === mode
+          && JSON.stringify(active.agents) === JSON.stringify(agentList)
+          && JSON.stringify(active.actions) === JSON.stringify(actionList)) return active.id;
+        const id = randomUUID();
+        db.prepare('UPDATE execution_scope SET active = 0 WHERE project_id = ? AND active = 1').run(projectId);
+        db.prepare('INSERT INTO execution_scope VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(id, projectId,
+          workspacePath, workspaceKey(workspacePath), mode, JSON.stringify(agentList), JSON.stringify(actionList), now());
+        return id;
+      });
+    },
+    create(projectId, input) {
+      requireProject(projectId);
+      const id = randomUUID();
+      db.prepare(`
+        INSERT INTO mission (id, project_id, title, goal, state, created_at) VALUES (?, ?, ?, ?, 'draft', ?)
+      `).run(id, projectId, required(input.title, 'Mission title', 120), required(input.goal, 'Goal and acceptance criteria', 1800), now());
+      return id;
+    },
+    list(projectId) {
+      return db.prepare(`
+        SELECT m.id, m.title, m.state, m.scope_id, m.created_at,
+          (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
+          (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+            WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
+        FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC
+      `).all(projectId);
+    },
+    details(projectId, missionId) {
+      const row = mission(projectId, missionId);
+      const steps = tasks(missionId);
+      const active = scope(projectId);
+      return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+        stale: Boolean(row.scope_id && active?.id !== row.scope_id),
+        reviewKey: active && reviewKey(missionId, active.id, steps) };
+    },
+    addTask(projectId, missionId, input) {
+      const agent = required(input.agentId, 'OpenBot agent ID', 128);
+      if (!allowedAgent.test(agent) || !productionActions.includes(input.action)) throw new StudioError('Select a valid agent ID and supported action.');
+      write(() => {
+        checkDraft(projectId, missionId);
+        const { position, count } = db.prepare(
+          'SELECT COALESCE(MAX(position), 0) AS position, count(*) AS count FROM mission_task WHERE mission_id = ?'
+        ).get(missionId);
+        if (count >= 32) throw new StudioError('This mission already has 32 tasks.');
+        db.prepare('INSERT INTO mission_task VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), missionId, position + 1,
+          required(input.specialist, 'Specialist role', 80), agent, input.action, required(input.instructions, 'Task instructions', 2800));
+      });
+    },
+    removeTask(projectId, missionId, taskId) {
+      write(() => {
+        checkDraft(projectId, missionId);
+        if (!db.prepare('DELETE FROM mission_task WHERE mission_id = ? AND id = ?').run(missionId, taskId).changes) {
+          throw new StudioError('Task not found in this mission.', 404);
+        }
+      });
+    },
+    authorize(projectId, missionId, intent, reviewed) {
+      write(() => {
+        checkDraft(projectId, missionId);
+        const current = scope(projectId);
+        if (!current) throw new StudioError('Set the project execution scope first.', 409);
+        if (current.mode !== intent) throw new StudioError('The execution mode changed. Review the current scope before starting.', 409);
+        const steps = tasks(missionId);
+        if (reviewKey(missionId, current.id, steps) !== reviewed) {
+          throw new StudioError('The scope or task list changed. Review the mission again before starting.', 409);
+        }
+        if (!steps.length || steps.some(task => !current.agents.includes(task.agent_id) || !current.actions.includes(task.action))) {
+          throw new StudioError('Add tasks whose agents and actions are all allowed by the current project scope.', 409);
+        }
+        db.prepare("UPDATE mission SET state = 'ready', scope_id = ?, approved_by = ?, ready_at = ? WHERE id = ?")
+          .run(current.id, current.mode === 'mission' ? 'Studio operator' : null, now(), missionId);
+      });
+    },
+    setPaused(projectId, missionId, paused) {
+      write(() => {
+        const row = mission(projectId, missionId);
+        if (!paused) checkCurrentScope(row);
+        const result = db.prepare('UPDATE mission SET state = ? WHERE id = ? AND state = ?')
+          .run(paused ? 'paused' : 'ready', missionId, paused ? 'ready' : 'paused');
+        if (!result.changes) throw new StudioError('The mission already changed state.', 409);
+      });
+    },
+    resolveHandoff(projectId, missionId, taskId, report) {
+      write(() => {
+        mission(projectId, missionId);
+        const result = db.prepare(`
+          UPDATE mission_run SET state = 'completed', answer = ?, last_error = NULL, updated_at = ?
+          WHERE task_id = ? AND state = 'needs-evidence'
+            AND task_id IN (SELECT id FROM mission_task WHERE mission_id = ?)
+        `).run(required(report, 'Confirmed handoff report', 2800), Date.now(), taskId, missionId);
+        if (!result.changes) throw new StudioError('This task does not have a completed delivery awaiting evidence.', 409);
+      });
+    },
+    closeUnconfirmed(projectId, missionId, taskId) {
+      write(() => {
+        mission(projectId, missionId);
+        const result = db.prepare(`
+          UPDATE mission_run SET state = 'closed-unconfirmed', updated_at = ?,
+            last_error = 'The operator closed the unconfirmed delivery after checking OpenBot.'
+          WHERE task_id = ? AND state = 'uncertain'
+            AND task_id IN (SELECT id FROM mission_task WHERE mission_id = ?)
+        `).run(Date.now(), taskId, missionId);
+        if (!result.changes) throw new StudioError('This task does not have an unconfirmed delivery to close.', 409);
+      });
+    },
+    claim(at) {
+      return write(() => {
+        // An unacknowledged send is only retryable inside the provider's idempotency window.
+        db.prepare(`
+          UPDATE mission_run SET state = 'uncertain', lease_token = NULL, lease_until = 0, updated_at = ?,
+            last_error = 'OpenBot never confirmed delivery. Check the agent before creating a replacement task.'
+          WHERE state = 'sending' AND delivery_id IS NULL AND first_sent_at <= ? AND lease_until <= ?
+        `).run(at, at - requestWindow, at);
+
+        const pending = db.prepare(`
+          ${findTask} JOIN mission_run r ON r.task_id = t.id
+          WHERE r.state IN ('queued', 'starting', 'running') AND r.next_at <= ? AND r.lease_until <= ?
+          ORDER BY r.next_at, r.task_id LIMIT 1
+        `).get(at, at);
+        const next = pending ?? db.prepare(`
+          ${findTask} LEFT JOIN mission_run r ON r.task_id = t.id
+          WHERE m.state = 'ready' AND s.active = 1
+            AND (r.task_id IS NULL OR (r.state = 'sending' AND r.next_at <= ? AND r.lease_until <= ?))
+            AND NOT EXISTS (
+              SELECT 1 FROM mission_task prior LEFT JOIN mission_run earlier ON earlier.task_id = prior.id
+              WHERE prior.mission_id = t.mission_id AND prior.position < t.position
+                AND (earlier.state IS NULL OR earlier.state <> 'completed')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM mission_task other JOIN mission_run busy ON busy.task_id = other.id
+              JOIN mission other_mission ON other_mission.id = other.mission_id
+              JOIN execution_scope other_scope ON other_scope.id = other_mission.scope_id
+              WHERE other.id <> t.id AND (other.agent_id = t.agent_id
+                  OR instr(other_scope.workspace_key, s.workspace_key) = 1
+                  OR instr(s.workspace_key, other_scope.workspace_key) = 1)
+                AND (busy.state IN ('queued', 'starting', 'running', 'uncertain')
+                  OR (busy.state = 'sending' AND (busy.first_sent_at IS NOT NULL OR busy.lease_until > ?)))
+            )
+          ORDER BY m.ready_at, m.rowid, t.position LIMIT 1
+        `).get(at, at, at);
+        if (!next) return null;
+        const token = randomUUID();
+        db.prepare(`
+          INSERT INTO mission_run (task_id, state, lease_token, lease_until, updated_at) VALUES (?, 'sending', ?, ?, ?)
+          ON CONFLICT (task_id) DO UPDATE SET lease_token = excluded.lease_token, lease_until = excluded.lease_until
+        `).run(next.id, token, at + leaseDuration, at);
+        const run = db.prepare('SELECT * FROM mission_run WHERE task_id = ?').get(next.id);
+        return { ...next, token, run, kind: pending ? 'poll' : 'send' };
+      });
+    },
+    confirmSend(claim, at) {
+      return Boolean(db.prepare(`
+        UPDATE mission_run SET first_sent_at = COALESCE(first_sent_at, ?)
+        WHERE task_id = ? AND lease_token = ? AND lease_until > ?
+          AND (first_sent_at IS NULL OR first_sent_at > ?)
+          AND EXISTS (
+            SELECT 1 FROM mission m JOIN execution_scope s ON s.id = m.scope_id
+            WHERE m.id = ? AND m.state = 'ready' AND s.active = 1
+          )
+      `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id).changes);
+    },
+    dispatchInput(claim) {
+      const prior = db.prepare(`
+        SELECT r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+        WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
+        ORDER BY t.position DESC LIMIT 1
+      `).get(claim.mission_id, claim.position);
+      return {
+        project: { id: claim.project_id, workspace: claim.workspace, executionMode: claim.mode,
+          executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
+        mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
+          goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
+            instructions: claim.instructions, priorAnswer: prior?.answer?.slice(0, 1500) }] },
+        taskId: claim.id
+      };
+    },
+    record(claim, { state, deliveryId, requestId, answer, attentionCount, error, nextAt }, at) {
+      return Boolean(db.prepare(`
+        UPDATE mission_run SET state = ?, delivery_id = COALESCE(?, delivery_id),
+          request_id = COALESCE(?, request_id), answer = COALESCE(?, answer),
+          attention_count = ?, last_error = ?, lease_until = 0, lease_token = NULL, next_at = ?, updated_at = ?
+        WHERE task_id = ? AND lease_token = ?
+      `).run(state, deliveryId ?? null, requestId ?? null, answer ?? null, attentionCount ?? null,
+        error ?? null, nextAt, at, claim.id, claim.token).changes);
+    }
+  };
+}

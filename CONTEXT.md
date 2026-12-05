@@ -36,6 +36,14 @@ An actionable piece of production work with a goal, a project's scope, assigned 
 
 A project mode in which a creator authorizes an individual mission before its specialists can execute it.
 
+### Execution scope
+
+The workspace, specialists and kinds of work that the creator has authorized for production. A ready mission refers to the scope that was current when it was authorized.
+
+### Task delivery and handoff
+
+A delivery is the runner's record of one assigned task. A handoff is the completed specialist's report that the next specialist can use as evidence.
+
 ### YOLO
 
 A project mode in which ready missions can run automatically under a scope a creator has configured in advance.
