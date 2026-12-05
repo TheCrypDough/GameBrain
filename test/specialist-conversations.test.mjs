@@ -36,7 +36,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   await once(modelServer, 'listening');
   let at = Date.now();
   const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, address: `http://127.0.0.1:${modelServer.address().port}`, clock: () => at });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ollama });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText: ollama });
   const studio = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {

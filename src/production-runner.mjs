@@ -3,19 +3,19 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { studioLead } from './lead-review.mjs';
-import { ollamaSpecialists } from './ollama-runner.mjs';
+import { localTextSpecialists } from './local-text-runner.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 
-export function createProductionRunner({ openBot, godot, ollama, unity, unreal, ffmpeg, blender }) {
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
     [editorSpecialists.unreal.id, { specialist: editorSpecialists.unreal, runner: unreal }],
     [ffmpegSpecialist.id, { specialist: ffmpegSpecialist, runner: ffmpeg }],
     [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
-    ...ollamaSpecialists.map(specialist => [specialist.id, { specialist, runner: ollama }])
+    ...localTextSpecialists.map(specialist => [specialist.id, { specialist, runner: localText }])
   ]);
 
   function runnerFor(agentId, action, input) {
@@ -49,7 +49,7 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
   return {
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady] = await Promise.all([
-        openBot.listAgents().catch(() => []), ollama?.ready().catch(() => false),
+        openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
         blender?.ready().catch(() => false)
       ]);
@@ -57,7 +57,7 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
       return [...(godot ? [godotSpecialist] : []), ...(unityReady ? [editorSpecialists.unity] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []),
-        ...(localModel ? ollamaSpecialists : []), ...agents];
+        ...(localModel ? localTextSpecialists : []), ...agents];
     },
     validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
     queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },
@@ -67,6 +67,6 @@ export function createProductionRunner({ openBot, godot, ollama, unity, unreal, 
     async pending(agentId) {
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
-    async stop() { await Promise.all([godot?.stop(), ollama?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop()]); }
+    async stop() { await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop()]); }
   };
 }

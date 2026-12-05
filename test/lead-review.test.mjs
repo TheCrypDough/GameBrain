@@ -57,7 +57,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const runner = createProductionRunner({ openBot: {
     async listAgents() { return [{ id: qa, name: 'QA Lead', actions: ['test'] }, { id: 'unscoped', name: 'Unscoped' }]; },
     async queue(request) { dispatched.push(request); return { deliveryId: 'fixture-qa-job', status: 'queued' }; }
-  }, ollama, ffmpeg: { async ready() { return true; }, async stop() {} } });
+  }, localText: ollama, ffmpeg: { async ready() { return true; }, async stop() {} } });
   const studio = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {

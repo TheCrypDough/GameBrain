@@ -41,7 +41,7 @@ test('runs approved local model handoffs without sending the workspace path or e
   const address = `http://127.0.0.1:${service.address().port}`;
   const options = { jobs: store.ollamaJobs, model, address, clock: () => at };
   const ollama = createOllamaRunner(options);
-  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: 'remote-engineer', name: 'Engineer' }]; } }, ollama });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: 'remote-engineer', name: 'Engineer' }]; } }, localText: ollama });
   t.after(async () => {
     await runner.stop();
     await new Promise(resolve => service.close(resolve));

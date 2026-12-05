@@ -95,6 +95,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
+        CASE json_extract(j.input, '$.provider') WHEN 'omarchy' THEN 'Omarchy' ELSE 'Ollama' END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, j.workspace AS proposal_workspace,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
