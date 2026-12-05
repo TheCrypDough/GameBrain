@@ -1,28 +1,19 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, realpath, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, realpath, unlink } from 'node:fs/promises';
 import { extname, isAbsolute, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
+import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, readChunks, regularFile } from './studio-files.mjs';
+import { inside, regularFile } from './studio-files.mjs';
 
 const maxBytes = 512 * 1024 * 1024;
 const types = new Map([['.mp4', 'video/mp4'], ['.webm', 'video/webm']]);
 const mediaId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
-function byteRange(value, size) {
-  const match = /^bytes=(\d*)-(\d*)$/iu.exec(value ?? '');
-  if (!match || (!match[1] && !match[2])) return null;
-  const [, first, last] = match;
-  if (!first) return Number(last) > 0 ? { start: Math.max(0, size - Number(last)), end: size - 1 } : false;
-  const start = Number(first);
-  const end = last ? Math.min(Number(last), size - 1) : size - 1;
-  return start <= end ? { start, end } : false;
-}
-
 export function createReviewMedia({ sourceDirectory, storageDirectory }) {
   if (sourceDirectory !== undefined && !isAbsolute(sourceDirectory)) {
     throw new Error('Set GAMEBRAIN_REVIEW_SOURCE_DIR to an absolute path.');
   }
+  const stream = createPrivateStreamer();
 
   async function openSource(input) {
     if (!sourceDirectory) throw new StudioError('Local preview import is unavailable on this host.');
@@ -59,27 +50,9 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
         await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
         const id = randomUUID();
         const path = join(storageDirectory, id);
-        const sink = await open(path, 'wx', 0o600);
+        const snapshot = await saveSnapshot(handle, info, path);
         target = path;
-        const hash = createHash('sha256');
-        const size = info.size;
-        async function* importChunks() {
-          for await (const chunk of readChunks(handle, 0, size - 1)) {
-            hash.update(chunk);
-            yield chunk;
-          }
-        }
-        try {
-          await sink.writeFile(importChunks());
-          await sink.sync();
-        } finally {
-          await sink.close();
-        }
-        const after = await handle.stat();
-        if (after.size !== size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) {
-          throw new StudioError('The preview file changed during import.', 409);
-        }
-        const result = save({ id, type, size, sha256: hash.digest('hex') });
+        const result = await save({ id, type, ...snapshot });
         retained = true;
         return result;
       } finally {
@@ -91,29 +64,7 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm'].includes(media.type)) {
         throw new StudioError('This revision has no private preview.', 404);
       }
-      let opened;
-      try { opened = await regularFile(join(storageDirectory, media.id)); } catch {
-        throw new StudioError('The stored preview is unavailable.', 404);
-      }
-      const { handle, info } = opened;
-      try {
-        if (info.size !== media.size) throw new StudioError('The stored preview no longer matches this revision.', 409);
-        const size = info.size;
-        const range = request.method === 'GET' && !request.headers['if-range'] ? byteRange(request.headers.range, size) : null;
-        response.setHeader('Accept-Ranges', 'bytes');
-        response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-        if (range === false) {
-          response.writeHead(416, { 'Content-Range': `bytes */${size}` });
-          return response.end();
-        }
-        const { start, end } = range ?? { start: 0, end: size - 1 };
-        if (range) response.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
-        response.writeHead(range ? 206 : 200, { 'Content-Type': media.type, 'Content-Length': end - start + 1 });
-        if (request.method === 'HEAD') return response.end();
-        await pipeline(readChunks(handle, start, end), response);
-      } finally {
-        await handle.close();
-      }
+      return stream(request, response, { path: join(storageDirectory, media.id), size: media.size, digest: media.sha256, type: media.type });
     }
   };
 }

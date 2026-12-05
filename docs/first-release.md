@@ -14,6 +14,10 @@ On 2026-12-05, the Studio CLI ran behind a temporary loopback TLS relay on Ubunt
 
 In a separate Windows Chrome run, the normal Studio form imported the rendered three-second *No Light on Channel Five* fixture. A second, signed-in browser context at a 375-pixel viewport sought to 1.55 seconds, continued playback, and fit the page without horizontal scroll. Revoking that session returned HTTP 401 on its next media request. On Ubuntu under WSL, native Linux FFmpeg rendered the same fixture, and the authenticated Studio response matched the source file's SHA-256 and the requested byte range. The automated preview check verifies that Studio still serves the saved revision's original bytes after source replacement and restart. Acceptance and a release destination were both required before publishing, and the public page and export exposed only the selected release destination. [HTTP range behavior](https://www.rfc-editor.org/rfc/rfc9110.html#name-range-requests)
 
+### Library asset versions
+
+On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
+
 | Surface | Required evidence | Current evidence |
 | --- | --- | --- |
 | Unreal | Connect to an identified project and supported editor version. Make a scoped scene or gameplay change, run a test, produce a package and capture proof. | Studio has a version-checked Automation test worker and private JSON report evidence. Subprocess fixtures verified command arguments and report checks. Live editor, scoped edits, packages and capture still need acceptance. [Epic Automation tests](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine) |
