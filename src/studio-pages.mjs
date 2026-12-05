@@ -182,11 +182,12 @@ function revisionStatus(revision) {
 
 function revisionCard(revision, path) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
-  return `<article class="revision panel">
+  return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
     <p class="prose">${e(revision.notes)}</p>
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
-    <a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>
+    <div class="row">${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
+    ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}</div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence) : ''}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -194,9 +195,29 @@ function revisionCard(revision, path) {
         ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
         <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
         <button class="quiet">Record review</button></form></details>`}
-    ${revision.decision === 'accepted' && !revision.current ?
+    ${!revision.url ? `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
+      <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
+      ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
+    ${revision.url && revision.decision === 'accepted' && !revision.current ?
       `<form method="post" action="${target}/publish"><button class="action">Publish ${e(revision.label)}</button></form>` : ''}
   </article>`;
+}
+
+export function previewPage(project, revisionId, label, media) {
+  const path = projectPath(project.id);
+  const revision = `revision-${e(revisionId)}`;
+  return layout(`Preview ${label}`, `
+    <div class="hero"><a class="back" href="${path}#${revision}">← ${e(project.title)}</a>
+      <h1>Preview ${e(label)}</h1><p>Private Studio preview</p></div>
+    <section class="panel">
+      <video class="review-video" aria-label="${e(project.title)} ${e(label)}" controls playsinline preload="metadata">
+        <source src="${path}/revisions/${e(revisionId)}/preview/media" type="${e(media.type)}">
+        Your browser does not support embedded video.
+      </video>
+      <details><summary>Preview file details</summary><p>${e(formatBytes.format(media.size))} bytes</p>
+        <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
+      <a class="quiet" href="${path}#${revision}">Return to revision review</a>
+    </section>`, 'studio');
 }
 
 function projectCanvas(path, conversation, groups, missions, revision) {
@@ -235,7 +256,7 @@ function projectCanvas(path, conversation, groups, missions, revision) {
     </aside></div></section>`;
 }
 
-export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups) {
+export function projectPage({ project, revisions, listing, feedback }, missions, conversation, groups, canImportPreview = false) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   return layout(project.title, `
@@ -251,7 +272,12 @@ export function projectPage({ project, revisions, listing, feedback }, missions,
     </section><section class="panel"><h2>Add a revision</h2>
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, project.media === 'film' ? 'watch' : 'browser')}</select></label>
-      ${input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
+      ${canImportPreview ? '<label>Destination URL<input name="url" type="url" maxlength="2048" aria-describedby="preview-file-help"></label>'
+        : input('url', 'Destination URL', 2048, 'url')}${area('notes', 'Revision notes', 2400)}
+      ${canImportPreview ? `<details><summary>Attach a private video preview</summary>
+        <label>Preview file<input name="previewFile" maxlength="2048" aria-describedby="preview-file-help"></label>
+        <p id="preview-file-help">Enter an MP4 or WebM path relative to the host preview source folder. You can add a release URL later.</p>
+      </details>` : ''}
       <details><summary>Attach local build evidence</summary>
         <label>Godot desktop build folder<input name="buildDirectory" maxlength="2048" aria-describedby="build-directory-help"></label>
         <p id="build-directory-help">Enter the absolute path to the folder containing <code>gamebrain-release.json</code>.</p>

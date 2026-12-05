@@ -233,6 +233,7 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
   store.close();
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
+    DROP TABLE revision_preview;
     ALTER TABLE mission DROP COLUMN brief_id;
     DROP TABLE project_brief;
     ALTER TABLE revision DROP COLUMN build_evidence;

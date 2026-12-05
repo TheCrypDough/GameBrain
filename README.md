@@ -32,7 +32,9 @@ The local service listens on loopback. Its access key grants access to one opera
 
 For an existing private HTTPS relay, set `GAMEBRAIN_PRIVATE_ORIGIN` to the relay's exact HTTPS origin, such as `https://studio.example.com`. Configure the relay to pass that host and the browser's `Origin` header to `http://127.0.0.1:4390`, and restrict its audience to authorized devices. Studio sets a Secure cookie for this address and continues to serve the local loopback address. The relay handles TLS and network access. Leave the origin unset for local use only.
 
-The current catalog opens builds and media at the destination supplied by the creator. A browser on another device needs its own access to that destination. Public hosting, private host-local previews, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
+To review a video stored on the Studio host, set `GAMEBRAIN_REVIEW_SOURCE_DIR` to an absolute path for your review exports. In **Add a revision**, attach an MP4 or WebM file of up to 512 MiB using its path relative to that folder, such as `cuts/rough-cut.mp4`. The **Watch private preview** link opens the imported cut in any signed-in browser. Back up `review-media` with the Studio database to keep the saved previews. You can record a review before adding a release destination, and publication still requires both a destination and acceptance.
+
+The catalog opens builds and media at the destination supplied by the creator. A browser on another device needs its own access to that destination. Public hosting, organization accounts, file uploads and store integration have separate qualification in the evidence matrix.
 
 With Node.js 24 or later, run `npm test` for the local runtime checks. Run `npm run inspect-project -- <path>` to detect supported project descriptors without opening an editor or modifying project files. The tests exercise OpenBot's Local scripts API using a local test server. Connecting a live runner requires a separately installed OpenBot instance and dedicated agents opted into Local scripts.
 
