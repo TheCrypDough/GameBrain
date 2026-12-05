@@ -10,6 +10,7 @@ import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import yauzl from 'yauzl';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -49,7 +50,8 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
       return { files: [selected.file], question, model: 'fixture-source', digest: 'a'.repeat(64), proposeChange: true };
     }
   };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, sourceReview });
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, sourceReview, desktopStartup });
   const key = 'fixture-desktop-repair-studio-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
   t.after(async () => {
@@ -64,7 +66,8 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
   const base = `/studio/projects/${project}`;
   const expectedLog = 'Weather Signal tuning: channel 7, 4 pulses.';
   const checkRoute = base + '/missions/godot-desktop-check';
-  const scopeFields = { mode: 'mission', workspace, agentIds: [godotSpecialist.id, sourceSpecialist.id], actions: ['build', 'test', 'plan', 'improve'] };
+  const scopeFields = { mode: 'mission', workspace, agentIds: [godotSpecialist.id, sourceSpecialist.id, desktopStartupSpecialist.id],
+    actions: ['build', 'test', 'plan', 'improve'] };
   let cookie;
   const send = (path, fields, authorized = true) => fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual',
     headers: { Origin: origin, ...(authorized && cookie && { Cookie: cookie }) }, body: fields && new URLSearchParams(fields) });
@@ -215,5 +218,36 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
     await post(automatic + '/pause', {});
     assert.equal(await worker.tick(), false);
     t.diagnostic(`${model ?? 'Fixture specialist'} repaired the native ${platform} package, then Studio exported the reviewed SteamPipe preview.`);
+
+    await t.test('replays one assertion across the original and repaired Godot exports', async t => {
+      scopeId = store.missions.saveScope(project, scopeFields);
+      const originalLog = 'Weather Signal tuning: channel 7, 3 pulses.';
+      const originalCheck = await post(checkRoute, { expectedLog: originalLog });
+      await approve(originalCheck);
+      await runTask();
+      const original = details(originalCheck).tasks[0];
+      assert.equal(original.desktop_outcome, 'passed', original.answer);
+      await post(base + '/revisions', { nativeBuildId: original.delivery_id, label: 'Three pulses', destination: 'download',
+        notes: 'Original weather station tuning.' });
+      const originalRevision = store.projectDetails(project).revisions.find(item => item.buildEvidence?.jobId === original.delivery_id);
+      const comparison = await post(base + '/comparisons', { id: randomUUID(), baseline: originalRevision.id, candidate: revision.id,
+        criterion: 'Require four pulses to restore the weather station.' });
+      const draft = await post(comparison + '/desktop-startup', { scopeId, requestId: randomUUID(), expectedLog });
+      assert.equal(await worker.tick(), false);
+      await approve(draft);
+      await runTask();
+      await runTask();
+      const outcomes = details(draft).tasks.map(task => JSON.parse(task.desktop_startup));
+      assert.deepEqual(outcomes.map(({ revisionId, profile, outcome, exitCode, observed }) => [revisionId, profile, outcome, exitCode, observed]), [
+        [originalRevision.id, 'godot', 'failed', 0, false], [revision.id, 'godot', 'passed', 0, true]
+      ]);
+      assert.match(outcomes[0].log, /channel 7, 3 pulses/u);
+      assert.match(outcomes[1].log, /channel 7, 4 pulses/u);
+      assert.notEqual(outcomes[0].packageSha256, outcomes[1].packageSha256);
+      assert.match(await (await send(comparison)).text(), /Baseline · Failed[\s\S]*Candidate · Passed/u);
+      assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
+      assert.deepEqual(await readFile(join(workspace, 'tuning.json')), originalTuning);
+      t.diagnostic(`Godot ${replay.version} on ${platform}: three pulses failed the shared four-pulse assertion, and the repaired export passed.`);
+    });
   });
 });
