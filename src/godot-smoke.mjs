@@ -21,7 +21,8 @@ export async function runGodotSmoke({ directory, entry, executable = process.env
   const version = (await runFile(executable, ['--version'], options)).stdout.trim();
   const resource = `res://${scriptRelative.split(sep).join('/')}`;
   const { stdout, stderr } = await runFile(executable, ['--headless', '--path', root, '--script', resource], options);
-  if (/(?:SCRIPT ERROR|ERROR):/u.test(stderr)) throw new Error(stderr.trim());
+  if (/^(?:SCRIPT ERROR|ERROR):/mu.test(stderr)) throw new Error(stderr.trim());
+  if (/^(?:SCRIPT ERROR|ERROR):/mu.test(stdout)) throw new Error(stdout.trim());
   return { engine: 'godot', version, task: 'headless-smoke', resource, output: stdout.trim() };
 }
 

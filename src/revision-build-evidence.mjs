@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
@@ -9,20 +10,25 @@ const platformArchitectures = new Map([
   ['linux', ['x86', 'x64', 'arm32', 'arm64', 'ppc64', 'rv64', 'loongarch64']]
 ]);
 
-export async function verifyRevisionBuild(directory) {
+export async function verifyRevisionBuild(directory, expectedManifestHash) {
   const localPath = required(directory, 'Local build folder', 2048);
   if (!isAbsolute(localPath)) throw new StudioError('Enter the absolute path to the local build folder.');
 
   let output;
   let build;
+  let manifestText;
   try {
     output = await realpath(localPath);
     const manifest = join(output, releaseManifestName);
     const info = await lstat(manifest);
     if (!info.isFile() || info.size > 1024 * 1024) throw new Error('Invalid release manifest file');
-    build = JSON.parse(await readFile(manifest, 'utf8'));
+    manifestText = await readFile(manifest);
+    build = JSON.parse(manifestText.toString('utf8'));
   } catch {
     throw new StudioError(`Open a local export folder with a readable ${releaseManifestName} of up to 1 MiB.`);
+  }
+  if (expectedManifestHash && createHash('sha256').update(manifestText).digest('hex') !== expectedManifestHash) {
+    throw new StudioError('The saved Godot build manifest changed after the mission.', 409);
   }
 
   const launcher = typeof build?.executable === 'string' && (build.platform === 'linux' ? build.executable === 'game' : build.executable.endsWith('.exe'));

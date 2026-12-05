@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
-import { exportedFiles, releaseManifestName } from './release-artifacts.mjs';
+import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
 const runFile = promisify(execFile);
 const maxLogBytes = 4 * 1024 * 1024;
@@ -115,7 +115,7 @@ export async function buildGodotDesktopRelease(platform, { directory, entry, out
     boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true },
     executable: target.launcher, artifacts: await exportedFiles(output)
   };
-  await writeFile(join(output, releaseManifestName), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });
+  await writeFile(join(output, releaseManifestName), releaseManifestText(manifest), { flag: 'wx' });
   return manifest;
 }
 

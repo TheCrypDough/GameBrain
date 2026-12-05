@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionActions } from './dispatch-task.mjs';
+import { createGodotRunner, createProductionRunner } from './godot-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOpenBotClient } from './openbot.mjs';
@@ -319,7 +320,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const { report } = await formData(request);
               missions.resolveHandoff(projectId, missionId, taskId, report);
             }
-            else if (operation === 'tasks') missions.addTask(projectId, missionId, await formData(request));
+            else if (operation === 'tasks') {
+              const fields = await formData(request);
+              runner.validateTask?.(fields);
+              missions.addTask(projectId, missionId, fields);
+            }
             else if (taskId) throw new StudioError('Page not found.', 404);
             else if (operation === 'authorize') {
               const { mode, reviewed } = await formData(request);
@@ -336,7 +341,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             return page(response, projectPage(details, store.missions.list(projectId), conversation, departments, {
-              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport
+              canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, godotBuilds: store.godotJobs.builds(projectId)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
@@ -351,7 +356,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
-              const evidence = fields.buildDirectory?.trim() ? await verifyRevisionBuild(fields.buildDirectory) : null;
+              const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
+              if (nativeBuild) {
+                if (fields.buildDirectory?.trim() || (fields.missionId && fields.missionId !== nativeBuild.mission_id)) {
+                  throw new StudioError('Select the Godot mission build as the revision’s build evidence.');
+                }
+                fields.missionId = nativeBuild.mission_id;
+              }
+              const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
+              const evidence = buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
               const attachRevision = build => {
                 const save = media => store.addRevision(projectId, fields, evidence, media, build);
                 if (!fields.previewFile?.trim()) return save(null);
@@ -391,13 +404,16 @@ async function start() {
   const accessKey = process.env.GAMEBRAIN_STUDIO_KEY ?? randomBytes(24).toString('base64url');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const store = openStudio(join(directory, 'studio.sqlite'));
-  const runner = createOpenBotClient();
+  const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
+    ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds') }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN });
-  server.once('close', () => void worker.stop().catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
+  server.once('close', () => void worker.stop().then(() => runner.stop())
+    .catch(error => console.error('GameBrain mission worker:', error.message)).finally(store.close));
   server.listen(port, '127.0.0.1', () => {
     worker.start();
     console.log(`GameBrain is running at http://127.0.0.1:${server.address().port}`);
