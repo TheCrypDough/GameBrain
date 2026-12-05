@@ -101,6 +101,18 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (extname(version.filename).toLowerCase() !== '.blend') throw new StudioError('Select a pinned .blend file.');
       await stage(version, target);
     },
+    async retainBlenderModel(path, inspect) {
+      const { handle, info } = await regularFile(path);
+      try {
+        if (info.size > maxBytes) throw new StudioError('Choose a Blender collection that exports within the 512 MiB Library limit.');
+        const counts = await inspect(handle, info.size);
+        await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+        const snapshot = await retain(handle, info, { id: randomUUID(), filename: 'model.glb' }, saved => saved);
+        return { snapshot, counts };
+      } finally {
+        await handle.close();
+      }
+    },
     async stageNarration(version, target) {
       if (!['audio/mpeg', 'audio/wav'].includes(classify(version.filename).preview)) {
         throw new StudioError('Select a pinned MP3 or WAV narration file.');
@@ -169,8 +181,9 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       const type = classify(version.filename).preview;
       if (preview && (!type || version.preview !== type)) throw new StudioError('This asset has no inline preview.', 404);
+      const downloadType = extname(version.filename).toLowerCase() === '.glb' ? 'model/gltf-binary' : 'application/octet-stream';
       return stream(request, response, { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256,
-        type: preview ? type : 'application/octet-stream', disposition: preview ? undefined : attachment(version.filename) });
+        type: preview ? type : downloadType, disposition: preview ? undefined : attachment(version.filename) });
     },
     verify(version) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);

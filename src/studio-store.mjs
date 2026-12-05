@@ -249,6 +249,7 @@ export function openStudio(filename, { spotlightClock = Date.now } = {}) {
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
     ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
     blenderJobs: createLocalJobStore(db, write, 'blender'),
+    blenderModelJobs: createLocalJobStore(db, write, 'blender-model'),
     voiceJobs: createLocalJobStore(db, write, 'voice'),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...createBrowserBuildStore(db) },
