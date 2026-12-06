@@ -5,7 +5,7 @@ import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
-import { fingerprintWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { describeWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
@@ -34,7 +34,7 @@ export async function draftGodotPackageCheck(workspace, platform, { preset, expe
   return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: godotPackageLogLine(expectedLog, 'Expected packaged log line') };
 }
 
-export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android }) {
+export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android, architecture }) {
   const plan = await godotPackagePlan(workspace, platform, preset);
   const mobile = platform === 'android';
   const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
@@ -48,14 +48,14 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
     try {
       expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
       if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
-      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform]);
+      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform], architecture);
       if (mobile) plannedEmulator = await readAndroidEmulator(android);
     } catch (error) {
       throw new StudioError(`Godot ${mobile ? 'Android' : 'desktop'} export is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
-    const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
+    const { sha256: sourceSha256, count: sourceFiles } = await describeWorkspace(workspace, await realpath(studioState), omit);
     return { ...plan, expectedLog: mobile ? godotPackageLogLine(expectedLog, 'Expected packaged log line') : plan.startupMarker,
-      expectedVersion, sourceSha256, ...(plannedEmulator && { plannedEmulator }) };
+      expectedVersion, sourceSha256, sourceFiles, ...(plannedEmulator && { plannedEmulator }) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

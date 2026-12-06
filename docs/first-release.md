@@ -60,6 +60,10 @@ In the mapped proposal rehearsal, the original three-pulse build failed a four-p
 
 The mapped browser repair loop ran two attempts under one approval against the same finding. A Source Review fixture proposed five pulses, then received the failed check and proposed four. Native Godot 4.7.2 in Ubuntu WSL built both staged candidates. Phone-width Windows Chrome kept the first failure and recorded all 13 passing steps on the second candidate. Both checkouts kept the original source, and the passing private revision appeared in local Discover after separate acceptance and publication. Live Source Review on this mapped workflow remains open. [Mapped repair loop verification](../test/network-godot-web.test.mjs)
 
+#### Mapped Godot desktop exports
+
+A `godot-desktop` worker freezes its native architecture, editor version, source, export preset and expected startup line. It imports a staged checkout, runs the Godot smoke script, exports a release player and checks the packaged startup. Studio verifies the transferred files, the build manifest and the executable architecture before private revision review. The revision can replay a startup check on its original worker, keeping the preset's headless XR option. After acceptance it can supply a Discover download and a SteamPipe preview. [Mapped desktop verification](../test/network-godot-desktop.test.mjs)
+
 #### Network test and build
 
 A mapped portable worker can run a test-only mission or run Test then Build against one approved plan. Studio verifies the worker's test receipt against the selected version probe, assertions and source fingerprint before handing off to Build. A failed test blocks the handoff. A source change between Test and Build invalidates the package step. The checked package follows the existing revision acceptance and publication flow.

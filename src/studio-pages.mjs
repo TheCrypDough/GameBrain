@@ -953,6 +953,8 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
   if (build.kind === 'portable-engine') {
     return `<details><summary>${e(build.engine)} ${e(build.version)} · Portable ${e(build.action)} evidence</summary>
       ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
+      ${build.godotDesktop ? `<p>${e(build.godotDesktop.preset)} · ${e(build.desktopLauncher.architecture)} · Headless startup passed${build.godotDesktop.boot.xrMode === 'off' ? ' with XR disabled' : ''}.</p>
+        <p>Smoke test <code>${e(build.godotDesktop.smoke)}</code> and startup marker <code>${e(build.godotDesktop.boot.marker)}</code></p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(build.inputs.sha256)}</code></p>
       ${build.inputs.contentSha256 ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(build.inputs.contentSha256)}</code></p>` : ''}
@@ -1133,7 +1135,7 @@ function comparisonPlaytests(base, path, { configured, scope, runs }) {
 }
 
 function comparisonStartupChecks(base, path, [baseline, candidate], { platform, scope, runs }) {
-  const eligible = [baseline, candidate].every(variant => desktopStartupTarget(variant.nativeBuild, platform));
+  const eligible = [baseline, candidate].every(variant => desktopStartupTarget(variant.nativeBuild, platform, process.arch));
   if (!eligible && !runs.length) return '';
   const scoped = scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test');
   return `<section class="panel" id="comparison-startup"><h2>Shared desktop startup check</h2>
@@ -1207,7 +1209,7 @@ function releaseDetailsEditor(revision, target) {
 
 function desktopStartupPanel(revision, path, target, platform, canRun, mappedWorker) {
   const checks = revision.desktopStartupChecks ?? [];
-  const eligible = desktopStartupTarget(revision.buildEvidence, platform);
+  const eligible = desktopStartupTarget(revision.buildEvidence, platform, process.arch);
   if (!checks.length && !eligible && !mappedWorker) return '';
   return `<details><summary>Desktop startup${checks.length ? ' · ' + (checks[0].outcome === 'passed' ? 'Passed' : 'Failed') : ''}</summary>
     ${checks.length ? `<ul class="artifact-list">${checks.map(check => `<li>
@@ -3531,6 +3533,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
       ${edit.portable.godotWeb ? `<p>Godot Web preset ${e(edit.portable.godotWeb.preset)}</p>` : ''}
+      ${edit.portable.godotDesktop ? `<p>Godot desktop preset ${e(edit.portable.godotDesktop.preset)} · ${e(edit.portable.godotDesktop.architecture)}</p>
+        <p>Headless startup${edit.portable.godotDesktop.headlessXrOff ? ' with XR disabled' : ''} must report <code>${e(edit.portable.godotDesktop.startupMarker)}</code>.</p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.editorBatchBuild ? `<p>Reviewed editor source SHA-256 <code class="preview-hash">${e(edit.editorBatchBuild.sourceSha256)}</code></p>` : ''}

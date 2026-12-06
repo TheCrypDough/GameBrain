@@ -4,10 +4,13 @@ import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, r
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
+import { freezeGodotPackage, runGodotPackageCheck } from './godot-package-check.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
+import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
+import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
@@ -24,6 +27,22 @@ const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };
 export const portableBuildPlatforms = Object.values(platformNames);
 export const portableSpecialist = { id: 'gamebrain-portable-engine', name: 'Portable engine worker', actions: ['test', 'build'] };
 export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], build: ['build'] };
+export const godotWorkerLaunchers = { linux: 'game', windows: 'game.exe' };
+
+function godotDesktopReceipt(build, presetSha256) {
+  return { preset: build.preset, presetSha256, smoke: build.smoke.resource, boot: build.boot };
+}
+
+export async function verifyMappedGodotDesktopPackage(directory, evidence) {
+  const build = await verifyRevisionBuild(directory);
+  const { platform, executable, architecture } = build;
+  const launcher = join(directory, ...fileParts(evidence.desktopLauncher.path));
+  if (platform !== evidence.platform || build.version !== evidence.version || executable !== evidence.desktopLauncher.path ||
+      architecture !== evidence.desktopLauncher.architecture || await inspectDesktopLauncher(platform, launcher) !== architecture ||
+      !isDeepStrictEqual(godotDesktopReceipt(build, evidence.godotDesktop.presetSha256), evidence.godotDesktop)) {
+    throw new StudioError('The received Godot package differs from the reviewed startup evidence.', 409);
+  }
+}
 
 export function fileParts(value) {
   const path = required(value, 'Relative pipeline path', 1024);
@@ -336,7 +355,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const names = new Set([plan.probe, plan.runtimeStartup, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
     const registered = {};
     for (const name of names) {
-      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable : plan.godotWeb ? godotEditor : tools.get(name);
+      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
+        : plan.godotWeb || plan.godotDesktop ? godotEditor : tools.get(name);
       const path = await registeredToolPath(configured, name, plan.unrealDesktop ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
@@ -387,6 +407,55 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       probe: { ...probe, line: godotWeb.expectedVersion }, commands, godotWeb, webExport: true };
   }
 
+  async function draftMappedGodotDesktop(workspace, preset) {
+    const desktopLauncher = godotWorkerLaunchers[platform];
+    const architecture = { x64: 'x86_64', arm64: 'arm64' }[process.arch];
+    if (!godotEditor || !studioState || !desktopLauncher || !architecture) {
+      throw new StudioError('Configure the Godot editor on a native x64 or ARM64 Linux or Windows worker.', 409);
+    }
+    const probe = { tool: 'godot', args: ['--version'] };
+    const selectedTools = await registeredTools({ godotDesktop: true, probe, commands: {} });
+    const frozen = await freezeGodotPackage({ workspace, platform, preset, studioState, executable: selectedTools.godot.path,
+      scratchRoot: join(studioState, 'godot-desktop-work'), architecture });
+    const godotDesktop = { ...frozen, architecture: process.arch };
+    const command = (...args) => ({ tool: 'godot', args: [...godotHeadlessArguments(frozen.headlessXrOff), '--path', '{project}', ...args] });
+    const commands = { build: [command('--import'), command('--script', 'res://' + frozen.script.replaceAll('\\', '/')),
+      command('--export-release', frozen.preset, '{output}/' + desktopLauncher)] };
+    return { platform, engine: 'godot', version: frozen.expectedVersion,
+      configSha256: digest(JSON.stringify([frozen.settingsHash, frozen.presetHash, frozen.preset])),
+      inputs: { sha256: frozen.sourceSha256, count: frozen.sourceFiles }, inputPaths: ['.'], selectedTools,
+      probe: { ...probe, line: frozen.expectedVersion }, commands, desktopLauncher, godotDesktop };
+  }
+
+  async function buildMappedGodotDesktop(job, approved) {
+    if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
+      throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
+    }
+    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(outputRoot);
+    const staging = await mkdtemp(join(root, 'pending-'));
+    try {
+      const output = join(staging, 'build');
+      const { result, manifest } = await runGodotPackageCheck({ workspace: job.workspace, platform, plan: approved.godotDesktop,
+        executable: approved.selectedTools.godot.path, studioState, scratchRoot: join(studioState, 'godot-desktop-work'), outputDirectory: output });
+      if (!manifest || result.outcome !== 'passed') throw new Error('The packaged Godot startup did not report its reviewed startup line.');
+      if (manifest.architecture !== approved.godotDesktop.architecture || manifest.executable !== approved.desktopLauncher) {
+        throw new Error('Godot exported a different launcher or architecture than the approved build.');
+      }
+      const final = join(root, job.id);
+      const artifacts = await collectFiles(output);
+      const { engine, version, configSha256, inputs } = approved;
+      const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts,
+        desktopLauncher: { path: manifest.executable, architecture: manifest.architecture },
+        godotDesktop: godotDesktopReceipt(manifest, approved.godotDesktop.presetHash) };
+      await rename(staging, final);
+      return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
+        answer: `Godot ${version} exported ${manifest.preset} and passed the native ${manifest.architecture} packaged startup check.` };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+
   async function confirmTestedEditor(workspace, approved, tested) {
     const engine = approved.unityDesktop ? 'unity' : approved.unrealDesktop ? 'unreal' : null;
     const { report, recipe } = tested;
@@ -427,6 +496,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const { testedEditor, ...approved } = job.input.portable;
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
+    if (approved.godotDesktop) return buildMappedGodotDesktop(job, approved);
     if (approved.godotWeb) {
       if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
         throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
@@ -575,7 +645,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftTestedEditor,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftTestedEditor,
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     canBuildWeb: Boolean(webBuilds && tools.size),
     hasPortableTools: tools.size > 0 };
