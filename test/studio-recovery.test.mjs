@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -121,6 +121,21 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   await assert.rejects(run('restore', driveCopy, restored), /Backup file failed verification/u);
   await assert.rejects(stat(restored), { code: 'ENOENT' });
   await writeFile(savedAsset, gdd);
+  const snapshot = JSON.parse(await readFile(join(driveCopy, 'gamebrain-backup.json'), 'utf8'));
+  const fingerprint = value => createHash('sha256').update(value).digest('hex');
+  const rehearsal = JSON.parse((await exec(process.execPath, [cli, 'rehearse', driveCopy, root, project, asset.versionId, release],
+    { timeout: 25_000, env: { ...process.env, GAMEBRAIN_PORT: 'invalid', GAMEBRAIN_DATA_DIR: source, GAMEBRAIN_MISSION_DISPATCH: '1' } })).stdout);
+  assert.deepEqual({ ...rehearsal, checkedAt: undefined }, {
+    projectId: project, snapshotSchema: snapshot.schema, restoredSchema: snapshot.schema, capturedAt: snapshot.capturedAt, checkedAt: undefined,
+    host: { platform: process.platform, architecture: process.arch, node: process.versions.node }, missionDispatch: 'held', studioSessions: 'independent',
+    library: { versionId: asset.versionId, bytes: Buffer.byteLength(gdd), sha256: fingerprint(gdd) },
+    browser: { releaseId: release, entryBytes: Buffer.byteLength(web), entrySha256: fingerprint(web) }
+  });
+  assert.ok(Number.isFinite(Date.parse(rehearsal.checkedAt)));
+  await assert.rejects(run('rehearse', driveCopy, root, project, randomUUID()), /does not have the selected Library version pinned/u);
+  await assert.rejects(run('rehearse', driveCopy, copied, project, asset.versionId), /outside the backup directory/u);
+  assert.equal((await readdir(root)).some(name => name.startsWith('gamebrain-rehearsal-')), false);
+  assert.equal(await readFile(savedAsset, 'utf8'), gdd);
   if (process.platform !== 'win32') await chmod(join(copied, 'portable-packages', 'verified-fixture', 'launch'), 0o600);
   assert.match((await run('restore', driveCopy, restored)).stdout, /Restored Studio with mission dispatch held/u);
   await assert.rejects(run('restore', driveCopy, restored), /EEXIST/u);
