@@ -416,7 +416,7 @@ export function createPortableResultStore(db, stateDirectory) {
       return result(item);
     },
     roundtableBuild(projectId, missionId, taskId, revisionId) {
-      const item = db.prepare(`${complete} AND m.id = ? AND t.id = ? AND t.action = 'build' AND j.provider = 'portable-engine'
+      const item = db.prepare(`${complete} AND m.id = ? AND t.id = ? AND t.action = 'build'
         AND json_extract(t.input, '$.roundtableDesktopRevision') = ?`).get(projectId, missionId, taskId, revisionId);
       return item ? result(item) : null;
     }

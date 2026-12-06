@@ -429,6 +429,12 @@ The owner can enter an exact startup log line in the Production roundtable on a 
 
 The Windows rehearsal compiled and launched a native fixture player. Phone-width Chrome submitted the roundtable, and the rehearsal verified a saved failure with a Workbench finding, rejection of changed package bytes, and a public download that matched its privately reviewed ZIP. Ubuntu WSL passed the same focused flow with a simulated player after its compiler timed out. The roundtable used model fixtures. Native Linux player startup, Unity, Unreal and Omarchy runs through this workflow remain open. [Roundtable desktop verification](../test/desktop-startup.test.mjs)
 
+#### Roundtable builds on another machine
+
+A registered build worker can join the Production roundtable once its workspace is mapped to the Studio project and its Build action is in scope. Studio asks the worker for its exact plan before the roundtable. The recommendation and alternate both use the saved worker plan. A changed source fingerprint or launcher stops the affected task. For a normal build, the completed task opens its package in the private revision form. With a desktop startup check, Studio runs the transferred package if its platform and launcher match the Studio host.
+
+In a cross-OS rehearsal, Windows Studio sent a Canvas recommendation to a native Ubuntu WSL worker on the same workstation. It verified the Linux output, opened that exact package in revision review and served the accepted download from local Discover. Phone-width Chrome also started a native Windows package check through a separate loopback build worker. Studio recovered a lost receipt without a second build, ran the transferred player and saved its private revision. The test rejected an unmapped workspace, changed worker source and a substituted launcher. The alternate used the original plan after the source was restored. These rehearsals used model fixtures. Separate physical hosts, cross-machine Unity and Unreal SDK builds and native Omarchy remain open. [Network roundtable test](../test/network-build.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.
