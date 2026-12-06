@@ -44,7 +44,7 @@ import { readBuildWorkers } from './build-network.mjs';
 import { createNetworkBuildRunner } from './network-build-runner.mjs';
 import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
-import { canConveneCouncil, councilPacket, councilSpecialist } from './review-council.mjs';
+import { canConveneCouncil, councilPacket, councilSpecialist, hasCouncilEvidence } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { downloadRevisionPackage, hasRevisionPackage, verifyRevisionPackage } from './revision-package.mjs';
 import { releaseTarget } from './release-targets.mjs';
@@ -197,6 +197,46 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
       throw error;
     }
   });
+}
+
+async function councilAssignments(runner, scope) {
+  const agents = await runner.listAgents?.().catch(() => []);
+  if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent?.id === councilSpecialist.id)) {
+    throw new StudioError('The local review council is unavailable. Check the configured local text model.', 409);
+  }
+  return scopedAssignments(runner, agents, scope);
+}
+
+export function createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, clock = Date.now }) {
+  const { missions } = store;
+  return async () => {
+    const next = missions.nextAutomaticCouncil(clock());
+    if (!next) return false;
+    const { projectId, revisionId, scopeId } = next;
+    const scope = missions.scope(projectId);
+    if (scope?.id !== scopeId) return false;
+    let source, packet;
+    try {
+      source = store.councilSource(projectId, revisionId);
+      if (!hasCouncilEvidence(source)) {
+        missions.automaticCouncilOutcome(next, 'external', 'A council for this revision needs creator observations.');
+        return true;
+      }
+      packet = await councilPacket(source, null, { reviewMedia, webBuilds, automatic: true,
+        verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
+    } catch {
+      missions.automaticCouncilOutcome(next, 'held', 'The saved artifact could not be verified. Open the revision to review its evidence.');
+      return true;
+    }
+    try {
+      const assignments = await councilAssignments(runner, scope);
+      if (!assignments.length) throw new StudioError('Allow at least one assignment for proposed improvements.', 409);
+      missions.draftCouncil(projectId, { scopeId, packet, assignments, audienceNotes: source.audienceNotes, automatic: true });
+    } catch {
+      missions.automaticCouncilOutcome(next, 'pending', 'Waiting for the local council and an available improvement assignment.', clock() + 30_000);
+    }
+    return true;
+  };
 }
 
 function releaseDestination(entry, origin) {
@@ -1967,15 +2007,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = path;
           const scope = store.missions.scope(projectId);
           if (method === 'GET') {
-            return page(response, councilPage(store.project(projectId), source, store.missions.revisionCouncils(projectId, revisionId), scope));
+            return page(response, councilPage(store.project(projectId), source, store.missions.revisionCouncils(projectId, revisionId), scope,
+              store.missions.automaticCouncilStatus(projectId, revisionId)));
           }
           if (!canConveneCouncil(scope)) throw new StudioError('Allow Plan for the local review council in the project scope.', 409);
           const { observations } = await formData(request);
-          const agents = await runner.listAgents().catch(() => []);
-          if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent?.id === councilSpecialist.id)) {
-            throw new StudioError('The local review council is unavailable. Check the configured local text model.', 409);
-          }
-          const assignments = await scopedAssignments(runner, agents, scope);
+          const assignments = await councilAssignments(runner, scope);
           const packet = await councilPacket(source, observations, { reviewMedia, webBuilds,
             verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
@@ -2085,7 +2122,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             const workspace = await resolveWorkspace(fields.workspace);
             missions.saveScope(projectId, { workspace, mode: fields.mode, agentIds: (fields.agents ?? '').split(/[\s,]+/u).filter(Boolean),
-              actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes') });
+              actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes'), automaticCouncil: fields.automaticCouncil === 'yes' });
             return redirect(response, index);
           }
           if (method === 'POST' && resource === 'godot-android') {
@@ -2923,7 +2960,8 @@ async function start() {
     adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
-  const worker = createMissionWorker({ missions: store.missions, runner });
+  const worker = createMissionWorker({ missions: store.missions, runner,
+    reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,

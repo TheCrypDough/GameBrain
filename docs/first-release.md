@@ -677,6 +677,14 @@ For a revision with managed desktop startup reports, Studio verifies the package
 
 Windows Chrome at 390 CSS pixels checked the original task link and drafted a council for a packaged player. Native Windows and Ubuntu WSL recorded a failed and a passing assertion for the same package. The test confirmed that all three local model requests received both reports, that a rebuilt revision received only its own report, and that Studio rejected changed package bytes. [Desktop council verification](../test/network-startup.test.mjs)
 
+#### Automatic revision reviews
+
+With **Review new revisions automatically** enabled, Studio records new revisions under the current execution scope. The local worker checks the saved evidence once per revision and drafts the council in Mission approval mode or queues it in Scoped YOLO. The revision page and Canvas show progress or a reason the evidence needs attention. External links without recorded evidence can use the manual council with creator observations.
+
+Automatic judges use the saved test evidence for ratings and treat revision notes as context. They leave unsupported criteria unrated. If the local model or an improvement specialist is unavailable, Studio keeps the review pending. A scope change holds work created under the previous authority. The creator chooses to draft a proposed improvement and separately decides whether to accept or publish the revision.
+
+The rehearsal used a saved browser build in Mission approval mode and a native FFmpeg clip in Scoped YOLO. Phone-width Chrome saved the policy. The tests check duplicate scheduling, a model outage, changed artifact bytes, scope replacement, the artifact hash in each judge packet and the publication gate. Specialist replies used fixtures. Native Omarchy verification remains open. [Automatic review test](../test/review-council.test.mjs)
+
 ### Revision comparisons
 
 The comparison keeps the exact baseline and candidate revision IDs, the shared criterion, and the creator's verdict and observations. Browser builds use independent private players. Film previews play their saved video and caption tracks. For external or native builds, the page links to the revision's destination and evidence. A linked mission can show recorded model provenance. The two most recent completed comparisons involving the selected revision accompany a new Council mission as creator observations.
