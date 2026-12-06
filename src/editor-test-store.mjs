@@ -11,7 +11,11 @@ const passingTest = `
     AND j.output_directory IS NOT NULL AND json_extract(j.result, '$.engineTest') IS NOT NULL
     AND NOT EXISTS (
       SELECT 1 FROM mission_task step LEFT JOIN mission_run run ON run.task_id = step.id
-      WHERE step.mission_id = m.id AND (run.state IS NULL OR run.state <> 'completed')
+      LEFT JOIN local_job receipt ON receipt.id = run.delivery_id AND receipt.task_id = step.id
+      WHERE step.mission_id = m.id AND (run.state IS NULL OR run.state <> 'completed' OR
+        (json_extract(t.input, '$.editorRetestBatch') IS NOT NULL AND
+          (json_extract(receipt.result, '$.editorCheck.outcome') IS NOT 'passed' OR
+            json_extract(receipt.result, '$.editorCheck.candidateSha256') IS NOT json_extract(t.input, '$.editorCheck.sourceSha256'))))
     )
 `;
 
@@ -64,7 +68,7 @@ export function createEditorTestStore(db, stateDirectory) {
       if (!row) throw new StudioError('Select a completed passing editor check from this project.', 404);
       const test = details(row);
       const { workspace, input } = db.prepare('SELECT workspace, input FROM local_job WHERE id = ?').get(test.id);
-      const { editorCheck: recipe, editorCandidate: candidate } = JSON.parse(input);
+      const { editorCheck: recipe, editorCandidate: candidate, editorRetestBatch } = JSON.parse(input);
       const report = test.evidence;
       const { stagedChange } = report;
       if (!recipe || report.outcome !== 'passed' || !report.candidateSha256 || !report.testsSha256 ||
@@ -73,7 +77,12 @@ export function createEditorTestStore(db, stateDirectory) {
             candidate.missionId !== stagedChange.missionId || candidate.change?.resultHash !== stagedChange.file.sha256))) {
         throw new StudioError('Run a staged editor check before packaging the tested source.', 409);
       }
-      return { workspace, recipe, candidate: candidate ?? null, reference: editorTestReference(test),
+      const batch = editorRetestBatch && db.prepare(`${passingTest} AND m.id = ? ORDER BY t.position`).all(projectId, missionId)
+        .filter(entry => entry.id !== test.id).map(row => {
+          const member = details(row);
+          return { reference: editorTestReference(member), report: member.evidence, reportDirectory: member.output_directory };
+        });
+      return { workspace, recipe, candidate: candidate ?? null, reference: editorTestReference(test), ...(batch && { batch }),
         reportDirectory: test.output_directory, report };
     }
   };

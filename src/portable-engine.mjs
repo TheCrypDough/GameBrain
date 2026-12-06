@@ -280,6 +280,14 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       throw new StudioError('Package the tested source with its original workspace and editor version.', 409);
     }
     await verifyEditorReport(tested.reportDirectory, report);
+    for (const member of tested.batch ?? []) {
+      if (member.report.outcome !== 'passed' || member.reference.candidateSha256 !== tested.reference.candidateSha256 ||
+          member.reference.missionId !== tested.reference.missionId || member.reference.engine !== engine ||
+          member.reference.version !== report.version) {
+        throw new StudioError('Every editor retest must pass on the same reviewed source and editor version.', 409);
+      }
+      await verifyEditorReport(member.reportDirectory, member.report);
+    }
   }
 
   async function draftTestedEditor(workspace, testedEditor) {
@@ -409,6 +417,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
         inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
         ...(testedEditor && { testedEditor: testedEditor.reference }),
+        ...(testedEditor?.batch && { testedEditorBatch: [testedEditor.reference, ...testedEditor.batch.map(member => member.reference)] }),
         ...(approved.unrealDesktop && { unrealDesktop: { project: approved.unrealDesktop.project, versionSha256: approved.unrealDesktop.versionSha256 } }),
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;

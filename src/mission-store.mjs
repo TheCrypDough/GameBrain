@@ -626,6 +626,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { suite: report.suite, passed: report.passed, failed: report.failed, failures: report.failures };
   }
 
+  function editorRetestRecipe(current, plan, original, replaySelection = false) {
+    const fields = ['engine', 'descriptor', 'version', 'versionSha256', 'descriptorSha256', 'additionalFolders'];
+    const saved = original.recipe;
+    const sameSettings = replaySelection && saved.settingsIdentity
+      ? plan.settingsIdentity === saved.settingsIdentity
+      : plan.settingsSha256 === saved.settingsSha256;
+    if (current.workspace !== original.workspace || !plan.sourceSha256 || !sameSettings ||
+        fields.some(field => !isDeepStrictEqual(plan[field], saved[field])) ||
+        (!replaySelection && (plan.suite !== saved.suite || plan.mode !== saved.mode))) {
+      throw new StudioError('The editor version, project descriptor or test configuration differs from the failed check.', 409);
+    }
+    const { version, suite, mode, testsSha256, versionSha256, reportFile, sha256 } = original.evidence;
+    return { ...plan, suite, mode, baseline: { version, suite, mode, testsSha256, versionSha256, reportFile, sha256,
+      reportId: original.id, ...(replaySelection && { replaySelection }) } };
+  }
+
+  function insertEditorCheck(missionId, position, current, recipe, metadata = {}) {
+    const specialist = editorSpecialists[recipe.engine];
+    insertTask(missionId, position, { specialist: specialist.name, agentId: specialist.id, action: 'test',
+      instructions: 'Run the configured editor test suite.' },
+    { workspace: current.workspace, editorCheck: recipe, editorScopeId: current.id, ...metadata });
+  }
+
   function repairResult(missionId, taskId, provider) {
     const job = db.prepare(`SELECT j.result FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
       JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
@@ -1574,11 +1597,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         let editorRetest;
         if (original) {
           if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the editor regression before drafting a retest.');
-          const fields = ['engine', 'descriptor', 'version', 'versionSha256', 'descriptorSha256', 'suite', 'mode', 'settingsSha256', 'additionalFolders'];
-          if (current.workspace !== original.workspace || !plan.sourceSha256 ||
-              fields.some(field => !isDeepStrictEqual(plan[field], original.recipe[field]))) {
-            throw new StudioError('The editor version, project descriptor or test configuration differs from the failed check.', 409);
-          }
+          plan = editorRetestRecipe(current, plan, original);
           const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.editorRetest.reportId') AS report_id,
             json_extract(t.input, '$.editorScopeId') AS scope_id FROM mission m JOIN mission_task t ON t.mission_id = m.id
             WHERE m.project_id = ? AND json_extract(t.input, '$.editorRetest.requestId') = ?`).get(projectId, requestId);
@@ -1589,14 +1608,41 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             return existing.id;
           }
           editorRetest = { reportId: original.id, requestId };
-          const { version, suite, mode, testsSha256, versionSha256, reportFile, sha256 } = original.evidence;
-          plan = { ...plan, baseline: { version, suite, mode, testsSha256, versionSha256, reportFile, sha256, reportId: original.id } };
         }
         const name = plan.engine === 'unity' ? 'Unity' : 'Unreal';
         const id = create(projectId, { title: editorRetest ? `Retest ${name} editor failure` : `Check ${name} editor tests`,
           goal: editorRetest ? 'Run the original editor suite against the reviewed current source.' : 'Run the configured test suite on a staged copy of the project.' });
-        insertTask(id, 1, { specialist: specialist.name, agentId: specialist.id, action: 'test', instructions: 'Run the configured editor test suite.' },
-          { workspace: current.workspace, editorCheck: plan, editorScopeId: current.id, ...(editorRetest && { editorRetest }) });
+        insertEditorCheck(id, 1, current, plan, editorRetest ? { editorRetest } : {});
+        return id;
+      });
+    },
+    draftEditorRetestBatch(projectId, scopeId, requestId, plan, originals) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the editor regressions before drafting a batch.');
+      const reportIds = originals.map(check => check.id);
+      if (reportIds.length < 2 || reportIds.length > maxMissionTasks || new Set(reportIds).size !== reportIds.length) {
+        throw new StudioError(`Choose 2–${maxMissionTasks} distinct editor regressions.`);
+      }
+      return write(() => {
+        const current = scope(projectId);
+        if (!current || current.id !== scopeId || !current.actions.includes('test') || !current.agents.includes(editorSpecialists[plan.engine]?.id)) {
+          throw new StudioError('Allow the original editor Test worker in the current scope and refresh the batch.', 409);
+        }
+        const recipes = originals.map(original => editorRetestRecipe(current, plan, original, true));
+        const signature = createHash('sha256').update(JSON.stringify([scopeId, reportIds])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.editorRetestBatch.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.editorRetestBatch.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Refresh the editor regressions before changing a submitted batch.', 409);
+          return existing.id;
+        }
+        const name = plan.engine === 'unity' ? 'Unity' : 'Unreal';
+        const id = create(projectId, { title: `Retest ${name} editor regressions`,
+          goal: 'Run each original editor suite against the same reviewed source.' });
+        for (const [index, recipe] of recipes.entries()) {
+          insertEditorCheck(id, index + 1, current, recipe,
+            { editorRetest: { reportId: originals[index].id }, editorRetestBatch: { requestId, signature } });
+        }
         return id;
       });
     },
@@ -2421,6 +2467,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         failed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'failed').length,
         total: steps.length
       } : null;
+      const editorRetestOutcomes = firstInput?.editorRetestBatch ? {
+        passed: steps.filter(task => task.run_state === 'completed' && task.editor_outcome === 'passed').length,
+        failed: steps.filter(task => task.run_state === 'completed' && task.editor_outcome === 'failed').length,
+        unavailable: steps.filter(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state)).length,
+        total: steps.length
+      } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
@@ -2448,7 +2500,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
         }),
-        automaticCouncilScopeId: firstInput?.council?.automaticScopeId,
+        automaticCouncilScopeId: firstInput?.council?.automaticScopeId, editorRetestOutcomes,
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
@@ -2668,6 +2720,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               SELECT 1 FROM mission_task prior LEFT JOIN mission_run earlier ON earlier.task_id = prior.id
               WHERE prior.mission_id = t.mission_id AND prior.position < t.position
                 AND (earlier.state IS NULL OR earlier.state <> 'completed')
+                AND NOT (json_extract(t.input, '$.editorRetestBatch') IS NOT NULL AND
+                  COALESCE(earlier.state IN ('failed', 'interrupted', 'cancelled'), 0))
             )
             AND NOT EXISTS (
               SELECT 1 FROM mission_task other JOIN mission_run busy ON busy.task_id = other.id

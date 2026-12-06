@@ -4,6 +4,7 @@ import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
@@ -14,7 +15,7 @@ import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
-import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
+import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
   desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
@@ -28,6 +29,7 @@ import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
+import { maxMissionTasks } from './mission-store.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
 import { createLmStudioModel } from './lm-studio-model.mjs';
@@ -129,7 +131,7 @@ const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid}
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
-const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/([a-f0-9]{64})(?:/(retest))?)?$`);
+const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
@@ -1335,27 +1337,44 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const editorRegression = path.match(editorRegressionRoute);
         if (editorRegression) {
-          const [, projectId, reportId, action] = editorRegression;
+          const [, projectId, batch, reportId, action] = editorRegression;
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           const index = base + '/workbench/editor-checks';
           back = reportId ? `${index}/${reportId}` : index;
           const original = reportId && store.editorTests.failure(projectId, reportId);
           const scope = store.missions.scope(projectId);
-          const engine = original?.evidence.engine;
-          const canRetest = original && scope?.workspace === original.workspace && runner.stagedEditors?.includes(engine) &&
-            scope.agents.includes(editorSpecialists[engine]?.id) && scope.actions.includes('test');
-          if (method === 'GET' && !action) {
-            return page(response, editorRegressionPage(project, original ? { original, retests: store.editorTests.retests(projectId, reportId),
-              scopeId: canRetest ? scope.id : undefined } : { failures: store.editorTests.failures(projectId) }));
+          const canRetest = check => scope?.workspace === check.workspace && runner.stagedEditors?.includes(check.evidence.engine) &&
+            scope.agents.includes(editorSpecialists[check.evidence.engine]?.id) && scope.actions.includes('test');
+          if (method === 'GET' && !action && !batch) {
+            if (original) return page(response, editorRegressionPage(project, { original, retests: store.editorTests.retests(projectId, reportId),
+              scopeId: canRetest(original) ? scope.id : undefined }));
+            const failures = store.editorTests.failures(projectId).map(check => ({ ...check, canRetest: canRetest(check) }));
+            return page(response, editorRegressionPage(project, { failures, scopeId: scope?.id }));
+          }
+          if (method === 'POST' && batch) {
+            const fields = await formData(request);
+            const ids = Object.keys(fields).filter(field => field.startsWith('report-') && fields[field] === 'yes').map(field => field.slice(7));
+            if (ids.length < 2 || ids.length > maxMissionTasks || ids.some(id => !/^[a-f0-9]{64}$/u.test(id))) {
+              throw new StudioError(`Choose 2–${maxMissionTasks} saved editor regressions.`);
+            }
+            const originals = ids.map(id => store.editorTests.failure(projectId, id));
+            const engine = originals[0].evidence.engine;
+            if (scope?.id !== fields.scopeId || !originals.every(check => check.evidence.engine === engine && canRetest(check))) {
+              throw new StudioError('Choose regressions from one editor allowed in the current project workspace.', 409);
+            }
+            for (const check of originals) await verifyEditorReport(check.output_directory, check.evidence);
+            const plan = await runner.draftEditorCheck(engine, scope.workspace, { freezeSource: true });
+            const missionId = store.missions.draftEditorRetestBatch(projectId, scope.id, fields.requestId, plan, originals);
+            return redirect(response, `${base}/missions/${missionId}`);
           }
           if (method === 'POST' && action === 'retest') {
             const { scopeId, requestId } = await formData(request);
-            if (!canRetest || scopeId !== scope.id) {
+            if (!canRetest(original) || scopeId !== scope.id) {
               throw new StudioError('Allow the original editor Test worker in this project workspace and refresh the retest.', 409);
             }
             await verifyEditorReport(original.output_directory, original.evidence);
-            const plan = await runner.draftEditorCheck(engine, scope.workspace, { freezeSource: true });
+            const plan = await runner.draftEditorCheck(original.evidence.engine, scope.workspace, { freezeSource: true });
             const missionId = store.missions.draftEditorCheck(projectId, scopeId, plan, { original, requestId });
             return redirect(response, `${base}/missions/${missionId}`);
           }
@@ -2804,6 +2823,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (editorTest) {
                 await verifyEditorReport(editorTest.output_directory, editorTest.evidence);
                 fields.missionId ||= editorTest.mission_id;
+              }
+              for (const member of portable?.evidence.testedEditorBatch ?? []) {
+                const check = member.id === editorTest?.id ? editorTest : store.editorTests.get(projectId, member.id);
+                if (!isDeepStrictEqual(member, editorTestReference(check)) || member.candidateSha256 !== portable.evidence.inputs.sha256) {
+                  throw new StudioError('The editor batch no longer matches the verified package.', 409);
+                }
+                if (check !== editorTest) await verifyEditorReport(check.output_directory, check.evidence);
               }
               const filmRender = fields.filmRenderId ? store.content.render(projectId, fields.filmRenderId) : null;
               const hostVideo = fields.hostVideo === 'yes';

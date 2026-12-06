@@ -190,7 +190,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
       const engine = file === unityPath ? 'unity' : 'unreal';
       const project = options.cwd;
       const source = await readFile(join(project, sourceNames[engine]), 'utf8');
-      assert.equal(source, 'int pulses = 4;\n');
+      assert.match(source, /^int pulses = 4;\n/u);
       buildCalls.push(engine);
       const binary = Buffer.alloc(72);
       if (windows) {
@@ -237,9 +237,10 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
   await writeFile(fixture, `
     import { readFile, writeFile } from 'node:fs/promises';
     import { join } from 'node:path';
-    const [engine, source, folder, changed] = process.argv.slice(2);
-    const passed = (await readFile(source, 'utf8')).includes('pulses = 4');
-    const name = '${suite}.' + (changed === 'yes' ? 'Other' : 'Smoke');
+    const [engine, source, folder, selectedSuite, changed] = process.argv.slice(2);
+    const expected = selectedSuite === 'Studio.Replay' ? 'backup = 5' : 'pulses = 4';
+    const passed = (await readFile(source, 'utf8')).includes(expected);
+    const name = selectedSuite + '.' + (changed === 'yes' ? 'Other' : 'Smoke');
     if (engine === 'unity') {
       const status = passed ? 'Passed' : 'Failed';
       await writeFile(join(folder, 'results.xml'),
@@ -272,8 +273,11 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
         }
         const folder = engine === 'unity' ? join(args[args.indexOf('-testResults') + 1], '..')
           : args.find(arg => arg.startsWith('-ReportExportPath=')).slice(18);
+        const selectedSuite = engine === 'unity'
+          ? args[args.indexOf('-testFilter') + 1].slice(1).split('($|', 1)[0].replaceAll('\\.', '.')
+          : args.find(arg => arg.startsWith('-ExecCmds=Automation RunTest ')).slice('-ExecCmds=Automation RunTest '.length).split(';', 1)[0];
         editorRuns.push(engine);
-        return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder,
+        return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder, selectedSuite,
           alteredSuites.has(engine) ? 'yes' : 'no'], options);
       } })
   ]));
@@ -337,6 +341,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     await runner.stop();
     assert.equal(await worker.tick(), true);
   }
+  let otherEditorFailure;
   for (const [engine, source] of Object.entries(sourceNames)) {
     const workspace = join(root, engine);
     await mkdir(join(workspace, source.split('/')[0]), { recursive: true });
@@ -602,5 +607,106 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal(packaged.evidence.inputs.sha256, checked.candidateSha256);
     assert.equal(await readFile(join(packaged.output_directory, payload), 'utf8'), 'int pulses = 4;\n');
     assert.equal(await readFile(sourcePath, 'utf8'), 'int pulses = 4;\n');
+
+    const alternateSettings = { ...JSON.parse(settings), testSuite: 'Studio.Replay',
+      ...(engine === 'unity' && { testPlatform: 'PlayMode' }) };
+    await writeFile(settingsPath, JSON.stringify(alternateSettings));
+    let alternate;
+    if (engine === 'unreal') {
+      const legacy = await runner.draftEditorCheck(engine, workspace);
+      delete legacy.settingsIdentity;
+      alternate = `${route}/missions/${store.missions.draftEditorCheck(project, activeScopeId, legacy)}`;
+    } else alternate = await post(route + '/missions/editor-check', { engine });
+    await approve(alternate);
+    await runTask();
+    const [alternateFailed] = details(alternate).tasks;
+    assert.equal(alternateFailed.editor_outcome, 'failed');
+    const batchRoute = editorIndex + '/batch-retest';
+    const first = 'report-' + alternateFailed.delivery_id;
+    const second = 'report-' + failed.delivery_id;
+    const batchFields = { scopeId: activeScopeId, requestId: randomUUID(), [first]: 'yes', [second]: 'yes' };
+    assert.equal((await send(batchRoute, { scopeId: activeScopeId, requestId: randomUUID(), [first]: 'yes' })).status, 400);
+    if (otherEditorFailure) {
+      assert.equal((await send(batchRoute, { ...batchFields, ['report-' + otherEditorFailure]: 'yes' })).status, 404);
+    }
+    otherEditorFailure = failed.delivery_id;
+    await writeFile(settingsPath, JSON.stringify({ ...alternateSettings, editorTarget: 'ChangedEditorTarget' }));
+    assert.equal((await send(batchRoute, batchFields)).status, 409);
+    await writeFile(settingsPath, JSON.stringify(alternateSettings));
+    let mixedBatch;
+    if (engine === 'unity' && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + editorIndex);
+        await page.getByRole('checkbox', { name: 'Retest Studio.Replay' }).check();
+        await page.getByRole('checkbox', { name: 'Retest Studio.Gameplay' }).check();
+        batchFields.requestId = await page.locator('input[name=requestId]').inputValue();
+        await page.getByRole('button', { name: 'Draft selected Unity retests' }).tap();
+        await page.getByRole('heading', { name: 'Retest Unity editor regressions' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+        mixedBatch = new URL(page.url()).pathname;
+      } finally { await browser.close(); }
+    } else mixedBatch = await post(batchRoute, batchFields);
+    assert.equal(await post(batchRoute, batchFields), mixedBatch);
+    assert.equal(await worker.tick(), false);
+    await approve(mixedBatch);
+    await runTask();
+    await runTask();
+    const mixed = details(mixedBatch);
+    const checks = mixed.tasks.map(task => JSON.parse(task.editor_check));
+    assert.deepEqual(checks.map(item => [item.suite, item.outcome]), [['Studio.Replay', 'failed'], [suite, 'passed']]);
+    assert.deepEqual(mixed.editorRetestOutcomes, { passed: 1, failed: 1, unavailable: 0, total: 2 });
+    assert.equal(checks[0].sourceSha256, checks[1].sourceSha256);
+    if (engine === 'unity') assert.deepEqual(checks.map(item => item.mode), ['PlayMode', 'EditMode']);
+    assert.equal((await send(`${mixedBatch}/tasks/${mixed.tasks[1].id}/editor-build`, {})).status, 404);
+    assert.match(await (await send(regression)).text(), /Passed/u);
+    assert.match(await (await send(`${editorIndex}/${alternateFailed.delivery_id}`)).text(), /Still failing/u);
+
+    const repaired = 'int pulses = 4;\nint backup = 5;\n';
+    await writeFile(sourcePath, repaired);
+    const unavailable = await post(batchRoute, { ...batchFields, requestId: randomUUID() });
+    await approve(unavailable);
+    alteredSuites.add(engine);
+    try { await runTask(); } finally { alteredSuites.delete(engine); }
+    await runTask();
+    const partial = details(unavailable);
+    assert.match(partial.tasks[0].answer, /different set of tests/u);
+    assert.deepEqual(partial.editorRetestOutcomes, { passed: 1, failed: 0, unavailable: 1, total: 2 });
+    assert.equal((await send(`${unavailable}/tasks/${partial.tasks[1].id}/editor-build`, {})).status, 404);
+
+    const passingBatch = await post(batchRoute, { ...batchFields, requestId: randomUUID() });
+    await approve(passingBatch);
+    await runTask();
+    await runTask();
+    const completed = details(passingBatch);
+    assert.deepEqual(completed.editorRetestOutcomes, { passed: 2, failed: 0, unavailable: 0, total: 2 });
+    const sibling = store.editorTests.get(project, completed.tasks[1].delivery_id);
+    const siblingReport = join(sibling.output_directory, sibling.evidence.reportFile);
+    const siblingBytes = await readFile(siblingReport);
+    const buildPath = `${passingBatch}/tasks/${completed.tasks[0].id}/editor-build`;
+    try {
+      await writeFile(siblingReport, 'Tampered sibling report.');
+      assert.equal((await send(buildPath, {})).status, 409);
+    } finally { await writeFile(siblingReport, siblingBytes); }
+    const finalBuild = await post(buildPath, {});
+    await approve(finalBuild);
+    await runTask();
+    const finalPackage = store.portableEngines.list(project).find(item => item.id === details(finalBuild).tasks[0].delivery_id);
+    assert.equal(finalPackage.evidence.testedEditor.missionId, completed.id);
+    assert.equal(finalPackage.evidence.inputs.sha256, JSON.parse(completed.tasks[0].editor_check).sourceSha256);
+    assert.deepEqual(finalPackage.evidence.testedEditorBatch.map(item => item.id), completed.tasks.map(task => task.delivery_id));
+    assert.equal(await readFile(join(finalPackage.output_directory, payload), 'utf8'), repaired);
+    const batchRevision = { label: 'Desktop checked by two suites', destination: 'download', hostedPackage: 'yes',
+      notes: 'Review both passing editor reports.', portableResultId: finalPackage.id };
+    try {
+      await writeFile(siblingReport, 'Changed after the build.');
+      assert.equal((await send(route + '/revisions', batchRevision)).status, 409);
+    } finally { await writeFile(siblingReport, siblingBytes); }
+    await post(route + '/revisions', batchRevision);
+    assert.match(await (await send(route)).text(), /source verified by 2 editor reports/u);
   }
 });

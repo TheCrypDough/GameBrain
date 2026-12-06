@@ -253,15 +253,16 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
   async function performTest(job, workspace, editor, folder, files, settingsSha256) {
     const settings = await readJson(join(workspace, settingsName), settingsName, 4096);
-    const plan = await (engine === 'unity' ? unityPlan(workspace, editor, folder, settings, execute) : unrealPlan(workspace, editor, folder, settings));
     const recipe = job.input.editorCheck;
+    const original = recipe?.baseline;
+    const selection = original?.replaySelection ? { ...settings, testSuite: original.suite, testPlatform: original.mode } : settings;
+    const plan = await (engine === 'unity' ? unityPlan(workspace, editor, folder, selection, execute) : unrealPlan(workspace, editor, folder, selection));
     const candidate = job.input.editorCandidate;
     if (recipe && (settingsSha256 !== recipe.settingsSha256 || editor !== recipe.editor ||
       plan.version !== recipe.version || plan.versionSha256 !== recipe.versionSha256 || plan.descriptorSha256 !== recipe.descriptorSha256)) {
       throw new Error('The project descriptor, editor test settings or executable changed after review.');
     }
     const sourceSha256 = files && sourceFilesDigest(files);
-    const original = recipe?.baseline;
     if (original && (plan.version !== original.version || plan.suite !== original.suite ||
         plan.mode !== original.mode || plan.versionSha256 !== original.versionSha256)) {
       throw new Error('The editor version or test suite differs from the original run.');
@@ -346,7 +347,10 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
           : await unityPlan(workspace, editor, outputRoot, settings, execute);
         const { descriptor, version, versionSha256, descriptorSha256, suite, mode } = plan;
         const additionalFolders = engine === 'unreal' ? unrealProjectFolders(plan.project) : [];
-        const recipe = { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
+        const environment = Object.keys(settings).sort().filter(key => key !== 'testSuite' && key !== 'testPlatform')
+          .map(key => [key, settings[key]]);
+        const settingsIdentity = sha(JSON.stringify(environment));
+        const recipe = { engine, editor, settingsSha256: sha(bytes), settingsIdentity, descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
         if (freezeSource) {
           const files = await stageEditorProject(workspace, null, await realpath(studioState), recipe);
           if (files.find(file => file.path === settingsName)?.sha256 !== recipe.settingsSha256) {
