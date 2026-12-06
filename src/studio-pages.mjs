@@ -513,6 +513,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
         <button class="quiet">${draft ? 'Save updated release draft' : 'Save release draft'}</button>
       </form>` : ''}
       ${draft && !fromDraft ? `<p><a href="${revision}/listing-preview?savedDraft=yes">Open saved release draft</a></p>` : ''}
+      ${!published ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#prelaunch-kits">Prepare a prelaunch press kit</a></p>` : ''}
     </section></div>
     ${!published ? `<section class="panel"><h2>Cover art</h2>
       ${Object.keys(artwork).length ? `<form method="post" action="${revision}/release-cover">${targetFields}
@@ -2838,7 +2839,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     </section>`);
 }
 
-export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source,
+export function marketingPage({ project, brief, revisions, assets, media, availableMedia, prelaunchRevisions, releases }, source,
   { scope, launchRevision, campaignLinks = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
@@ -2877,6 +2878,14 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         <button class="action" name="intent" value="launch-team">${scope.mode === 'yolo' ? 'Run launch team' : 'Draft launch team mission'}</button></form>`
         : `<p><a href="${link}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to convene the launch team.</p>`
         : '<p>Save a campaign brief and a revision to convene the launch team.</p>'}
+    </section>
+    <section id="prelaunch-kits" class="panel feedback"><h2>Prelaunch press kits</h2>
+      ${prelaunchRevisions.length ? `<form method="get" action="${path}/prelaunch/export">
+        <label for="prelaunch-revision">Prelaunch revision</label>
+        <select id="prelaunch-revision" name="revision" required><option value="">Choose a revision</option>${options(Object.fromEntries(prelaunchRevisions.map(revision =>
+          [revision.id, revision.label])), launchRevision)}</select>
+        <button class="quiet">Download prelaunch press kit ZIP</button></form>`
+        : '<p>Approve copy, press assets or cover art on an unreleased revision to prepare its kit.</p>'}
     </section>
     <section id="share-kits" class="panel feedback"><h2>Share kits</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => {

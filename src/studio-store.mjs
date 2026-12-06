@@ -535,7 +535,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
-  const marketing = createMarketingStore(db, write, project, revision, browserQa);
+  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions);
   const content = createContentStore(db, write, project, storyboards);

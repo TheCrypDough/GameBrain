@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,17 @@ import { fromBufferPromise } from 'yauzl';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+async function archiveEntries(bytes) {
+  const zip = await fromBufferPromise(bytes, { lazyEntries: true });
+  const files = new Map();
+  for await (const entry of zip.eachEntry()) {
+    const chunks = [];
+    for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk);
+    files.set(entry.fileName, Buffer.concat(chunks));
+  }
+  return files;
+}
 
 test('approved cover bytes follow the exact release into Discover, sharing and the press kit', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-release-cover-'));
@@ -50,6 +61,7 @@ test('approved cover bytes follow the exact release into Discover, sharing and t
   }
   const revision = makeRevision(project, 'Edition one');
   const target = `${base}/revisions/${revision}`;
+  const prelaunchKit = `${base}/marketing/prelaunch/export?revision=${revision}`;
   const otherRevision = makeRevision(second, 'First cut');
   async function importImage(filename, label) {
     const [asset, id] = (await post('/studio/library/assets', {
@@ -85,11 +97,29 @@ test('approved cover bytes follow the exact release into Discover, sharing and t
       await page.getByRole('img', { name: alt }).waitFor();
       await page.waitForFunction(() => document.querySelector('.release-cover')?.naturalWidth === 12);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByRole('link', { name: 'Prepare a prelaunch press kit' }).click();
+      await page.getByRole('heading', { name: 'Prelaunch press kits' }).waitFor();
+      assert.equal(await page.getByLabel('Prelaunch revision').inputValue(), revision);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      const [download] = await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button', { name: 'Download prelaunch press kit ZIP' }).click()
+      ]);
+      assert.equal(download.suggestedFilename(), `gamebrain-prelaunch-press-${revision}.zip`);
+      const files = await archiveEntries(await readFile(await download.path()));
+      assert.deepEqual(files.get('media/001-beacon.png'), png);
     } finally {
       await browser.close();
     }
   } else await post(setCover, cover);
 
+  const prelaunch = await send(prelaunchKit);
+  assert.equal(prelaunch.status, 200);
+  const beforeRelease = await archiveEntries(Buffer.from(await prelaunch.arrayBuffer()));
+  assert.deepEqual(beforeRelease.get('media/001-beacon.png'), png);
+  const previewManifest = JSON.parse(beforeRelease.get('press-kit.json'));
+  assert.equal(previewManifest.cover.alt, alt);
+  assert.equal(previewManifest.cover.sha256, previewManifest.media[0].sha256);
+  assert.equal(previewManifest.cover.url, undefined);
   assert.doesNotMatch(await (await send('/', undefined, { cookie: '' })).text(), new RegExp(alt, 'u'));
   assert.equal((await send(`${first.asset}/versions/${first.id}/preview`, undefined, { cookie: '' })).status, 401);
   const reviewFields = () => {
@@ -102,9 +132,11 @@ test('approved cover bytes follow the exact release into Discover, sharing and t
   assert.equal((await send(target + '/publish', notCurrent)).status, 409);
   await post(setCover, cover);
   await writeFile(join(storageDirectory, first.id), Buffer.alloc(png.length));
+  assert.equal((await send(prelaunchKit)).status, 409);
   assert.equal((await send(target + '/publish', reviewFields())).status, 409);
   await writeFile(join(storageDirectory, first.id), png);
   const revoked = (await post(art, { previous: approved, decision: 'changes', note: 'Choose brighter artwork.' })).split('#decision-')[1];
+  assert.equal((await send(prelaunchKit)).status, 409);
   assert.equal((await send(target + '/publish', reviewFields())).status, 409);
   await post(art, { previous: revoked, decision: 'approved', note: 'Accept this version.' });
   await post(setCover, cover);
@@ -123,13 +155,7 @@ test('approved cover bytes follow the exact release into Discover, sharing and t
   assert.equal((await send(release + '/cover', undefined, { method: 'HEAD', cookie: '' })).headers.get('content-type'), 'image/png');
   const kit = await send(`${base}/marketing/releases/${firstRelease}/export?format=zip`);
   assert.equal(kit.status, 200);
-  const zip = await fromBufferPromise(Buffer.from(await kit.arrayBuffer()), { lazyEntries: true });
-  const entries = new Map();
-  for await (const entry of zip.eachEntry()) {
-    const chunks = [];
-    for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk);
-    entries.set(entry.fileName, Buffer.concat(chunks));
-  }
+  const entries = await archiveEntries(Buffer.from(await kit.arrayBuffer()));
   assert.deepEqual(entries.get('media/001-beacon.png'), png);
   const manifest = JSON.parse(entries.get('press-kit.json'));
   assert.deepEqual(manifest.cover, exported.cover);
