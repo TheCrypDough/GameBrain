@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { extname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
+import { androidAbis } from './android-emulator.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { nativeArtifactLimits } from './staged-workspace.mjs';
-import { assertPortablePaths, inside, regularFile } from './studio-files.mjs';
+import { assertPortablePaths, inside, readChunks, regularFile } from './studio-files.mjs';
 
 const run = promisify(execFile);
 const tools = { timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
@@ -14,6 +15,35 @@ const maxBytes = 1024 * 1024 * 1024;
 const packageName = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
 const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const maxReceiptBytes = 16 * 1024;
+
+function parseGodotReleaseReceipt(bytes) {
+  const invalid = () => new StudioError('Choose a valid Godot Android release receipt.', 409);
+  let receipt;
+  try {
+    receipt = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    throw invalid();
+  }
+  const { engine, version, preset, sourceSha256, smoke, application, apk } = receipt ?? {};
+  if (engine !== 'godot' || typeof version !== 'string' || !/^4\.\d+(?:\.[\w-]+)+$/u.test(version) || version.length > 180 ||
+      typeof preset !== 'string' || !preset.trim() || preset.length > 100 || /[\u0000-\u001f\u007f]/u.test(preset) ||
+      typeof sourceSha256 !== 'string' || !sha256.test(sourceSha256) || smoke?.passed !== true ||
+      typeof smoke.resource !== 'string' || !/^res:\/\/[^\\\r\n]+\.gd$/u.test(smoke.resource) || smoke.resource.length > 510 ||
+      apk?.file !== 'game.apk' || !Number.isSafeInteger(apk.size) || apk.size < 1 || apk.size > maxBytes ||
+      typeof apk.sha256 !== 'string' || !sha256.test(apk.sha256) ||
+      typeof application?.applicationId !== 'string' || !packageName.test(application.applicationId) ||
+      typeof application.certificateSha256 !== 'string' || !sha256.test(application.certificateSha256) ||
+      typeof application.versionCode !== 'string' || !/^[1-9]\d{0,9}$/u.test(application.versionCode) ||
+      !Number.isSafeInteger(application.minSdk) || application.minSdk < 1 ||
+      !Number.isSafeInteger(application.targetSdk) || application.targetSdk < application.minSdk ||
+      !Array.isArray(application.abis) || !application.abis.length ||
+      application.abis.some(abi => !androidAbis.includes(abi)) || new Set(application.abis).size !== application.abis.length) {
+    throw invalid();
+  }
+  return { application, apk, evidence: { version, preset, sourceSha256, smoke: { resource: smoke.resource, passed: true },
+    receiptSha256: createHash('sha256').update(bytes).digest('hex') } };
+}
 
 export function androidSteamFiles(evidence) {
   const files = [{ path: 'game.apk', bytes: evidence.apk.size, sha256: evidence.apk.sha256 }];
@@ -138,11 +168,28 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
 
   const obbPath = (id, index) => join(storageDirectory, `${id}-${index}.obb`);
 
+  async function readGodotReleaseReceipt(path) {
+    const { handle, info } = await openImport(path, '.json', 'Godot release receipt');
+    try {
+      if (info.size < 1 || info.size > maxReceiptBytes) throw new StudioError('Use a Godot release receipt up to 16 KiB.', 413);
+      const chunks = [];
+      for await (const chunk of readChunks(handle, 0, info.size - 1)) chunks.push(chunk);
+      const current = await handle.stat();
+      if (current.size !== info.size || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs) {
+        throw new StudioError('The Godot release receipt changed during import.', 409);
+      }
+      return parseGodotReleaseReceipt(Buffer.concat(chunks));
+    } finally {
+      await handle.close();
+    }
+  }
+
   return {
     canImport: Boolean(sourceDirectory),
     async attach(fields, save) {
       if (!sourceDirectory) throw new StudioError('Android release APK import is unavailable on this host.', 409);
-      const expected = expectedAndroidApkIdentity(fields.apkApplicationId, fields.apkSigningCertificate);
+      const receiptPath = fields.androidApkReceiptFile?.trim();
+      if (receiptPath && fields.androidApkFile?.trim()) throw new StudioError('Choose the Godot receipt or the APK file.');
       const expansionPaths = fields.apkSteamObbFiles?.trim() ? required(fields.apkSteamObbFiles, 'Steam OBB files', 4096)
         .split(/\r?\n/u).map(path => path.trim()).filter(Boolean) : [];
       const names = expansionPaths.map(path => posix.basename(path));
@@ -154,7 +201,15 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
       const path = join(storageDirectory, id + '.apk');
       const savedPaths = [];
       try {
-        const { handle, info } = await openImport(fields.androidApkFile, '.apk', 'APK');
+        const receipt = receiptPath && await readGodotReleaseReceipt(receiptPath);
+        const expected = expectedAndroidApkIdentity(fields.apkApplicationId?.trim() || receipt?.application.applicationId,
+          fields.apkSigningCertificate);
+        if (receipt && (receipt.application.applicationId !== expected.applicationId ||
+            receipt.application.certificateSha256 !== expected.certificateSha256)) {
+          throw new StudioError('The Godot receipt must match the expected application ID and signing certificate.', 409);
+        }
+        const apkInput = receipt ? posix.join(posix.dirname(receiptPath), receipt.apk.file) : fields.androidApkFile;
+        const { handle, info } = await openImport(apkInput, '.apk', 'APK');
         let snapshot;
         try {
           if (!info.size || info.size > maxBytes) throw new StudioError('Choose an APK no larger than 1 GiB.', 413);
@@ -164,7 +219,15 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
         } finally {
           await handle.close();
         }
+        if (receipt && (snapshot.sha256 !== receipt.apk.sha256 || snapshot.size !== receipt.apk.size)) {
+          throw new StudioError('The APK bytes do not match the Godot release receipt.', 409);
+        }
         const metadata = await inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar }, expected);
+        if (receipt && (metadata.versionCode !== receipt.application.versionCode || metadata.minSdk !== receipt.application.minSdk ||
+            metadata.targetSdk !== receipt.application.targetSdk ||
+            [...metadata.abis].sort().join(',') !== [...receipt.application.abis].sort().join(','))) {
+          throw new StudioError('The inspected APK metadata does not match the Godot release receipt.', 409);
+        }
         const steamObbs = [];
         let remaining = nativeArtifactLimits.bytes - snapshot.size;
         for (const [index, input] of expansionPaths.entries()) {
@@ -180,6 +243,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
           }
         }
         const evidence = { kind: 'android-apk', platform: 'android', hostedPackage: true, ...metadata, apk: { id, ...snapshot },
+          ...(receipt && { godotRelease: receipt.evidence }),
           ...(steamObbs.length && { steamObbs }) };
         await stream.verify(stored(evidence));
         return await save(evidence);

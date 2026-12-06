@@ -505,7 +505,9 @@ GameBrain stages a Godot project, checks the selected unsigned Android APK prese
 
 When the Android SDK summary omits a launcher declared through an activity alias, Studio checks the signed manifest for an enabled alias, its declared target activity and a complete launcher intent filter.
 
-The native release test builds the original Weather Signal game with Godot and an ephemeral signing key. It uploads the signed APK through Studio’s review route, exercises the acceptance gate and compares the published Discover download with the receipt. Emulator and physical playtesting are separate checks after attachment. [Native export and publication test](../test/godot-android-release.test.mjs) · [Godot Android export](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html) · [Android APK signing](https://developer.android.com/tools/apksigner)
+Studio can attach an APK by selecting the Godot receipt and entering the expected signer fingerprint. It reads the sibling APK, checks that its size, SHA-256, signed identity and Android metadata match the receipt, and retains the source and smoke-test record on the private revision. The source digest is supplied by the exporter. Studio verifies the APK independently.
+
+The native release test builds the original Weather Signal game with Godot and an ephemeral signing key. It attaches the receipt through Studio, rejects changed APK hashes and metadata, exercises the acceptance gate and compares the published Discover download with the receipt. With a dedicated emulator configured, it also drafts and authorizes an Android Startup Specialist mission for the exact saved APK and verifies that the launcher stays alive and the test installation is removed. [Native export and publication test](../test/godot-android-release.test.mjs) · [Godot Android export](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html) · [Android APK signing](https://developer.android.com/tools/apksigner)
 
 ### Signed Android startup missions
 
