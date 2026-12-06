@@ -215,7 +215,12 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.deepEqual(missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [version]);
   assert.equal((await send(writer, first)).status, 409);
   missions.saveScope(one, scope);
+  const decision = { id: randomUUID(), title: 'Archivist voice', outcome: 'accepted',
+    direction: 'Use spare, direct sentences.', rationale: 'The archivist speaks while working.' };
+  await post(`${base}/decisions`, decision);
   const firstLocation = await post(writer, first);
+  const changedDecision = { ...decision, id: randomUUID(), direction: 'Use maritime expressions in spare sentences.' };
+  await post(`${base}/decisions`, { ...changedDecision, supersedes: decision.id });
   assert.equal((await send(`${writer}/model`, { modelId: 'unregistered' })).status, 400);
   await post(`${writer}/model`, { modelId: 'logic' });
   await writeFile(join(workspace, 'voice.md'), secondGuide);
@@ -251,6 +256,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
   await finishTask();
   assert.match(calls[0].messages[0].content, /NPC Writer.*Narrative & Worlds/u);
   assert.equal(JSON.parse(calls[0].messages[1].content).canvasBrief, brief);
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content).projectDecisions, [decision]);
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content).projectDecisions, [changedDecision]);
   assert.deepEqual(JSON.parse(calls[0].messages[1].content).guides, [{ title: 'Voice playbook', version: 'First', text: firstGuide }]);
   assert.deepEqual(JSON.parse(calls[1].messages[1].content).guides, [{ title: 'Voice playbook', version: 'Second', text: secondGuide }]);
   assert.deepEqual(JSON.parse(calls[1].messages[1].content).history, [

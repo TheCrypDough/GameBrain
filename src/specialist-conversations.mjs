@@ -44,7 +44,7 @@ const replies = `
   LEFT JOIN mission_run r ON r.task_id = t.id
 `;
 
-export function createSpecialistConversations(db, write, { project, scope, create, insertTask, startReady, library }) {
+export function createSpecialistConversations(db, write, { project, scope, create, insertTask, startReady, library, projectDecisions }) {
   function guides(projectId, roleId) {
     return db.prepare(`SELECT v.id, v.asset_id AS assetId, a.title, v.label, v.size,
       p.version_id IS NOT NULL AS pinned
@@ -136,8 +136,10 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         }
         const missionId = create(projectId, { title: `Consult ${role.name}`, briefId: brief?.id,
           goal: `Get ${role.name} advice for the project.` });
+        const decisions = projectDecisions.context(projectId);
         insertTask(missionId, 1, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: body },
-          { workspace: current.workspace, ...settings, consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
+          { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
+            consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
         db.prepare('INSERT INTO specialist_message (id, project_id, role_id, body, mission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, projectId, roleId, body, missionId, new Date().toISOString());
         if (current.mode === 'yolo') startReady(missionId, current);

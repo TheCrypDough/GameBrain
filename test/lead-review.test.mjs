@@ -120,6 +120,20 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
   store.postBrief(project, { id: randomUUID(), brief: 'Later direction that should stay out of this review.' });
   const base = `/studio/projects/${project}`;
+  const decisionsPath = base + '/decisions';
+  const originalDecision = { id: randomUUID(), title: 'Opening camera', outcome: 'accepted',
+    direction: 'Keep the wide fixed camera as the player tunes the relay.', rationale: 'The operator should see the entire quiet station.' };
+  const rejectedDecision = { id: randomUUID(), title: 'Combat interruptions', outcome: 'rejected',
+    direction: 'Trigger a fight every time the radio is retuned.', rationale: 'The loop depends on uninterrupted listening.' };
+  assert.equal((await fetch(origin + decisionsPath, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+  assert.equal(await post(decisionsPath, originalDecision), `${decisionsPath}#decision-${originalDecision.id}`);
+  assert.equal(await post(decisionsPath, originalDecision), `${decisionsPath}#decision-${originalDecision.id}`);
+  assert.equal((await send(decisionsPath, { ...originalDecision, outcome: 'rejected' })).status, 409);
+  await post(decisionsPath, rejectedDecision);
+  const savedDecisions = store.projectDecisions.context(project);
+  assert.deepEqual(savedDecisions, [rejectedDecision, originalDecision]);
+  await post(`/studio/projects/${other}/decisions`, { ...originalDecision, id: randomUUID(), direction: 'Private camera from another project.' });
+  assert.equal((await send(`/studio/projects/${other}/decisions`, { ...originalDecision, id: randomUUID(), supersedes: originalDecision.id })).status, 404);
   const design = { fantasy: 'Repair a deserted station.', loop: 'Tune the relay until it locks.', playtest: 'Observe the station light after tuning.' };
   await post(base + '/game-design', { ...design, previous: '0' });
   const productionGuide = 'List one dependency that can change the next milestone.';
@@ -159,6 +173,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(intake.project.media, 'game');
   assert.equal(intake.gameDesign.version, 1);
   assert.equal(intake.gameDesign.design.loop, design.loop);
+  assert.deepEqual(intake.projectDecisions, savedDecisions);
   assert.deepEqual(intake.reports, [
     { specialist: 'Producer', report: 'Use a one-room relay test.' },
     { specialist: 'Creative Director', report: 'Preserve the starlight mystery.' }
@@ -172,6 +187,14 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const roundtablePath = await post(reviewRoute, { briefId, group: 'roundtable' });
   const roundtableId = roundtablePath.split('/').at(-1);
   const roundtable = missions.details(project, roundtableId);
+  const replacement = { ...originalDecision, id: randomUUID(), supersedes: originalDecision.id,
+    direction: 'Switch to a close shot once the signal locks.', rationale: 'The lock needs an unmistakable visual beat.' };
+  await post(decisionsPath, replacement);
+  assert.equal((await send(decisionsPath, { ...replacement, id: randomUUID() })).status, 409);
+  const currentDecisions = store.projectDecisions.context(project);
+  assert.deepEqual(currentDecisions.map(decision => decision.id), [replacement.id, rejectedDecision.id]);
+  const decisionsHtml = await (await send(decisionsPath)).text();
+  assert.match(decisionsHtml, /Switch to a close shot[\s\S]*Rejected[\s\S]*wide fixed camera[\s\S]*Superseded/u);
   await post(base + '/game-design', { ...design, previous: '1', loop: 'Use a handheld beacon instead of the relay dial.' });
   const expectedHeads = specialistTeams.map(department => department.lead.name);
   const participants = roundtable.tasks.map(task => task.specialist);
@@ -189,6 +212,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(packets.length, roundtableTeam.length);
   assert.ok(packets.every(packet => packet.brief === brief && packet.ownerContext.length === 1 && packet.ownerContext[0] === past));
   assert.ok(packets.every(packet => packet.gameDesign?.version === 1 && packet.gameDesign.design.loop === design.loop));
+  assert.ok(packets.every(packet => JSON.stringify(packet.projectDecisions) === JSON.stringify(savedDecisions)));
   assert.ok(packets.slice(0, -2).every(packet => packet.reports.length === 0));
   assert.deepEqual(packets[0].guides, [{ title: 'Production checklist', version: 'Review', text: productionGuide }]);
   assert.ok(packets.slice(1).every(packet => !packet.guides));
@@ -208,6 +232,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const roundtableDraftId = roundtableDraftPath.split('/').at(-1);
   const roundtableDraft = missions.details(project, roundtableDraftId);
   assert.equal(roundtableDraft.gameDesignVersion, 1);
+  assert.deepEqual(roundtableDraft.projectDecisions, savedDecisions);
   assert.equal(JSON.parse(roundtableDraft.tasks[1].input).specialistWork.gameDesign.version, 1);
   assert.equal(roundtableDraft.state, 'draft');
   assert.equal(roundtableDraft.proposal.mission_id, roundtableId);
@@ -228,6 +253,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(work.canvasBrief, brief);
   assert.equal(work.missionGoal, 'Document two ways to reveal the room.');
   assert.equal(work.priorHandoff, 'Preserve the starlight mystery.');
+  assert.deepEqual(work.projectDecisions, savedDecisions);
   assert.match(await (await send(base)).text(), /Opening beat: tune the radio/u);
   assert.equal(namedJob.tools, undefined);
   assert.ok(!JSON.stringify(namedJob).includes(workspace));
@@ -240,6 +266,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   await post(`${manual}/tasks`, { ...plan, specialist: 'Dialogue Specialist' });
   const manualTask = missions.details(project, manual.split('/').at(-1)).tasks[0];
   assert.equal(JSON.parse(manualTask.input).specialistWork.roleId, 'dialogue-specialist');
+  assert.deepEqual(JSON.parse(manualTask.input).projectDecisions, currentDecisions);
 
   await writeFile(join(workspace, 'source.txt'), 'Reviewed relay package');
   await writeFile(join(workspace, 'relay.mjs'), "import { copyFile } from 'node:fs/promises';\n" +
@@ -273,6 +300,17 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + base);
+      await page.getByRole('link', { name: 'Project decisions', exact: true }).click();
+      await page.getByRole('heading', { name: 'Project decisions', exact: true }).waitFor();
+      const record = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Record a decision', exact: true }) });
+      await record.getByLabel('Decision title').fill('Audio pacing');
+      await record.getByLabel('Outcome').selectOption('accepted');
+      await record.getByLabel('Direction or option').fill('Leave silence between relay pulses.');
+      await record.getByLabel('Reason for deciding').fill('Give the player time to parse the signal.');
+      await record.getByRole('button', { name: 'Record decision' }).click();
+      await page.getByRole('paragraph').filter({ hasText: 'Leave silence between relay pulses.' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       await page.goto(origin + base);
       const form = page.locator('form[action="' + buildProposalPath + '"]');
       const proposal = page.locator('details').filter({ has: form });
@@ -376,6 +414,9 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   } else {
     productionPath = await post(reviewRoute, production);
   }
+  const productionDecisions = store.projectDecisions.context(project);
+  await post(decisionsPath, { id: randomUUID(), title: 'End cards', outcome: 'accepted',
+    direction: 'Close with the restored relay hum.', rationale: 'Keep the ending in the station.' });
   assert.equal(await post(reviewRoute, production), productionPath);
   const productionId = productionPath.split('/').at(-1);
   const advance = async (steps, activeWorker = worker) => {
@@ -391,6 +432,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const productionReview = JSON.parse(modelRequests.at(-1).messages[1].content);
   assert.deepEqual(productionReview.assignments.map(({ agentId, actions }) => [agentId, actions]), [[portableSpecialist.id, ['build', 'test']]]);
   assert.doesNotMatch(JSON.stringify(productionReview), /relay\.mjs|source\.txt/u);
+  assert.deepEqual(productionReview.projectDecisions, productionDecisions);
   await advance(1, createMissionWorker({ missions, runner, clock: () => at }));
   const productionLead = missions.details(project, productionId).tasks.at(-1);
   const [followUp] = Object.values(JSON.parse(productionLead.proposal_missions));
@@ -399,6 +441,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.match(await (await send(base)).text(), new RegExp(`href="${followUpPath}">Open mission`, 'u'));
   const followUpWork = missions.details(project, followUp);
   assert.equal(followUpWork.gameDesignVersion, 2);
+  assert.deepEqual(followUpWork.projectDecisions, productionDecisions);
   assert.equal(followUpWork.state, 'ready');
   assert.equal(followUpWork.proposal.mission_id, productionId);
   assert.equal(followUpWork.approved_by, null);
@@ -414,6 +457,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(missions.record(claimedBeforePause, { state: 'sending', nextAt: at }, at), true);
   const reopened = openStudio(database);
   try {
+    assert.deepEqual(reopened.missions.details(project, followUp).projectDecisions, productionDecisions);
+    assert.equal(reopened.projectDecisions.context(project)[0].title, 'End cards');
     assert.equal(reopened.missions.details(project, followUp).roundtable.state, 'paused');
     assert.equal(reopened.missions.claim(at, 'send'), null);
   } finally { reopened.close(); }

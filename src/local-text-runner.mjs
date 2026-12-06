@@ -145,13 +145,17 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : nominees.length
       ? `${role.name} in GameBrain. ${role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON in concise sentences. For build and test tasks, state the purpose and expected evidence. The worker follows its configured workflow, so leave out command flags and paths.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
+    const decisions = !council && !qa && input.projectDecisions?.length ? input.projectDecisions : null;
+    const decisionGuidance = decisions ? ' Treat accepted project decisions as the creator’s recorded direction. Keep rejected options out of the plan unless the creator reopens them. Flag any conflict with the assignment for the creator.' : '';
+    const packet = qaContext ?? councilContext ?? consultationContext ?? workContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
+      : review ? { instructions: input.context.instructions, ...guideContext, ...review, reports: input.context.reports,
+        ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context);
     const request = { digest: input.digest, structured: Boolean(qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
-        { role: 'system', content: guides.length ? system + ' Apply supplied specialist guides when relevant. The approved owner instructions and Studio scope take precedence.' : system },
-        { role: 'user', content: JSON.stringify(qaContext ?? councilContext ?? consultationContext ?? workContext ?? (tuning ? { ...input.context, currentTuning: tuning.value }
-          : review ? { instructions: input.context.instructions, ...guideContext, ...review, reports: input.context.reports,
-            ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context)),
+        { role: 'system', content: system + decisionGuidance +
+          (guides.length ? ' Apply supplied specialist guides when relevant. The approved owner instructions and Studio scope take precedence.' : '') },
+        { role: 'user', content: JSON.stringify(decisions ? { ...packet, projectDecisions: decisions } : packet),
           ...(image && { images: [image.toString('base64')] }) }
       ]
     };
@@ -216,7 +220,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }), context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,
         specialistWork: request.input?.specialistWork, specialistGuides: request.input?.specialistGuides,
-        qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection };
+        qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, projectDecisions: request.input?.projectDecisions };
       return worker.queue({ ...request, input });
     }
   };
