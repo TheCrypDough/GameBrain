@@ -116,7 +116,7 @@ test('attributes daily release visits and clicks, keeps reports private and rank
       await page.getByLabel('Studio access key').fill(accessKey);
       await page.getByRole('button', { name: 'Open Studio' }).click();
       await page.goto(origin + reportPath);
-      assert.match(await page.locator('#campaign-' + campaign).innerText(), /2 visits · 2 destination clicks/u);
+      assert.match(await page.locator('#campaign-' + campaign).innerText(), /2 visits · 1 destination click\b/u);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     } finally { await app.close(); }
   }

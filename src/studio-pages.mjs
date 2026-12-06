@@ -3166,6 +3166,11 @@ export function announcementEditPage({ project, version, draft, published, follo
     </section></div>`, 'studio');
 }
 
+function releaseActivityCounts(visits, clicks) {
+  return `${formatBytes.format(visits)} ${visits === 1 ? 'visit' : 'visits'} ·
+    ${formatBytes.format(clicks)} destination ${clicks === 1 ? 'click' : 'clicks'}`;
+}
+
 function launchPlacement(item, releases, base, origin, activity) {
   const path = `${base}/launch/${e(item.id)}`;
   const available = item.release_available && !item.retired_at && !item.cancelled_at;
@@ -3198,8 +3203,7 @@ function launchPlacement(item, releases, base, origin, activity) {
         ${item.press_versions === null ? `<a href="${base}/releases/${e(item.release_id)}/export?format=zip&amp;campaign=${e(item.campaign_id)}">Download campaign press kit</a>`
           : item.pressReady ? `<a href="${path}/press">Download placement kit</a>` : ''}</div>
       ${item.pressCount && !item.pressReady ? '<p>A selected press asset is unavailable.</p>' : ''}` : ''}
-    ${campaign ? `<p>${activity ? `${formatBytes.format(activity.visits)} ${activity.visits === 1 ? 'visit' : 'visits'} ·
-      ${formatBytes.format(activity.opens)} destination ${activity.opens === 1 ? 'click' : 'clicks'} · ` : ''}
+    ${campaign ? `<p>${activity ? `${releaseActivityCounts(activity.visits, activity.clicks)} · ` : ''}
       <a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
     ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
       <p class="prose">${e(item.receipt)}</p>
@@ -3247,8 +3251,8 @@ export function audiencePage({ project, releases, links }, origin, announcement,
   const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
   const available = releases.filter(release => !status(release));
   const announcementOptions = Object.fromEntries(announcement.links.map(link => [link.id, link.label]));
-  const counts = ({ visits, opens }) =>
-    `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
+  const counts = ({ visits, destinations, clicks = destinations.reduce((total, row) => total + row.clicks, 0) }) =>
+    releaseActivityCounts(visits ?? 0, clicks);
   const breakdown = (rows, label) => rows.length ? `<details><summary>Clicks by destination</summary>
     <ul class="index">${rows.map(row => `<li>${e(row.label)}${row.revision === label ? '' : ` · ${e(row.revision)}`}
       · ${formatBytes.format(row.clicks)} ${row.clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul></details>` : '';

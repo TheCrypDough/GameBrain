@@ -992,8 +992,9 @@ test('plans a channel handoff before launch and attributes activity to the exact
   await post(path + '/deliver', { receipt });
   assert.equal((await send(path + '/deliver', { receipt: 'Different receipt' })).status, 409);
   assert.equal((await send(path + '/cancel', {})).status, 409);
+  assert.equal((await send(`/releases/${releaseId}/activity`, { kind: 'open', browser: randomUUID(), campaign: campaignId }, false)).status, 204);
   const activity = store.audience.projectReport(project).links.find(link => link.id === campaignId);
-  assert.deepEqual([activity.visits, activity.opens, activity.destinations[0].clicks], [1, 1, 1]);
+  assert.deepEqual([activity.visits, activity.opens, activity.clicks, activity.destinations[0].clicks], [1, 2, 1, 1]);
   const launchHtml = await (await send(entry)).text();
   assert.match(launchHtml, /1 visit ·\s+1 destination click/u);
   assert.match(launchHtml, /Draft placement analysis/u);
@@ -1005,7 +1006,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   })() : await post(base + '/audience/analysis', { releaseId, campaignId });
   const { goal } = store.missions.details(project, analysis.split('/').at(-1));
   assert.ok(goal.includes(`/releases/${releaseId}`));
-  assert.match(goal, /Campaign: Studio social account[\s\S]*1 visit and 1 release open/u);
+  assert.match(goal, /Campaign: Studio social account[\s\S]*1 visit and 2 release opens/u);
   assert.doesNotMatch(await (await send(publicPath, undefined, false)).text(), /fixture-signal-room|Studio social account|Private newsletter draft/u);
 
   const cancelled = randomUUID();

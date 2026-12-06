@@ -105,7 +105,9 @@ export function createAudienceStore(db, write, project, release) {
   }
 
   function campaignTotals(projectId) {
-    return db.prepare(`SELECT c.id, c.label, c.release_id, ${totals}
+    return db.prepare(`SELECT c.id, c.label, c.release_id, ${totals},
+      COALESCE((SELECT sum(d.clicks) FROM release_destination_daily d
+        WHERE d.release_id = c.release_id AND d.campaign_id = c.id), 0) AS clicks
       FROM release_campaign c JOIN release r ON r.id = c.release_id
       LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
       WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId);
