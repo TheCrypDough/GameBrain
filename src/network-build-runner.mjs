@@ -33,6 +33,18 @@ function reviewedGodotLauncher(plan, desktop) {
     iosBundleId.test(mac.bundleId ?? '') && buildDigestPattern.test(mac.template?.sha256 ?? '');
 }
 
+function reviewedEditorTest(plan, recipe) {
+  if (!recipe || !['windows', 'linux'].includes(plan.platform) || !buildDigestPattern.test(recipe.settingsSha256 ?? '') ||
+      plan.version !== recipe.version || typeof recipe.suite !== 'string') return false;
+  if (recipe.engine === 'unity') return plan.engine === 'Unity' && plan.unityDesktop === true && !plan.unrealDesktop &&
+    recipe.editor === plan.selectedTools?.unity?.path && ['EditMode', 'PlayMode'].includes(recipe.mode) &&
+    /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u.test(recipe.suite);
+  return recipe.engine === 'unreal' && plan.engine === 'Unreal' && !plan.unityDesktop && plan.unrealDesktop &&
+    recipe.editor === plan.selectedTools?.['unreal-editor']?.path && recipe.mode === 'Editor automation' &&
+    /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/u.test(recipe.suite) && recipe.descriptor === plan.unrealDesktop.project &&
+    buildDigestPattern.test(recipe.versionSha256 ?? '') && recipe.versionSha256 === plan.unrealDesktop.versionSha256;
+}
+
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
   const godot = plan?.godotWeb;
@@ -43,15 +55,18 @@ function checkPlan(plan, actions, fingerprint) {
   const archive = plan?.iosArchive;
   const ios = simulator ?? archive;
   const runtime = plan?.runtimeStartup;
+  const editorTest = plan?.editorTest;
   const godotSourceTest = Boolean(godot || desktop || godotIOS || android);
   if (!(platforms.has(plan?.platform) || (plan?.platform === 'ios' && ios) || (plan?.platform === 'android' && android)) ||
     typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
-    !actions.every(action => Array.isArray(commands[action]) && commands[action].length) ||
+    !actions.every(action => Array.isArray(commands[action]) &&
+      (action === 'test' && editorTest ? !commands[action].length : commands[action].length)) ||
     ![plan.probe, ...actions.flatMap(action => commands[action])].filter(Boolean).every(command =>
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
-    (actions.includes('test') && (!plan.probe?.line || (godotSourceTest ? commands.test.length !== 2 || plan.probe.tool !== 'godot' ||
+    (editorTest && (!actions.includes('test') || !reviewedEditorTest(plan, editorTest))) ||
+    (actions.includes('test') && !editorTest && (!plan.probe?.line || (godotSourceTest ? commands.test.length !== 2 || plan.probe.tool !== 'godot' ||
       commands.test.some(command => command.tool !== 'godot' || command.line !== undefined) : !commands.test.at(-1)?.line) ||
       plan.unityDesktop || plan.unrealDesktop)) ||
     (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || runtime || plan.unityDesktop || plan.unrealDesktop)) ||
@@ -180,12 +195,27 @@ function checkTestEvidence(evidence, plan) {
     buildDigestPattern.test(receipt.outputSha256 ?? '');
   if (evidence?.kind !== 'portable-engine' || evidence.action !== 'test' ||
       !['platform', 'engine', 'version', 'configSha256', 'inputs'].every(key => isDeepStrictEqual(evidence[key], plan[key])) ||
-      !Array.isArray(evidence.artifacts) || evidence.artifacts.length || !matches(evidence.probe, plan.probe) ||
+      !Array.isArray(evidence.artifacts) || evidence.artifacts.length) {
+    throw new StudioError('The worker test receipt differs from the approved test plan.', 409);
+  }
+  const { kind, action, engine, version, platform, configSha256, inputs, probe, checks } = evidence;
+  if (plan.editorTest) {
+    const report = evidence.editorTest;
+    if (!report || !['engine', 'suite', 'mode'].every(key => report[key] === plan.editorTest[key]) ||
+        !Number.isSafeInteger(report.passed) || report.passed < 1 || !Number.isSafeInteger(report.warnings) ||
+        report.warnings < 0 || report.warnings > report.passed || !buildDigestPattern.test(report.reportSha256 ?? '') ||
+        !buildDigestPattern.test(report.testsSha256 ?? '')) {
+      throw new StudioError('The worker editor report differs from the approved test plan.', 409);
+    }
+    const { engine: testedEngine, suite, mode, passed, warnings, reportSha256, testsSha256 } = report;
+    return { kind, action, engine, version, platform, configSha256, inputs, artifacts: [],
+      editorTest: { engine: testedEngine, suite, mode, passed, warnings, reportSha256, testsSha256 } };
+  }
+  if (!matches(evidence.probe, plan.probe) ||
       !Array.isArray(evidence.checks) || evidence.checks.length !== plan.commands.test.length ||
       !plan.commands.test.every((command, index) => matches(evidence.checks[index], command))) {
     throw new StudioError('The worker test receipt differs from the approved test plan.', 409);
   }
-  const { kind, action, engine, version, platform, configSha256, inputs, probe, checks } = evidence;
   return { kind, action, engine, version, platform, configSha256, inputs, probe, checks, artifacts: [] };
 }
 
@@ -266,7 +296,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     if (input.browserCandidate) validateMappedGodotCandidate(input.portable, input.browserCandidate);
     if (approved.sharedSource && (actions.length !== 2 || input.browserCandidate || (input.portable.webExport && !input.portable.godotWeb) ||
         !buildDigestPattern.test(input.portable.inputs.contentSha256 ?? ''))) {
-      throw new StudioError('Configure a portable or Godot worker that can test and package the shared source.', 409);
+      throw new StudioError('Configure a worker that can test and package the shared source.', 409);
     }
     if (actions.includes('build') && input.portable.webExport && !webBuilds) {
       throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);

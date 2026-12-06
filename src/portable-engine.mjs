@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
-import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
+import { createEditorTestRunner, stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { checkMappedAndroidReceipt } from './godot-android-receipt.mjs';
 import { androidBuildEnv, androidReleaseSourceOptions, buildGodotAndroidRelease, draftMappedAndroidRelease } from './godot-android-release.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
@@ -362,11 +362,12 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   const canBuildUnreal = Boolean(unrealEditor && ['windows', 'linux'].includes(platform));
   async function registeredTools(plan) {
     const names = new Set([plan.probe, plan.runtimeStartup, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
+    if (plan.editorTest) names.add(plan.editorTest.engine === 'unity' ? 'unity' : 'unreal-editor');
     const registered = {};
     for (const name of names) {
-      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
+      const configured = name === 'unreal-editor' ? unrealEditor : plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
         : plan.godotWeb || plan.godotDesktop || plan.godotIOS || plan.godotAndroid ? godotEditor : tools.get(name);
-      const path = await registeredToolPath(configured, name, plan.unrealDesktop ? '.bat' : '.exe');
+      const path = await registeredToolPath(configured, name, name === 'unreal' ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
       registered[name] = { path, versionKey: [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':') };
@@ -375,8 +376,19 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   }
   async function capture(workspace, plan, configSha256, sharedSource = false) {
     if (plan.webExport && !webBuilds) throw new StudioError('Configure Studio browser build storage for this portable web export.', 409);
-    const [files, selectedTools] = await Promise.all([collectFiles(workspace, plan.inputs), registeredTools(plan)]);
+    const [files, selectedTools] = await Promise.all([
+      plan.editorTest ? stageEditorProject(workspace, null, studioState, plan.editorTest) : collectFiles(workspace, plan.inputs),
+      registeredTools(plan)
+    ]);
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
+    if (plan.editorTest) {
+      assertPortablePaths(files);
+      const { engine, settingsSha256, descriptor, descriptorSha256 } = plan.editorTest;
+      if (files.find(file => file.path === `gamebrain-${engine}.json`)?.sha256 !== settingsSha256 ||
+          (descriptorSha256 && files.find(file => file.path === descriptor)?.sha256 !== descriptorSha256)) {
+        throw new StudioError('The editor test settings or project descriptor changed while reviewing the source.', 409);
+      }
+    }
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)),
       ...(sharedSource && { contentSha256: digest(JSON.stringify(files.map(({ executable, ...file }) => file))) }) };
     const runtime = plan.runtimeStartup;
@@ -384,6 +396,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
       version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
       ...(plan.unrealDesktop && { unrealDesktop: plan.unrealDesktop }),
+      ...(plan.editorTest && { editorTest: plan.editorTest }),
       ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }), ...(runtimeStartup && { runtimeStartup }),
       ...(plan.webExport && { webExport: true }) };
   }
@@ -391,15 +404,30 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const settings = await readPipeline(workspace);
     return capture(workspace, selectedPlan(settings.value, platform, actions), settings.hash, sharedSource);
   }
-  async function draftUnity(workspace) {
-    if (!canBuildUnity) throw new StudioError('Configure the Unity editor on a Linux or Windows Studio host.', 409);
-    const plan = await unityDesktopPlan(workspace, platform);
-    return capture(workspace, plan, digest(JSON.stringify(plan)));
+  function editorTests(engine, outputRoot) {
+    const env = commandEnvironment(engine === 'unreal');
+    return createEditorTestRunner({ engine, executable: engine === 'unity' ? unityEditor : unrealEditor,
+      outputRoot, execute: (file, args, options) => execute(file, args, { ...options, env }) });
   }
-  async function draftUnreal(workspace) {
+  async function draftDesktop(workspace, plan, engine, actions, sharedSource) {
+    if (actions.includes('test')) {
+      const recipe = await editorTests(engine, outputRoot).draft(workspace);
+      if (recipe.version !== plan.version || recipe.versionSha256 !== plan.unrealDesktop?.versionSha256) {
+        throw new StudioError('The configured editor changed while reviewing the test and build plan.', 409);
+      }
+      plan = { ...plan, editorTest: Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)),
+        inputs: [...new Set([...plan.inputs, `gamebrain-${engine}.json`, ...recipe.additionalFolders])],
+        commands: Object.fromEntries(actions.map(action => [action, action === 'test' ? [] : plan.commands.build])) };
+    }
+    return capture(workspace, plan, digest(JSON.stringify(plan)), sharedSource);
+  }
+  async function draftUnity(workspace, actions = ['build'], sharedSource = false) {
+    if (!canBuildUnity) throw new StudioError('Configure the Unity editor on a Linux or Windows Studio host.', 409);
+    return draftDesktop(workspace, await unityDesktopPlan(workspace, platform), 'unity', actions, sharedSource);
+  }
+  async function draftUnreal(workspace, actions = ['build'], sharedSource = false) {
     if (!canBuildUnreal) throw new StudioError('Configure the Unreal editor on a Linux or Windows Studio host.', 409);
-    const plan = await unrealDesktopPlan(workspace, platform, unrealEditor);
-    return capture(workspace, plan, digest(JSON.stringify(plan)));
+    return draftDesktop(workspace, await unrealDesktopPlan(workspace, platform, unrealEditor), 'unreal', actions, sharedSource);
   }
 
   async function draftMappedGodotWeb(workspace, preset, actions = ['build'], sharedSource = false) {
@@ -629,9 +657,11 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     }
     async function confirm() {
       let current;
-      if (approved.unityDesktop) current = await draftUnity(job.workspace);
-      else if (approved.unrealDesktop) current = await draftUnreal(job.workspace);
-      else current = await draft(job.workspace, Object.keys(approved.commands), { sharedSource: Boolean(approved.inputs.contentSha256) });
+      const actions = Object.keys(approved.commands);
+      const sharedSource = Boolean(approved.inputs.contentSha256);
+      if (approved.unityDesktop) current = await draftUnity(job.workspace, actions, sharedSource);
+      else if (approved.unrealDesktop) current = await draftUnreal(job.workspace, actions, sharedSource);
+      else current = await draft(job.workspace, actions, { sharedSource });
       if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
       if (testedEditor) await confirmTestedEditor(job.workspace, approved, testedEditor);
     }
@@ -682,6 +712,22 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
           throw new StudioError('The staged source does not match the passing editor check.', 409);
         }
         inputs = { count: files.length, sha256 };
+      } else if (approved.editorTest) {
+        const recipe = approved.editorTest;
+        const files = await stageEditorProject(job.workspace, project, studioState, recipe);
+        if (sourceFilesDigest(files) !== inputs.sha256) throw new StudioError('The staged source changed after review.', 409);
+        if (job.action === 'test') {
+          const reportDirectory = join(staging, 'editor-report');
+          const report = await editorTests(recipe.engine, reportDirectory).testStaged(project, reportDirectory, files, recipe, env);
+          const { outcome, passed, failed, warnings, sha256: reportSha256, testsSha256 } = report;
+          if (outcome !== 'passed') throw new Error(`${approved.engine} reported ${failed} failed test(s) in ${recipe.suite}.`);
+          await confirm();
+          const { engine, version, platform, configSha256 } = approved;
+          const editorTest = { engine: recipe.engine, suite: recipe.suite, mode: recipe.mode, passed, warnings, reportSha256, testsSha256 };
+          return { status: 'completed', answer: `${engine} ${version} passed ${passed} test(s) in ${recipe.suite}.`,
+            data: { portableEngine: { kind: 'portable-engine', action: 'test', engine, version, platform, configSha256,
+              inputs, editorTest, artifacts: [] } } };
+        }
       } else if (stageProject) await stageDesktopSources(job.workspace, project, approved);
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
