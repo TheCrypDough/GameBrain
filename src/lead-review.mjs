@@ -92,7 +92,7 @@ export function departmentAdvice(roleId, answer) {
   }
 }
 
-export function leadProposalFormat(assignments) {
+export function leadProposalFormat(assignments, maxTasks = 3) {
   return object({
     recommendation: { type: 'integer', enum: [1, 2] },
     rationale: text(320),
@@ -100,17 +100,17 @@ export function leadProposalFormat(assignments) {
       title: text(100), goal: text(380), tradeoff: text(300),
       tasks: list(object({ assignment: { type: 'integer', enum: assignments.map(item => item.number) },
         action: { type: 'string', enum: [...new Set(assignments.flatMap(item => item.actions))] },
-        instructions: text(320) }), 1, 3)
+        instructions: text(320) }), 1, maxTasks)
     }), 2, 2)
   });
 }
 
-export function leadProposal(assignments, answer, role = 'Main Studio Agent') {
+export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3) {
   try {
     const result = JSON.parse(answer);
     if (![1, 2].includes(result.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
     const options = result.options.map(option => {
-      if (!Array.isArray(option.tasks) || !option.tasks.length || option.tasks.length > 3) throw new Error();
+      if (!Array.isArray(option.tasks) || !option.tasks.length || option.tasks.length > maxTasks) throw new Error();
       return {
         title: required(option.title, 'Proposed title', 100), goal: required(option.goal, 'Proposed goal', 380),
         tradeoff: required(option.tradeoff, 'Tradeoff', 300),

@@ -251,6 +251,11 @@ export function createContentStore(db, write, project) {
       project(projectId);
       return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },
+    renderableCuts(projectId) {
+      return db.prepare(`SELECT c.id, c.title FROM content_cut c
+        WHERE c.project_id = ? AND EXISTS (SELECT 1 FROM content_clip s WHERE s.cut_id = c.id)
+        ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
+    },
     create(projectId, input) {
       project(projectId);
       const id = randomUUID();

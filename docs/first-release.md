@@ -441,6 +441,12 @@ On a Linux Studio host with a configured Android emulator, choose **Check the An
 
 Phone-width Windows Chrome rehearsed the Canvas submission with a fixture worker. The checks covered changed source, a passing private APK, a failed assertion linked to a repair draft, and blocked publication of the debug APK. The Linux tests verified that a changed emulator API blocks work before export. A native Android roundtable run on a dedicated emulator and physical-device play remain open. [Android roundtable verification](../test/godot-android-repair.test.mjs)
 
+#### Saved cuts from the roundtable
+
+With FFmpeg configured and Render allowed under Scoped YOLO, a creator can select a saved Content Studio cut under a Canvas brief. Both proposals preserve the same clips, trims, narration, audio cues and captions. The Main Studio Agent recommends what to review and the local worker renders the chosen mission. The verified MP4 and caption track enter a private Watch revision linked from the mission and cut. Discover publication requires creator acceptance and a separate publish action.
+
+Windows Chrome at 390 CSS pixels submitted a saved cut from Canvas. Native FFmpeg on Windows and Ubuntu WSL rendered the original trim and captions after the live cut changed. The rehearsal used model fixture replies and checked project isolation, the alternate draft, duplicate submissions, signed-out access, and exact public video bytes after approval and publication in the local Discover catalog. The native Omarchy host and a live model recommendation remain open. [Content Studio roundtable verification](../test/content.test.mjs)
+
 #### Roundtable builds on another machine
 
 A registered build worker can join the Production roundtable once its workspace is mapped to the Studio project and its Build action is in scope. Studio asks the worker for its exact plan before the roundtable. The recommendation and alternate both use the saved worker plan. A changed source fingerprint or launcher stops the affected task. For a normal build, the completed task opens its package in the private revision form. With a desktop startup check, Studio runs the transferred package if its platform and launcher match the Studio host.

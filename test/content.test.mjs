@@ -10,7 +10,9 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
@@ -41,7 +43,29 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
   const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
   const workerRunner = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: workerRunner });
+  const modelProposals = [];
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'fixture-film-leads',
+    async installedDigest() { return 'a'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      let content = 'Check the pacing and caption timing against the owner brief.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        modelProposals.push({ packet, format: request.format });
+        const task = instructions => ({ assignment: 1, action: 'render', instructions });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Check accessibility before submitting.',
+          options: [
+            { title: 'Screen for accessibility', goal: 'Open a captioned preview.', tradeoff: 'Inspect caption timing first.',
+              tasks: [task('Render the saved cut and use the captions for review.')] },
+            { title: 'Screen for pacing', goal: 'Verify the shot transition.', tradeoff: 'Pay attention to the cut points first.',
+              tasks: [task('Render the saved cut for a pacing review.')] }
+          ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: workerRunner, localText });
   const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles });
   let at = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
@@ -439,4 +463,114 @@ test('renders the approved timeline and publishes a verified captioned cut after
   assert.match(failed.answer, /ends before the selected/u);
   assert.equal(store.content.renders(project, cutId).length, 1);
   assert.deepEqual(await readdir(scratchRoot), []);
+
+  await t.test('runs a frozen cut from the roundtable through private review and explicit release', async () => {
+    const selected = await post(`${base}/content/cuts`, { title: 'Roundtable screening', format: 'landscape' });
+    const selectedId = selected.split('/').at(-1);
+    const empty = await post(`${base}/content/cuts`, { title: 'Empty fixture cut', format: 'landscape' });
+    const foreign = await post(`/studio/projects/${other}/content/cuts`, { title: 'Foreign fixture cut', format: 'landscape' });
+    await post(`${selected}/clips`, { versionId: red.versionId, start: '0.2', end: '1.1' });
+    const frozenTrack = { label: 'Screening captions', language: 'en', cues: '00:00.100 --> 00:00.720\nHold on the beacon.' };
+    await post(`${selected}/captions`, frozenTrack);
+    const frozen = store.content.recipe(project, selectedId);
+    const briefId = randomUUID();
+    await post(`${base}/conversation`, { id: briefId, brief: 'Prepare the captioned screening cut for private review.' });
+    const roundtableScope = { workspace: root, mode: 'yolo', agentIds: [...new Set(roundtableTeam.map(role => role.id))], actions: ['plan'] };
+    const noRender = store.missions.saveScope(project, roundtableScope);
+    const route = `${base}/missions/lead-review`;
+    const submission = { briefId, group: 'production-roundtable', expectedScopeId: noRender, requestId: randomUUID(), filmCutId: selectedId };
+    assert.equal((await send(route, { fields: submission, authenticated: false })).status, 401);
+    assert.equal((await send(route, { fields: submission })).status, 409);
+    submission.expectedScopeId = store.missions.saveScope(project, {
+      ...roundtableScope, agentIds: [...roundtableScope.agentIds, ffmpegSpecialist.id], actions: ['plan', 'render']
+    });
+    assert.equal((await send(route, { fields: { ...submission, startupLog: 'START' } })).status, 400);
+    assert.equal((await send(route, { fields: { ...submission, filmCutId: empty.split('/').at(-1) } })).status, 409);
+    assert.equal((await send(route, { fields: { ...submission, filmCutId: foreign.split('/').at(-1) } })).status, 404);
+    const canvas = await (await send(base)).text();
+    assert.match(canvas, /Render a saved cut[\s\S]*Roundtable screening/u);
+    assert.doesNotMatch(canvas, /<option[^>]*>Empty fixture cut|Foreign fixture cut/u);
+
+    let roundtablePath;
+    if (testChromium) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+        await page.goto(origin + base);
+        const form = page.locator(`#brief-${briefId} form`).filter({ has: page.getByRole('button', { name: 'Convene and run the recommendation' }) });
+        await page.getByText('Production roundtable', { exact: true }).click();
+        await page.getByText('Render a saved cut', { exact: true }).click();
+        submission.requestId = await form.locator('[name="requestId"]').inputValue();
+        await form.getByLabel('Content Studio cut').selectOption(selectedId);
+        await form.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+        await page.waitForURL(url => url.pathname.startsWith(base + '/missions/'));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        roundtablePath = new URL(page.url()).pathname;
+      } finally { await browser.close(); }
+    } else {
+      roundtablePath = await post(route, submission);
+    }
+    await post(`${selected}/captions`, { ...frozenTrack, cues: '00:00.100 --> 00:00.720\nReplacement footage.' });
+    const shot = frozen.clips[0];
+    await post(`${selected}/clips/${shot.id}/trim`, { start: '0.4', end: '1.1' });
+    assert.equal(await post(route, submission), roundtablePath);
+    assert.equal((await send(route, { fields: { ...submission, filmCutId: cutId } })).status, 409);
+
+    async function advance(steps) {
+      for (let index = 0; index < steps; index++) {
+        assert.equal(await worker.tick(), true, `Expected a runnable task at roundtable tick ${index + 1}.`);
+        await runner.stop();
+        at += 4000;
+      }
+    }
+    await advance(roundtableTeam.length * 2);
+    const roundtable = store.missions.details(project, roundtablePath.split('/').at(-1));
+    const lead = roundtable.tasks.at(-1);
+    const recommended = JSON.parse(lead.proposal_missions)[0];
+    assert.ok(recommended, lead.answer);
+    const { packet, format } = modelProposals.at(-1);
+    assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [[ffmpegSpecialist.id, ['render']]]);
+    assert.equal(format.properties.options.items.properties.tasks.maxItems, 1);
+    assert.deepEqual(packet.savedCut, { title: frozen.title, format: frozen.format, clips: 1 });
+    assert.doesNotMatch(JSON.stringify(packet), /red\.mp4|Hold on the beacon|Replacement footage/u);
+    const alternate = await post(`${roundtablePath}/tasks/${lead.id}/proposal`, { option: '1' });
+    const candidate = store.missions.details(project, recommended);
+    const alternative = store.missions.details(project, alternate.split('/').at(-1));
+    assert.equal(candidate.state, 'ready');
+    assert.equal(alternative.state, 'draft');
+    assert.equal(candidate.tasks.length, 1);
+    for (const mission of [candidate, alternative]) {
+      const { roundtableFilmRevision, workspace, ...recipe } = JSON.parse(mission.tasks[0].input);
+      assert.ok(roundtableFilmRevision);
+      assert.equal(workspace, root);
+      assert.deepEqual(recipe, JSON.parse(JSON.stringify(frozen)));
+    }
+    assert.equal(store.content.renders(project, selectedId).length, 0);
+    await advance(2);
+    const [rendered] = store.content.renders(project, selectedId);
+    assert.deepEqual(rendered.captions, frozen.captions);
+    assert.ok(Math.abs(rendered.durationSeconds - 0.9) < 0.1);
+    const revisionId = rendered.revision_id;
+    const review = `${base}/revisions/${revisionId}`;
+    assert.ok(revisionId);
+    assert.equal(store.projectDetails(project).revisions.find(row => row.id === revisionId).mission_id, recommended);
+    assert.match(await (await send(`${base}/missions/${recommended}`)).text(), /Open rendered revision/u);
+    assert.match(await (await send(selected)).text(), new RegExp(`revision-${revisionId}">Open revision`, 'u'));
+    const media = `/releases/${revisionId}/watch/media`;
+    assert.equal((await send(`${review}/preview/media`, { authenticated: false })).status, 401);
+    assert.equal((await send(media, { authenticated: false })).status, 404);
+    assert.equal((await send(`${review}/publish`, { fields: {} })).status, 409);
+    await post(`${review}/review`, { decision: 'accepted', reviewer: 'Screening', evidence: 'Reviewed the picture, sound and captions.' });
+    assert.equal((await send(media, { authenticated: false })).status, 404);
+    await post(`${review}/publish`, {});
+    const publicWatch = `/releases/${store.projectDetails(project).listing.release_id}/watch`;
+    const video = await (await send(`${publicWatch}/media`, { authenticated: false })).arrayBuffer();
+    assert.deepEqual(Buffer.from(video), await readFile(join(storageDirectory, rendered.preview.id)));
+    const captions = await (await send(`${publicWatch}/captions`, { authenticated: false })).text();
+    assert.match(captions, /Hold on the beacon\./u);
+    assert.doesNotMatch(captions, /Replacement footage/u);
+    assert.deepEqual(await readdir(scratchRoot), []);
+  });
 });

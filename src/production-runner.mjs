@@ -73,6 +73,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   function roundtablePipelineAgent(task, workspace, target) {
     if (target === 'desktop') return roundtableDesktopPipelineAgent(task, workspace);
     const { agentId, action } = task;
+    if (target === 'film') return agentId === ffmpegSpecialist.id && action === 'render' && Boolean(ffmpeg);
     if (target === 'android') return agentId === godotSpecialist.id && action === 'build' && typeof godot?.freezeAndroid === 'function';
     if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
     if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
@@ -191,6 +192,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),
     testedBuildEngines: portableEngine?.canBuildTestedEditor
       ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
+    filmRenderConfigured: Boolean(ffmpeg),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
@@ -212,13 +214,14 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     roundtablePipelineAgent,
     roundtableDesktopPipelineAgent,
-    async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset, target, desktopPreset, androidCheck } = {}) {
+    async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset, target, desktopPreset, androidCheck, filmRecipe } = {}) {
       const task = { agentId, action: actions[0] };
       if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }, workspace, target))) {
         throw new StudioError('Choose a configured build or test pipeline for the roundtable.', 409);
       }
       let input;
-      if (target === 'android') input = { workspace, godotPackage: await godot.freezeAndroid(workspace, androidCheck) };
+      if (target === 'film') input = { workspace, ...filmRecipe };
+      else if (target === 'android') input = { workspace, godotPackage: await godot.freezeAndroid(workspace, androidCheck) };
       else if (agentId === godotSpecialist.id && target === 'desktop') input = { workspace, godotPackage: await godot.freezeDesktop(workspace, desktopPreset) };
       else if (agentId === godotSpecialist.id) input = { workspace, godotWeb: await godot.freezeWeb(workspace, godotPreset) };
       else if (agentId === browserBuildSpecialist.id) input = { workspace, viteBuild: await browserBuild.freeze(workspace) };

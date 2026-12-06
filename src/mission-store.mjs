@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
@@ -8,7 +9,7 @@ import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowser
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
-import { ffmpegSpecialist } from './film-runner.mjs';
+import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -181,6 +182,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.desktopStartup') AS desktop_startup, d.finding_id AS desktop_finding_id,
         (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.roundtableAndroidRevision'))
           AS android_roundtable_revision,
+        (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.roundtableFilmRevision'))
+          AS film_roundtable_revision,
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -465,6 +468,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = inputs[taskIndex];
+      if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
+        insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
+        continue;
+      }
       if (input.godotPackage?.platform === 'android') {
         insertTask(id, position++, task, { ...input, packageScopeId: scopeId, roundtableAndroidRevision: randomUUID() });
         continue;
@@ -493,17 +500,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings, startupMarker, desktopPreset, androidCheck }) {
+  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings, startupMarker, desktopPreset, androidCheck, filmCut }) {
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the brief to start a production roundtable.', 409);
     const existing = db.prepare(`SELECT m.id, m.brief_id, m.scope_id, json_extract(t.input, '$.roundtablePlaytest') AS playtest,
         json_extract(t.input, '$.roundtableRepair.settings') AS repair_settings, json_extract(t.input, '$.roundtableStartup') AS startup_marker,
-        json_extract(t.input, '$.roundtableDesktopPreset') AS desktop_preset, json_extract(t.input, '$.roundtableAndroid') AS android_check
+        json_extract(t.input, '$.roundtableDesktopPreset') AS desktop_preset, json_extract(t.input, '$.roundtableAndroid') AS android_check,
+        json_extract(t.input, '$.roundtableFilmCut') AS film_cut
       FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND json_extract(t.input, '$.roundtableRequestId') = ?`).get(projectId, requestId);
     if (existing && (existing.brief_id !== briefId || existing.scope_id !== scopeId ||
       existing.playtest !== (playtest ? JSON.stringify(playtest) : null) || existing.repair_settings !== (repairSettings ? JSON.stringify(repairSettings) : null) ||
       existing.startup_marker !== (startupMarker ?? null) || existing.desktop_preset !== (desktopPreset ?? null) ||
-      existing.android_check !== (androidCheck ? JSON.stringify(androidCheck) : null))) {
+      existing.android_check !== (androidCheck ? JSON.stringify(androidCheck) : null) || existing.film_cut !== (filmCut ?? null))) {
       throw new StudioError('Reopen the brief to start another production roundtable.', 409);
     }
     return existing?.id;
@@ -514,14 +522,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest, roundtableRepair,
-    roundtableStartup: startupMarker, roundtableAndroid: androidCheck }) {
+    roundtableStartup: startupMarker, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }) {
     const proposal = repairResult(claim.mission_id, claim.id, 'ollama')?.leadProposal;
     if (!proposal) return;
     const hold = reason => db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run(reason, claim.id);
     const source = mission(claim.project_id, claim.mission_id);
     const current = scope(claim.project_id);
     if (source.state !== 'ready' || current?.id !== source.scope_id || current.mode !== 'yolo' ||
-        (playtest && !canRunBrowserQa(current)) || (startupMarker && !canRunDesktopStartup(current)) || (androidCheck && !packageCheckScope(current))) {
+        (playtest && !canRunBrowserQa(current)) || (startupMarker && !canRunDesktopStartup(current)) ||
+        (androidCheck && !packageCheckScope(current)) || (filmCut && !canRenderCut(current))) {
       return hold('Automatic handoff held because the roundtable was paused or its execution scope changed. Review the options to continue.');
     }
     const index = proposal.recommendation - 1;
@@ -625,6 +634,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
       .run(revisionId, claim.project_id, `Roundtable Android build · ${revisionId}`,
         'Verified debug APK from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
+  }
+
+  function finishRoundtableFilm(claim, recipe) {
+    const revisionId = recipe.roundtableFilmRevision;
+    const report = repairResult(claim.mission_id, claim.id, 'ffmpeg');
+    const preview = report?.preview;
+    if (preview?.type !== 'video/mp4' || !preview.id || !Number.isSafeInteger(preview.size) || preview.size <= 0 ||
+        !/^[a-f0-9]{64}$/u.test(preview.sha256) || report.title !== recipe.title || report.format !== recipe.format ||
+        report.clipCount !== recipe.clips.length || !(report.durationSeconds > 0) || !isDeepStrictEqual(report.captions, recipe.captions)) {
+      db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
+        .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
+      return;
+    }
+    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
+      VALUES (?, ?, ?, 'watch', '', ?, ?, ?)`)
+      .run(revisionId, claim.project_id, `Roundtable cut · ${revisionId}`, 'Verified render from a saved Content Studio cut.', now(), claim.mission_id);
+    db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, 1)')
+      .run(revisionId, preview.id, preview.type, preview.size, preview.sha256);
+    if (recipe.captions) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(revisionId, JSON.stringify(recipe.captions));
   }
 
   function specialistWork(projectId, briefId, role, current, referenceId) {
@@ -1322,7 +1350,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     productionRoundtable,
     draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair, startupMarker,
-      desktopPreset, androidCheck }) {
+      desktopPreset, androidCheck, filmCut }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
@@ -1333,7 +1361,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('Open the brief under the current Scoped YOLO settings to start a production roundtable.', 409);
           }
           const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings: roundtableRepair?.settings,
-            startupMarker, desktopPreset, androidCheck });
+            startupMarker, desktopPreset, androidCheck, filmCut });
           if (existing) return existing;
         }
         if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(recipe => !recipe.input.viteBuild && !recipe.input.godotWeb))) {
@@ -1347,6 +1375,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           agentId !== godotSpecialist.id || actions.length !== 1 || actions[0] !== 'build' || input.godotPackage?.platform !== 'android' ||
           !input.godotPackage.plannedEmulator || !input.godotPackage.sourceSha256 || !input.godotPackage.expectedVersion))) {
           throw new StudioError('Allow Godot Build and Test with a frozen Android emulator profile.', 409);
+        }
+        const filmRecipe = filmCut && recipes?.[0]?.input;
+        if (filmCut && (playtest || startupMarker || androidCheck || !canRenderCut(current) || recipes?.length !== 1 ||
+          recipes[0].agentId !== ffmpegSpecialist.id || recipes[0].actions.length !== 1 || recipes[0].actions[0] !== 'render' ||
+          filmRecipe?.cutId !== filmCut || !filmRecipe.clips?.length)) {
+          throw new StudioError('Allow one FFmpeg render from the selected saved cut.', 409);
         }
         if (roundtableRepair && (!playtest || roundtableRepair.scopeId !== current.id || !recipes?.every(({ agentId }) => canRepairBrowser(current, { id: agentId })))) {
           throw new StudioError('Allow Source Review and a browser build and playtest under this scope.', 409);
@@ -1364,18 +1398,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const specialistGuides = consultations.guideReferences(projectId, role.roleId ?? role.guideRoleId);
           const productionLead = role.id === studioLead.id && recipes;
-          const instructions = productionLead
+          const instructions = productionLead && filmRecipe
+            ? 'Use the brief and department reports to propose two review approaches for the saved cut. Each option must have one Render task. Explain what the creator should inspect. Both options use identical saved cut settings.'
+            : productionLead
             ? 'Use the brief and department reports to propose two different milestones using only the listed build and test assignments. The recommended option will start using the saved pipeline commands.'
             : role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, specialistGuides,
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
-                roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck }),
+                roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
               leadReview: { project: { title, media, description }, brief: brief.body,
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
-              ...(role.id === studioLead.id ? { assignments } : {}) } });
+              ...(role.id === studioLead.id ? { assignments } : {}),
+              ...(productionLead && filmRecipe && { maxTasks: 1,
+                savedCut: { title: filmRecipe.title, format: filmRecipe.format, clips: filmRecipe.clips.length } }) } });
         }
         if (current.mode === 'yolo') startReady(draft, current);
         return draft;
@@ -1403,7 +1441,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     draftRender(projectId, recipe) {
       return write(() => {
         const current = scope(projectId);
-        if (!current?.agents.includes(ffmpegSpecialist.id) || !current.actions.includes('render')) {
+        if (!canRenderCut(current)) {
           throw new StudioError('Allow Render for the local FFmpeg worker in this project’s mission scope.', 409);
         }
         const draft = create(projectId, { title: `Render ${recipe.title}`,
@@ -1844,6 +1882,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         delete input.roundtableStartup;
         delete input.roundtableDesktopPreset;
         delete input.roundtableAndroid;
+        delete input.roundtableFilmCut;
       }
       if (input?.roundtableRepair) delete input.roundtableRepair;
       return {
@@ -1870,7 +1909,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const roundtable = claim.agent_id === studioLead.id && JSON.parse(claim.input);
       const desktop = claim.agent_id === desktopStartupSpecialist.id && JSON.parse(claim.input);
       const android = claim.agent_id === godotSpecialist.id && claim.input && JSON.parse(claim.input);
-      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && ![browserQaSpecialist.id, godotSpecialist.id,
+      const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
+      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !film?.roundtableFilmRevision &&
+        ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
         const saved = save();
@@ -1878,6 +1919,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
         else if (desktop?.roundtableDesktop) finishRoundtableDesktop(claim, desktop);
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
+        else if (film?.roundtableFilmRevision) finishRoundtableFilm(claim, film);
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.browserQa?.source === 'roundtable') finishRoundtablePlaytest(claim, input.roundtableRepair);

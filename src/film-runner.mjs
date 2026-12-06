@@ -14,6 +14,7 @@ const seconds = milliseconds => (milliseconds / 1000).toFixed(3);
 const timeout = 120_000;
 const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
+export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
 export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {

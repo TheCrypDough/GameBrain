@@ -1277,7 +1277,8 @@ export function sourceReviewPage(project, scoped, configured, finding) {
 }
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid }) {
+  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
+  roundtableCuts }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1332,6 +1333,11 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
                 <p class="muted">Run the verified debug APK on the configured emulator. Use one test type per roundtable.</p>
                 <label>Godot Android preset<input name="godotAndroidPreset" maxlength="100" placeholder="Android"></label>
                 <label>Expected Android startup line<input name="androidLog" maxlength="${packageCheckLogLimit}"></label>
+              </details>` : ''}
+              ${roundtableCuts.length ? `<details><summary>Render a saved cut</summary>
+                <label>Content Studio cut<select name="filmCutId"><option value="">Choose a cut</option>
+                  ${roundtableCuts.map(cut => `<option value="${e(cut.id)}">${e(cut.title)}</option>`).join('')}
+                </select></label>
               </details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
@@ -1414,7 +1420,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
-    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid } = {}) {
+    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [] } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1444,7 +1450,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid })}
+      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
+      roundtableCuts })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2649,6 +2656,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.captions ? `<details><summary>Review caption track · ${e(edit.captions.label)}</summary>
         <p class="prose">${e(captionText(edit.captions.cues))}</p>
         <p>SHA-256 <code class="preview-hash">${e(edit.captions.sha256)}</code></p></details>` : ''}
+      ${task.film_roundtable_revision ? `<a href="${project}#revision-${e(task.film_roundtable_revision)}">Open rendered revision</a>` : ''}
       <a href="${cutPath(mission.project_id, edit.cutId)}">Open cut and renders</a></div>` : ''}
     ${edit?.voiceTake ? `<div class="review"><h4>Voice take</h4>
       <p>${e(edit.voiceTake.name)} · ${e(voiceProviders[edit.voiceTake.provider])} · <code>${e(edit.voiceTake.id)}</code> · ${e(edit.voiceTake.model)}</p>
