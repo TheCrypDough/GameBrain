@@ -35,7 +35,7 @@ import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { filmChoiceLimit, filmPlayerBody, filmSceneLimit } from './playable-film.mjs';
+import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
@@ -1423,6 +1423,8 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}
+    ${revision.filmScreening ? `<p>Film draft ${e(revision.filmScreening.version)} ·
+      ${revision.filmScreening.passed ? 'Screening passed' : 'A passing screening is required for publication'}.</p>` : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
     ${androidStartupPanel(revision, path, target, androidStartup)}
@@ -1451,7 +1453,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         <input type="hidden" name="visibility" value="${revision.publicDialogue ? 'private' : 'public'}">
         <button class="quiet">${revision.publicDialogue ? 'Turn off public dialogue' : 'Enable public dialogue'}</button>
       </form></details>` : ''}
-    ${publishRevisionForm(revision, target, downloads)}
+    ${revision.filmScreening && !revision.filmScreening.passed ? '' : publishRevisionForm(revision, target, downloads)}
   </article>`;
 }
 
@@ -2012,7 +2014,7 @@ export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
-  roundtableCuts, releaseRoundtable }) {
+  roundtableCuts, releaseRoundtable, hasFilmScreeningDraft }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -2115,7 +2117,8 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           ${revision.hasWebBuild ? `<p><a href="${path}/revisions/${e(revision.id)}/play">Play latest web build</a></p>` : ''}
           ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` : ''}
           ${revision.url ? `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : ''}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
-        <p><a href="#revisions">Manage revisions</a></p></section>
+        <p><a href="#revisions">Manage revisions</a></p>
+        ${hasFilmScreeningDraft ? `<p><a href="${path}/content/playable-film#screen-saved-film">Screen saved film</a></p>` : ''}</section>
       <section class="panel"><h3>Missions</h3>
         ${missions.length ? `<ul class="canvas-missions">${missions.slice(0, 5).map(mission => `<li>
           <a href="${path}/missions/${e(mission.id)}">${e(mission.title)}</a>
@@ -2184,7 +2187,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
-    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
+    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers,
+    hasFilmScreeningDraft } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -2216,7 +2220,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
       gameProject: project.media === 'game',
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
-      roundtableCuts, releaseRoundtable })}
+      roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2432,7 +2436,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       </section></div>`, 'studio');
 }
 
-export function playableFilmPage(project, draft, renders, available, finding, incomingRender) {
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope) {
   const path = projectPath(project.id) + '/content';
   const action = path + '/playable-film' + (finding ? '?finding=' + e(finding.id) : '');
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
@@ -2493,7 +2497,19 @@ export function playableFilmPage(project, draft, renders, available, finding, in
               aria-label="Rehearse saved draft in a new tab">Rehearse saved draft</a>` : ''}
             <button name="intent" value="review" class="action">Create private revision</button></div>
         </section>
-      </form><script defer src="/playable-film-form.js"></script>`}`, 'studio');
+      </form><script defer src="/playable-film-form.js"></script>`}
+    ${available && draft && !finding && !incomingRender && screeningScope !== undefined ? `
+      <section class="panel" id="screen-saved-film"><h2>Screen saved film</h2>
+        ${canScreenFilm(screeningScope) ? `<p>Assemble and test the saved scenes and choices from draft ${e(draft.version)}.</p>
+          <form method="post" action="${path}/playable-film/screen">
+            <input type="hidden" name="version" value="${e(draft.version)}">
+            <input type="hidden" name="requestId" value="${randomUUID()}">
+            <input type="hidden" name="scopeId" value="${e(screeningScope.id)}">
+            ${input('revisionLabel', 'Screening revision label', 80)}
+            <label>Screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
+            <button class="action">${screeningScope.mode === 'yolo' ? 'Build and screen saved film' : 'Draft screening mission'}</button>
+          </form>` : `<p><a href="${projectPath(project.id)}/missions?agents=1#scope">Allow Build for Film Assembly and Test for Browser Playtest</a>.</p>`}
+      </section>` : ''}`, 'studio');
 }
 
 export function filmRehearsalPage(projectId, film) {
@@ -3772,6 +3788,24 @@ function mappedEditorReceipt({ passed, warnings, reportSha256, testsSha256 }) {
     <p>Executed test set SHA-256 <code class="preview-hash">${e(testsSha256)}</code></p></details>`;
 }
 
+function filmScreeningEvidence(source, revisionId, project) {
+  const { graph, renders, revisionLabel, version } = source;
+  const scenes = new Map(graph.scenes.map(scene => [scene.id, scene.label]));
+  const sourceRenders = new Map(renders.map(render => [render.id, render]));
+  return `<details class="review"><summary>Saved playable film · Draft ${e(version)}</summary>
+    <p>${e(revisionLabel)} · Opening scene ${e(scenes.get(graph.opening))}</p>
+    <ul class="index">${graph.scenes.map(scene => {
+      const render = sourceRenders.get(scene.renderId);
+      return `<li><strong>${e(scene.label)}</strong> · <a href="${project}/content/renders/${e(render.id)}/preview">${e(render.title)}</a>
+        ${render.captions ? ` · ${e(render.captions.label)} captions` : ''}
+        ${scene.choices.length ? `<ul>${scene.choices.map(choice => `<li>${e(choice.label)} → ${e(scenes.get(choice.next))}</li>`).join('')}</ul>`
+          : '<p>Ending</p>'}</li>`;
+    }).join('')}</ul>
+    <p>Screening source SHA-256 <code class="preview-hash">${e(filmScreeningIdentity(source).sourceSha256)}</code></p>
+  </details>
+  ${revisionId ? `<a class="quiet" href="${project}#revision-${e(revisionId)}">Open screening revision</a>` : ''}`;
+}
+
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
@@ -3921,6 +3955,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
+    ${edit?.filmScreening ? filmScreeningEvidence(edit.filmScreening, task.film_screening_revision, project) : ''}
     ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}

@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { canRunBrowserQa } from './browser-qa-plan.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
+import { createLocalWorker } from './local-worker.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const playableFilmSchema = `
@@ -13,9 +16,18 @@ export const playableFilmSchema = `
 
 export const filmSceneLimit = 16;
 export const filmChoiceLimit = 3;
+export const filmAssemblySpecialist = { id: 'gamebrain-film-assembly', name: 'Playable Film Assembly Specialist', actions: ['build'] };
 const sceneId = /^s(?:[1-9]|1[0-6])$/u;
 export const playableFilmPlayer = await readFile(new URL('./playable-film-player.js', import.meta.url));
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+export function canScreenFilm(scope) {
+  return canRunBrowserQa(scope) && scope.agents.includes(filmAssemblySpecialist.id) && scope.actions.includes('build');
+}
+
+export function filmScreeningIdentity({ version, graph, renders }) {
+  return { draftVersion: version, sourceSha256: createHash('sha256').update(JSON.stringify({ graph, renders })).digest('hex') };
+}
 
 function optional(value, label, max) {
   return value?.trim() ? required(value, label, max) : '';
@@ -104,22 +116,30 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     const ids = new Set(graph.scenes.map(scene => scene.renderId).filter(Boolean));
     return new Map([...ids].map(id => [id, content.render(projectId, id)]));
   }
+  function savedFilm(projectId, version) {
+    const saved = sameVersion(projectId, version);
+    if (!saved) throw new StudioError('Save a playable film draft before screening.', 409);
+    const graph = JSON.parse(saved.graph);
+    validateFilm(graph);
+    return { graph, version: saved.version, renders: resolveRenders(projectId, graph) };
+  }
   return {
     draft(projectId) {
       const saved = current(projectId);
       return saved ? { version: saved.version, ...JSON.parse(saved.graph) } : null;
     },
     rehearse(projectId, version) {
-      const saved = sameVersion(projectId, version);
-      if (!saved) throw new StudioError('Save a playable film draft before rehearsing.', 409);
-      const graph = JSON.parse(saved.graph);
-      validateFilm(graph);
-      const renders = resolveRenders(projectId, graph);
+      const { graph, renders } = savedFilm(projectId, version);
       return filmPlayback(graph, renderId => {
         const { captions } = renders.get(renderId);
         const path = `/studio/projects/${projectId}/content/renders/${renderId}`;
         return { clip: path + '/preview', ...(captions && { captions: captionSource(captions, path + '/captions') }) };
       });
+    },
+    freezeScreening(projectId, version) {
+      const saved = savedFilm(projectId, version);
+      const renders = [...saved.renders.values()].map(({ id, title, preview, captions }) => ({ id, title, preview, ...(captions && { captions }) }));
+      return { graph: saved.graph, version: saved.version, renders };
     },
     save(projectId, fields, forReview) {
       const graph = readGraph(fields);
@@ -196,4 +216,18 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
   const files = [{ path: 'index.html', content: Buffer.from(playerHtml(film)) }, { path: 'player.js', content: playableFilmPlayer }, ...mediaEntries.values()];
   return webBuilds.assemble(files, build => save({ ...build, playableFilm: { title: film.title, scenes: film.scenes.length,
     sourceRenders: [...renders.keys()] } }));
+}
+
+export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia }) {
+  return createLocalWorker({ jobs, async perform(job) {
+    const source = job.input.filmScreening;
+    const { graph, renders } = source;
+    validateFilm(graph);
+    const draft = { graph, renders: new Map(renders.map(render => [render.id, render])) };
+    const screening = filmScreeningIdentity(source);
+    const browserBuild = await assemblePlayableFilm(draft, { webBuilds, reviewMedia }, build =>
+      ({ ...build, playableFilm: { ...build.playableFilm, screening } }));
+    return { status: 'completed', data: { browserBuild },
+      answer: `Assembled ${graph.title} from draft ${source.version}. The private build contains ${graph.scenes.length} checked scenes.` };
+  } });
 }

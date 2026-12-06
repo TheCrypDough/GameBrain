@@ -32,6 +32,7 @@ const roleFocus = new Map([
   ['Dialogue Specialist', 'Write speakable lines and subtext that fit the established character voice.'],
   ['NPC Behavior Engineer', 'Design observable decisions, state changes, fallback behavior and ways to test them in the chosen engine.'],
   ['Storyboard Artist', 'Describe sequential frames, framing, staging and visual transitions.'],
+  ['Playable Film Assembly Specialist', 'Check how the saved scenes, choices, endings and captions fit together. Identify which branch or source needs review.'],
   ['Blender Build Specialist', 'Describe scene structure, assets, scale and export checks for Blender.'],
   ['Blender Camera and Shots Specialist', 'Describe camera placement, movement, lenses and timing for reviewable shots.'],
   ['Tool Research Specialist', 'Compare a tool’s documented capabilities with the project requirements and describe how to verify suitability.'],

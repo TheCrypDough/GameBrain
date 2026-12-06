@@ -14,6 +14,19 @@ const record = ({ report, steps, ...row }) => ({ ...row, ...JSON.parse(report), 
 
 export function createBrowserQaStore(db) {
   return {
+    passedFilm(projectId, revisionId, manifestSha256) {
+      return Boolean(db.prepare(`${reports}
+        AND json_extract(j.input, '$.browserQa.film') = 1
+        AND json_extract(j.input, '$.browserQa.revisionId') = ?
+        AND json_extract(j.result, '$.browserQa.revisionId') = ?
+        AND json_extract(j.input, '$.browserQa.manifestSha256') = ?
+        AND json_extract(j.result, '$.browserQa.manifestSha256') = ?
+        AND json_extract(j.result, '$.browserQa.outcome') = 'passed'
+        AND json_type(j.result, '$.browserQa.film') = 'object'
+        AND json_extract(j.result, '$.browserQa.total') > 0
+        AND json_extract(j.result, '$.browserQa.passed') = json_extract(j.result, '$.browserQa.total')
+        LIMIT 1`).get(projectId, revisionId, revisionId, manifestSha256, manifestSha256));
+    },
     list(projectId, revisionId) {
       return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?
         ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);

@@ -38,7 +38,7 @@ import { createNpcPreview, createPublicNpcSessions, npcSelection } from './npc-p
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
-import { assemblePlayableFilm, playableFilmPlayer } from './playable-film.mjs';
+import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -133,7 +133,7 @@ const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/rend
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
-const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
+const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
@@ -1836,10 +1836,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const playableFilm = path.match(playableFilmRoute);
         if (playableFilm) {
-          const [, projectId, rehearsal] = playableFilm;
+          const [, projectId, operation] = playableFilm;
           const projectBase = `/studio/projects/${projectId}`;
           back = `${projectBase}/content/playable-film`;
-          if (rehearsal) {
+          if (operation === 'rehearse') {
             if (method !== 'GET') {
               response.setHeader('Allow', 'GET');
               throw new StudioError('Method not allowed.', 405);
@@ -1848,6 +1848,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const film = store.playableFilms.rehearse(projectId, url.searchParams.get('version'));
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'`);
             return page(response, filmRehearsalPage(projectId, film));
+          }
+          if (operation === 'screen') {
+            if (method !== 'POST') {
+              response.setHeader('Allow', 'POST');
+              throw new StudioError('Method not allowed.', 405);
+            }
+            if (!runner.filmScreeningConfigured || !reviewMedia || !webBuilds) {
+              throw new StudioError('Configure playable film storage and Chromium on the Studio host.', 409);
+            }
+            const fields = await formData(request);
+            const source = store.playableFilms.freezeScreening(projectId, fields.version);
+            const id = store.missions.draftFilmScreening(projectId, fields, source);
+            return redirect(response, projectBase + '/missions/' + id);
           }
           const findingId = url.searchParams.get('finding');
           let finding;
@@ -1862,7 +1875,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const renderId = url.searchParams.get('render');
             const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
             return page(response, playableFilmPage(store.project(projectId), store.playableFilms.draft(projectId),
-              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming));
+              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -2957,6 +2971,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               publicDialogueConfigured: Boolean(audienceDialogue) && details.project.media === 'game',
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
+              hasFilmScreeningDraft: runner.filmScreeningConfigured && Boolean(store.playableFilms.draft(projectId)),
               toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
@@ -3417,6 +3432,7 @@ async function start() {
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
+  const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia });
   const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS && readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS);
   const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
   const unrealEditor = process.env.GAMEBRAIN_UNREAL_EDITOR;
@@ -3433,7 +3449,7 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });

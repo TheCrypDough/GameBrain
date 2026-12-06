@@ -7,6 +7,7 @@ import { editorSpecialists } from './editor-tests.mjs';
 import { desktopStartupSpecialist } from './desktop-startup.mjs';
 import { androidStartupSpecialist } from './android-startup.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
+import { filmAssemblySpecialist } from './playable-film.mjs';
 import { roundtableSeat, studioLead } from './lead-review.mjs';
 import { localTextSpecialists } from './local-text-runner.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
@@ -24,13 +25,14 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
 import { modelTrialSpecialist } from './model-trial.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield, sorceress,
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, voice, music, tripo, higgsfield, sorceress,
   sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial, desktopStartup, androidStartup }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
     [editorSpecialists.unity.id, { specialist: editorSpecialists.unity, runner: unity }],
     [editorSpecialists.unreal.id, { specialist: editorSpecialists.unreal, runner: unreal }],
     [ffmpegSpecialist.id, { specialist: ffmpegSpecialist, runner: ffmpeg }],
+    [filmAssemblySpecialist.id, { specialist: filmAssemblySpecialist, runner: filmAssembly }],
     [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
     [blenderModelSpecialist.id, { specialist: blenderModelSpecialist, runner: blenderModel }],
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
@@ -110,6 +112,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
     }
+    if (agentId === filmAssemblySpecialist.id && action === 'build' && !input?.filmScreening?.graph?.scenes?.length) {
+      throw new StudioError('Draft Film Assembly from a saved playable film.');
+    }
     if (agentId === blenderSpecialist.id && action === 'render' && !input?.blenderShot?.source?.version_id) {
       throw new StudioError('Draft the Blender task from a pinned shot in Content Studio.');
     }
@@ -185,6 +190,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(sorceressReady ? [sorceressSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
         ...(modelTrial ? [modelTrialSpecialist] : []),
+        ...(filmAssembly ? [filmAssemblySpecialist] : []),
         ...(desktopStartup ? [desktopStartupSpecialist] : []),
         ...(androidStartup ? [androidStartupSpecialist] : []),
         ...(networkBuild?.specialists ?? []), ...agents];
@@ -211,6 +217,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     testedBuildEngines: portableEngine?.canBuildTestedEditor
       ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
     filmRenderConfigured: Boolean(ffmpeg),
+    filmScreeningConfigured: Boolean(filmAssembly && browserQa),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
@@ -324,7 +331,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
     async stop() {
-      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
+      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), filmAssembly?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
         higgsfield?.stop(), sorceress?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
         modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop()]);
     }
