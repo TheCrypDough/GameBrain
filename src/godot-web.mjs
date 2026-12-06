@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
-import { fingerprintWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { describeWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 
@@ -67,8 +67,8 @@ export async function freezeGodotWeb({ workspace, preset, scratchRoot, studioSta
     } catch (error) {
       throw new StudioError(`Godot Web is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
-    const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
-    return { ...plan, expectedVersion, sourceSha256 };
+    const { sha256: sourceSha256, count: sourceFiles } = await describeWorkspace(workspace, await realpath(studioState), omit);
+    return { ...plan, expectedVersion, sourceSha256, sourceFiles };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

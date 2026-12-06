@@ -953,10 +953,13 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
-    ${revision.browserBuild ? `<details><summary>${revision.browserBuild.tool === 'godot' ? 'Godot' : 'Vite'} ${e(revision.browserBuild.version)} build evidence</summary>
-      ${revision.browserBuild.tool === 'godot' ? `<p>${e(revision.browserBuild.preset)} preset · ${e(revision.browserBuild.sourceFiles)} source files</p>
-        <p>Passed smoke test <code>${e(revision.browserBuild.smoke)}</code></p>` :
-        `<p>Node ${e(revision.browserBuild.node)} · ${e(revision.browserBuild.sourceFiles)} source files</p>`}
+    ${revision.browserBuild ? `<details><summary>${revision.browserBuild.tool === 'godot' || revision.browserBuild.godotWeb
+      ? 'Godot' : e(revision.browserBuild.engine ?? 'Vite')} ${e(revision.browserBuild.version)} build evidence</summary>
+      ${revision.browserBuild.networkBuild ? `<p>Build worker ${e(revision.browserBuild.networkBuild.worker)}</p>` : ''}
+      ${revision.browserBuild.tool === 'godot' || revision.browserBuild.godotWeb
+        ? `<p>${e((revision.browserBuild.godotWeb ?? revision.browserBuild).preset)} preset · ${e(revision.browserBuild.sourceFiles)} source files</p>
+        <p>Passed smoke test <code>${e((revision.browserBuild.godotWeb ?? revision.browserBuild).smoke)}</code></p>` :
+        `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
@@ -2830,6 +2833,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
+      ${edit.portable.godotWeb ? `<p>Godot Web preset ${e(edit.portable.godotWeb.preset)}</p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>

@@ -68,8 +68,12 @@ export function readBuildProjects(json) {
   }
   return new Map(Object.entries(value).map(([key, project]) => {
     if (!workspaceKeyPattern.test(key) || !record(project) || typeof project.directory !== 'string' ||
-      !isAbsolute(project.directory) || !['portable', 'unity', 'unreal'].includes(project.pipeline)) {
-      throw new Error('Give each build workspace an absolute directory and a portable, unity or unreal pipeline.');
+      !isAbsolute(project.directory) || !['portable', 'unity', 'unreal', 'godot-web'].includes(project.pipeline)) {
+      throw new Error('Give each build workspace an absolute directory and a portable, unity, unreal or godot-web pipeline.');
+    }
+    if (project.pipeline === 'godot-web' && project.preset !== undefined &&
+      (typeof project.preset !== 'string' || !project.preset.trim() || project.preset.length > 100 || /[\u0000-\u001f\u007f]/u.test(project.preset))) {
+      throw new Error('Give the Godot Web pipeline a preset name on one line, up to 100 characters.');
     }
     return [key, project];
   }));

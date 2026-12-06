@@ -53,7 +53,7 @@ function openBuildWorkerStore(filename) {
   return { jobs: createLocalJobStore(db, write, 'portable-engine'), close: () => db.close() };
 }
 
-export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, port = 0,
+export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, port = 0,
   clock = Date.now, startupExecute }) {
   if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
   const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
@@ -68,7 +68,8 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   const startup = createDesktopStartupRunner({ jobs, studioState: state, execute: startupExecute, clock });
   let engine;
   try {
-    engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), webBuilds, tools, unityEditor, unrealEditor, clock });
+    engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), studioState: state,
+      webBuilds, tools, unityEditor, unrealEditor, godotEditor, clock });
   } catch (error) {
     engineStore.close();
     throw error;
@@ -78,9 +79,9 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     const project = typeof key === 'string' && workspaceKeyPattern.test(key) && registeredProjects.get(key);
     if (!project) throw new StudioError('Select a configured workspace on this build worker.', 404);
     if (await resolveWorkspace(project.directory) !== project.directory) throw new StudioError('The build worker workspace has moved.', 409);
-    return { workspace: project.directory, pipeline: project.pipeline };
+    return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset };
   }
-  async function draft({ workspace, pipeline }, actions, sharedSource = false) {
+  async function draft({ workspace, pipeline, preset }, actions, sharedSource = false) {
     if (typeof sharedSource !== 'boolean' || (sharedSource && (pipeline !== 'portable' || actions.length !== 2))) {
       throw new StudioError('A shared source check requires a portable Test then build profile on this worker.', 409);
     }
@@ -89,6 +90,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     }
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
+    if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
   }
@@ -230,7 +232,7 @@ export async function buildWorkerMain(env = process.env) {
   const worker = await startBuildWorker({ directory: resolve(env.GAMEBRAIN_BUILD_WORKER_DATA_DIR ?? '.gamebrain/build-worker'),
     projects: readBuildProjects(settings), accessKey: await readProviderKey(resolve(keyPath), 'build worker', buildKeyPattern), port,
     tools: env.GAMEBRAIN_PORTABLE_TOOLS ? readPortableTools(env.GAMEBRAIN_PORTABLE_TOOLS) : undefined,
-    unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR });
+    unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR, godotEditor: env.GAMEBRAIN_GODOT });
   console.log('GameBrain build worker listening on http://127.0.0.1:' + worker.port);
   async function stop() {
     process.off('SIGTERM', stop);

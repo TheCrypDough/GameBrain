@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
+import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -207,7 +208,7 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor,
+export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -217,7 +218,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const names = new Set([plan.probe, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
     const registered = {};
     for (const name of names) {
-      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable : tools.get(name);
+      const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable : plan.godotWeb ? godotEditor : tools.get(name);
       const path = configured && await realpath(configured).catch(() => null);
       const extension = plan.unrealDesktop ? '.bat' : '.exe';
       if (!path || !isAbsolute(configured) || (platform === 'windows' && !path.toLowerCase().endsWith(extension))) {
@@ -255,6 +256,20 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
 
+  async function draftMappedGodotWeb(workspace, preset) {
+    if (!godotEditor || !studioState || !webBuilds) throw new StudioError('Configure the Godot editor and Web export storage on this worker.', 409);
+    const probe = { tool: 'godot', args: ['--version'] };
+    const selectedTools = await registeredTools({ godotWeb: true, probe, commands: {} });
+    const godotWeb = await freezeGodotWeb({ workspace, preset, studioState, executable: selectedTools.godot.path,
+      scratchRoot: join(studioState, 'godot-web-work') });
+    const command = (...args) => ({ tool: 'godot', args: ['--headless', '--path', '{project}', ...args] });
+    const commands = { build: [command('--import'), command('--script', 'res://' + godotWeb.script.replaceAll('\\', '/')),
+      command('--export-release', godotWeb.preset, '{output}/index.html')] };
+    return { platform, engine: 'godot', version: godotWeb.expectedVersion, configSha256: digest(JSON.stringify([godotWeb.settingsHash, godotWeb.presetHash, godotWeb.preset])),
+      inputs: { sha256: godotWeb.sourceSha256, count: godotWeb.sourceFiles }, inputPaths: ['.'], selectedTools,
+      probe: { ...probe, line: godotWeb.expectedVersion }, commands, godotWeb, webExport: true };
+  }
+
   async function confirmTestedEditor(workspace, approved, tested) {
     const engine = approved.unityDesktop ? 'unity' : approved.unrealDesktop ? 'unreal' : null;
     const { report, recipe } = tested;
@@ -287,6 +302,17 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const { testedEditor, ...approved } = job.input.portable;
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
+    if (approved.godotWeb) {
+      if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
+        throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
+      }
+      const build = await buildGodotWeb({ workspace: job.workspace, plan: approved.godotWeb, webBuilds, studioState,
+        executable: approved.selectedTools.godot.path, scratchRoot: join(studioState, 'godot-web-work') });
+      const { version, preset, sourceSha256, sourceFiles, presetSha256, smoke } = build.provenance;
+      return { status: 'completed', answer: `Godot ${version} passed ${smoke} and exported ${preset} on the mapped worker.`,
+        data: { browserBuild: { ...build, provenance: { tool: 'portable', engine: 'godot', version,
+          platform, sourceSha256, sourceFiles, configSha256: approved.configSha256, godotWeb: { preset, presetSha256, smoke } } } } };
+    }
     async function confirm() {
       let current;
       if (approved.unityDesktop) current = await draftUnity(job.workspace);
@@ -405,7 +431,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftTestedEditor,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftTestedEditor,
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     canBuildWeb: Boolean(webBuilds && tools.size),
     hasPortableTools: tools.size > 0 };
