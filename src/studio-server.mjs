@@ -75,6 +75,7 @@ import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAndroidBundleTestTools } from './android-bundle-splits.mjs';
 import { createAndroidApks } from './android-apk.mjs';
+import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
@@ -2943,13 +2944,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
+              const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
+              const mappedAndroid = portable?.evidence.godotAndroid;
+              const mappedBundle = mappedAndroid && Boolean(mappedAndroid.bundle);
               const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim() || fields.androidBundleReceiptFile?.trim());
               const wantsAndroidApk = Boolean(fields.androidApkFile?.trim() || fields.androidApkReceiptFile?.trim());
               if (fields.apkSteamObbFiles?.trim() && !wantsAndroidApk) {
                 throw new StudioError('Attach a signed release APK with the Steam OBB files.');
               }
               const wantsPlayCheck = fields.verifyGooglePlay === 'yes';
-              if (wantsPlayCheck && !wantsAndroidBundle) {
+              if (wantsPlayCheck && !wantsAndroidBundle && !mappedBundle) {
                 throw new StudioError('Attach a signed Android App Bundle to check Google Play production.');
               }
               if (wantsPlayCheck && !googlePlay) {
@@ -2979,6 +2983,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   throw new StudioError('Choose View storefront and attach the Android App Bundle as the only build.');
                 }
               }
+              if (mappedAndroid) {
+                if (wantsAndroidApk || wantsAndroidBundle || wantsApple || fields.browserBuildId || fields.webBuildFolder?.trim() ||
+                    fields.nativeBuildId || fields.buildDirectory?.trim() || fields.hostVideo === 'yes' || fields.hostedPackage === 'yes' ||
+                    fields.destination !== (mappedBundle ? 'store' : 'download') || (!mappedBundle && fields.url?.trim())) {
+                  throw new StudioError(mappedBundle ? 'Choose View storefront and attach the mapped Android App Bundle as the only build.'
+                    : 'Choose Download, leave the destination URL empty and attach the mapped APK as the only build.', 409);
+                }
+              }
               const selectedCharacters = npcSelection(fields);
               if (selectedCharacters.length && (!npcPreview || !(fields.browserBuildId || fields.webBuildFolder?.trim()))) {
                 throw new StudioError('Enable live characters and select a browser build to preview them.', 409);
@@ -2994,7 +3006,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId = browserBuild.mission_id;
               }
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
-              const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
               const hostedPackage = fields.hostedPackage === 'yes';
               if (hostedPackage && isPrivateIOSPackage(portable?.evidence)) {
                 throw new StudioError('The iOS package can only be downloaded from a private revision.', 409);
@@ -3013,7 +3024,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.missionId = nativeBuild.mission_id;
               }
               const buildDirectory = nativeBuild?.output_directory ?? fields.buildDirectory?.trim();
-              const evidence = portable ? { ...portable.evidence, jobId: portable.id }
+              const evidence = mappedAndroid ? { ...mappedAndroidRevision(portable), ...(wantsPlayCheck && { googlePlay: true }) }
+                : portable ? { ...portable.evidence, jobId: portable.id }
                 : buildDirectory ? await verifyRevisionBuild(buildDirectory, nativeBuild?.manifest_hash) : null;
               if (evidence && nativeBuild) evidence.jobId = nativeBuild.id;
               if (hostedPackage) {
@@ -3286,9 +3298,11 @@ async function start() {
   const modelTrial = trialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: trialBackends }) : undefined;
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
+    workerPackageDirectory: join(directory, 'portable-packages'),
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidApks = createAndroidApks({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_APK_SOURCE_DIR,
     storageDirectory: join(directory, 'android-apks'), aapt2: process.env.GAMEBRAIN_ANDROID_AAPT2,
+    workerPackageDirectory: join(directory, 'portable-packages'),
     apksignerJar: process.env.GAMEBRAIN_ANDROID_APKSIGNER_JAR, java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId,
     GAMEBRAIN_APP_STORE_KEY_FILE: appleKey, GAMEBRAIN_IOS_IPA_SOURCE_DIR: ipaDirectory } = process.env;
