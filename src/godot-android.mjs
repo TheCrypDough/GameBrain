@@ -4,13 +4,13 @@ import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { androidApkIdentity } from './android-apk.mjs';
 import { prepareGodotExport } from './godot-release.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
 const run = promisify(execFile);
 const godotError = /^(?:SCRIPT ERROR|ERROR):/mu;
-const packageName = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const activityName = /^(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u;
 export const androidAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'];
 const options = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
@@ -27,15 +27,11 @@ async function inspectAndroidApk(apk, { aapt2, apksigner }) {
     run(aapt2, ['dump', 'badging', apk], options),
     run(apksigner, ['verify', '--print-certs', apk], options)
   ]);
-  const id = /^package: name='([^']+)'/mu.exec(badging)?.[1];
-  const codes = /^native-code:(.*)$/mu.exec(badging)?.[1] ?? '';
-  const abis = [...codes.matchAll(/'([^']+)'/gu)].map(match => match[1]);
-  const certificates = [...signature.matchAll(/^Signer #[0-9]+ certificate SHA-256 digest: ([a-f0-9]{64})\r?$/gmu)];
-  if (!packageName.test(id ?? '') || !abis.length
-      || abis.some(abi => !androidAbis.includes(abi)) || certificates.length !== 1 || !/^application-debuggable\r?$/mu.test(badging)) {
+  const { applicationId: id, abis, certificateSha256, debuggable } = androidApkIdentity(badging, signature);
+  if (!id || !abis.length || abis.some(abi => !androidAbis.includes(abi)) || !certificateSha256 || !debuggable) {
     throw new Error('Expected one signed, debuggable Godot APK with an Android package and supported native ABIs.');
   }
-  return { id, abis, certificateSha256: certificates[0][1], mode: 'debug' };
+  return { id, abis, certificateSha256, mode: 'debug' };
 }
 
 async function checkEmulator(adb) {
