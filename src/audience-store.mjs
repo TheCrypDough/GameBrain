@@ -52,6 +52,10 @@ const totals = `COALESCE(sum(CASE WHEN kind = 'visit' THEN total ELSE 0 END), 0)
   COALESCE(sum(CASE WHEN kind = 'open' THEN total ELSE 0 END), 0) AS opens`;
 const primaryLabels = { browser: 'Browser play', watch: 'Watch', store: 'Storefront', download: 'Download', external: 'Release website' };
 
+export function campaignReleasePath(releaseId, campaignId) {
+  return `/releases/${encodeURIComponent(releaseId)}${campaignId ? '?' + new URLSearchParams({ campaign: campaignId }) : ''}`;
+}
+
 function compareClicks(a, b) {
   return b.clicks - a.clicks || a.label.localeCompare(b.label);
 }

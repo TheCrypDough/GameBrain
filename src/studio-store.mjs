@@ -25,6 +25,7 @@ import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHa
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
+import { createLaunchPlanStore, launchPlanSchema } from './launch-plan-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
@@ -224,7 +225,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 46) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 47) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -274,6 +275,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 43) db.exec(releaseTargetSchema);
       if (version <= 44) db.exec(destinationActivitySchema);
       if (version <= 45) db.exec(releaseRestoreSchema);
+      if (version <= 46) db.exec(launchPlanSchema);
     });
   } catch (error) {
     db.close();
@@ -459,6 +461,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseParent,
     creators,
     audience: createAudienceStore(db, write, project, release),
+    launchPlan: createLaunchPlanStore(db, write, project, release),
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
     moderation: createModerationStore(db, write, release),

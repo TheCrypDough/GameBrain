@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { iosChannels } from './apple-distribution.mjs';
+import { campaignReleasePath } from './audience-store.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
@@ -18,6 +19,7 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
+import { launchPlacementLimits } from './launch-plan-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
@@ -1964,8 +1966,8 @@ function marketingAsset(asset, path, link) {
     <p class="muted">${e(asset.revision)} · ${e(marketingChannels[asset.channel])}</p>
     ${asset.mission_id ? `<p><a href="${link}/missions/${e(asset.mission_id)}#task-${e(asset.source_task_id)}">Source · ${e(asset.specialist)}</a></p>` : ''}
     <p class="prose">${e(asset.copy)}</p>
-    ${asset.approved_at ? (asset.retired_at ? '' : `<form method="post" action="${target}/retire">
-      <button class="quiet">Remove from share kit</button></form>`) :
+    ${asset.approved_at ? (asset.retired_at ? '' : `<div class="row"><a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>
+      <form method="post" action="${target}/retire"><button class="quiet">Remove from share kit</button></form></div>`) :
     `<details><summary>Edit copy</summary><form method="post" action="${target}/save">
       <input type="hidden" name="version" value="${e(asset.version)}">${copyFields(asset)}
       <button class="quiet">Save draft</button></form></details>
@@ -2046,6 +2048,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
+      <a class="quiet" href="${path}/launch">Launch plan</a>
       <a class="quiet" href="${path}/audience">Audience activity</a>
       <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
     <div class="detail-grid studio-grid">
@@ -2105,6 +2108,68 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     </section>`, 'studio');
 }
 
+function launchPlacement(item, releases, base, origin) {
+  const path = `${base}/launch/${e(item.id)}`;
+  const available = item.release_available && !item.retired_at && !item.cancelled_at;
+  const closed = item.delivered_at || item.cancelled_at;
+  const choices = item.campaign_id || item.retired_at ? [] : releases.filter(release => release.revision_id === item.revision_id);
+  let status = 'Awaiting publication';
+  if (item.cancelled_at) status = 'Cancelled';
+  else if (item.delivered_at) status = 'Delivery recorded';
+  else if (available) status = 'Ready to share';
+  else if (item.retired_at || item.campaign_id) status = 'Handoff unavailable';
+  else if (choices.length) status = 'Ready to prepare';
+  const campaign = item.campaign_id && campaignReleasePath(item.release_id, item.campaign_id);
+
+  return `<article class="revision panel" id="placement-${e(item.id)}">
+    <header><h3>${e(item.destination)}</h3><span class="type">${status}</span></header>
+    <p>Target date <time datetime="${e(item.target_day)}">${e(item.target_day)}</time> · ${e(item.revision)} · ${e(marketingChannels[item.channel])}</p>
+    <details><summary>Review ${e(item.title)}</summary><p class="prose">${e(item.copy)}</p>
+      <p><a href="${base}#asset-${e(item.asset_id)}">Open approved copy</a></p></details>
+    ${!closed && choices.length ? `<form method="post" action="${path}/prepare">
+      <label>Published release<select name="releaseId">${options(Object.fromEntries(choices.map(release =>
+        [release.id, `${release.revision} · ${formatUtc.format(new Date(release.created_at))} UTC · ${release.id.slice(0, 8)}`])))}</select></label>
+      <button class="action">Prepare release handoff</button></form>` : ''}
+    ${available ? `<label>Tracked release URL<input readonly value="${e(origin + campaign)}"></label>
+      <div class="row"><a href="${path}/copy">Download placement copy</a>
+        <a href="${base}/releases/${e(item.release_id)}/export?format=zip&amp;campaign=${e(item.campaign_id)}">Download campaign press kit</a></div>` : ''}
+    ${campaign ? `<p><a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
+    ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
+      <p class="prose">${e(item.receipt)}</p>` : ''}
+    ${!closed ? `<div class="review">
+      ${campaign ? `<form method="post" action="${path}/deliver">
+        ${area('receipt', 'Posting URL or delivery reference', launchPlacementLimits.receipt)}
+        <button class="action">Record delivery</button></form>` : ''}
+      <details><summary>Reschedule or cancel</summary>
+        <form method="post" action="${path}/reschedule">
+          <input type="hidden" name="expectedDay" value="${e(item.target_day)}">
+          <label>New target date<input type="date" name="day" value="${e(item.target_day)}" required></label>
+          <button class="quiet">Save target date</button></form>
+        <form method="post" action="${path}/cancel"><button class="quiet">Cancel placement</button></form>
+      </details></div>` : ''}
+    </article>`;
+}
+
+export function launchPlanPage({ project, placements, approvedCopy, releases }, origin, copyId) {
+  const base = `${projectPath(project.id)}/marketing`;
+  return layout(`${project.title} launch plan`, `
+    <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Launch plan</h1>
+      <a class="quiet" href="${base}/audience">Audience activity</a></div>
+    <section class="panel" id="plan-copy"><h2>Plan a placement</h2>
+      ${approvedCopy.length ? `<form method="post" action="${base}/launch">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Approved copy<select name="assetId">${options(Object.fromEntries(approvedCopy.map(item =>
+          [item.id, `${item.revision} · ${marketingChannels[item.channel]} · ${item.title}`])), copyId)}</select></label>
+        ${input('destination', 'Channel or destination', launchPlacementLimits.destination)}
+        ${input('day', 'Target date', 10, 'date')}
+        <p>Prepare the handoff when its revision is published. Post through your chosen channel, then record the delivery here.</p>
+        <button class="action">Add placement</button></form>`
+        : `<p><a href="${base}#release-copy">Approve release copy</a> to plan a placement.</p>`}</section>
+    <section class="feedback"><h2>Placements</h2>
+      ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin)).join('')
+        : '<p>No placements planned yet.</p>'}</section>`, 'studio');
+}
+
 export function audiencePage({ project, releases, links }, origin) {
   const base = `${projectPath(project.id)}/marketing`;
   const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
@@ -2142,7 +2207,7 @@ export function audiencePage({ project, releases, links }, origin) {
           ${breakdown(link.destinations, release.label)}
           ${analysis(link.release_id, link.id)}
           ${status(release) ? `<p class="muted">${e(status(release))}</p>`
-            : `<label>Campaign URL<input readonly value="${e(origin + releasePath(link.release_id) + '?campaign=' + link.id)}"></label>`}
+            : `<label>Campaign URL<input readonly value="${e(origin + campaignReleasePath(link.release_id, link.id))}"></label>`}
         </div></li>`;
       }).join('')}</ul>` : '<p>Create a link for a specific channel or outreach effort.</p>'}
     </section>`, 'studio');

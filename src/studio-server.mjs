@@ -8,6 +8,7 @@ import { blenderModelSpecialist, createBlenderModelRunner } from './blender-mode
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
+import { campaignReleasePath } from './audience-store.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
@@ -66,7 +67,7 @@ import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -120,6 +121,7 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
+const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|deliver|cancel))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -222,7 +224,7 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
   const { title, creator, media, revision } = release;
   const campaign = campaignId && store.audience.campaign(releaseId, campaignId);
   if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
-  const releaseUrl = `${origin}/releases/${releaseId}${campaign ? '?' + new URLSearchParams({ campaign }) : ''}`;
+  const releaseUrl = origin + campaignReleasePath(releaseId, campaign);
   const delivery = releaseDelivery(release, origin, store.releaseTargets(releaseId));
   const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
     ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
@@ -1371,6 +1373,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (method === 'POST' && path === '/studio/projects') {
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
+        }
+        const launchTarget = path.match(launchPlanRoute);
+        if (launchTarget) {
+          const [, projectId, id, action] = launchTarget;
+          const plan = store.launchPlan;
+          const base = `/studio/projects/${projectId}/marketing/launch`;
+          back = id ? `${base}#placement-${id}` : base;
+          if (method === 'GET' && !id) return page(response, launchPlanPage(plan.details(projectId), origin, url.searchParams.get('copy')));
+          if (method === 'GET' && action === 'copy') {
+            const item = plan.handoff(projectId, id);
+            response.setHeader('Content-Disposition', `attachment; filename="gamebrain-launch-${id}.txt"`);
+            response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            return response.end(`${item.title}\n\n${item.copy}\n\n${origin + campaignReleasePath(item.release_id, item.campaign_id)}\n`);
+          }
+          if (method !== 'POST' || action === 'copy') throw new StudioError('Method not allowed.', 405);
+          const fields = await formData(request);
+          if (!id) return redirect(response, `${base}#placement-${plan.add(projectId, fields)}`);
+          if (action === 'prepare') plan.prepare(projectId, id, fields);
+          if (action === 'reschedule') plan.reschedule(projectId, id, fields);
+          if (action === 'deliver') plan.recordDelivery(projectId, id, fields);
+          if (action === 'cancel') plan.cancel(projectId, id);
+          return redirect(response, back);
         }
         const audienceTarget = path.match(audienceRoute);
         if (audienceTarget) {
