@@ -299,6 +299,12 @@ A public release page shows other current releases from its creator and related 
 
 Studio can show a private listing preview for a saved revision before publication. It displays the player-facing details and the proposed browser, screening, download or storefront actions. Creators can preview a selection of additional destinations from the revision card. Hosted actions open the exact private build, video or package. Publishing from the preview carries the reviewed selection forward and rejects a changed listing or changed selection. Normal acceptance, moderation, artifact integrity and storefront checks still apply. Phone-width Chrome previewed and published a browser build with Windows, Linux and Steam destinations. The hosted film regression previewed the private screening and rejected an altered video before publishing. [Multi-platform release test](../test/release-downloads.test.mjs) · [Hosted film test](../test/content.test.mjs)
 
+### Discover cover art
+
+The private listing preview can select an approved, pinned Library image up to 4 MiB and save a description for assistive technology. Studio verifies the artwork before publication and locks the exact cover to that revision. The public page, catalog, share metadata, release JSON and private press kit use that version. [Open Graph image metadata](https://ogp.me/#structured)
+
+On December 6, 2026, Windows Chrome at 390 CSS pixels selected and decoded a cover in the private preview. The regression checked stale previews, changed bytes, revoked approval, cross-project selections, exact press kit bytes, a later cover, listing restoration, moderation holds and withdrawal. A previously released cover remained available after its Library pin was removed. Public social crawler behavior and native Omarchy acceptance remain open. [Cover art test](../test/release-cover.test.mjs)
+
 ### Discover rankings
 
 Discover orders Trending by the increase in recorded opens on the exact current release. It compares two seven-day UTC windows, including today in the recent window, and shows only positive increases. The existing Most opened this week order uses recent totals. The Creator leaderboard adds project upvotes across a creator's current public listings, gives equal totals the same rank, and links to the public profile. Held and withdrawn listings leave both rankings. New revisions start with their own open history and retain project upvotes.

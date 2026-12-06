@@ -15,6 +15,7 @@ import { creatorProfileLimits } from './creator-store.mjs';
 import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
+import { coverAltLimit } from './release-cover-store.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -66,9 +67,10 @@ const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
 const actionLabels = Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
 
-function layout(title, content, section = '') {
+function layout(title, content, section = '', graph) {
   return `<!doctype html>
-  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <html lang="en"${graph ? ' prefix="og: https://ogp.me/ns#"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  ${graph ? Object.entries(graph).map(([key, value]) => `<meta property="og:${e(key)}" content="${e(value)}">`).join('') : ''}
   <title>${e(title)} · GameBrain</title><link rel="stylesheet" href="/gamebrain.css"></head>
   <body><a class="skip" href="#content">Skip to content</a><header class="site-header"><div class="shell header-inner">
   <a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GameBrain</a>
@@ -101,7 +103,9 @@ function area(name, label, max, value = '') {
 function releaseRow(entry) {
   const details = releaseClassification(entry.releaseDetails);
   const increase = entry.increase > 0 ? ` · +${formatBytes.format(entry.increase)} ${entry.increase === 1 ? 'open' : 'opens'}` : '';
-  return `<li class="release-row"><span class="type">${e(mediaTypes[entry.media])}</span>
+  const type = `<span class="type">${e(mediaTypes[entry.media])}</span>`;
+  return `<li class="release-row">${entry.coverAlt ? `<div class="catalog-cover">
+    <img src="${releasePath(entry.id)}/cover" alt="${e(entry.coverAlt)}" loading="lazy" decoding="async">${type}</div>` : type}
     <div><h3><a href="${releasePath(entry.id)}">${e(entry.title)}</a></h3>
     <p class="muted"><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(entry.revision)}${details ? ' · ' + e(details) : ''}${increase}</p></div>
     <a class="open" href="${releasePath(entry.id)}" aria-label="View ${e(entry.title)}">View release <span aria-hidden="true">↗</span></a></li>`;
@@ -369,11 +373,14 @@ export function publicRelease(entry, origin, submitted, campaign,
   const action = releaseAction(entry, target);
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   const campaignField = campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : '';
+  const graph = entry.coverAlt ? { title: entry.title, type: 'website', url: origin + path,
+    image: origin + path + '/cover', 'image:alt': entry.coverAlt } : null;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="${parent ? releasePath(parent) : '/'}">← ${parent ? 'Main release' : 'Discover'}</a><h1>${e(entry.title)}</h1>
       <p><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
+      ${entry.coverAlt ? `<img class="release-cover" src="${path}/cover" alt="${e(entry.coverAlt)}" decoding="async">` : ''}
       <p class="prose">${e(entry.description)}</p>
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
@@ -447,11 +454,11 @@ export function publicRelease(entry, origin, submitted, campaign,
     ${recommendations.related.length ? `<section class="panel" aria-labelledby="related-releases">
       <h2 id="related-releases">Related releases</h2>
       <ul class="index">${recommendations.related.map(releaseRow).join('')}</ul></section>` : ''}
-    <script src="/release-activity.js" defer></script>`, 'discovery');
+    <script src="/release-activity.js" defer></script>`, 'discovery', graph);
 }
 
 export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,
-  expectedReleaseId, expectedRestoreId, reviewKey }) {
+  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices = []) {
   const project = projectPath(projectId);
   const revision = `${project}/revisions/${e(revisionId)}`;
   const downloadPath = (path, option) => path + (option?.platform === 'android' ? '/android-apk' : '/package');
@@ -460,15 +467,21 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
       : entry.hasHostedPackage ? downloadPath(revision, target) : entry.url;
   const status = held ? 'This revision is on moderation hold.'
     : decision !== 'accepted' ? 'Record acceptance of this revision before publishing.'
-      : !primary ? 'Add a release destination before publishing.' : '';
+      : !primary ? 'Add a release destination before publishing.'
+        : cover && !cover.ready ? 'Choose a cover with a current art approval, or remove this cover before publishing.' : '';
   const downloads = targets.filter(option => option.kind === 'download');
   const storefronts = targets.filter(option => option.kind === 'store');
+  const targetFields = `<input type="hidden" name="packageSelection" value="yes">
+    ${targets.map(option => `<input type="hidden" name="package-${e(option.revisionId)}" value="yes">`).join('')}`;
+  const artwork = Object.fromEntries(coverChoices.map(image => [image.id, `${image.title} · ${image.label}`]));
+  if (!published && cover && !Object.hasOwn(artwork, cover.id)) artwork[cover.id] = `${cover.title} · ${cover.label} (approval or pin changed)`;
   return layout('Discover listing preview', `
     <div class="hero"><a class="back" href="${project}#revision-${e(revisionId)}">← Back to revision</a>
       <p class="type">Private Discover listing preview</p><h1>${e(entry.title)}</h1>
       <p>${e(entry.creator)} · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
+      ${cover ? `<img class="release-cover" src="${assetPath(cover.asset_id)}/versions/${e(cover.id)}/preview" alt="${e(cover.alt_text)}" decoding="async">` : ''}
       <p class="prose">${e(entry.description)}</p>
       ${releaseGuide(entry.releaseDetails)}
       ${primary ? `<a class="action" href="${e(primary)}"${primary === entry.url ? ' rel="noreferrer" target="_blank"' : ''}>${e(releaseAction(entry, target))}</a>` : ''}
@@ -481,11 +494,19 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
         <input type="hidden" name="expectedReleaseId" value="${e(expectedReleaseId)}">
         <input type="hidden" name="expectedRestoreId" value="${e(expectedRestoreId)}">
         <input type="hidden" name="listingReviewKey" value="${e(reviewKey)}">
-        <input type="hidden" name="packageSelection" value="yes">
-        ${targets.map(option => `<input type="hidden" name="package-${e(option.revisionId)}" value="yes">`).join('')}
+        ${targetFields}
         <button class="action">${isCurrent ? 'Update release destinations' : `Publish ${e(entry.revision)}`}</button>
       </form>` : ''}
     </section></div>
+    ${!published ? `<section class="panel"><h2>Cover art</h2>
+      ${Object.keys(artwork).length ? `<form method="post" action="${revision}/release-cover">${targetFields}
+        <label for="listing-cover">Cover image</label>
+        <select id="listing-cover" name="versionId"><option value="">No cover</option>${options(artwork, cover?.id)}</select>
+        <label>Cover image description<input name="alt" maxlength="${coverAltLimit}" value="${e(cover?.alt_text ?? '')}"></label>
+        <p class="muted">Describe what is visible. The published release uses this image and description in Discover and when shared.</p>
+        <button class="quiet">Save cover</button>
+      </form>` : `<p><a href="${project}/art-direction">Approve a pinned image in Art Direction</a> to use it as cover art.</p>`}
+    </section>` : ''}
     ${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2>
       <ul class="index">${downloads.map(option => `<li>
         <a href="${downloadPath(`${project}/revisions/${e(option.revisionId)}`, option)}">Download ${e(option.label)}</a> · ${e(option.revision)}
@@ -2471,6 +2492,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         const exportPath = `${path}/releases/${e(release.id)}/export`;
         const campaigns = campaignLinks.filter(campaign => campaign.release_id === release.id);
         return `<li class="project-row" id="share-${e(release.id)}"><div><h3><a href="${releasePath(release.id)}">${e(release.revision)}</a></h3>
+          ${release.hasCover ? '<p class="muted">The press kit includes the published cover.</p>' : ''}
           <div class="row"><a href="${exportPath}?format=zip">Download press kit ZIP</a>
           ${release.hasCopy ? `<a href="${exportPath}">Download release copy</a><a href="${exportPath}?format=json">Export copy as JSON</a>` : ''}</div>
           ${campaigns.length ? `<details><summary>Export with a campaign link</summary><form method="get" action="${exportPath}">
@@ -2478,7 +2500,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
             <button class="quiet" name="format" value="zip">Download campaign press kit ZIP</button>
             ${release.hasCopy ? '<button class="quiet" name="format" value="txt">Download campaign copy</button><button class="quiet" name="format" value="json">Export campaign copy as JSON</button>' : ''}
           </form></details>` : ''}</div></li>`;
-      }).join('')}</ul>` : '<p>Publish a revision with approved copy or press assets to download its kit.</p>'}
+      }).join('')}</ul>` : '<p>Publish a revision with cover art, approved copy or press assets to download its kit.</p>'}
     </section>
     <section class="panel feedback" id="press-assets"><h2>Press assets</h2>
       ${revisions.length && availableMedia.length ? `<form method="post" action="${path}/media">

@@ -128,6 +128,10 @@ An accepted desktop package or storefront offered from a listing alongside the m
 
 The creator's public description of a revision's genre, supported platforms, controls or viewing instructions, accessibility, AI use, credits and usage rights. These details describe the published revision, so a later release can have different details.
 
+### Release cover
+
+An approved image version and its text description chosen to represent one published revision in Discover and its launch materials.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.
