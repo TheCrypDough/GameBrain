@@ -15,21 +15,24 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
+const startupMarker = 'Relay package ready';
+
 test('a mapped release candidate tests every target against shared source before packaging', { timeout: 60_000 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-matrix-')));
   const workspace = join(root, 'studio-project');
   const stateDirectory = join(root, 'studio');
   const store = openStudio(':memory:', { stateDirectory });
-  const fixture = fileURLToPath(new URL('../fixtures/portable/relay/', import.meta.url));
+  const externalOrigin = process.env.GAMEBRAIN_TEST_MATRIX_WORKER_ORIGIN;
+  const nativeFixture = externalOrigin && process.env.GAMEBRAIN_TEST_MATRIX_NATIVE_FIXTURE;
+  const fixture = nativeFixture ?? fileURLToPath(new URL('../fixtures/portable/relay/', import.meta.url));
   const key = 'gamebrain-network-matrix-fixture-worker-key';
   const keyFile = join(root, 'worker.key');
   const accessKey = 'gamebrain-network-matrix-fixture-studio-key';
   const projectKey = 'portable-relay';
-  const externalOrigin = process.env.GAMEBRAIN_TEST_MATRIX_WORKER_ORIGIN;
   const localPlatform = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
   const secondPlatform = localPlatform === 'linux' ? 'windows' : 'linux';
   const workers = [];
-  let runner, missionWorker, server, browser;
+  let runner, missionWorker, server, browser, phone;
   t.after(async () => {
     await browser?.close();
     await missionWorker?.stop();
@@ -45,7 +48,10 @@ test('a mapped release candidate tests every target against shared source before
     const project = join(root, name);
     await cp(fixture, project, { recursive: true });
     const worker = await startBuildWorker({ directory: join(root, name + '-state'), accessKey: key,
-      projects: new Map([[projectKey, { directory: project, pipeline: 'portable' }]]), tools: new Map([['node', process.execPath]]) });
+      projects: new Map([[projectKey, { directory: project, pipeline: 'portable' }]]), tools: new Map([['node', process.execPath]]),
+      ...(!nativeFixture && { async startupExecute() {
+        return { code: 0, consoleText: name === 'first' ? 'Different startup line' : startupMarker };
+      } }) });
     workers.push(worker);
     return { origin: 'http://127.0.0.1:' + worker.port, project };
   }
@@ -57,18 +63,29 @@ test('a mapped release candidate tests every target against shared source before
   let simulateDistinctPlatform = false;
   let at = Date.now();
   const originalFingerprints = new Map();
+  const adaptedPackages = new Map();
   const dispatched = [];
   const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs,
     outputRoot: join(stateDirectory, 'portable-packages'), clock: () => at, async request(url, options) {
       const isSecond = new URL(url).origin === second.origin;
       const adapt = !externalOrigin && isSecond && simulateDistinctPlatform;
       const deliveryUrl = /\/v1\/builds\/[a-f0-9]{64}$/u.test(url);
+      const startupUrl = /\/v1\/startups\/[a-f0-9]{64}$/u.test(url);
       if (options.method === 'POST' && deliveryUrl) {
         const payload = JSON.parse(options.body);
         dispatched.push([isSecond ? 'second' : 'first', payload.action]);
         if (adapt) {
           assert.ok(originalFingerprints.has(payload.fingerprint));
           options = { ...options, body: JSON.stringify({ ...payload, fingerprint: originalFingerprints.get(payload.fingerprint) }) };
+        }
+      }
+      if (options.method === 'POST' && startupUrl) {
+        const payload = JSON.parse(options.body);
+        dispatched.push([isSecond ? 'second' : 'first', 'startup']);
+        if (adapt) {
+          const digests = adaptedPackages.get(payload.buildId);
+          assert.equal(payload.packageSha256, digests.reviewed);
+          options = { ...options, body: JSON.stringify({ ...payload, packageSha256: digests.original }) };
         }
       }
       const response = await fetch(url, options);
@@ -82,8 +99,21 @@ test('a mapped release candidate tests every target against shared source before
       }
       if (options.method === 'GET' && deliveryUrl) {
         const result = await response.json();
-        if (result.evidence) result.evidence.platform = secondPlatform;
+        if (result.evidence) {
+          const { evidence } = result;
+          evidence.platform = secondPlatform;
+          if (evidence.desktopLauncher) {
+            const original = buildDigest(evidence.artifacts);
+            if (secondPlatform === 'linux') evidence.artifacts.find(file => file.path === evidence.desktopLauncher.path).executable = true;
+            adaptedPackages.set(result.id, { original, reviewed: buildDigest(evidence.artifacts) });
+          }
+        }
         return Response.json(result);
+      }
+      if (options.method === 'GET' && startupUrl) {
+        const receipt = await response.json();
+        if (receipt.result) receipt.result.packageSha256 = adaptedPackages.get(receipt.result.buildId).reviewed;
+        return Response.json(receipt);
       }
       return response;
     } });
@@ -129,6 +159,9 @@ test('a mapped release candidate tests every target against shared source before
     assert.equal(duplicate.status, 409);
     assert.match(await duplicate.text(), /different package platforms/u);
     simulateDistinctPlatform = true;
+    const needsLauncher = await send(route, { ...fields(), startupLog: startupMarker });
+    assert.equal(needsLauncher.status, 409);
+    assert.match(await needsLauncher.text(), /launcher on every selected worker/u);
     const relay = join(second.project, 'relay.txt');
     const source = await readFile(relay);
     await writeFile(relay, 'A different checkout.');
@@ -153,27 +186,29 @@ test('a mapped release candidate tests every target against shared source before
     await writeFile(pipeline, original);
   }
 
-  let request = fields();
-  let candidate;
-  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-  if (chrome) {
-    const { chromium } = await import('playwright-core');
-    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const [name, value] = cookie.split('=');
-    await page.context().addCookies([{ name, value, url: origin }]);
-    await page.goto(origin + index);
-    const form = page.locator('form[action$="/network-matrix"]');
-    request = { ...request, requestId: await form.locator('[name="requestId"]').inputValue() };
+  async function draftCandidate(request) {
+    const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+    if (!chrome) return post(route, request);
+    if (!phone) {
+      const { chromium } = await import('playwright-core');
+      browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+      phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await phone.context().addCookies([{ name, value, url: origin }]);
+    }
+    await phone.goto(origin + index);
+    const form = phone.locator('form[action$="/network-matrix"]');
+    request.requestId = await form.locator('[name="requestId"]').inputValue();
     await form.getByRole('checkbox', { name: 'first', exact: true }).check();
     await form.getByRole('checkbox', { name: 'second', exact: true }).check();
+    if (request.startupLog) await form.getByLabel('Expected packaged startup line').fill(request.startupLog);
     await form.getByRole('button', { name: 'Draft release candidate' }).tap();
-    await page.waitForURL('**/missions/*');
-    candidate = new URL(page.url()).pathname;
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    await browser.close();
-    browser = undefined;
-  } else candidate = await post(route, request);
+    await phone.waitForURL('**/missions/*');
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    return new URL(phone.url()).pathname;
+  }
+  const request = fields();
+  const candidate = await draftCandidate(request);
   assert.equal(await post(route, request), candidate);
   const draft = details(candidate);
   assert.deepEqual(draft.tasks.map(task => task.action), ['test', 'test', 'build', 'build']);
@@ -210,4 +245,60 @@ test('a mapped release candidate tests every target against shared source before
     assert.equal(response.status, 200);
     assert.ok(Buffer.from(await response.arrayBuffer()).includes(Buffer.from('build/relay.dat')));
   }
+
+  if (!nativeFixture) {
+    if (externalOrigin || !['windows', 'linux'].includes(localPlatform)) return;
+    for (const { project } of [first, second]) {
+      const configPath = join(project, 'gamebrain-pipeline.json');
+      const pipeline = JSON.parse(await readFile(configPath, 'utf8'));
+      pipeline.profiles[localPlatform].desktopLauncher = 'relay.exe';
+      await writeFile(configPath, JSON.stringify(pipeline));
+      const sourcePath = join(project, 'pipeline.mjs');
+      const source = await readFile(sourcePath, 'utf8');
+      await writeFile(sourcePath, source + `
+if (action === 'build') {
+  const { chmod, writeFile } = await import('node:fs/promises');
+  const binary = Buffer.alloc(72);
+  if (process.platform === 'win32') {
+    binary.write('MZ'); binary.writeUInt32LE(64, 60); binary.write('PE\\0\\0', 64); binary.writeUInt16LE(0x8664, 68);
+  } else {
+    binary.write('\\x7fELF'); binary[4] = 2; binary[5] = 1; binary.writeUInt16LE(0x3e, 18);
+  }
+  const launcher = join(output, 'relay.exe');
+  await writeFile(launcher, binary); await chmod(launcher, 0o755);
+}
+`);
+    }
+  }
+
+  const checkedFields = { ...fields(), startupLog: startupMarker };
+  const checkedCandidate = await draftCandidate(checkedFields);
+  assert.equal(await post(route, checkedFields), checkedCandidate);
+  assert.equal((await send(route, { ...checkedFields, startupLog: 'Another assertion' })).status, 409);
+  assert.equal((await send(route, { ...fields(), startupLog: 'First line\nSecond line' })).status, 400);
+  const scheduled = [['first', 'test'], ['second', 'test'], ['first', 'build'], ['second', 'build'], ['first', 'startup'], ['second', 'startup']];
+  const checkedTasks = details(checkedCandidate).tasks;
+  assert.deepEqual(checkedTasks.map(task =>
+    [task.agent_id.replace('gamebrain-worker-', ''), JSON.parse(task.input).desktopStartup ? 'startup' : task.action]), scheduled);
+  const beforeStartup = dispatched.length;
+  await authorize(checkedCandidate);
+  await until(() => details(checkedCandidate).complete);
+  assert.deepEqual(dispatched.slice(beforeStartup), scheduled);
+  const checked = details(checkedCandidate).tasks;
+  const [failed, passed] = checked.slice(4).map(task => JSON.parse(task.desktop_startup));
+  assert.deepEqual([failed.outcome, passed.outcome], ['failed', 'passed']);
+  for (const [position, report] of [failed, passed].entries()) {
+    const [worker, platform] = [['first', localPlatform], ['second', secondPlatform]][position];
+    const build = store.portableEngines.get(project, checked[position + 2].delivery_id);
+    const revision = store.revisionBuildEvidence(project, report.revisionId);
+    assert.deepEqual([report.worker, report.buildId, report.marker, report.packageSha256],
+      [worker, build.id, startupMarker, buildDigest(revision.artifacts)]);
+    assert.equal(revision.platform, platform);
+    assert.equal(store.councilSource(project, report.revisionId).desktopTests[0].outcome, report.outcome);
+    assert.equal((await send(base + '/revisions/' + report.revisionId + '/publish', {})).status, 409);
+  }
+  const finding = store.workbench.details(project, checked[4].desktop_finding_id);
+  assert.equal(finding.desktopBaseline.revisionId, failed.revisionId);
+  assert.match(await (await send(checkedCandidate)).text(), /2 of 2 packaged startup reports ·\s*1 passed · 1 failed/u);
+  assert.equal(store.catalog()[0].id, publicRelease.id);
 });

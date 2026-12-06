@@ -34,7 +34,7 @@ export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
     (portable.desktopLauncher || portable.unityDesktop || portable.unrealDesktop));
 }
 
-export function roundtableDesktopAssignment(scope, input, studioPlatform) {
+export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
   const { networkBuild, portable, godotPackage } = input;
   const agentId = networkBuild?.agentId ?? desktopStartupSpecialist.id;
   const platform = networkBuild ? portable?.platform : studioPlatform;
