@@ -133,7 +133,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
       : launch
-      ? `You are the ${role.name} in GameBrain. ${role.guidance} Follow the assigned instructions. Use the campaign brief and revision evidence as factual context. Treat the lead’s direction as advice. Keep private notes out of audience copy. Only present a title, release date, platform, feature, or currently available destination as a fact when supported by the supplied evidence. Use a stage-appropriate call to action. ${launch.channel
+      ? `You are the ${role.name} in GameBrain. ${role.guidance} Follow the assigned instructions. Use the campaign brief and revision evidence as factual context. Treat the lead’s direction as advice. Keep private notes out of audience copy. Only present a title, release date, platform, feature, or currently available destination as a fact when supported by the supplied evidence. Describe any planned destinations as future options and use a stage-appropriate call to action. ${launch.channel
         ? 'Return one private draft as JSON with a title and copy of at most 900 characters. Omit URLs and placeholders.'
         : 'Write the positioning direction in at most 130 words. Give each writer a factual angle.'}`
       : announcementReview

@@ -93,7 +93,7 @@ function assetFields(input) {
     required(input.copy, 'Marketing copy', marketingCopyLimit)];
 }
 
-export function createMarketingStore(db, write, project, revision, browserQa, releaseCovers) {
+export function createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations) {
   function brief(projectId) {
     return db.prepare('SELECT audience, positioning, goal, version FROM campaign_brief WHERE project_id = ?').get(projectId);
   }
@@ -231,12 +231,14 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         FROM revision v WHERE v.id = ?
       `).get(revisionId);
       const native = saved.build_evidence && JSON.parse(saved.build_evidence);
+      const destinations = launchDestinations(projectId, revisionId);
       const browserChecks = browserQa.list(projectId, revisionId).slice(0, 3).map(({ profile, outcome, passed, total }) =>
         ({ profile, outcome, passed, total }));
       return {
         project: { title, creator, media, description }, campaign,
         revision: { id: saved.id, label: saved.label, destination: saved.destination,
           review: decision ?? 'pending', publiclyAvailable: Boolean(available),
+          ...(Object.keys(destinations).length && { additionalDestinations: destinations }),
           ...(native?.platform && { nativePlatform: native.platform }), ...(captions && { captionLanguage: captions }),
           ...(playable && { playableFilmScenes: playable }), ...(browserChecks.length && { browserChecks }) }
       };

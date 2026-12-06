@@ -290,6 +290,8 @@ Use **Missions → Multiplatform release candidate** to test and package one pro
 
 Enter an optional **Expected packaged startup line** to check the desktop packages on their original workers and save private revisions with the results. Use the completed browser and mobile builds in their normal revision forms for device-specific checks, private review, and distribution. Review and accept the packages you want to release. The listing can carry additional reviewed downloads through its release settings. [Multiplatform candidate verification](docs/first-release.md#multiplatform-release-candidates)
 
+From a completed mission, choose **Review candidate builds → Prepare private revisions**. Studio verifies the outputs together and creates a revision for each missing build. Revisions already attached to the exact candidate stay in place. Choose a main revision and any accepted downloads or storefronts from this candidate, then preview and save the listing. The saved listing supplies planned destinations to the launch team. Publishing still requires explicit approval and verifies each package again. [Candidate release review](docs/first-release.md#candidate-release-review)
+
 After a candidate startup failure, open its Workbench finding and choose **Draft candidate rebuild and retest** once the revised source is available on every original worker. The new mission retests the shared source, rebuilds each target and replays the original startup line. Prior revisions and their evidence remain available on the finding.
 
 ```text

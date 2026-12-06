@@ -79,7 +79,7 @@ import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
-import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
+import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   canvasQuestionPage, canvasReplyPlanPage, releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
@@ -146,7 +146,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
@@ -2372,6 +2372,37 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
+          }
+          if (missionId && operation === 'release-candidate' && !taskId) {
+            back += '/release-candidate';
+            const review = store.candidateReview(projectId, missionId);
+            if (method === 'POST') {
+              for (const { browser, run } of review.artifacts) {
+                if (browser) {
+                  if (!webBuilds) throw new StudioError('The saved browser package is unavailable on this host.', 409);
+                  await webBuilds.verify(browser.build);
+                } else await verifyPortableResult(run);
+              }
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                throw new StudioError('Sign in again before preparing candidate revisions.', 401);
+              }
+              store.prepareCandidateRevisions(projectId, missionId, review.artifacts.map(artifact => artifact.deliveryId));
+              return redirect(response, back);
+            }
+            if (method === 'GET' && url.searchParams.has('primary')) {
+              const revisionId = url.searchParams.get('primary');
+              const selected = publicationTargetSelection(Object.fromEntries(url.searchParams)) ?? [];
+              const revisions = review.artifacts.flatMap(artifact => artifact.revisions);
+              if (!revisions.some(revision => revision.primary && revision.id === revisionId) ||
+                  selected.some(id => !revisions.some(revision => revision.additional && revision.id === id))) {
+                throw new StudioError('Choose a listing revision and accepted destinations from this release candidate.', 409);
+              }
+              store.listingPreview(projectId, revisionId, selected);
+              const params = new URLSearchParams({ packageSelection: 'yes' });
+              for (const id of selected) params.set('package-' + id, 'yes');
+              return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
+            }
+            if (method === 'GET') return page(response, candidateReviewPage(project, review));
           }
           if (missionId && operation === 'debrief' && !taskId) {
             back += '/debrief';

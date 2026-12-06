@@ -171,15 +171,56 @@ test('a mapped Godot release candidate tests one source before bundling web, Lin
   assert.equal(JSON.parse(tasks.at(-1).desktop_startup).outcome, 'passed');
   assert.match(await (await request(candidate)).text(), /1 of 1 packaged startup reports/u);
   const [apk, bundle, , browser] = tasks.slice(4, 8);
-  await post(home + '/revisions', { label: 'Candidate web', notes: 'Reviewed.', destination: 'browser', browserBuildId: browser.delivery_id });
-  await post(home + '/revisions', { label: 'Candidate APK', notes: 'Reviewed.', destination: 'download', portableResultId: apk.delivery_id });
-  await post(home + '/revisions', { label: 'Candidate App Bundle', notes: 'Reviewed.', destination: 'store', portableResultId: bundle.delivery_id });
+  const checked = JSON.parse(tasks.at(-1).desktop_startup).revisionId;
+  const review = candidate + '/release-candidate';
+  assert.deepEqual(store.projectDetails(project).revisions.map(revision => revision.id), [checked]);
+  await post(review, {});
+  await post(review, {});
   const revisions = store.projectDetails(project).revisions;
   assert.equal(revisions.length, 4);
-  assert.equal(revisions.find(revision => revision.label === 'Candidate APK').buildEvidence.godotRelease.sourceSha256, reviewed[0].contentSha256);
-  assert.equal(revisions.find(revision => revision.label === 'Candidate App Bundle').buildEvidence.godotRelease.sourceSha256, reviewed[1].sha256);
+  const webRevision = revisions.find(revision => revision.hasWebBuild);
+  const apkRevision = revisions.find(revision => revision.buildEvidence?.apk?.id === apk.delivery_id);
+  const bundleRevision = revisions.find(revision => revision.buildEvidence?.bundle?.id === bundle.delivery_id);
+  assert.equal(apkRevision.buildEvidence.godotRelease.sourceSha256, reviewed[0].contentSha256);
+  assert.equal(bundleRevision.buildEvidence.godotRelease.sourceSha256, reviewed[1].sha256);
   assert.equal(store.browserBuildJobs.get(project, browser.delivery_id).build.provenance.sourceSha256, reviewed[3].contentSha256);
-  t.diagnostic(`The ${liveModel ?? 'fixture model'} roundtable handed off one candidate. Four native Godot checks gated the Web, Linux, APK and App Bundle exports.`);
+
+  const revisionPath = id => home + '/revisions/' + id;
+  const releaseQuery = { primary: webRevision.id, packageSelection: 'yes', ['package-' + checked]: 'yes', ['package-' + apkRevision.id]: 'yes' };
+  assert.equal((await request(review + '?' + new URLSearchParams(releaseQuery))).status, 409);
+  for (const id of [webRevision.id, checked, apkRevision.id, bundleRevision.id]) {
+    await post(revisionPath(id) + '/review', { reviewer: 'Release QA', decision: 'accepted', evidence: 'Reviewed the exact candidate artifact.' });
+  }
+  const privateQuery = new URLSearchParams({ ...releaseQuery, ['package-' + bundleRevision.id]: 'yes' });
+  assert.equal((await request(review + '?' + privateQuery)).status, 409);
+  const listing = await request(review + '?' + new URLSearchParams(releaseQuery));
+  assert.equal(listing.status, 303);
+  const listingHtml = await (await request(listing.headers.get('location'))).text();
+  const reviewKey = /name="draftReviewKey" value="([a-f0-9]{64})"/u.exec(listingHtml)[1];
+  const selectedDestinations = { packageSelection: 'yes', ['package-' + checked]: 'yes', ['package-' + apkRevision.id]: 'yes' };
+  const main = revisionPath(webRevision.id);
+  await post(main + '/release-draft', { ...selectedDestinations, draftReviewKey: reviewKey, expectedDraftId: '' });
+  assert.match(await (await request(main + '/listing-preview?savedDraft=yes')).text(), /Prepare launch copy for this listing/u);
+  assert.deepEqual(store.catalog(), []);
+  await post(home + '/marketing/brief', { audience: 'Puzzle players', positioning: 'Repair a relay.', goal: 'Recruit testers.', version: '0' });
+  const launch = await post(home + '/marketing/mission', { intent: 'launch-team', requestId: randomUUID(), revisionId: webRevision.id,
+    version: '1', scopeId: store.missions.scope(project).id });
+  const launchEvidence = JSON.parse(details(launch).tasks[0].input).specialistWork.launch.revision;
+  assert.equal(launchEvidence.publiclyAvailable, false);
+  assert.deepEqual(launchEvidence.additionalDestinations.planned.map(target => target.platform).sort(), ['android', 'linux']);
+  assert.equal(launchEvidence.additionalDestinations.published, undefined);
+  await post(main + '/publish', { ...selectedDestinations, expectedReleaseId: '', listingReviewKey: reviewKey,
+    listingDraftId: store.listingDraft(project, webRevision.id).id });
+  const [release] = store.catalog();
+  const targets = store.releaseDownloads(release.id);
+  assert.deepEqual(targets.map(item => item.platform).sort(), ['android', 'linux']);
+  const publicApk = await fetch(origin + '/releases/' + targets.find(item => item.platform === 'android').id + '/download');
+  assert.equal(publicApk.status, 200);
+  assert.equal(digest(Buffer.from(await publicApk.arrayBuffer())), apkRevision.buildEvidence.apk.sha256);
+  assert.equal(store.marketing.launchSnapshot(project, webRevision.id, '1').revision.additionalDestinations.planned, undefined);
+  assert.deepEqual(store.marketing.launchSnapshot(project, webRevision.id, '1').revision.additionalDestinations.published.map(target => target.platform).sort(),
+    ['android', 'linux']);
+  t.diagnostic(`The ${liveModel ?? 'fixture model'} roundtable delivered four native Godot targets. The Web listing launched with the exact Linux and APK downloads.`);
 });
 
 test('mapped Android release profiles require a target package and signing identity', () => {

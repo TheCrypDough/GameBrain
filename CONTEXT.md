@@ -146,7 +146,7 @@ A specific playable or testable version of a project.
 
 ### Release candidate
 
-A mission to test and build one reviewed source version on selected target platforms. Each mapped worker keeps its own build configuration. All selected source tests pass before any export begins. A candidate can originate in Missions or from the release candidate roundtable on a Canvas brief.
+A mission to test and build one reviewed source version on selected target platforms. Each mapped worker keeps its own build configuration. All selected source tests pass before any export begins. A candidate can originate in Missions or from the release candidate roundtable on a Canvas brief. Its review page gathers the exact private revisions and lets the creator select destinations for one listing.
 
 ### Listing
 
