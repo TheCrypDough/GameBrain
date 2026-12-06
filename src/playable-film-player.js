@@ -40,6 +40,7 @@ function playScene(id) {
 function addChoice(label, id) {
   const button = document.createElement('button');
   button.type = 'button';
+  button.className = 'action';
   button.textContent = label;
   button.addEventListener('click', () => playScene(id));
   actions.append(button);

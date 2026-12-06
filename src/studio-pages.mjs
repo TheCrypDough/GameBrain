@@ -27,7 +27,7 @@ import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
+import { filmChoiceLimit, filmPlayerBody, filmSceneLimit } from './playable-film.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
@@ -1668,9 +1668,18 @@ export function playableFilmPage(project, draft, renders, available) {
           <label>Revision label<input name="revision" maxlength="80" placeholder="First playable cut"></label>
           <label>Review notes<textarea name="notes" maxlength="2400" rows="3"></textarea></label>
           <div class="row"><button name="intent" value="save" class="quiet">Save draft</button>
+            ${draft ? `<a href="${path}/playable-film/rehearse?version=${draft.version}" target="_blank" rel="noopener"
+              aria-label="Rehearse saved draft in a new tab">Rehearse saved draft</a>` : ''}
             <button name="intent" value="review" class="action">Create private revision</button></div>
         </section>
       </form><script defer src="/playable-film-form.js"></script>`}`, 'studio');
+}
+
+export function filmRehearsalPage(projectId, film) {
+  return layout('Rehearse playable film', `
+    <div class="hero"><a class="back" href="${projectPath(projectId)}/content/playable-film">← Back to film draft</a>
+      <h1>${e(film.title)}</h1><p>Private rehearsal of the saved draft.</p></div>
+    ${filmPlayerBody(film, '/playable-film-player.js')}`, 'studio');
 }
 
 function voiceLabels(voices) {
