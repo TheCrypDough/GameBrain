@@ -84,13 +84,13 @@ export async function freezeGodotWeb({ workspace, preset, scratchRoot, studioSta
   }
 }
 
-export async function checkGodotExportPreset(executable, scratch, project, preset, platform) {
+export async function checkGodotExportPreset(executable, scratch, project, preset, platform, architecture) {
   const checks = join(scratch, 'checks');
   await mkdir(checks);
   await writeFile(join(checks, 'project.godot'), 'config_version=5\n');
   await copyFile(new URL('./godot-export-preset-check.gd', import.meta.url), join(checks, 'preset-check.gd'));
   const log = await runGodot(executable, ['--headless', '--path', checks, '--script', 'res://preset-check.gd',
-    '--', join(project, presetFile), preset, platform], checks, 30_000).catch(error => {
+    '--', join(project, presetFile), preset, platform, ...(architecture ? [architecture] : [])], checks, 30_000).catch(error => {
     const diagnostic = [error.stderr?.trim(), error.stdout?.trim()].filter(Boolean).join('\n');
     throw new Error(diagnostic || error.message, { cause: error });
   });

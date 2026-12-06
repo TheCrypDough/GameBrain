@@ -92,6 +92,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
+    if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset);
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
   }

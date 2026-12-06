@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var config := ConfigFile.new()
-	if args.size() != 3 or config.load(args[0]) != OK:
+	if args.size() not in [3, 4] or config.load(args[0]) != OK:
 		push_error("Godot could not read the export presets.")
 		quit(1)
 		return
@@ -24,8 +24,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var options := matching[0] + ".options"
+	if args.size() == 4 and config.get_value(options, "binary_format/architecture", "x86_64") != args[3]:
+		push_error("Choose an export preset that matches the Godot worker's native architecture.")
+		quit(1)
+		return
 	if platform == "Web":
-		var options := matching[0] + ".options"
 		for key in ["variant/thread_support", "variant/extensions_support", "progressive_web_app/enabled"]:
 			if config.has_section_key(options, key) and config.get_value(options, key):
 				push_error("Disable " + key + " for the GameBrain player.")

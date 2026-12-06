@@ -10,7 +10,8 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
-import { artifactLimit, fileLimit, fileParts, portableBuildPlatforms, verifyPortableLinks, verifyPortableResult } from './portable-engine.mjs';
+import { artifactLimit, fileLimit, fileParts, godotWorkerLaunchers, portableBuildPlatforms, verifyMappedGodotDesktopPackage,
+  verifyPortableLinks, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths } from './studio-files.mjs';
 import { unityDesktopTargets } from './unity-desktop.mjs';
@@ -21,6 +22,7 @@ const platforms = new Set(portableBuildPlatforms);
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
   const godot = plan?.godotWeb;
+  const desktop = plan?.godotDesktop;
   const runtime = plan?.runtimeStartup;
   if (!platforms.has(plan?.platform) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
@@ -36,6 +38,13 @@ function checkPlan(plan, actions, fingerprint) {
     (godot && (plan.engine !== 'godot' || !plan.webExport || actions.join() !== 'build' ||
       typeof godot.script !== 'string' || typeof godot.preset !== 'string' || !buildDigestPattern.test(godot.presetHash ?? '') ||
       godot.sourceSha256 !== plan.inputs.sha256 || godot.sourceFiles !== plan.inputs.count || godot.expectedVersion !== plan.version)) ||
+    (desktop && (plan.engine !== 'godot' || plan.webExport || runtime || plan.unityDesktop || plan.unrealDesktop ||
+      actions.join() !== 'build' || !godotWorkerLaunchers[plan.platform] || plan.desktopLauncher !== godotWorkerLaunchers[plan.platform] ||
+      desktop.platform !== plan.platform || !['x64', 'arm64'].includes(desktop.architecture) ||
+      typeof desktop.script !== 'string' || typeof desktop.preset !== 'string' || !buildDigestPattern.test(desktop.presetHash ?? '') ||
+      typeof desktop.startupMarker !== 'string' || desktop.expectedLog !== desktop.startupMarker ||
+      (desktop.headlessXrOff !== undefined && desktop.headlessXrOff !== true) ||
+      desktop.sourceSha256 !== plan.inputs.sha256 || desktop.sourceFiles !== plan.inputs.count || desktop.expectedVersion !== plan.version)) ||
     !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
@@ -88,6 +97,16 @@ function checkEvidence(evidence, plan) {
   if (appBundle !== undefined && (plan.platform !== 'macos' || appBundle !== macOSAppBundlePath(plan.desktopLauncher) ||
       !evidence.artifacts.some(file => file?.path === appBundle + '/Contents/Info.plist' && file.bytes && file.symbolicLink === undefined))) {
     throw new StudioError('The worker returned an invalid macOS launch bundle.', 409);
+  }
+  const desktop = plan.godotDesktop;
+  const receipt = evidence.godotDesktop;
+  if (Boolean(desktop) !== Boolean(receipt) || (desktop && (
+      evidence.desktopLauncher.architecture !== desktop.architecture || !desktopStartupTarget(evidence, plan.platform) ||
+      receipt.preset !== desktop.preset || receipt.presetSha256 !== desktop.presetHash ||
+      receipt.smoke !== 'res://' + posix.normalize(desktop.script.replaceAll('\\', '/')) ||
+      receipt.boot?.passed !== true || receipt.boot.headless !== true || receipt.boot.marker !== desktop.startupMarker ||
+      receipt.boot.xrMode !== (desktop.headlessXrOff ? 'off' : undefined)))) {
+    throw new StudioError('The mapped Godot startup evidence differs from the approved build plan.', 409);
   }
   let bytes = 0;
   for (const file of evidence.artifacts) {
@@ -251,6 +270,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       });
       if (existing) {
         await verifyPortableResult({ id: job.id, output_directory: outputDirectory, evidence });
+        if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(outputDirectory, evidence);
       } else {
         staging = await mkdtemp(join(root, 'receiving-'));
         const output = join(staging, 'build');
@@ -259,6 +279,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
           await storeArtifact(await client.file(job.id, index), join(output, ...fileParts(file.path)), file);
         }
         await verifyPortableResult({ id: job.id, output_directory: output, evidence });
+        if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(output, evidence);
         await rename(staging, final);
         staging = undefined;
       }

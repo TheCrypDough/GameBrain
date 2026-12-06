@@ -36,7 +36,7 @@ export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
 }
 
 export const portableStartupProfile = portable => portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity'
-  : portable.runtimeStartup ? 'registered-runtime' : 'portable';
+  : portable.godotDesktop ? 'godot' : portable.runtimeStartup ? 'registered-runtime' : 'portable';
 
 export function runtimeStartupIdentity(target) {
   const runtime = target.runtimeStartup;
@@ -74,7 +74,7 @@ export function desktopStartupTarget(evidence, platform) {
   }
   const unreal = evidence.unrealDesktop;
   const unity = evidence.unityDesktop;
-  const profile = unreal ? 'unreal' : unity ? 'unity' : 'portable';
+  const profile = portableStartupProfile(evidence);
   const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
   const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
   const file = evidence.artifacts?.find(item => item.path === path);
@@ -84,7 +84,7 @@ export function desktopStartupTarget(evidence, platform) {
 }
 
 function profileArguments(profile, log, evidence) {
-  if (profile === 'godot') return godotDesktopBootArguments(log, evidence.boot?.xrMode === 'off');
+  if (profile === 'godot') return godotDesktopBootArguments(log, (evidence.godotDesktop?.boot ?? evidence.boot)?.xrMode === 'off');
   if (profile === 'unity') return ['-batchmode', '-nographics', '-logFile', log, '--gamebrain-startup-check'];
   if (profile === 'unreal') return ['-nullrhi', '-nosound', '-unattended', '-stdout', `-abslog=${log}`, '-GameBrainStartupCheck'];
   return ['--gamebrain-startup-check'];
