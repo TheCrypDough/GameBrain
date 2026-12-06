@@ -22,6 +22,21 @@ export function modelTrialInput(ref, brief) {
   return { ...ref, messages, format, promptSha256: hash(JSON.stringify(messages)) };
 }
 
+export function sliceTrialPrompt({ brief, design, gameplay, playability }) {
+  return [design.trim(), ...(brief ? [`## Canvas brief\n\n${brief.body}`] : []),
+    `## Gameplay Designer handoff\n\n${gameplay}`, `## Playability Specialist handoff\n\n${playability}`].join('\n\n');
+}
+
+export function sliceTrialInput(ref, source) {
+  const messages = [
+    { role: 'system', content: system + ' Build only the first playable slice. The owner’s saved design and acceptance criteria take precedence. '
+      + 'Use the specialist handoffs for implementation and expected playtest behavior.' },
+    { role: 'user', content: sliceTrialPrompt(source) }
+  ];
+  return { ...ref, messages, format, promptSha256: hash(JSON.stringify(messages)),
+    slice: { missionId: source.missionId, designVersion: source.designVersion } };
+}
+
 export function readTrialModels(json, address, lmStudioOptions) {
   const invalid = () => new Error('Set GAMEBRAIN_TRIAL_MODELS to a JSON map of 2–6 distinct local model IDs with provider and model.');
   let config;
@@ -73,12 +88,12 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
     const started = performance.now();
     const completion = await backend.complete({ digest: trial.digest, messages: trial.messages, format: trial.format,
-      structured: true, prototype: true });
+      structured: true, prototype: trial.slice ? 'slice' : true });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
     const html = prototypeHtml(completion);
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
-      promptSha256: trial.promptSha256, elapsedMs };
+      promptSha256: trial.promptSha256, elapsedMs, ...(trial.slice && { slice: trial.slice }) };
     return webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build => ({
       status: 'completed',
       answer: modelTrialProviders[trial.provider] + ' ' + trial.model + ' produced a private browser prototype for playtesting.',
