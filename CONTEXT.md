@@ -160,6 +160,10 @@ A Studio download of approved copy, pinned press assets and approved cover art f
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.
 
+### Announcement campaign review
+
+A private mission based on saved counts for one announcement campaign or a pair of campaigns. The Campaign Analyst explains the evidence and hands it to the Marketing & Audience Lead to propose a measurable next experiment.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

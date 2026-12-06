@@ -537,8 +537,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers);
+  const announcements = createProjectAnnouncementStore(db, write, project, library);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements);
   const content = createContentStore(db, write, project, storyboards);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
@@ -596,7 +597,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     creators,
     audience: createAudienceStore(db, write, project, release),
     launchPlan: createLaunchPlanStore(db, write, project, release),
-    announcements: createProjectAnnouncementStore(db, write, project, library),
+    announcements,
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
     feedbackFollowups,

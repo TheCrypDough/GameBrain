@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
-export const announcementLimits = { pitch: 1600, window: 90 };
+export const announcementLimits = { pitch: 1600, window: 90, reviewQuestion: 400 };
 
 export const projectAnnouncementSchema = `
   CREATE TABLE project_announcement (
@@ -82,6 +82,16 @@ export function createProjectAnnouncementStore(db, write, project, library) {
     if (tokenId.test(id ?? '') && hasPrelaunchAnnouncement(projectId)) {
       return db.prepare('SELECT id FROM announcement_campaign WHERE project_id = ? AND id = ?').get(projectId, id)?.id;
     }
+  }
+
+  function campaignReport(projectId) {
+    return {
+      active: hasPrelaunchAnnouncement(projectId),
+      links: db.prepare(`SELECT a.id, a.label,
+        COALESCE((SELECT sum(d.total) FROM announcement_visit_daily d WHERE d.campaign_id = a.id), 0) AS visits,
+        (SELECT count(*) FROM project_follow_origin f WHERE f.campaign_id = a.id) AS follows
+        FROM announcement_campaign a WHERE a.project_id = ? ORDER BY a.label, a.id`).all(projectId)
+    };
   }
 
   function current(projectId) {
@@ -166,14 +176,14 @@ export function createProjectAnnouncementStore(db, write, project, library) {
         return db.prepare('SELECT id FROM announcement_campaign WHERE project_id = ? AND label = ?').get(projectId, name).id;
       });
     },
-    campaignReport(projectId) {
-      return {
-        active: hasPrelaunchAnnouncement(projectId),
-        links: db.prepare(`SELECT a.id, a.label,
-          COALESCE((SELECT sum(d.total) FROM announcement_visit_daily d WHERE d.campaign_id = a.id), 0) AS visits,
-          (SELECT count(*) FROM project_follow_origin f WHERE f.campaign_id = a.id) AS follows
-          FROM announcement_campaign a WHERE a.project_id = ? ORDER BY a.label, a.id`).all(projectId)
-      };
+    campaignReport,
+    reviewEvidence(projectId, campaignId, comparisonId) {
+      const { active, links } = campaignReport(projectId);
+      const selected = links.find(link => link.id === campaignId);
+      const comparison = comparisonId && links.find(link => link.id === comparisonId);
+      if (!selected || (comparisonId && !comparison)) throw new StudioError('Choose announcement campaigns from this project.', 404);
+      if (selected.id === comparison?.id) throw new StudioError('Choose a different campaign to compare.', 409);
+      return { capturedAt: new Date().toISOString(), active, campaigns: comparison ? [selected, comparison] : [selected] };
     },
     recordVisit(projectId, { browser, campaign: id }, date = new Date()) {
       if (!tokenId.test(browser ?? '')) throw new StudioError('Invalid announcement activity.');

@@ -323,6 +323,12 @@ A named campaign link can be created while the prelaunch announcement is public.
 
 The phone-width regression creates a campaign from Studio, opens it as a visitor, reloads, signs in and follows. It checks another campaign, cross-project and cross-origin requests, restart and the first release. Marketing verifies that the same attributed link can be included in an approved prelaunch press kit. [Announcement checks](../test/project-announcements.test.mjs) · [Press kit checks](../test/marketing.test.mjs)
 
+#### Announcement campaign reviews
+
+Audience activity drafts a private review from one announcement campaign and an optional comparison and question. GameBrain saves the current visit and first-follow counts on the mission. Once authorized, the Campaign Analyst reads the counts and sends a handoff to the Marketing & Audience Lead. The lead proposes two outreach experiments, recommends one, and names a measure and decision point. The evidence describes browser-days and account follows. The specialists keep those measures distinct. The review can also use the retained counts after the first release.
+
+Phone-width Chrome selected two campaigns, entered a question, and opened the saved evidence. A local model fixture verified the analyst-to-lead handoff after live counts changed, plus stale scope rejection, duplicate submission, and Scoped YOLO readiness for a closed campaign. Both reports reached the project conversation. [Marketing tests](../test/marketing.test.mjs)
+
 ### Versioned press kits
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels approved a native FFmpeg still and downloaded the *Blue Signal* ZIP with approved launch copy from the local Qwen model running in Ubuntu under WSL. The system archive tool verified the stored image bytes, and the manifest's video and caption links opened the exact published revision on loopback. Regression checks cover unapproved drafts, removed pins, another project's assets, newer revisions, altered files and withdrawal. ZIP downloads require a signed-in Studio session. Native Omarchy and external distribution remain open. [Marketing tests](../test/marketing.test.mjs)

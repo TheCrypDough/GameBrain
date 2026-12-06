@@ -3038,10 +3038,11 @@ export function launchPlanPage({ project, placements, approvedCopy, releases }, 
         : '<p>No placements planned yet.</p>'}</section>`, 'studio');
 }
 
-export function audiencePage({ project, releases, links }, origin, announcement) {
+export function audiencePage({ project, releases, links }, origin, announcement, scope) {
   const base = `${projectPath(project.id)}/marketing`;
   const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
   const available = releases.filter(release => !status(release));
+  const announcementOptions = Object.fromEntries(announcement.links.map(link => [link.id, link.label]));
   const counts = ({ visits, opens }) =>
     `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
   const breakdown = (rows, label) => rows.length ? `<details><summary>Clicks by destination</summary>
@@ -3067,6 +3068,19 @@ export function audiencePage({ project, releases, links }, origin, announcement)
           ${announcement.active ? `<label>Announcement campaign URL<input readonly
             value="${e(origin + announcementCampaignPath(project.id, link.id))}"></label>` : ''}</div></li>`).join('')}</ul>` : ''}
     </section>
+    ${announcement.links.length ? `<section class="panel feedback" id="announcement-review"><h2>Review announcement results</h2>
+      ${canConsultSpecialists(scope) ? `<form method="post" action="${base}/audience/announcement-review">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <label for="announcement-review-campaign">Campaign to review</label>
+        <select id="announcement-review-campaign" name="campaignId" required>${options(announcementOptions)}</select>
+        ${announcement.links.length > 1 ? `<label for="announcement-review-comparison">Compare with (optional)</label>
+          <select id="announcement-review-comparison" name="comparisonId"><option value="">No comparison</option>
+            ${options(announcementOptions)}</select>` : ''}
+        ${area('question', 'Question for the marketing team (optional)', announcementLimits.reviewQuestion)}
+        <button class="action">${scope.mode === 'yolo' ? 'Run announcement review' : 'Draft announcement review'}</button>
+      </form>` : `<p><a href="${projectPath(project.id)}/missions?agents=1#scope">Allow Plan for local specialists</a> to review the saved counts.</p>`}
+    </section>` : ''}
     <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
         <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
@@ -3855,7 +3869,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3931,6 +3945,15 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
         <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}
       ${mission.productionDebrief ? `<details><summary>Source production evidence</summary>${debriefEvidence(project, mission.productionDebrief)}</details>` : ''}
+      ${mission.announcementReview ? `<section aria-labelledby="saved-announcement-evidence"><h2 id="saved-announcement-evidence">Saved announcement evidence</h2>
+        <p>Captured <time datetime="${e(mission.announcementReview.capturedAt)}">${e(mission.announcementReview.capturedAt)}</time>
+          · ${mission.announcementReview.active ? 'Prelaunch active' : 'Prelaunch closed'}</p>
+        ${mission.announcementReview.question ? `<p class="prose">${e(mission.announcementReview.question)}</p>` : ''}
+        <ul>${mission.announcementReview.campaigns.map(({ id, label, visits, follows }) => `<li>
+          <a href="${projectPath(project.id)}/marketing/audience#announcement-campaign-${e(id)}">${e(label)}</a>
+          · ${formatBytes.format(visits)} ${visits === 1 ? 'visit' : 'visits'}
+          · ${formatBytes.format(follows)} first-time ${follows === 1 ? 'follow' : 'follows'}</li>`).join('')}</ul>
+      </section>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
@@ -3960,7 +3983,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
