@@ -39,6 +39,7 @@ import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer } from './playable-film.mjs';
+import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -64,7 +65,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -132,6 +133,7 @@ const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/rende
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
+const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
@@ -1200,6 +1202,44 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             back, backLabel: 'Revision review', build, download: path + '/export', playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
+        }
+        const teaser = path.match(playableTeaserRoute);
+        if (teaser) {
+          const [, projectId, revisionId, renderId] = teaser;
+          const projectBase = `/studio/projects/${projectId}`;
+          back = `${projectBase}/revisions/${revisionId}/teaser`;
+          if (!webBuilds || !reviewMedia) throw new StudioError('Playable film storage is unavailable on this host.', 409);
+          const { label, build } = store.revisionWebBuild(projectId, revisionId);
+          if (!build.playableFilm) throw new StudioError('Choose a saved playable film revision.', 409);
+          if (renderId) {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            if (!libraryFiles) throw new StudioError('Library storage is unavailable on this host.', 409);
+            const render = store.content.render(projectId, renderId);
+            if (render.playableTeaser?.revisionId !== revisionId) throw new StudioError('Choose a teaser rendered for this revision.', 404);
+            const approvedSource = await playableTeaserSource(build, webBuilds);
+            if (approvedSource.manifestSha256 !== render.playableTeaser.source.manifestSha256) {
+              throw new StudioError('The playable film revision differs from this teaser’s source.', 409);
+            }
+            const saved = await pinRender(projectId, render.id, render.preview, {
+              title: render.title, label: render.width + ' × ' + render.height + ' opening teaser', tool: 'GameBrain playable film teaser · FFmpeg'
+            }, 'opening-teaser.mp4', asset => ({
+              ...asset, draftId: store.marketing.linkPinnedMedia(projectId, { revisionId, versionId: asset.versionId })
+            }));
+            return redirect(response, `${projectBase}/marketing?revision=${revisionId}#media-${saved.draftId}`);
+          }
+          const source = await playableTeaserSource(build, webBuilds);
+          const scope = store.missions.scope(projectId);
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            return page(response, playableTeaserPage(store.project(projectId), revisionId, label, source,
+              store.content.playableTeasers(projectId, revisionId), scope, runner.playableTeaserConfigured, Boolean(libraryFiles)));
+          }
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          if (!runner.playableTeaserConfigured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
+          const fields = await formData(request);
+          if (fields.source !== source.manifestSha256) throw new StudioError('Reopen the teaser form to review the exact source.', 409);
+          const id = store.missions.draftRender(projectId, draftPlayableTeaser(projectId, revisionId, fields, source), fields);
+          return redirect(response, `${projectBase}/missions/${id}`);
         }
         const gameplayTarget = path.match(gameplayRoute);
         if (gameplayTarget) {
@@ -3404,7 +3444,7 @@ async function start() {
     scratchRoot: join(directory, 'gameplay-work'), libraryFiles
   }) : undefined;
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
-    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia
+    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia, webBuilds, getWebRevision: store.revisionWebBuild
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;

@@ -82,6 +82,10 @@ A film with an opening scene, choices that lead to other scenes, and endings. A 
 
 One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.
 
+### Opening-scene teaser
+
+A promotional excerpt from the opening scene of one playable film revision. The creator can approve it as a press asset for that revision.
+
 ### Tool
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.

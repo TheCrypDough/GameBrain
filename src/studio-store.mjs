@@ -1015,6 +1015,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             EXISTS(SELECT 1 FROM revision_characters c WHERE c.revision_id = v.id AND json_extract(c.snapshot, '$.publicDialogue') IS NOT NULL) AS publicDialogue,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
+            EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id AND json_type(b.build, '$.playableFilm') = 'object') AS hasPlayableFilm,
             EXISTS(SELECT 1 FROM release r WHERE r.revision_id = v.id) AS published,
             ${activeHold('v.id')} IS NOT NULL AS held,
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
