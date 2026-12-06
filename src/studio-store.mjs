@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { iosDestination } from './apple-distribution.mjs';
@@ -369,6 +369,41 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     });
   }
 
+  function listingPreview(projectId, revisionId, targetRevisionIds) {
+    const saved = revision(projectId, revisionId);
+    const { title, creator, media, description } = project(projectId);
+    const evidence = JSON.parse(saved.build_evidence);
+    const current = db.prepare(`SELECT l.release_id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id
+      WHERE l.project_id = ?`).get(projectId);
+    const isCurrent = current?.revision_id === revisionId;
+    const selected = targetRevisionIds ?? (isCurrent ? db.prepare(`
+      SELECT child.revision_id FROM release_target d JOIN release child ON child.id = d.target_release_id
+      WHERE d.release_id = ? AND child.withdrawn_at IS NULL AND ${activeHold('child.revision_id')} IS NULL
+    `).all(current.release_id).map(row => row.revision_id) : []);
+    const delivery = { url: saved.url, evidence, destination: saved.destination };
+    const targets = publicationTargets(projectId, revisionId, delivery, selected).map(item => ({
+      ...item.target, revisionId: item.revisionId, revision: revision(projectId, item.revisionId).label
+    })).sort((a, b) => a.label.localeCompare(b.label));
+    const { webId, videoId, decision, held } = db.prepare(`SELECT
+      (SELECT json_extract(b.build, '$.id') FROM revision_web_build b WHERE b.revision_id = v.id) AS webId,
+      (SELECT p.id FROM revision_preview p WHERE p.revision_id = v.id AND p.hosted = 1) AS videoId,
+      (SELECT r.decision FROM review r WHERE r.revision_id = v.id) AS decision, ${activeHold('v.id')} IS NOT NULL AS held
+      FROM revision v WHERE v.id = ?`).get(revisionId);
+    const entry = {
+      title, creator, media, description, revision: saved.label, destination: saved.destination, url: saved.url,
+      releaseDetails: JSON.parse(saved.release_details), hasWebBuild: Boolean(webId),
+      hasWebDownload: Boolean(saved.web_download), hasHostedVideo: Boolean(videoId), hasHostedPackage: Boolean(evidence?.hostedPackage)
+    };
+    const expectedReleaseId = current?.release_id ?? '';
+    const expectedRestoreId = lastRestoreId(projectId);
+    const reviewKey = createHash('sha256').update(JSON.stringify([
+      projectId, revisionId, entry, webId, videoId, evidence, targets, decision, held, expectedReleaseId, expectedRestoreId
+    ])).digest('hex');
+    const canPublish = !held && decision === 'accepted' && Boolean(entry.url || webId || videoId || entry.hasHostedPackage);
+    return { entry, target: releaseTarget(delivery), targets, canPublish, held, decision, isCurrent,
+      expectedReleaseId, expectedRestoreId, reviewKey };
+  }
+
   function checkedPublication({ url, evidence }, { appleCheck, playCheck } = {}) {
     const apple = evidence?.kind === 'apple-distribution';
     if (apple && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
@@ -464,6 +499,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     missions,
     publication,
     publicationTargets,
+    listingPreview,
     releaseTargets,
     releaseDownloads: id => releaseTargets(id).filter(item => item.kind === 'download'),
     releaseParent,
@@ -836,9 +872,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         return id;
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId, listingReviewKey } = {}) {
       return write(() => {
         const primary = publication(projectId, revisionId);
+        if (listingReviewKey !== undefined && listingPreview(projectId, revisionId, targetRevisionIds).reviewKey !== listingReviewKey) {
+          throw new StudioError('The listing preview changed. Review the current listing before publishing.', 409);
+        }
         const primaryChecks = checkedPublication(primary, { appleCheck, playCheck });
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?

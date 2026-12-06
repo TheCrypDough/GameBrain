@@ -267,6 +267,10 @@ Owners can save optional release details for a specific game, film or other revi
 
 Windows Chrome at 390 CSS pixels saved viewing instructions for a film draft, filtered Discover to a tagged browser game, read its controls, then tapped Pulse and found the signal inside the hosted build. The HTTP regression checked that private drafts stayed out of search, changes to published details were blocked, the earlier release retained its exact exported details, and a withdrawn release disappeared. Platform tags are creator-reported. Live Discover and physical-device acceptance remain open. [Release details tests](../test/release-details.test.mjs)
 
+### Private Discover listing preview
+
+Studio can show a private listing preview for a saved revision before publication. It displays the player-facing details and the proposed browser, screening, download or storefront actions. Creators can preview a selection of additional destinations from the revision card. Hosted actions open the exact private build, video or package. Publishing from the preview carries the reviewed selection forward and rejects a changed listing or changed selection. Normal acceptance, moderation, artifact integrity and storefront checks still apply. Phone-width Chrome previewed and published a browser build with Windows, Linux and Steam destinations. The hosted film regression previewed the private screening and rejected an altered video before publishing. [Multi-platform release test](../test/release-downloads.test.mjs) · [Hosted film test](../test/content.test.mjs)
+
 ### Discover rankings
 
 Discover orders Trending by the increase in recorded opens on the exact current release. It compares two seven-day UTC windows, including today in the recent window, and shows only positive increases. The existing Most opened this week order uses recent totals. The Creator leaderboard adds project upvotes across a creator's current public listings, gives equal totals the same rank, and links to the public profile. Held and withdrawn listings leave both rankings. New revisions start with their own open history and retain project upvotes.

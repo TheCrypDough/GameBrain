@@ -70,7 +70,7 @@ import { canRunAndroidStartup, createAndroidStartupRunner } from './android-star
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
-  feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage,
+  feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -91,7 +91,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup|android-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|desktop-startup|android-startup))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -177,6 +177,12 @@ function releaseDestination(entry, origin) {
   if (entry.hasHostedVideo) return `${origin}/releases/${entry.id}/watch`;
   if (entry.hasHostedPackage) return `${origin}/releases/${entry.id}/download`;
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
+}
+
+function publicationTargetSelection(fields) {
+  if (fields.packageSelection === 'yes') {
+    return Object.keys(fields).filter(key => key.startsWith('package-') && fields[key] === 'yes').map(key => key.slice(8));
+  }
 }
 
 function androidDownloadDetails(target) {
@@ -2241,6 +2247,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const target = path.match(studioRoute);
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
+          if (method === 'GET' && resource === 'revisions' && operation === 'listing-preview') {
+            back = `/studio/projects/${projectId}#revision-${revisionId}`;
+            const selected = publicationTargetSelection(Object.fromEntries(url.searchParams));
+            return page(response, listingPreviewPage(projectId, revisionId, store.listingPreview(projectId, revisionId, selected)));
+          }
           back = `/studio/projects/${projectId}`;
           if (resource === 'release-history' && !revisionId) {
             back += '/release-history';
@@ -2490,15 +2501,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'publish') {
               const publication = store.publication(projectId, revisionId);
               const fields = request.headers['content-type'] ? await formData(request) : {};
-              const targetRevisionIds = fields.packageSelection === 'yes'
-                ? Object.keys(fields).filter(key => key.startsWith('package-') && fields[key] === 'yes').map(key => key.slice(8))
-                : undefined;
+              const targetRevisionIds = publicationTargetSelection(fields);
               const targets = store.publicationTargets(projectId, revisionId, publication, targetRevisionIds ?? []);
               const targetChecks = new Map();
               for (const target of targets) targetChecks.set(target.revisionId, await verifyDistribution(projectId, target));
               const primaryChecks = await verifyPublication(projectId, revisionId, publication);
               store.publish(projectId, revisionId, { ...primaryChecks, targetRevisionIds, targetChecks,
-                expectedReleaseId: fields.expectedReleaseId ?? (targetRevisionIds ? '' : undefined), expectedRestoreId: fields.expectedRestoreId });
+                expectedReleaseId: fields.expectedReleaseId ?? (targetRevisionIds ? '' : undefined), expectedRestoreId: fields.expectedRestoreId,
+                listingReviewKey: fields.listingReviewKey });
             }
             return redirect(response, back);
           }
