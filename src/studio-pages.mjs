@@ -1673,6 +1673,10 @@ export function playableFilmPage(project, draft, renders, available) {
       </form><script defer src="/playable-film-form.js"></script>`}`, 'studio');
 }
 
+function voiceLabels(voices) {
+  return Object.fromEntries(voices.map(voice => [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`]));
+}
+
 export function voiceTakesPage(project, voices, takes, scope, references = []) {
   const base = projectPath(project.id);
   const path = `${base}/content/voice`;
@@ -1685,8 +1689,7 @@ export function voiceTakesPage(project, voices, takes, scope, references = []) {
         : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Voice and Narration Specialist</a>.</p>`
         : `<form method="post" action="${path}">
           ${input('title', 'Take title', 100)}
-          <label>Voice<select name="voice">${options(Object.fromEntries(voices.map(voice =>
-            [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`])))}</select></label>
+          <label>Voice<select name="voice">${options(voiceLabels(voices))}</select></label>
           ${references.length ? `<label>Library script<select name="referenceId">
             ${options(Object.fromEntries([['', 'Enter a script'], ...references.map(version => [version.id, `${version.title} · ${version.label}`])]))}</select></label>
             <label>Script<textarea name="script" maxlength="${voiceScriptLimit}" rows="3"></textarea></label>
@@ -1699,6 +1702,8 @@ export function voiceTakesPage(project, voices, takes, scope, references = []) {
       <article class="revision panel"><h3>${e(take.title)}</h3>
         <p class="muted">${e(take.voice.name)} · ${e(voiceProviders[take.voice.provider])} · ${take.durationSeconds.toFixed(2)} seconds</p>
         ${take.scriptSource ? `<p><a href="${assetPath(take.scriptSource.assetId)}#version-${e(take.scriptSource.id)}">${e(take.scriptSource.title)} · ${e(take.scriptSource.label)}</a></p>` : ''}
+        ${take.scriptHandoff ? `<p><a href="${base}/missions/${e(take.mission_id)}#task-${e(take.scriptHandoff.taskId)}">Open Screenwriter script</a>
+          · SHA-256 <code class="preview-hash">${e(take.scriptHandoff.sha256)}</code></p>` : ''}
         <audio class="library-audio" controls preload="none" src="${path}/${e(take.id)}/preview" aria-label="${e(take.title)}"></audio>
         <div class="row"><a class="quiet" href="${base}/missions/${e(take.mission_id)}">Open voice mission</a>
           <form method="post" action="${path}/${e(take.id)}/library"><button class="quiet">Pin take to Library</button></form></div>
@@ -1926,7 +1931,7 @@ export function musicPage(project, ready, cues, scope) {
 }
 
 export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], scopeId } = {}) {
+  { voices = [], references = [], briefs = [], scopeId } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -1957,16 +1962,25 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
         ${options(narrationOptions, narration?.version_id)}</select></label>
         <button class="quiet">Save narration</button></form>`
         : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
-      ${voices.length ? `<details><summary>Record a script and render this cut</summary>
+      ${voices.length && references.length ? `<details><summary>Record a script and render this cut</summary>
         <form method="post" action="${path}/narrated-render">
           <input type="hidden" name="scopeId" value="${e(scopeId)}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <label>Library script<select name="referenceId">${options(Object.fromEntries(references.map(version =>
             [version.id, `${version.title} · ${version.label}`])))}</select></label>
-          <label>Voice<select name="voice">${options(Object.fromEntries(voices.map(voice =>
-            [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`])))}</select></label>
+          <label>Voice<select name="voice">${options(voiceLabels(voices))}</select></label>
           <p>Review the saved timeline and the new voice take together in one mission.</p>
           <button class="action">Draft narrated cut</button>
+        </form></details>` : ''}
+      ${briefs.length ? `<details><summary>Write and narrate from a Canvas brief</summary>
+        <form method="post" action="${path}/narrated-render">
+          <input type="hidden" name="scopeId" value="${e(scopeId)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <label>Canvas brief<select name="briefId">${options(Object.fromEntries(briefs.map(brief =>
+            [brief.id, brief.body.replace(/\s+/gu, ' ').slice(0, 100)])))}</select></label>
+          <label>Local voice<select name="voice">${options(voiceLabels(voices.filter(voice => voice.provider === 'espeak')))}</select></label>
+          <p>The Screenwriter drafts the spoken lines. eSpeak NG records them locally, then FFmpeg renders the reviewed cut.</p>
+          <button class="action">Draft brief-to-cut mission</button>
         </form></details>` : ''}
     </section>
     <section class="panel feedback" id="audio-cues"><h2>Music and sound effects</h2>
@@ -2901,8 +2915,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>${e(edit.voiceTake.name)} · ${e(voiceProviders[edit.voiceTake.provider])} · <code>${e(edit.voiceTake.id)}</code> · ${e(edit.voiceTake.model)}</p>
       ${edit.voiceTake.scriptSource ? `<p>Library script · <a href="${assetPath(edit.voiceTake.scriptSource.assetId)}#version-${e(edit.voiceTake.scriptSource.id)}">${e(edit.voiceTake.scriptSource.title)} · ${e(edit.voiceTake.scriptSource.label)}</a></p>
         <p>SHA-256 <code class="preview-hash">${e(edit.voiceTake.scriptSource.sha256)}</code></p>` : ''}
-      <p class="muted">${[...edit.voiceTake.script].length} characters</p>
-      <p class="prose">${e(edit.voiceTake.script)}</p>
+      ${edit.narratedCut?.scriptTaskId ? `<p><a href="#task-${e(edit.narratedCut.scriptTaskId)}">Spoken lines from the Screenwriter task</a></p>`
+        : `<p class="muted">${[...edit.voiceTake.script].length} characters</p><p class="prose">${e(edit.voiceTake.script)}</p>`}
       ${task.run_state === 'completed' && task.delivery_id ? `<div class="row">
         <a href="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/preview">Play finished take</a>
         <form method="post" action="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/library"><button class="quiet">Pin take to Library</button></form>

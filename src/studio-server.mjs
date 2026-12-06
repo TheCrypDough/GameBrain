@@ -1425,11 +1425,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             const details = content.details(projectId, cutId);
             const scope = store.missions.scope(projectId);
-            const references = details.clips.length && loadLibraryScript && reviewMedia && runner.filmRenderConfigured &&
-              canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id) ? store.library.references(projectId) : [];
-            const voices = references.length ? await runner.voiceOptions?.() ?? [] : [];
+            const canNarrate = details.clips.length && reviewMedia && runner.filmRenderConfigured &&
+              canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id);
+            const references = canNarrate && loadLibraryScript ? store.library.references(projectId) : [];
+            const voices = canNarrate && (references.length || canConsultSpecialists(scope)) ? await runner.voiceOptions?.() ?? [] : [];
+            const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
+              await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
-              { voices, references, scopeId: scope?.id }));
+              { voices, references, briefs, scopeId: scope?.id }));
           }
           if (method === 'POST' && operation === 'render' && !clipId) {
             const recipe = content.recipe(projectId, cutId);
@@ -1440,9 +1443,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && operation === 'narrated-render' && !clipId) {
             const fields = await formData(request);
             const recipe = content.recipe(projectId, cutId, { includeNarration: false });
-            if (!fields.referenceId) throw new StudioError('Select a pinned Library script to narrate this cut.');
+            if (Boolean(fields.referenceId) === Boolean(fields.briefId)) {
+              throw new StudioError('Choose one pinned Library script or saved Canvas brief to narrate this cut.');
+            }
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
-            const voiceTake = await draftVoice(projectId, { voice: fields.voice, referenceId: fields.referenceId, title: recipe.title });
+            const voiceRequest = { voice: fields.voice, referenceId: fields.referenceId, title: recipe.title };
+            if (fields.briefId && (!reviewMedia || !runner.draftLocalNarrator || !await runner.localTextReady?.())) {
+              throw new StudioError('Configure the local Screenwriter and eSpeak NG to narrate a Canvas brief.', 409);
+            }
+            const voiceTake = fields.briefId ? await runner.draftLocalNarrator(voiceRequest) : await draftVoice(projectId, voiceRequest);
             const missionId = store.missions.draftNarratedCut(projectId, fields, recipe, voiceTake);
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }

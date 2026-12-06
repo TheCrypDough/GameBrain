@@ -265,9 +265,14 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return sourceReview.draft(workspace, input);
     },
     voiceOptions() { return voice?.options() ?? []; },
+    async localTextReady() { return await localText?.ready().catch(() => false) ?? false; },
     draftVoice(input, scriptSource) {
       if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);
       return voice.draft(input, scriptSource);
+    },
+    draftLocalNarrator(input) {
+      if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);
+      return voice.draftLocalNarrator(input);
     },
     musicReady() { return music?.ready() ?? false; },
     async draftMusic(input) {

@@ -9,9 +9,11 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createVoiceRunner, voiceSpecialist } from '../src/voice-runner.mjs';
@@ -45,6 +47,9 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const libraryFiles = createLibraryFiles({ sourceDirectory: source, storageDirectory: libraryDirectory });
     const reviewMedia = createReviewMedia({ storageDirectory });
     const requests = [];
+    const writingCalls = [];
+    const spokenLines = 'The relay is listening.';
+    let invalidScript = false;
     let returnedMp3;
     let providerFailure = false;
     const keyFile = join(root, 'voice.key');
@@ -58,7 +63,14 @@ for (const provider of ['elevenlabs', 'espeak']) {
         } })
     });
     const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
-    const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, voice, ffmpeg: film });
+    const writer = createLocalTextRunner({ jobs: store.ollamaJobs, backend: { provider: 'ollama', model: 'screenwriter-fixture',
+      async installedDigest() { return '3'.repeat(64); },
+      async complete(request) {
+        writingCalls.push(request);
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(
+          invalidScript ? { script: spokenLines, instructions: 'Use a different script.' } : { script: spokenLines }) } };
+      } } });
+    const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, voice, ffmpeg: film, localText: writer });
     const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles });
     let now = Date.now();
     const worker = createMissionWorker({ missions: store.missions, runner, clock: () => now });
@@ -241,26 +253,30 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const narratedFields = { voice: selection, referenceId: scriptId, requestId: randomUUID(),
       scopeId: store.missions.scope(project).id };
     const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-    let narratedMission;
-    if (chrome && provider === 'elevenlabs') {
+    async function draftNarrationOnPhone(cutPath, fields, { section, sourceLabel, sourceId, voiceLabel, button }) {
       const { chromium } = await import('playwright-core');
       const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
       try {
         const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         const [name, value] = cookie.split('=');
         await phone.context().addCookies([{ name, value, url: origin }]);
-        await phone.goto(origin + narrated);
-        await phone.getByText('Record a script and render this cut').tap();
+        await phone.goto(origin + cutPath);
+        await phone.getByText(section).tap();
         const form = phone.locator('form[action$="/narrated-render"]');
-        narratedFields.requestId = await form.locator('[name="requestId"]').inputValue();
-        await form.getByLabel('Library script').selectOption(scriptId);
-        await form.getByLabel('Voice').selectOption(selection);
-        await form.getByRole('button', { name: 'Draft narrated cut' }).tap();
+        const visibleForm = form.filter({ has: phone.getByRole('button', { name: button, exact: true }) });
+        fields.requestId = await visibleForm.locator('[name="requestId"]').inputValue();
+        await visibleForm.getByLabel(sourceLabel).selectOption(sourceId);
+        await visibleForm.getByLabel(voiceLabel).selectOption(selection);
+        await visibleForm.getByRole('button', { name: button, exact: true }).tap();
         await phone.waitForURL('**/missions/*');
-        narratedMission = new URL(phone.url()).pathname;
         assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+        return new URL(phone.url()).pathname;
       } finally { await browser.close(); }
-    } else narratedMission = await post(narratedRoute, narratedFields);
+    }
+    const narratedMission = chrome && provider === 'elevenlabs'
+      ? await draftNarrationOnPhone(narrated, narratedFields, { section: 'Record a script and render this cut',
+        sourceLabel: 'Library script', sourceId: scriptId, voiceLabel: 'Voice', button: 'Draft narrated cut' })
+      : await post(narratedRoute, narratedFields);
     assert.equal(await post(narratedRoute, narratedFields), narratedMission);
     assert.equal((await send(narratedRoute, { fields: { ...narratedFields, referenceId: laterId } })).status, 409);
     const details = path => store.missions.details(project, path.split('/').at(-1));
@@ -281,14 +297,14 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const voiceTask = await dispatch(narratedMission, paid);
     assert.equal(voiceTask.run_state, 'completed', voiceTask.answer);
     assert.equal(details(narratedMission).tasks[1].run_state, null);
-    async function finishRender(path) {
+    async function finishTask(path, position = 1) {
       assert.equal(await worker.tick(), true);
       await runner.stop();
       now += 4000;
       await worker.tick();
-      return details(path).tasks[1];
+      return details(path).tasks[position];
     }
-    const rendered = await finishRender(narratedMission);
+    const rendered = await finishTask(narratedMission);
     assert.equal(rendered.run_state, 'completed', rendered.answer ?? rendered.last_error);
     const generated = store.content.voiceTake(project, voiceTask.delivery_id);
     const [withNarration] = store.content.renders(project, narrated.split('/').at(-1));
@@ -314,11 +330,68 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const short = await post(narratedRoute, { ...narratedFields, requestId: randomUUID() });
     const preserved = await dispatch(short, paid);
     assert.equal(preserved.run_state, 'completed', preserved.answer);
-    const blocked = await finishRender(short);
+    const blocked = await finishTask(short);
     assert.equal(blocked.run_state, 'failed');
     assert.match(blocked.last_error, /narration is longer than the reviewed cut/u);
     assert.equal(blocked.film_roundtable_revision, null);
     assert.equal((await send(`${page}/${preserved.delivery_id}/preview`)).status, 200);
+
+    const savedBrief = 'Introduce the station relay in one short line without explaining its history.';
+    const briefId = store.postBrief(project, { id: randomUUID(), brief: savedBrief });
+    const briefCut = await post(`${base}/content/cuts`, { title: 'Canvas opening', format: 'landscape' });
+    await post(`${briefCut}/clips`, { versionId: clipId, start: '0', end: '4' });
+    const briefRoute = briefCut + '/narrated-render';
+    const briefFields = () => ({ voice: selection, briefId, requestId: randomUUID(), scopeId: store.missions.scope(project).id });
+    assert.doesNotMatch(await (await send(briefCut)).text(), /Write and narrate from a Canvas brief/u);
+    assert.equal((await send(briefRoute, { fields: briefFields() })).status, 409);
+    store.missions.saveScope(project, { workspace: root, mode,
+      agentIds: [voiceSpecialist.id, ffmpegSpecialist.id, specialistConsultant.id], actions: ['render', 'plan'] });
+    assert.equal((await send(briefRoute, { fields: { ...briefFields(), referenceId: scriptId } })).status, 400);
+    if (provider === 'elevenlabs') {
+      const before = requests.length;
+      assert.equal((await send(briefRoute, { fields: briefFields() })).status, 409);
+      assert.equal(requests.length, before);
+      assert.equal(writingCalls.length, 0);
+    } else {
+      const requested = briefFields();
+      assert.match(await (await send(briefCut)).text(), /Write and narrate from a Canvas brief/u);
+      const briefMission = chrome ? await draftNarrationOnPhone(briefCut, requested, { section: 'Write and narrate from a Canvas brief',
+        sourceLabel: 'Canvas brief', sourceId: briefId, voiceLabel: 'Local voice', button: 'Draft brief-to-cut mission' })
+        : await post(briefRoute, requested);
+      assert.equal(await post(briefRoute, requested), briefMission);
+      const laterBriefId = store.postBrief(project, { id: randomUUID(), brief: 'Later instruction: write about a lighthouse.' });
+      assert.equal((await send(briefRoute, { fields: { ...requested, briefId: laterBriefId } })).status, 409);
+      const draftTasks = details(briefMission).tasks;
+      assert.deepEqual(draftTasks.map(task => task.agent_id), [specialistConsultant.id, voiceSpecialist.id, ffmpegSpecialist.id]);
+      assert.equal(draftTasks[0].specialist, 'Screenwriter');
+      assert.match(await (await send(briefMission)).text(), /Spoken lines from the Screenwriter task/u);
+      assert.equal(await worker.tick(), false);
+      const writing = await dispatch(briefMission);
+      assert.equal(writing.run_state, 'completed', writing.answer);
+      assert.equal(writing.answer, spokenLines);
+      assert.equal(JSON.parse(writingCalls[0].messages[1].content).canvasBrief, savedBrief);
+      assert.equal(JSON.parse(writingCalls[0].messages[1].content).cut.durationSeconds, 4);
+      assert.equal(details(briefMission).tasks[1].run_state, null);
+      const recordingTask = await finishTask(briefMission);
+      assert.equal(recordingTask.run_state, 'completed', recordingTask.answer);
+      const exactTake = store.content.voiceTake(project, recordingTask.delivery_id);
+      assert.deepEqual(exactTake.scriptHandoff, { taskId: writing.id, sha256: sha256(spokenLines) });
+      const clipTask = await finishTask(briefMission, 2);
+      assert.equal(clipTask.run_state, 'completed', clipTask.answer);
+      const [briefRender] = store.content.renders(project, briefCut.split('/').at(-1));
+      assert.deepEqual(briefRender.generatedNarration.audio, exactTake.audio);
+      assert.ok(clipTask.film_roundtable_revision);
+      assert.match(await (await send(base)).text(), /The relay is listening/u);
+      assert.equal((await send(`${base}/revisions/${clipTask.film_roundtable_revision}/publish`, { fields: {} })).status, 409);
+
+      invalidScript = true;
+      const invalid = await post(briefRoute, briefFields());
+      const rejectedScript = await dispatch(invalid);
+      assert.equal(rejectedScript.run_state, 'failed');
+      assert.match(rejectedScript.answer, /valid spoken script/u);
+      assert.equal(await worker.tick(), false);
+      assert.ok(details(invalid).tasks.slice(1).every(task => task.run_state === null));
+    }
     assert.deepEqual(await readdir(scratchRoot), []);
   });
 }
