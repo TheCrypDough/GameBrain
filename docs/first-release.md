@@ -161,6 +161,14 @@ On 2026-12-05, the browser displayed the original playable *Weather Signal* and 
 
 On 2026-12-05, the Studio test saved a campaign brief, authorized a marketing mission, and carried a fixture specialist's completed report into editable release copy. Approval rejected an older draft version. Publishing exposed a private export for approved copy on the exact released revision. After restarting Studio and publishing a newer revision, the earlier release kept its own kit until the creator retired the copy. A Windows Chrome check at a 390-pixel viewport created a campaign and copy through the Studio forms, downloaded the text kit after publishing revision 0.2, verified the matching JSON, and removed the copy from the kit. External channel posting still needs qualification.
 
+#### Revision-specific launch team
+
+A creator can convene the Launch team from a saved revision. The mission freezes the campaign brief version and selected revision evidence. The Marketing & Audience Lead briefs the Social Media Specialist, Store Copywriter, Creator Relations Specialist and Community Lead. Each writer uses the same lead direction. Studio saves their completed work as four private drafts linked to that revision and the originating tasks.
+
+Phone-width Windows Chrome picked a revision from the revision queue. The rehearsal verified that the team used the original brief after an edit, that a duplicated submission reopened the original mission, and that a malformed draft stopped later tasks. Separate creator approval and publication exposed only the approved channel in the local share kit. Unauthorized, foreign and stale requests were rejected. [Launch team verification](../test/marketing.test.mjs)
+
+On December 5, 2026, the installed Qwen3 4B Instruct 2507 Q4_K_M model in Windows LM Studio completed all five roles for *Quiet Beacon*. The four drafts were scoped to the same revision and took their direction from the saved lead handoff. Studio exported only the approved social draft from the published revision. The native Omarchy model host and posting to external channels remain open. [Live-model launch rehearsal](../test/marketing.test.mjs)
+
 ### Versioned press kits
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels approved a native FFmpeg still and downloaded the *Blue Signal* ZIP with approved launch copy from the local Qwen model running in Ubuntu under WSL. The system archive tool verified the stored image bytes, and the manifest's video and caption links opened the exact published revision on loopback. Regression checks cover unapproved drafts, removed pins, another project's assets, newer revisions, altered files and withdrawal. ZIP downloads require a signed-in Studio session. Native Omarchy and external distribution remain open. [Marketing tests](../test/marketing.test.mjs)

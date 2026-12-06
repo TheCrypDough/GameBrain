@@ -4,6 +4,27 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const marketingChannels = Object.freeze({ social: 'Social post', store: 'Store copy', press: 'Press and creator outreach', newsletter: 'Newsletter' });
 export const marketingCopyLimit = 4000;
+export const launchTeam = Object.freeze([
+  { role: 'Marketing & Audience Lead', instructions: 'Give the channel writers a short positioning direction, a concrete audience promise and the facts each writer can use.' },
+  { role: 'Social Media Specialist', channel: 'social', instructions: 'Write one short social post with a specific hook and a call to action appropriate for this release stage.' },
+  { role: 'Store Copywriter', channel: 'store', instructions: 'Write a concise store or listing description that explains the experience and uses the confirmed format and delivery facts.' },
+  { role: 'Creator Relations Specialist', channel: 'press', instructions: 'Write a short pitch a creator or editor can use to decide whether to cover this release.' },
+  { role: 'Community Lead', channel: 'newsletter', instructions: 'Write a short newsletter item with a subject and a clear action for existing supporters.' }
+]);
+
+export const launchCopyFormat = {
+  type: 'object', additionalProperties: false, required: ['title', 'copy'],
+  properties: { title: { type: 'string', minLength: 1, maxLength: 100 }, copy: { type: 'string', minLength: 1, maxLength: 900 } }
+};
+
+export function readLaunchCopy(answer) {
+  try {
+    const fields = JSON.parse(answer);
+    return { title: required(fields.title, 'Copy title', 100), copy: required(fields.copy, 'Launch copy', 900) };
+  } catch {
+    throw new Error('The specialist did not return usable launch copy. Start a new campaign draft to try again.');
+  }
+}
 
 export const marketingSchema = `
   CREATE TABLE campaign_brief (
@@ -65,7 +86,7 @@ function assetFields(input) {
     required(input.copy, 'Marketing copy', marketingCopyLimit)];
 }
 
-export function createMarketingStore(db, write, project, revision) {
+export function createMarketingStore(db, write, project, revision, browserQa) {
   function brief(projectId) {
     return db.prepare('SELECT audience, positioning, goal, version FROM campaign_brief WHERE project_id = ?').get(projectId);
   }
@@ -94,6 +115,14 @@ export function createMarketingStore(db, write, project, revision) {
       WHERE m.project_id = ? AND m.id = ? AND m.retired_at IS NULL`).get(projectId, id);
     if (!media) throw new StudioError('Choose a press asset still pinned to this project.', 404);
     return media;
+  }
+  function insertCopy(projectId, revisionId, taskId, fields) {
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO marketing_asset (id, project_id, revision_id, source_task_id, channel, title, copy, version, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(id, projectId, revisionId, taskId, ...fields, now());
+    return id;
   }
 
   return {
@@ -148,19 +177,41 @@ export function createMarketingStore(db, write, project, revision) {
         'Deliver marketing drafts grounded in the project. Prepare the copy for creator review.'
       ].join('\n\n') };
     },
+    launchSnapshot(projectId, revisionId, version) {
+      const { title, creator, media, description } = project(projectId);
+      const campaign = brief(projectId);
+      if (!campaign) throw new StudioError('Save the campaign brief before convening the launch team.', 409);
+      checkVersion(campaign.version, version, 'campaign brief');
+      const saved = revision(projectId, revisionId);
+      const { decision, captions, playable, available } = db.prepare(`
+        SELECT (SELECT decision FROM review WHERE revision_id = v.id) AS decision,
+          (SELECT json_extract(track, '$.language') FROM revision_caption WHERE revision_id = v.id) AS captions,
+          (SELECT json_extract(build, '$.playableFilm.scenes') FROM revision_web_build WHERE revision_id = v.id) AS playable,
+          EXISTS (SELECT 1 FROM release r WHERE r.revision_id = v.id AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL) AS available
+        FROM revision v WHERE v.id = ?
+      `).get(revisionId);
+      const native = saved.build_evidence && JSON.parse(saved.build_evidence);
+      const browserChecks = browserQa.list(projectId, revisionId).slice(0, 3).map(({ profile, outcome, passed, total }) =>
+        ({ profile, outcome, passed, total }));
+      return {
+        project: { title, creator, media, description }, campaign,
+        revision: { id: saved.id, label: saved.label, destination: saved.destination,
+          review: decision ?? 'pending', publiclyAvailable: Boolean(available),
+          ...(native?.platform && { nativePlatform: native.platform }), ...(captions && { captionLanguage: captions }),
+          ...(playable && { playableFilmScenes: playable }), ...(browserChecks.length && { browserChecks }) }
+      };
+    },
     addCopy(projectId, input) {
       const fields = assetFields(input);
       const revisionId = required(input.revisionId, 'Revision', 36);
       return write(() => {
         revision(projectId, revisionId);
         const task = input.sourceTaskId ? source(projectId, input.sourceTaskId) : null;
-        const id = randomUUID();
-        db.prepare(`
-          INSERT INTO marketing_asset (id, project_id, revision_id, source_task_id, channel, title, copy, version, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-        `).run(id, projectId, revisionId, task?.id ?? null, ...fields, now());
-        return id;
+        return insertCopy(projectId, revisionId, task?.id ?? null, fields);
       });
+    },
+    recordLaunchCopy(projectId, revisionId, taskId, input) {
+      return insertCopy(projectId, revisionId, taskId, assetFields(input));
     },
     saveCopy(projectId, id, input) {
       const fields = assetFields(input);

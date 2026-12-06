@@ -1433,10 +1433,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && !resource && !assetId) {
             const sourceTask = url.searchParams.get('source');
-            return page(response, marketingPage(marketing.details(projectId), sourceTask ? marketing.source(projectId, sourceTask) : null));
+            return page(response, marketingPage(marketing.details(projectId), sourceTask ? marketing.source(projectId, sourceTask) : null,
+              { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision') }));
           }
           if (method === 'POST' && resource === 'mission') {
-            const missionId = store.missions.create(projectId, marketing.missionDraft(projectId));
+            const fields = await formData(request);
+            let missionId;
+            if (fields.intent === 'launch-team') {
+              const scope = store.missions.scope(projectId);
+              if (!canConsultSpecialists(scope) || scope.id !== fields.scopeId) {
+                throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
+              }
+              const agents = await runner.listAgents?.().catch(() => []);
+              if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent.id === specialistConsultant.id)) {
+                throw new StudioError('The launch team needs an available local text model.', 409);
+              }
+              missionId = store.missions.draftLaunchCampaign(projectId, fields, (task, input) => runner.validateTask(task, input));
+            } else {
+              missionId = store.missions.create(projectId, marketing.missionDraft(projectId));
+            }
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && (resource || assetId)) {

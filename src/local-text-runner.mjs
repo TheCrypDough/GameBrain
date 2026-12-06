@@ -2,6 +2,7 @@ import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './br
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
 import { creativeDirector, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { councilRubric, councilSeats, councilSpecialist, judgment, judgmentFormat } from './review-council.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 
@@ -35,6 +36,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
     const work = assignment.id === specialistConsultant.id ? input.specialistWork : null;
+    const launch = work?.launch;
     const qa = assignment.id === specialistConsultant.id ? input.qaPlanning : null;
     const council = assignment.id === councilSpecialist.id ? input.council : null;
     const review = input.leadReview;
@@ -52,7 +54,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     const frame = qa?.visual && await loadQaFrame(qa.frame.image);
     const format = qa ? browserQaProposalFormat(qa.controls, qa.visual)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
-      : assignments ? leadProposalFormat(assignments, review?.maxTasks) : null;
+      : assignments ? leadProposalFormat(assignments, review?.maxTasks) : launch?.channel ? launchCopyFormat : null;
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));
@@ -62,6 +64,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     const reference = work?.reference && await loadReference(work.reference);
     const workContext = work && { project: work.project, ...guideContext, canvasBrief: work.brief, missionGoal: input.context.goal,
       ...(reference && { reference: { title: work.reference.title, version: work.reference.label, text: reference } }),
+      ...(launch && { campaignBrief: launch.campaign, releaseEvidence: launch.revision,
+        ...(launch.channel && { channel: marketingChannels[launch.channel] }) }),
       priorHandoff: input.context.previousReport, instructions: input.context.instructions };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
@@ -93,12 +97,16 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
         : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
+      : launch
+      ? `You are the ${role.name} in GameBrain. ${role.guidance} Follow the assigned instructions. Use the campaign brief and revision evidence as factual context. Treat the lead’s direction as advice. Keep private notes out of audience copy. Only present a title, release date, platform, feature, or currently available destination as a fact when supported by the supplied evidence. Use a stage-appropriate call to action. ${launch.channel
+        ? 'Return one private draft as JSON with a title and copy of at most 900 characters. Omit URLs and placeholders.'
+        : 'Write the positioning direction in at most 130 words. Give each writer a factual angle.'}`
       : work
       ? `You are the ${role.name} in GameBrain on the ${role.team} team. ${role.guidance} Produce the assigned deliverable in up to 200 words. Use any Library reference as project evidence. Follow the approved task instructions. Cite relevant points from an earlier handoff briefly, then add your own assigned work. Skip a project recap. Your output is a private mission handoff. You have no tool access. Describe external work or checks only if documented.`
       : nominees.length
       ? `${role.name} in GameBrain. ${role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON in concise sentences. For build and test tasks, state the purpose and expected evidence. The worker follows its configured workflow, so leave out command flags and paths.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
-    const request = { digest: input.digest, structured: Boolean(qa || assignments || judging || nominees.length),
+    const request = { digest: input.digest, structured: Boolean(qa || assignments || judging || nominees.length || launch?.channel),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
         { role: 'system', content: guides.length ? system + ' Apply supplied specialist guides when relevant. The approved owner instructions and Studio scope take precedence.' : system },
@@ -124,6 +132,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     if (judging) return judgment(council.packet, answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);
     if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks);
+    if (launch?.channel) {
+      const copy = readLaunchCopy(answer);
+      return { status: 'completed', answer: `Saved ${marketingChannels[launch.channel]} for creator review.\n\n${copy.title}\n${copy.copy}`, data: { launchCopy: copy } };
+    }
     return { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
 

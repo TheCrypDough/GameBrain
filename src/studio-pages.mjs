@@ -917,6 +917,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
+    <a class="quiet" href="${path}/marketing?revision=${e(revision.id)}#launch-team">Launch copy</a>
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
@@ -2033,9 +2034,10 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     </section>`);
 }
 
-export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source) {
+export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source, { scope, launchRevision } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
+  const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
       <a class="quiet" href="${path}/audience">Audience activity</a>
@@ -2058,6 +2060,17 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         `<p><a href="${link}#revisions">Add a revision</a> to prepare its release copy.</p>`}
       </section>
     </div>
+    <section class="panel feedback" id="launch-team"><h2>Launch team</h2>
+      ${brief && revisions.length ? canConsultSpecialists(scope) ? `<form method="post" action="${path}/mission">
+        <input type="hidden" name="version" value="${e(brief.version)}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Launch revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>
+        <p>The Marketing &amp; Audience Lead briefs the writers for social, store, press and newsletter copy. Each draft is saved for your approval.</p>
+        <button class="action" name="intent" value="launch-team">${scope.mode === 'yolo' ? 'Run launch team' : 'Draft launch team mission'}</button></form>`
+        : `<p><a href="${link}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to convene the launch team.</p>`
+        : '<p>Save a campaign brief and a revision to convene the launch team.</p>'}
+    </section>
     <section id="share-kits" class="panel feedback"><h2>Share kits</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => {
         const exportPath = `${path}/releases/${e(release.id)}/export`;
@@ -2075,7 +2088,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         : `<p>Add a revision and pin an image, audio file, video, or document from the <a href="/studio/library">Library</a>.</p>`}
       ${media.map(asset => pressAsset(asset, path)).join('')}
     </section>
-    <section class="feedback"><h2>Release copy</h2>
+    <section class="feedback" id="release-copy"><h2>Release copy</h2>
       ${assets.length ? assets.map(asset => marketingAsset(asset, path, link)).join('') : '<p>No release copy saved yet.</p>'}
     </section>`, 'studio');
 }
@@ -2708,6 +2721,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <a href="${projectPath(mission.project_id)}/content/models">Open Blender models</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
+    ${task.launch_copy_id ? `<a href="${project}/marketing#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}
     ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>
       <a href="${assetPath(edit.specialistWork.reference.assetId)}#version-${e(edit.specialistWork.reference.id)}">${e(edit.specialistWork.reference.title)} · ${e(edit.specialistWork.reference.label)}</a>
       <p>SHA-256 <code class="preview-hash">${e(edit.specialistWork.reference.sha256)}</code></p></div>` : ''}
@@ -2759,6 +2773,12 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
+      ${mission.launch ? `<details><summary>Launch brief and revision</summary>
+        <p><a href="${projectPath(project.id)}#revision-${e(mission.launch.revision.id)}">${e(mission.launch.revision.label)}</a>
+          · ${e(mission.launch.revision.review)} · Campaign brief v${e(mission.launch.campaign.version)}</p>
+        <dl><dt>Audience</dt><dd>${e(mission.launch.campaign.audience)}</dd>
+          <dt>Positioning</dt><dd>${e(mission.launch.campaign.positioning)}</dd><dt>Goal</dt><dd>${e(mission.launch.campaign.goal)}</dd></dl>
+        <a href="${projectPath(project.id)}/marketing#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
@@ -2767,7 +2787,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
