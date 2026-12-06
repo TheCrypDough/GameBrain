@@ -2300,9 +2300,9 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
   { canBuildAndroid, canBuildGodotWeb, godotConfigured, godotDesktopPlatform, canCheckAndroid, portableEngineConfigured, canBuildUnity, canBuildUnreal,
     stagedEditors = [], networkBuildOptions = [] } = {}) {
   const path = `${projectPath(project.id)}/missions`;
-  const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ?
-    Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope.actions.includes(action)))
-      .map(([key]) => [key, { 'test-build': 'Test then build', test: 'Test', build: 'Build' }[key]])) : {};
+  const pipelineChoices = Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope?.actions.includes(action)))
+    .map(([key]) => [key, { 'test-build': 'Test then build', test: 'Test', build: 'Build' }[key]]));
+  const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ? pipelineChoices : {};
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
@@ -2374,11 +2374,13 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         <p>Cook and package the project with the recorded Unreal version for this desktop host.</p>
         <form method="post" action="${path}/unreal-desktop"><button class="action">Draft Unreal desktop build</button></form>
       </section>` : ''}
-    ${networkBuildOptions.length && scope?.actions.includes('build') ? `
-      <section class="panel feedback"><h2>Network build</h2>
+    ${networkBuildOptions.length && Object.keys(pipelineChoices).length ? `
+      <section class="panel feedback"><h2>Mapped worker pipeline</h2>
         <form method="post" action="${path}/network-build">
           <label>Build worker<select name="worker">${options(Object.fromEntries(networkBuildOptions.map(worker => [worker.id, worker.name])))}</select></label>
-          <button class="action">Draft network build</button>
+          ${pipelineChoices.test ? `<label>Worker pipeline actions<select name="plan">${options(pipelineChoices, 'build')}</select></label>
+            <p>Test requires a portable pipeline with a test profile on the mapped worker.</p>` : ''}
+          <button class="action">${pipelineChoices.test ? 'Draft mapped pipeline' : 'Draft network build'}</button>
         </form>
       </section>` : ''}
     ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
@@ -2737,7 +2739,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
-      <p>${edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
+      <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
         <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
@@ -2893,7 +2895,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -2940,7 +2942,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

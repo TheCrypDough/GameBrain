@@ -55,7 +55,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === unityBuildSpecialist.id) return async () => ({ portable: await portableEngine.draftUnity(workspace) });
     if (agentId === unrealBuildSpecialist.id) return async () => ({ portable: await portableEngine.draftUnreal(workspace) });
     if (networkBuild && entry.runner === networkBuild && networkBuild.options(workspace, [agentId]).length) {
-      return () => networkBuild.draft(agentId, workspace);
+      return () => networkBuild.draft(agentId, workspace, undefined, [action]);
     }
     return null;
   }
@@ -206,9 +206,13 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     networkBuildOptions(workspace, agents) { return networkBuild?.options(workspace, agents) ?? []; },
     async canPrepareProposalTask(task, workspace) {
-      if (!proposalBuild(task, workspace)) return false;
-      if (local.get(task.agentId).runner === portableEngine) {
+      const prepare = proposalBuild(task, workspace);
+      if (!prepare) return false;
+      const selected = local.get(task.agentId).runner;
+      if (selected === portableEngine) {
         await portableEngine.checkProposal(task.agentId, workspace, task.action);
+      } else if (selected === networkBuild && task.action === 'test') {
+        await prepare();
       }
       return true;
     },
@@ -237,9 +241,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       for (const action of actions) runnerFor(agentId, action, input);
       return { agentId, actions, input };
     },
-    draftNetworkBuild(worker, workspace, expectedMapping) {
+    draftNetworkBuild(worker, workspace, expectedMapping, actions) {
       if (!networkBuild) throw new StudioError('Configure a network build worker on the Studio host.', 409);
-      return networkBuild.draft(worker, workspace, expectedMapping);
+      return networkBuild.draft(worker, workspace, expectedMapping, actions);
     },
     draftPortableEngine(workspace, actions) {
       if (!portableEngine?.hasPortableTools) throw new StudioError('Register the project’s native tools on this Studio host.', 409);

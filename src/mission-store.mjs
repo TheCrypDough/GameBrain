@@ -332,6 +332,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.portable.testedEditor') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft another build from the passing editor check to change this mission.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.networkBuild.actions[0]') = 'test'").get(missionId)) {
+      throw new StudioError('Draft another mapped worker pipeline to change its reviewed test and build sequence.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.desktopStartup') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new desktop startup check to change its package or assertion.', 409);
     }
@@ -909,18 +912,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     draftNetworkBuild(projectId, scopeId, input, validateTask) {
       return write(() => {
         const current = scope(projectId);
-        const agentId = input.networkBuild.agentId;
+        const { agentId, actions = ['build'] } = input.networkBuild;
         if (!current || current.id !== scopeId || current.workspace !== input.workspace ||
-          !current.agents.includes(agentId) || !current.actions.includes('build')) {
-          throw new StudioError('Allow Build for this worker in the current project scope.', 409);
+          !current.agents.includes(agentId) || !actions.every(action => current.actions.includes(action))) {
+          throw new StudioError('Allow the selected pipeline actions for this worker in the current project scope.', 409);
         }
         const { engine, version, platform } = input.portable;
-        const task = { specialist: 'Network build worker', agentId, action: 'build',
-          instructions: 'Build ' + engine + ' ' + version + ' for ' + platform + ' from the approved worker workspace.' };
-        validateTask(task, input);
-        const id = create(projectId, { title: engine + ' network build',
-          goal: 'Run the approved package build on the selected worker and keep the checked files for revision review.' });
-        insertTask(id, 1, task, input);
+        const title = actions.length === 2 ? ' network test and build' : ' network ' + actions[0];
+        const id = create(projectId, { title: (engine + title).slice(0, 120),
+          goal: 'Run the reviewed pipeline on the mapped worker and keep the verified results for revision review.' });
+        for (const [index, action] of actions.entries()) {
+          const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker', agentId, action,
+            instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + platform + ' from the approved worker workspace.' };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
         return id;
       });
     },
@@ -1723,6 +1729,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),
         testedEditorBuild: steps.some(task => task.input && JSON.parse(task.input).portable?.testedEditor),
+        networkTestPipeline: steps.some(task => task.input && JSON.parse(task.input).networkBuild?.actions?.includes('test')),
         desktopStartup: steps.some(task => task.input && JSON.parse(task.input).desktopStartup),
         godotPackage: steps.some(task => {
           const input = task.input && JSON.parse(task.input);
