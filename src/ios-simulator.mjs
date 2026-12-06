@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inspectIOSSimulatorLauncher } from './macos-launcher.mjs';
@@ -157,11 +157,6 @@ async function checkSimulator(app, identity, config) {
   try {
     await run(xcrunPath, ['simctl', 'bootstatus', id, '-b'], { timeout: 180_000 });
     await run(xcrunPath, ['simctl', 'install', id, app], { timeout: 120_000 });
-    const directory = await realpath(await run(xcrunPath, ['simctl', 'get_app_container', id, identity.bundleId, 'app']));
-    const executable = join(directory, identity.executable);
-    if ((await exactExecutable(executable)).sha256 !== identity.executableSha256) {
-      throw new Error('The installed Simulator executable differs from the reviewed build.');
-    }
     const result = await run(xcrunPath, ['simctl', 'launch', id, identity.bundleId], { timeout: 90_000 });
     const [bundle, pid] = result.split(': ');
     if (bundle !== identity.bundleId || !/^[1-9]\d{0,9}$/u.test(pid ?? '')) {
@@ -169,8 +164,12 @@ async function checkSimulator(app, identity, config) {
     }
     await delay(settleMs);
     const command = await run('/bin/ps', ['-ww', '-p', pid, '-o', 'comm=']).catch(() => '');
-    if (await realpath(command).catch(() => null) !== executable) {
+    const executable = isAbsolute(command) && await realpath(command).catch(() => null);
+    if (!executable || basename(executable) !== identity.executable || basename(dirname(executable)) !== identity.app) {
       throw new Error('The reviewed iOS app process did not stay alive in the Simulator.');
+    }
+    if ((await exactExecutable(executable)).sha256 !== identity.executableSha256) {
+      throw new Error('The launched Simulator executable differs from the reviewed build.');
     }
   } finally {
     await run(xcrunPath, ['simctl', 'shutdown', id]).catch(() => {});
