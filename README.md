@@ -198,6 +198,8 @@ For a browser export, register the project as `portable` and set `"webExport": t
 
 For a mapped portable worker with a configured test profile, allow **Test** for that worker in the project's scope. In **Missions → Mapped worker pipeline**, choose **Test** for a report or **Test then build** to run both against one reviewed source snapshot. The worker checks the snapshot before each step, and the combined mission starts the build only after Studio verifies the passing test receipt. Attach the completed build to a revision for review. [Mapped test and build evidence](docs/first-release.md#network-test-and-build)
 
+Use **Missions → Multiplatform release candidate** to test and package one project on mapped portable workers for different desktop platforms. Give each worker Test and Build in the project scope. Studio compares the declared source paths and bytes across workers and keeps each worker's commands and local file checks in the draft. Every test must pass before packaging starts. Attach and accept the completed packages, then use the existing publication form to put them on one Discover listing. [Multiplatform candidate verification](docs/first-release.md#multiplatform-release-candidates)
+
 ```text
 GAMEBRAIN_BUILD_WORKER_PROJECTS='{"relay":{"directory":"C:/Projects/Relay","pipeline":"unreal"}}'
 GAMEBRAIN_BUILD_WORKER_KEY_FILE=C:/GameBrainSecrets/worker.key

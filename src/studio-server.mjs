@@ -118,7 +118,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
@@ -1767,6 +1767,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const input = await runner.draftNetworkBuild(worker, scope.workspace, undefined, actions);
             const id = missions.draftNetworkBuild(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
+            return redirect(response, index + '/' + id);
+          }
+          if (method === 'POST' && resource === 'network-matrix') {
+            const input = await formData(request);
+            const prefix = 'target-';
+            const selected = Object.keys(input).filter(key => key.startsWith(prefix) && input[key] === 'yes');
+            const fields = { requestId: input.requestId, scopeId: input.scopeId, workers: selected.map(key => key.slice(prefix.length)).sort() };
+            const candidate = missions.networkMatrixRequest(projectId, fields);
+            if (candidate.id) return redirect(response, index + '/' + candidate.id);
+            const { workspace, agents } = candidate.current;
+            const available = runner.networkBuildOptions?.(workspace, agents) ?? [];
+            if (!runner.draftNetworkBuild || !fields.workers.every(id => available.some(worker => worker.id === id))) {
+              throw new StudioError('Select workers mapped to this Studio workspace.', 409);
+            }
+            const plans = await Promise.all(fields.workers.map(id =>
+              runner.draftNetworkBuild(id, workspace, undefined, portablePlans['test-build'], { sharedSource: true })));
+            const id = missions.draftNetworkMatrix(projectId, fields, plans, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }
           if (method === 'POST' && resource === 'portable-engine') {

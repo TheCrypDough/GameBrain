@@ -98,7 +98,8 @@ export function createBuildClient(config, request = fetch) {
     return artifact ? response.body : readBuildJson(response.body);
   }
   return {
-    draft: (workspace, actions = ['build']) => call('/v1/drafts', 'POST', { workspace, ...(actions.includes('test') && { actions }) }),
+    draft: (workspace, actions = ['build'], sharedSource = false) => call('/v1/drafts', 'POST',
+      { workspace, ...(actions.includes('test') && { actions }), ...(sharedSource && { sharedSource }) }),
     queue: (id, input) => call('/v1/builds/' + id, 'POST', input),
     status: id => call('/v1/builds/' + id, 'GET'),
     file: (id, index) => call('/v1/builds/' + id + '/files/' + index, 'GET', undefined, true)
