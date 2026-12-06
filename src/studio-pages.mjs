@@ -2011,7 +2011,7 @@ export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
-  roundtableCuts }) {
+  roundtableCuts, releaseRoundtable }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -2085,6 +2085,20 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
                 </select></label>
               </details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
+            </form></details>` : ''}
+          ${post.kind === 'brief' && releaseRoundtable ? `<details><summary>Release candidate roundtable</summary>
+            <form method="post" action="${path}/missions/lead-review">
+              <input type="hidden" name="briefId" value="${e(post.id)}">
+              <input type="hidden" name="expectedScopeId" value="${e(releaseRoundtable.scopeId)}">
+              <input type="hidden" name="requestId" value="${randomUUID()}">
+              <fieldset class="scope-actions"><legend>Mapped workers</legend>
+                ${releaseRoundtable.workers.map(worker => `<label><input type="checkbox" name="target-${e(worker.id)}" value="yes"> ${e(worker.name)}</label>`).join('')}
+              </fieldset>
+              <label>Expected desktop startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
+              <p>The leads review one candidate using the selected workers and their shared source. ${releaseRoundtable.mode === 'yolo'
+                ? 'Scoped YOLO starts the recommendation after the review.' : 'Choose and approve an option after the review.'}</p>
+              <button class="quiet" name="group" value="release-candidate-roundtable">${releaseRoundtable.mode === 'yolo'
+                ? 'Convene and run the release candidate' : 'Draft release candidate roundtable'}</button>
             </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
       <form method="post" action="${path}/conversation" class="conversation-composer">
@@ -2168,7 +2182,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
     androidBundleStartupAvailable, canRunAndroidStartup,
-    productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
+    productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -2176,7 +2190,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   const nativeSelected = godotBuilds.some(build => build.id === selectedNativeBuild);
   const portableSelected = portableResults.find(run => run.id === selectedPortableResult);
   const testedReport = portableSelected?.evidence.testedEditor?.id;
-  const destination = nativeSelected || portableSelected?.evidence.artifacts.length ? 'download'
+  const destination = portableSelected?.evidence.godotAndroid?.bundle ? 'store' : nativeSelected || portableSelected?.evidence.artifacts.length ? 'download'
     : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
   const choices = revisions.filter(item => item.decision === 'accepted' && !item.held).flatMap(item => {
     const target = releaseTarget({ evidence: item.buildEvidence, destination: item.destination, url: item.url });
@@ -2201,7 +2215,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
       gameProject: project.media === 'game',
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
-      roundtableCuts })}
+      roundtableCuts, releaseRoundtable })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -3779,6 +3793,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines, testedBuildEngines) : ''}
     ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project, path) : ''}
     ${edit?.androidStartup ? androidStartupCard(task, edit.androidStartup, project) : ''}
+    ${edit?.roundtableRecipes?.[0]?.input.releaseCandidate ? `<details><summary>Reviewed release candidate inputs</summary>
+      <p>Shared source SHA-256 <code class="preview-hash">${e(edit.roundtableRecipes[0].input.releaseCandidate.plans[0].portable.inputs.contentSha256)}</code></p>
+      <ul class="index">${edit.roundtableRecipes[0].input.releaseCandidate.plans.map(({ portable, networkBuild }) => `
+        <li>${e(networkBuild.agentId.replace(/^gamebrain-worker-/u, ''))} · ${e(portable.engine)} ${e(portable.version)} ·
+          ${e(portable.webExport ? 'Web' : [portable.platform, portable.godotAndroid?.format, portable.godotDesktop?.architecture].filter(Boolean).join(' '))}</li>`).join('')}</ul>
+    </details>` : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       ${edit.godotWeb.expectedVersion ? `<p>Godot <code>${e(edit.godotWeb.expectedVersion)}</code></p>

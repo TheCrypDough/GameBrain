@@ -211,6 +211,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (androidCheck && !packageCheckScope(current)) throw new StudioError('Allow Godot Build and Test to use this Android option.', 409);
     const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
     if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the pipeline recipes.', 409);
+    const matrix = frozenInputs?.[0]?.releaseCandidate;
+    if (matrix) checkNetworkMatrix(current, matrix, matrix.plans);
     if (startupMarker && !allowsFrozenDesktopStartup(current, frozenInputs)) {
       throw new StudioError('Allow Test for the saved desktop startup assignment to use this option.', 409);
     }
@@ -468,16 +470,88 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return rebuild;
   }
 
-  function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker, findingId }) {
-    if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 8 ||
-        new Set(workers).size !== workers.length) {
+  function checkNetworkMatrix(current, fields, plans) {
+    requireMatrixWorkers(current, fields.workers);
+    const baseline = plans[0]?.portable;
+    const contentSha256 = baseline?.inputs?.contentSha256;
+    if (!contentSha256 || plans.length !== fields.workers.length || plans.some((input, index) =>
+      input.networkBuild.agentId !== fields.workers[index] || !input.networkBuild.sharedSource ||
+      input.workspace !== current.workspace || input.portable.engine !== baseline.engine || input.portable.version !== baseline.version ||
+      input.portable.inputs.contentSha256 !== contentSha256 || input.portable.inputs.count !== baseline.inputs.count)) {
+      throw new StudioError('The workers must have the same declared source files and engine version.', 409);
+    }
+    const targets = plans.map(({ portable }) => matrixTarget(portable));
+    if (targets.some((target, index) => targets.slice(0, index).some(other => target.platform === other.platform &&
+      (!target.variant || !other.variant || target.variant === other.variant)))) {
+      throw new StudioError('Choose different package platforms, distinct Godot architectures, or different Android package formats.', 409);
+    }
+    const { startupMarker } = fields;
+    const desktopTargets = targets.map(({ platform }) => !['web', 'android', 'ios'].includes(platform));
+    const startupAssignments = startupMarker ? plans.map((input, index) => desktopTargets[index] && desktopRecipeStartupAssignment(current, input)) : [];
+    if (startupMarker && (!desktopTargets.some(Boolean) || startupAssignments.some((assignment, index) => desktopTargets[index] && !assignment))) {
+      throw new StudioError('A packaged startup check needs a startup target on every selected worker building a desktop package, and at least one desktop worker.', 409);
+    }
+    return { targets, startupAssignments };
+  }
+
+  function addNetworkMatrix(projectId, current, fields, plans, validateTask, proposal, context) {
+    const { targets, startupAssignments } = checkNetworkMatrix(current, fields, plans);
+    const { startupMarker, findingId } = fields;
+    const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
+    if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
+        original.targets.some(({ mapping, engine, platform, expectedTarget }, index) => {
+          const { portable, networkBuild } = plans[index];
+          const target = startupAssignments[index]?.target;
+          return portable.engine !== engine || !isDeepStrictEqual(platform, targets[index]) ||
+            ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]) ||
+            (expectedTarget && (!target || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
+              (target.architecture && target.architecture !== expectedTarget.architecture) ||
+              !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup)));
+        }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
+    const id = create(projectId, proposal ?? { title: original ? 'Rebuild and retest release candidate' : 'Multiplatform release candidate',
+      goal: startupMarker ? 'Test the shared source on every target, then build all releases and check the desktop launchers.'
+        : 'Test the shared source on each target before building packages for revision review.' });
+    let position = 0;
+    const checkedBuilds = [];
+    for (const action of ['test', 'build']) {
+      for (const [index, input] of plans.entries()) {
+        const { engine, version } = input.portable;
+        const target = [targets[index].platform, targets[index].variant].filter(Boolean).join(' ');
+        const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
+          agentId: input.networkBuild.agentId, action,
+          instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + target + ' from the reviewed release candidate.' };
+        validateTask?.(task, input);
+        const startup = action === 'build' && startupAssignments[index];
+        const revisionId = startup && randomUUID();
+        const taskId = insertTask(id, ++position, task, { ...input, ...context, networkMatrix: fields,
+          ...(revisionId && { roundtableDesktopRevision: revisionId }) });
+        if (startup) checkedBuilds.push({ revisionId, buildTaskId: taskId, target: startup.target, networkBuild: input.networkBuild,
+          baseline: original?.targets[index] });
+      }
+    }
+    for (const { revisionId, buildTaskId, target, networkBuild, baseline: checked } of checkedBuilds) {
+      addDesktopStartup(id, ++position, current, { revisionId, marker: startupMarker, expectedTarget: checked?.expectedTarget ?? target },
+        { roundtableDesktop: { buildTaskId, ...(checked && { worker: checked.worker }) }, networkBuild, networkMatrix: fields,
+          ...(checked?.baselineReport && { desktopStartupBaselineReport: checked.baselineReport }) });
+    }
+    if (original) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+    return id;
+  }
+
+  function requireMatrixWorkers(current, workers) {
+    if (!Array.isArray(workers) || workers.length < 2 || workers.length > 8 || new Set(workers).size !== workers.length) {
       throw new StudioError('Choose two to eight mapped workers from the current release candidate form.', 409);
     }
-    const current = scope(projectId);
-    if (!current || current.id !== scopeId || !workers.every(id => current.agents.includes(id)) ||
+    if (!current || !workers.every(id => current.agents.includes(id)) ||
         !['test', 'build'].every(action => current.actions.includes(action))) {
-      throw new StudioError('Reopen Missions with Test and Build allowed for each selected worker.', 409);
+      throw new StudioError('Allow Test and Build for each selected worker in the current project scope.', 409);
     }
+  }
+
+  function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker, findingId }) {
+    if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the release candidate form before drafting.', 409);
+    const current = scope(projectId);
+    requireMatrixWorkers(current?.id === scopeId ? current : null, workers);
     const previous = db.prepare(`SELECT m.id, json_extract(t.input, '$.networkMatrix') AS request
       FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
       WHERE m.project_id = ? AND json_extract(t.input, '$.networkMatrix.requestId') = ?`).get(projectId, requestId);
@@ -765,7 +839,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId,
-    { designVersion, decisions, debrief, canvasReplyPlan }) {
+    { designVersion, decisions, debrief, canvasReplyPlan, validateTask }) {
+    const matrix = inputs[0]?.releaseCandidate;
+    if (matrix) {
+      const { workers, startupMarker } = matrix;
+      const current = scope(projectId);
+      if (current?.id !== scopeId) throw new StudioError('Review the current scope before starting the release candidate.', 409);
+      const id = addNetworkMatrix(projectId, current, { requestId: randomUUID(), scopeId, workers, startupMarker },
+        matrix.plans, validateTask, { briefId, title: selected.title, goal: selected.goal },
+        { ...(designVersion && { gameDesignVersion: designVersion }), ...(decisions?.length && { projectDecisions: decisions }) });
+      db.prepare('INSERT INTO mission_proposal_draft VALUES (?, ?, ?)').run(taskId, index, id);
+      return id;
+    }
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
@@ -806,18 +891,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings, startupMarker, desktopPreset, androidCheck, filmCut }) {
+  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings, startupMarker, desktopPreset, androidCheck, filmCut, matrix }) {
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the brief to start a production roundtable.', 409);
-    const existing = db.prepare(`SELECT m.id, m.brief_id, m.scope_id, json_extract(t.input, '$.roundtablePlaytest') AS playtest,
+    const existing = db.prepare(`SELECT m.id, m.brief_id,
+        coalesce(json_extract(t.input, '$.roundtableRecipes[0].input.releaseCandidate.scopeId'), m.scope_id) AS scope_id,
+        json_extract(t.input, '$.roundtablePlaytest') AS playtest,
         json_extract(t.input, '$.roundtableRepair.settings') AS repair_settings, json_extract(t.input, '$.roundtableStartup') AS startup_marker,
         json_extract(t.input, '$.roundtableDesktopPreset') AS desktop_preset, json_extract(t.input, '$.roundtableAndroid') AS android_check,
-        json_extract(t.input, '$.roundtableFilmCut') AS film_cut
+        json_extract(t.input, '$.roundtableFilmCut') AS film_cut,
+        json_extract(t.input, '$.roundtableRecipes[0].input.releaseCandidate.workers') AS matrix_workers,
+        json_extract(t.input, '$.roundtableRecipes[0].input.releaseCandidate.startupMarker') AS matrix_startup
       FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND json_extract(t.input, '$.roundtableRequestId') = ?`).get(projectId, requestId);
     if (existing && (existing.brief_id !== briefId || existing.scope_id !== scopeId ||
       existing.playtest !== (playtest ? JSON.stringify(playtest) : null) || existing.repair_settings !== (repairSettings ? JSON.stringify(repairSettings) : null) ||
       existing.startup_marker !== (startupMarker ?? null) || existing.desktop_preset !== (desktopPreset ?? null) ||
-      existing.android_check !== (androidCheck ? JSON.stringify(androidCheck) : null) || existing.film_cut !== (filmCut ?? null))) {
+      existing.android_check !== (androidCheck ? JSON.stringify(androidCheck) : null) || existing.film_cut !== (filmCut ?? null) ||
+      existing.matrix_workers !== (matrix ? JSON.stringify(matrix.workers) : null) || existing.matrix_startup !== (matrix?.startupMarker ?? null))) {
       throw new StudioError('Reopen the brief to start another production roundtable.', 409);
     }
     return existing?.id;
@@ -834,6 +924,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const hold = reason => db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run(reason, claim.id);
     const source = mission(claim.project_id, claim.mission_id);
     const current = scope(claim.project_id);
+    const matrix = recipes[0]?.input.releaseCandidate;
+    if (matrix && current?.id === source.scope_id && current.mode === 'mission') return;
     if (source.state !== 'ready' || current?.id !== source.scope_id || current.mode !== 'yolo' ||
         (playtest && !canRunBrowserQa(current)) ||
         (androidCheck && !packageCheckScope(current)) || (filmCut && !canRenderCut(current))) {
@@ -843,6 +935,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const selected = proposal.options[index];
     const inputs = roundtableInputs(selected.tasks, recipes);
     if (inputs.some(input => !input)) return hold('Automatic handoff held because the recommendation needs a different pipeline. Review the options to continue.');
+    if (matrix && !matrix.workers.every(worker => current.agents.includes(worker))) {
+      return hold('Automatic handoff held because a candidate worker is outside the current scope.');
+    }
     if (startupMarker && !allowsFrozenDesktopStartup(current, inputs)) {
       return hold('Automatic handoff held because the saved desktop startup assignment is outside the current scope.');
     }
@@ -1726,68 +1821,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const fields = { requestId, scopeId, workers, startupMarker, findingId };
       return { current, fields, targets, existing: networkMatrixRequest(projectId, fields).id };
     },
+    checkNetworkMatrix(projectId, fields, plans, validateTask) {
+      const { current } = networkMatrixRequest(projectId, fields);
+      const { targets } = checkNetworkMatrix(current, fields, plans);
+      for (const input of plans) for (const action of ['test', 'build']) {
+        validateTask({ agentId: input.networkBuild.agentId, action }, input);
+      }
+      return targets;
+    },
     draftNetworkMatrix(projectId, fields, plans, validateTask) {
       return write(() => {
         const { current, id: existing } = networkMatrixRequest(projectId, fields);
-        if (existing) return existing;
-        const baseline = plans[0]?.portable;
-        const contentSha256 = baseline?.inputs?.contentSha256;
-        if (!contentSha256 || plans.length !== fields.workers.length || plans.some((input, index) =>
-          input.networkBuild.agentId !== fields.workers[index] || !input.networkBuild.sharedSource ||
-          input.workspace !== current.workspace || input.portable.engine !== baseline.engine || input.portable.version !== baseline.version ||
-          input.portable.inputs.contentSha256 !== contentSha256 || input.portable.inputs.count !== baseline.inputs.count)) {
-          throw new StudioError('The workers must have the same declared source files and engine version.', 409);
-        }
-        const targets = plans.map(({ portable }) => matrixTarget(portable));
-        if (targets.some((target, index) => targets.slice(0, index).some(other => target.platform === other.platform &&
-          (!target.variant || !other.variant || target.variant === other.variant)))) {
-          throw new StudioError('Choose different package platforms, distinct Godot architectures, or different Android package formats.', 409);
-        }
-        const { startupMarker, findingId } = fields;
-        const desktopTargets = targets.map(({ platform }) => !['web', 'android', 'ios'].includes(platform));
-        const startupAssignments = startupMarker ? plans.map((input, index) => desktopTargets[index] && desktopRecipeStartupAssignment(current, input)) : [];
-        if (startupMarker && (!desktopTargets.some(Boolean) || startupAssignments.some((assignment, index) => desktopTargets[index] && !assignment))) {
-          throw new StudioError('A packaged startup check needs a startup target on every selected worker building a desktop package, and at least one desktop worker.', 409);
-        }
-        const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
-        if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
-            original.targets.some(({ mapping, engine, platform, expectedTarget }, index) => {
-              const { portable, networkBuild } = plans[index];
-              const target = startupAssignments[index]?.target;
-              return portable.engine !== engine || !isDeepStrictEqual(platform, targets[index]) ||
-                ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]) ||
-                (expectedTarget && (!target || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
-                  (target.architecture && target.architecture !== expectedTarget.architecture) ||
-                  !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup)));
-            }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
-        const id = create(projectId, { title: original ? 'Rebuild and retest release candidate' : 'Multiplatform release candidate',
-          goal: startupMarker ? 'Test the shared source on every target, then build all releases and check the desktop launchers.'
-            : 'Test the shared source on each target before building packages for revision review.' });
-        let position = 0;
-        const checkedBuilds = [];
-        for (const action of ['test', 'build']) {
-          for (const [index, input] of plans.entries()) {
-            const { engine, version } = input.portable;
-            const target = [targets[index].platform, targets[index].variant].filter(Boolean).join(' ');
-            const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
-              agentId: input.networkBuild.agentId, action,
-              instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + target + ' from the reviewed release candidate.' };
-            validateTask(task, input);
-            const startup = action === 'build' && startupAssignments[index];
-            const revisionId = startup && randomUUID();
-            const taskId = insertTask(id, ++position, task, { ...input, networkMatrix: fields,
-              ...(revisionId && { roundtableDesktopRevision: revisionId }) });
-            if (startup) checkedBuilds.push({ revisionId, buildTaskId: taskId, target: startup.target, networkBuild: input.networkBuild,
-              baseline: original?.targets[index] });
-          }
-        }
-        for (const { revisionId, buildTaskId, target, networkBuild, baseline: checked } of checkedBuilds) {
-          addDesktopStartup(id, ++position, current, { revisionId, marker: startupMarker, expectedTarget: checked?.expectedTarget ?? target },
-            { roundtableDesktop: { buildTaskId, ...(checked && { worker: checked.worker }) }, networkBuild, networkMatrix: fields,
-              ...(checked?.baselineReport && { desktopStartupBaselineReport: checked.baselineReport }) });
-        }
-        if (original) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
-        return id;
+        return existing ?? addNetworkMatrix(projectId, current, fields, plans, validateTask);
       });
     },
     draftScenePlacement(projectId, scopeId, edit, validateTask) {
@@ -2438,13 +2483,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const priorWork = debrief && reviewedDebrief(projectId, debrief, scopeId);
         if (priorWork?.existing) return priorWork.existing;
         if (priorWork) briefId = priorWork.briefId;
+        const matrix = recipes?.[0]?.input.releaseCandidate;
         if (recipes) {
-          if (!roundtable || current.mode !== 'yolo') {
+          if (!roundtable || (!matrix && current.mode !== 'yolo')) {
             throw new StudioError('Open the brief under the current Scoped YOLO settings to start a production roundtable.', 409);
           }
           const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings: roundtableRepair?.settings,
-            startupMarker, desktopPreset, androidCheck, filmCut });
+            startupMarker, desktopPreset, androidCheck, filmCut, matrix });
           if (existing) return existing;
+        }
+        let matrixTargets;
+        if (matrix) {
+          if (recipes.length !== 1 || playtest || startupMarker || androidCheck || filmCut || roundtableRepair) {
+            throw new StudioError('Choose one release candidate for this roundtable.', 409);
+          }
+          matrixTargets = checkNetworkMatrix(current, matrix, matrix.plans).targets;
         }
         if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(({ actions, input }) =>
           actions.length !== 1 || actions[0] !== 'build' || !(input.viteBuild || input.godotWeb || input.portable?.webExport)))) {
@@ -2480,7 +2533,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
           ORDER BY rowid DESC LIMIT 3`
         ).all(projectId, briefId).reverse().map(post => post.body.slice(0, 380)) : [];
-        const draft = create(projectId, { briefId, title: priorWork ? 'Production debrief' : recipes ? 'Production roundtable' :
+        const draft = create(projectId, { briefId, title: priorWork ? 'Production debrief' : matrix ? 'Release candidate roundtable' : recipes ? 'Production roundtable' :
           roundtable ? 'Project lead roundtable' : 'Review the next milestone', goal: priorWork?.snapshot.question ??
           'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
         for (const [index, role] of reviewTeam(roundtable).entries()) {
@@ -2488,7 +2541,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
           const productionLead = role.id === studioLead.id && recipes;
           const checkedBuild = productionLead && (playtest || startupMarker || androidCheck);
-          const instructions = productionLead && filmRecipe
+          const instructions = productionLead && matrix
+            ? `Propose two review approaches for one saved release candidate targeting ${matrixTargets.map(target =>
+              [target.platform, target.variant].filter(Boolean).join(' ')).join(', ')}. Each option must use one Build assignment for the same candidate. Explain what to inspect and how to judge readiness.`
+            : productionLead && filmRecipe
             ? 'Use the brief and department reports to propose two review approaches for the saved cut. Each option must have one Render task. Explain what the creator should inspect. Both options use identical saved cut settings.'
             : checkedBuild
             ? 'Use the brief and department reports to propose two ways to review the build. Include only one Build task for each assignment in an option. Studio runs the saved check after each build. Explain what the creator should review.'
@@ -2503,10 +2559,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               leadReview: { project: { title, media, description }, brief: priorWork?.snapshot.question ?? brief.body,
               ...(priorWork && brief && { originalBrief: brief.body }), ...(design && { gameDesign: design }),
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
+              ...(matrix && { releaseCandidate: { engine: matrix.plans[0].portable.engine, version: matrix.plans[0].portable.version,
+                targets: matrixTargets, checksDesktopStartup: Boolean(matrix.startupMarker) } }),
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
               ...(role.id === studioLead.id ? { assignments } : {}),
               ...(checkedBuild && { maxTasks: Math.min(recipes.length, 3), distinctAssignments: true }),
+              ...(productionLead && matrix && { maxTasks: 1 }),
               ...(productionLead && filmRecipe && { maxTasks: 1,
                 savedCut: { title: filmRecipe.title, format: filmRecipe.format, clips: filmRecipe.clips.length } }) } });
         }
@@ -2528,11 +2587,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const metadata = task.roleId
             ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current, undefined, reviewedDesign, reviewedDecisions)
             : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };
-          validateTask(task, metadata);
+          if (!metadata.releaseCandidate) validateTask(task, metadata);
           return metadata;
         });
         return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
-          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief, canvasReplyPlan });
+          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief, canvasReplyPlan, validateTask });
       });
     },
     draftRender(projectId, recipe) {
@@ -2910,6 +2969,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.networkMatrix && input.networkMatrix.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate under the current scope.', 409);
+          }
+          const releaseCandidate = input?.roundtableRecipes?.[0]?.input.releaseCandidate;
+          if (releaseCandidate && releaseCandidate.scopeId !== current.id) {
+            throw new StudioError('Draft another release candidate roundtable under the current scope.', 409);
           }
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
