@@ -94,7 +94,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
     if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
-    if (pipeline === 'ios-simulator') return engine.draftMappedIOSSimulator(workspace);
+    if (pipeline === 'ios-simulator' || pipeline === 'ios-device-archive') return engine.draftMappedIOSBuild(workspace, pipeline === 'ios-simulator');
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
   }

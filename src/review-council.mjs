@@ -90,18 +90,19 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
       buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false });
   } else if (nativeBuild) {
-    if (nativeBuild.iosSimulator) await verifyDesktopPackage(nativeBuild);
+    const iosPackage = nativeBuild.iosSimulator || nativeBuild.iosArchive;
+    if (iosPackage || source.desktopTests?.length) await verifyDesktopPackage(nativeBuild);
     if (source.desktopTests?.length) {
-      await verifyDesktopPackage(nativeBuild);
       desktopStartup = source.desktopTests.map(({ missionId, taskId, platform, architecture, worker, launcher, profile,
         runtime, marker, observed, exitCode, outcome, reason, packageSha256 }) =>
         ({ missionId, taskId, platform, architecture, ...(worker && { worker }), launcher, profile, ...(runtime && { runtime }), marker, observed, exitCode,
           outcome, ...(reason && { reason }), packageSha256 }));
     }
-    artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
+    artifacts.push({ kind: nativeBuild.iosArchive ? 'Unsigned iOS device archive' :
+      nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
       engine: nativeBuild.engine, version: nativeBuild.version,
       platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
-      verifiedNow: desktopStartup.length > 0 || Boolean(nativeBuild.iosSimulator) });
+      verifiedNow: desktopStartup.length > 0 || Boolean(iosPackage) });
   }
   if (!artifacts.length) artifacts.push({ kind: 'External revision destination', verifiedNow: false });
   return {

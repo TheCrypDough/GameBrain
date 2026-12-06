@@ -14,7 +14,10 @@ const streamFile = createPrivateStreamer();
 const zipTimestamp = new Date('2000-01-01T00:00:00.000Z');
 
 export const revisionPackageArchitecture = evidence =>
-  evidence.desktopLauncher?.architecture ?? evidence.unityDesktop?.architecture ?? evidence.iosSimulator?.architecture ?? evidence.architecture;
+  evidence.desktopLauncher?.architecture ?? evidence.unityDesktop?.architecture ?? evidence.iosSimulator?.architecture ??
+  evidence.iosArchive?.architecture ?? evidence.architecture;
+
+export const isPrivateIOSPackage = evidence => Boolean(evidence?.iosSimulator || evidence?.iosArchive);
 
 export function hasRevisionPackage(evidence) {
   return isManagedGodotDesktop(evidence) ||
@@ -28,9 +31,10 @@ export async function verifyRevisionPackage(store, projectId, evidence) {
     await verifyPortableResult(run, evidence);
     const { engine, version, platform, artifacts } = evidence;
     const architecture = revisionPackageArchitecture(evidence);
-    const { iosSimulator } = evidence;
+    const { iosSimulator, iosArchive } = evidence;
     return { run, manifest: { engine, version, platform, ...(architecture && { architecture }),
-      ...(iosSimulator && { target: 'ios-simulator', iosSimulator }), artifacts }, files: artifacts };
+      ...(iosSimulator && { target: 'ios-simulator', iosSimulator }),
+      ...(iosArchive && { target: 'ios-device-archive', iosArchive }), artifacts }, files: artifacts };
   }
   const run = store.godotJobs.build(projectId, evidence.jobId);
   const manifest = await verifyManagedGodotDesktop(run, evidence);

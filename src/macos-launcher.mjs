@@ -25,6 +25,7 @@ async function executableSlice(binary, offset, size, platform) {
     throw new Error('The Mach-O load command table is invalid.');
   }
   if (platform !== undefined) {
+    const target = platform === 7 ? 'the iOS Simulator' : 'an iOS device';
     if (commandBytes > 1024 * 1024) throw new Error('The Mach-O load command table is too large.');
     const table = await readHeader(binary, commandBytes, offset + machHeaderSize);
     let cursor = 0;
@@ -35,13 +36,13 @@ async function executableSlice(binary, offset, size, platform) {
       if (length < 8 || length % 8 || cursor + length > table.length) throw new Error('The Mach-O load command is invalid.');
       if (table.readUInt32LE(cursor) === 0x32) {
         if (found || length < 24 || table.readUInt32LE(cursor + 8) !== platform) {
-          throw new Error('The executable does not target the iOS Simulator.');
+          throw new Error(`The executable does not target ${target}.`);
         }
         found = true;
       }
       cursor += length;
     }
-    if (!found || cursor !== table.length) throw new Error('The executable is missing a valid iOS Simulator build platform.');
+    if (!found || cursor !== table.length) throw new Error(`The executable is missing a valid build platform for ${target}.`);
   }
   return arch;
 }
@@ -81,3 +82,4 @@ async function inspectExecutable(executable, platform) {
 
 export const inspectMacOSLauncher = executable => inspectExecutable(executable);
 export const inspectIOSSimulatorLauncher = executable => inspectExecutable(executable, 7);
+export const inspectIOSDeviceLauncher = executable => inspectExecutable(executable, 2);
