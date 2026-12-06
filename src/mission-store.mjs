@@ -141,7 +141,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection) {
+  marketing, artDirection, gameDesign) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -179,7 +179,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (startupMarker && !allowsFrozenDesktopStartup(current, frozenInputs)) {
       throw new StudioError('Allow Test for the saved desktop startup assignment to use this option.', 409);
     }
-    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair };
+    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair,
+      reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null };
   }
 
   function tasks(missionId) {
@@ -429,6 +430,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
+      throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
+    }
     if (artDirection.fromMission(projectId, missionId) || db.prepare(`SELECT 1 FROM mission_task
       WHERE mission_id = ? AND json_extract(input, '$.artInspection') IS NOT NULL`).get(missionId)) {
       throw new StudioError('The art mission keeps the selected specialist and source image.', 409);
@@ -658,11 +662,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId) {
+  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId, designVersion) {
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
-      const input = inputs[taskIndex];
+      const input = designVersion ? { ...inputs[taskIndex], gameDesignVersion: designVersion } : inputs[taskIndex];
       if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
         insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
         continue;
@@ -719,7 +723,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest, roundtableRepair,
-    roundtableStartup: startupMarker, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }) {
+    roundtableStartup: startupMarker, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut, leadReview }) {
     const proposal = repairResult(claim.mission_id, claim.id, 'ollama')?.leadProposal;
     if (!proposal) return;
     const hold = reason => db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run(reason, claim.id);
@@ -737,7 +741,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (startupMarker && !allowsFrozenDesktopStartup(current, inputs)) {
       return hold('Automatic handoff held because the saved desktop startup assignment is outside the current scope.');
     }
-    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair, startupMarker, current.id);
+    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair, startupMarker,
+      current.id, leadReview?.gameDesign?.version);
     startReady(id, current);
   }
 
@@ -887,7 +892,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (recipe.captions) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(revisionId, JSON.stringify(recipe.captions));
   }
 
-  function specialistWork(projectId, briefId, role, current, referenceId) {
+  function specialistWork(projectId, briefId, role, current, referenceId, design = gameDesign.latest(projectId)) {
     if (!role || !canConsultSpecialists(current)) {
       throw new StudioError('Choose a named Studio specialist and allow Plan for Local specialist conversations in the project scope.', 409);
     }
@@ -896,6 +901,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { workspace: current.workspace, specialistGuides: consultations.guideReferences(projectId, role.id),
       specialistWork: { roleId: role.id, project: { title, media, description },
       brief: briefId ? projectBrief(projectId, briefId).body : undefined,
+      ...(design && { gameDesign: design }),
       ...(reference && { reference }) } };
   }
 
@@ -915,6 +921,36 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftGameSlice(projectId, version, validateTask) {
+      return write(() => {
+        const design = gameDesign.get(projectId, version);
+        if (gameDesign.latest(projectId)?.version !== version) {
+          throw new StudioError('Open the current game design before drafting its first playable slice.', 409);
+        }
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for Local specialist conversations in the project scope.', 409);
+        const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ?
+            AND json_extract(t.input, '$.slicePlan.scopeId') = ? AND json_extract(t.input, '$.specialistWork.gameDesign.version') = ?
+          ORDER BY m.rowid DESC LIMIT 1`).get(projectId, briefId, current.id, version);
+        if (existing) return existing.id;
+        const draft = create(projectId, { briefId, title: 'Plan the first playable slice',
+          goal: 'Turn this game design into one buildable gameplay loop and a playtest that can verify it.' });
+        const assignments = [
+          ['gameplay-designer', 'Plan one buildable pass through the saved gameplay loop. Describe inputs, responses, success, failure, and the minimal scene or assets the build needs. List work the team can defer.'],
+          ['playability-specialist', 'Read the Gameplay Designer’s handoff against the saved playtest acceptance. Describe the setup, player inputs, expected visible results, and one failure or recovery check.']
+        ];
+        for (const [index, [roleId, instructions]] of assignments.entries()) {
+          const role = findSpecialist(roleId);
+          const input = { ...specialistWork(projectId, briefId, role, current, undefined, design), slicePlan: { scopeId: current.id } };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          insertTask(draft, index + 1, task, input);
+        }
+        return draft;
+      });
+    },
     draftLaunchCampaign(projectId, { revisionId, version, scopeId, requestId }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the campaign before convening the launch team.', 409);
       return write(() => {
@@ -1900,6 +1936,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
         const brief = projectBrief(projectId, briefId);
         const { title, media, description } = requireProject(projectId);
+        const design = gameDesign.latest(projectId);
         const ownerContext = roundtable ? db.prepare(`
           SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
           ORDER BY rowid DESC LIMIT 3`
@@ -1922,7 +1959,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             { workspace: current.workspace, specialistGuides,
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
-              leadReview: { project: { title, media, description }, brief: brief.body,
+              leadReview: { project: { title, media, description }, brief: brief.body, ...(design && { gameDesign: design }),
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
@@ -1938,7 +1975,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair } = proposalSelection(projectId, missionId, taskId, option);
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign } =
+          proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
           prepared.inputs.some(input => input.workspace !== current.workspace))) {
@@ -1946,12 +1984,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const inputs = selected.tasks.map((task, position) => {
           const metadata = task.roleId
-            ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current)
+            ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current, undefined, reviewedDesign)
             : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };
           validateTask(task, metadata);
           return metadata;
         });
-        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, current.id);
+        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
+          current.id, reviewedDesign?.version);
       });
     },
     draftRender(projectId, recipe) {
@@ -2172,6 +2211,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
+        gameDesignVersion: firstInput?.gameDesignVersion ?? (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
+        slicePlan: Boolean(firstInput?.slicePlan),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),

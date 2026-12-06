@@ -80,7 +80,7 @@ test('reviews pinned art by project and version, and sends a requested revision 
   await post(`${reference}/versions/${referenceId}/pin`, { projectId: project });
   await close();
   const old = new DatabaseSync(database);
-  try { old.exec('DROP TABLE revision_cover; DROP TABLE art_replacement; DROP TABLE art_decision; PRAGMA user_version = 50;'); }
+  try { old.exec('DROP TABLE game_design_version; DROP TABLE revision_cover; DROP TABLE art_replacement; DROP TABLE art_decision; PRAGMA user_version = 50;'); }
   finally { old.close(); }
   await start();
 

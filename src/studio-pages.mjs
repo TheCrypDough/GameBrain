@@ -16,6 +16,7 @@ import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarg
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { coverAltLimit } from './release-cover-store.mjs';
+import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
@@ -1681,13 +1682,55 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
+export function gameDesignPage(project, { current, selected }, { editing, canPlan }) {
+  const path = projectPath(project.id) + '/game-design';
+  const design = selected?.design ?? {};
+  const active = selected?.version === current?.version;
+  const lenses = (design.lenses ?? []).map(id => gameDesignLenses[id]);
+  return layout('Game Design Document', `
+    <div class="hero"><a class="back" href="${projectPath(project.id)}#canvas">← Canvas</a>
+      <h1>Game Design Document</h1><p>${e(project.title)}${selected ? ` · Version ${selected.version}${active ? ' · Current' : ''}` : ''}</p>
+      ${selected ? `<nav class="row" aria-label="Game design versions">
+        ${selected.version > 1 ? `<a href="${path}/${selected.version - 1}">Previous version</a>` : ''}
+        ${!active ? `<a href="${path}/${selected.version + 1}">Next version</a>` : ''}
+        ${editing ? `<a href="${path}/${selected.version}">Read saved version</a>` : `<a href="${path}">Edit current design</a>`}
+        <a href="${path}/${selected.version}/download">Download Markdown</a>
+      </nav>` : ''}
+    </div>
+    ${editing ? `<section class="panel"><h2>${current ? 'Edit design' : 'Start the design'}</h2>
+      <form method="post" action="${path}">
+        <input type="hidden" name="previous" value="${current?.version ?? 0}">
+        <fieldset class="scope-actions"><legend>Design lenses</legend>
+          ${Object.entries(gameDesignLenses).map(([key, label]) => `<label>
+            <input type="checkbox" name="lens-${key}" value="yes"${design.lenses?.includes(key) ? ' checked' : ''}> ${e(label)}</label>`).join('')}
+        </fieldset>
+        ${gameDesignFields.map(field => `<div>
+          <label for="gdd-${field.key}">${e(field.label)}${field.required ? '' : ' (optional)'}</label>
+          <textarea id="gdd-${field.key}" name="${field.key}" rows="3" maxlength="${field.max}"
+            aria-describedby="gdd-help-${field.key}"${field.required ? ' required' : ''}>${e(design[field.key] ?? '')}</textarea>
+          <p id="gdd-help-${field.key}" class="muted">${e(field.hint)}</p>
+        </div>`).join('')}
+        <button class="action">${current ? 'Save new design version' : 'Save game design'}</button>
+      </form></section>` : `<section class="panel" aria-label="Saved game design">
+        ${lenses.length ? `<p class="muted">${e(lenses.join(' · '))}</p>` : ''}
+        ${gameDesignFields.filter(({ key }) => design[key]).map(({ key, label }) =>
+          `<h2>${e(label)}</h2><p class="prose">${e(design[key])}</p>`).join('')}
+      </section>`}
+    ${selected && active ? `<section class="panel"><h2>Plan the first playable slice</h2>
+      ${canPlan ? `<p>The Gameplay Designer scopes one buildable loop. The Playability Specialist turns that handoff into a check.</p>
+        <form method="post" action="${path}/${selected.version}/plan"><button class="quiet">Draft first playable slice plan</button></form>`
+        : `<p><a href="${projectPath(project.id)}/missions">Allow Plan for Local specialist conversations</a> to draft the slice.</p>`}
+    </section>` : ''}`, 'studio');
+}
+
+function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId, gameProject,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
+      ${gameProject ? `<p><a href="${path}/game-design">Game Design Document</a></p>` : ''}
       <details class="review"><summary>Project roundtable participants</summary>
         <ul><li>You</li>${roundtableTeam.map(role => `<li>${e(role.name)}</li>`).join('')}</ul>
         ${roundtableConfigured ? '' : `<p><a href="${path}/missions?agents=1#scope">Set roundtable permissions</a></p>`}
@@ -1857,6 +1900,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
+      gameProject: project.media === 'game',
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
@@ -3368,7 +3412,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.slicePlan && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3402,6 +3446,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artDecision ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artDecision.version_id)}#decision-${e(mission.artDecision.id)}">Original art decision</a></p>` : ''}
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
+      ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
         : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
@@ -3423,7 +3468,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.slicePlan && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

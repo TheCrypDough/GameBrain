@@ -120,6 +120,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
   store.postBrief(project, { id: randomUUID(), brief: 'Later direction that should stay out of this review.' });
   const base = `/studio/projects/${project}`;
+  const design = { fantasy: 'Repair a deserted station.', loop: 'Tune the relay until it locks.', playtest: 'Observe the station light after tuning.' };
+  await post(base + '/game-design', { ...design, previous: '0' });
   const productionGuide = 'List one dependency that can change the next milestone.';
   await writeFile(join(workspace, 'checklist.md'), productionGuide);
   const [asset, version] = (await post('/studio/library/assets', { file: 'checklist.md', title: 'Production checklist', label: 'Review' })).split('#version-');
@@ -155,6 +157,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const intake = JSON.parse(modelRequests[2].messages[1].content);
   assert.equal(intake.brief, brief);
   assert.equal(intake.project.media, 'game');
+  assert.equal(intake.gameDesign.version, 1);
+  assert.equal(intake.gameDesign.design.loop, design.loop);
   assert.deepEqual(intake.reports, [
     { specialist: 'Producer', report: 'Use a one-room relay test.' },
     { specialist: 'Creative Director', report: 'Preserve the starlight mystery.' }
@@ -168,6 +172,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const roundtablePath = await post(reviewRoute, { briefId, group: 'roundtable' });
   const roundtableId = roundtablePath.split('/').at(-1);
   const roundtable = missions.details(project, roundtableId);
+  await post(base + '/game-design', { ...design, previous: '1', loop: 'Use a handheld beacon instead of the relay dial.' });
   const expectedHeads = specialistTeams.map(department => department.lead.name);
   const participants = roundtable.tasks.map(task => task.specialist);
   assert.deepEqual(participants, ['Producer', 'Creative Director', ...expectedHeads, 'Project Lead', 'Main Studio Agent']);
@@ -183,6 +188,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const packets = roundtableRequests.map(chat => JSON.parse(chat.messages[1].content));
   assert.equal(packets.length, roundtableTeam.length);
   assert.ok(packets.every(packet => packet.brief === brief && packet.ownerContext.length === 1 && packet.ownerContext[0] === past));
+  assert.ok(packets.every(packet => packet.gameDesign?.version === 1 && packet.gameDesign.design.loop === design.loop));
   assert.ok(packets.slice(0, -2).every(packet => packet.reports.length === 0));
   assert.deepEqual(packets[0].guides, [{ title: 'Production checklist', version: 'Review', text: productionGuide }]);
   assert.ok(packets.slice(1).every(packet => !packet.guides));
@@ -201,6 +207,8 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const roundtableDraftPath = await post(roundtableProposal, { option: '1' });
   const roundtableDraftId = roundtableDraftPath.split('/').at(-1);
   const roundtableDraft = missions.details(project, roundtableDraftId);
+  assert.equal(roundtableDraft.gameDesignVersion, 1);
+  assert.equal(JSON.parse(roundtableDraft.tasks[1].input).specialistWork.gameDesign.version, 1);
   assert.equal(roundtableDraft.state, 'draft');
   assert.equal(roundtableDraft.proposal.mission_id, roundtableId);
   assert.equal(roundtableDraft.tasks[1].specialist, 'GDD Specialist');
@@ -390,6 +398,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(await post(`${productionPath}/tasks/${productionLead.id}/proposal`, { option: '0' }), followUpPath);
   assert.match(await (await send(base)).text(), new RegExp(`href="${followUpPath}">Open mission`, 'u'));
   const followUpWork = missions.details(project, followUp);
+  assert.equal(followUpWork.gameDesignVersion, 2);
   assert.equal(followUpWork.state, 'ready');
   assert.equal(followUpWork.proposal.mission_id, productionId);
   assert.equal(followUpWork.approved_by, null);

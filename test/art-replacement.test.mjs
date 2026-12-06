@@ -64,7 +64,7 @@ test('a browser replacement keeps the original image and starts its own private 
   const upload = source + '/replace';
   await close();
   const old = new DatabaseSync(database);
-  try { old.exec('DROP TABLE revision_cover; DROP TABLE art_replacement; PRAGMA user_version = 51;'); }
+  try { old.exec('DROP TABLE game_design_version; DROP TABLE revision_cover; DROP TABLE art_replacement; PRAGMA user_version = 51;'); }
   finally { old.close(); }
   await open();
   const form = ({ id = decisionId, label = 'Blue replacement', bytes = candidate, filename = 'new.png' } = {}) => {
