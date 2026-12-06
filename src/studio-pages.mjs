@@ -49,6 +49,7 @@ import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
 import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
+import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
@@ -1904,7 +1905,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
-      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/workbench">Workbench</a>
+      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
       <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>
       <a class="quiet" href="#audience-feedback">Audience feedback</a>
@@ -3134,6 +3135,35 @@ function specialistModelPanel(path, selection) {
     </form></details>`;
 }
 
+export function toolSearchPage(project, recent, selected, canPlan) {
+  const base = projectPath(project.id);
+  const path = `${base}/tools`;
+  const resultList = selected && `<ul class="index">${selected.results.map(repo => `<li>
+    <a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a>
+    <p class="muted">${e([repo.language, repo.license ? 'License label ' + repo.license : 'License label unavailable',
+      repo.pushedAt && 'Last push ' + repo.pushedAt.slice(0, 10)].filter(Boolean).join(' · '))}</p>
+    ${repo.description ? `<p class="prose">${e(repo.description)}</p>` : ''}
+    ${canPlan ? `<label><input type="checkbox" name="repo-${e(repo.id)}" value="yes"> Compare ${e(repo.name)}</label>` : ''}</li>`).join('')}</ul>`;
+  return layout('Project tools', `<div class="hero"><a class="back" href="${base}">← ${e(project.title)}</a><h1>Project tools</h1></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Search public GitHub repositories</h2>
+      <form method="post" action="${path}"><input type="hidden" name="id" value="${randomUUID()}">
+        ${input('keywords', 'Public search keywords', toolQueryLimit)}
+        <p class="muted">GitHub receives the keywords you enter here.</p>
+        <button class="action">Find tools</button></form></section>
+    <section class="panel"><h2>Saved searches</h2>
+      ${recent.length ? `<ul class="index">${recent.map(search => `<li><a href="${path}/${e(search.id)}">${e(search.query)}</a></li>`).join('')}</ul>`
+        : '<p class="muted">No searches yet.</p>'}</section></div>
+    ${selected ? `<section class="panel feedback"><h2>${e(selected.query)}</h2>
+      ${selected.incomplete ? '<p class="notice">GitHub returned partial results.</p>' : ''}
+      ${!selected.results.length ? '<p>No matching public repositories were returned.</p>' : canPlan
+        ? `<form method="post" action="${path}/${e(selected.id)}/review">${resultList}
+          <p class="muted">Choose up to ${toolCandidateLimit}. The Tool Research Specialist and Independent Evidence Reviewer use this question inside Studio.</p>
+          ${area('question', 'Tool evaluation question', toolQuestionLimit)}
+          <button class="action">Draft tool review</button></form>`
+        : `${resultList}<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialists to compare tools</a></p>`}
+    </section>` : ''}`, 'studio');
+}
+
 export function specialistConversationPage(project, role, history, scope, guides, modelSelection) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
@@ -3143,6 +3173,7 @@ export function specialistConversationPage(project, role, history, scope, guides
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
       <p>${e(role.team)} · ${e(project.title)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
+      ${role.id === toolResearchRoleId ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
     ${guides ? specialistGuidePanel(path, guides) : ''}
@@ -3576,7 +3607,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.toolResearch && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3612,6 +3643,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
+      ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
+        <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
+        <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
@@ -3637,7 +3671,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.toolResearch && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

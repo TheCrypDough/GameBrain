@@ -59,6 +59,7 @@ import { choice, required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
+import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -75,7 +76,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, tripoModelsPage } from './studio-pages.mjs';
+  releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -100,6 +101,7 @@ const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(ent
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
+const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(${uuid})(?:/(review))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
@@ -379,7 +381,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
-  missionDispatch = true }) {
+  githubToolSearch = createGitHubToolSearch(), missionDispatch = true }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -2029,6 +2031,42 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             store.npcCards.save(projectId, await formData(request, 16 * 1024), character);
             return redirect(response, back);
+          }
+        }
+        const toolsTarget = path.match(projectToolsRoute);
+        if (toolsTarget) {
+          const [, projectId, searchId, action] = toolsTarget;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}`;
+          const index = `${base}/tools`;
+          back = searchId ? `${index}/${searchId}` : index;
+          const scope = store.missions.scope(projectId);
+          const canPlan = canConsultSpecialists(scope);
+          if (method === 'GET' && !action) return page(response, toolSearchPage(project, store.toolSearch.recent(projectId),
+            searchId && store.toolSearch.get(projectId, searchId), canPlan));
+          if (method === 'POST' && !searchId) {
+            const { id, keywords } = await formData(request);
+            const query = toolQuery(keywords);
+            if (!store.toolSearch.existing(projectId, id, query)) {
+              store.toolSearch.save(projectId, id, query, await githubToolSearch(query));
+            }
+            return redirect(response, `${index}/${id}`);
+          }
+          if (method === 'POST' && action === 'review') {
+            if (!canPlan || typeof runner.validateTask !== 'function') {
+              throw new StudioError('Configure a local text model and allow Plan for Local specialist conversations.', 409);
+            }
+            const fields = await formData(request);
+            const choices = Object.keys(fields).filter(key => key.startsWith('repo-') && fields[key] === 'yes').map(key => key.slice(5));
+            store.toolSearch.select(projectId, searchId, choices);
+            const workers = await runner.listAgents?.().catch(() => []) ?? [];
+            const availableWorkers = (Array.isArray(workers) ? workers : []).filter(worker => scope.agents.includes(worker?.id) &&
+              typeof worker.name === 'string' && Array.isArray(worker.actions)).map(worker => ({
+              name: worker.name.slice(0, 80), actions: scope.actions.filter(action => worker.actions.includes(action))
+            })).filter(worker => worker.actions.length).slice(0, 12);
+            const missionId = store.missions.draftToolReview(projectId, searchId,
+              { candidates: choices, question: fields.question, availableWorkers, scopeId: scope.id }, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${missionId}`);
           }
         }
         const teamTarget = path.match(teamRoute);
