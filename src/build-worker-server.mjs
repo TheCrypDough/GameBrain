@@ -76,14 +76,17 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (await resolveWorkspace(project.directory) !== project.directory) throw new StudioError('The build worker workspace has moved.', 409);
     return { workspace: project.directory, pipeline: project.pipeline };
   }
-  async function draft({ workspace, pipeline }, actions) {
+  async function draft({ workspace, pipeline }, actions, sharedSource = false) {
+    if (typeof sharedSource !== 'boolean' || (sharedSource && (pipeline !== 'portable' || actions.length !== 2))) {
+      throw new StudioError('A shared source check requires a portable Test then build profile on this worker.', 409);
+    }
     if (actions.includes('test') && pipeline !== 'portable') {
       throw new StudioError('Remote Test requires a portable pipeline with a test profile on this worker.', 409);
     }
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
-    return engine.draft(workspace, actions);
+    return engine.draft(workspace, actions, { sharedSource });
   }
   async function confirm(job, key) {
     const project = await select(key);
@@ -99,8 +102,8 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       }
       response.setHeader('Cache-Control', 'no-store');
       if (request.method === 'POST' && request.url === '/v1/drafts') {
-        const { workspace, actions } = await readBuildJson(request, 4096) ?? {};
-        const plan = await draft(await select(workspace), networkPipelineActions(actions));
+        const { workspace, actions, sharedSource } = await readBuildJson(request, 4096) ?? {};
+        const plan = await draft(await select(workspace), networkPipelineActions(actions), sharedSource);
         return send(response, 200, { plan, fingerprint: buildDigest(plan) });
       }
       const route = buildRoute.exec(request.url ?? '');
@@ -108,7 +111,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       const [, id, index] = route;
       const previous = jobs.status(id, clock());
       if (request.method === 'POST' && index === undefined) {
-        const { taskId, workspace: key, fingerprint, actions, action = 'build' } = await readBuildJson(request, 4096) ?? {};
+        const { taskId, workspace: key, fingerprint, actions, action = 'build', sharedSource } = await readBuildJson(request, 4096) ?? {};
         const selected = networkPipelineActions(actions);
         if (typeof taskId !== 'string' || !buildTaskPattern.test(taskId) ||
           typeof fingerprint !== 'string' || !buildDigestPattern.test(fingerprint) || !selected.includes(action)) {
@@ -122,7 +125,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
           return send(response, 200, { id, status: previous.status });
         }
         const project = await select(key);
-        const plan = await draft(project, selected);
+        const plan = await draft(project, selected, sharedSource);
         if (buildDigest(plan) !== fingerprint) throw new StudioError('Worker inputs changed after review. Draft the build again.', 409);
         const queued = engine.queue({ requestId: id, taskId, workspace: project.workspace, action,
           input: { portable: plan, networkWorkspace: key, networkPipeline: project.pipeline, networkFingerprint: fingerprint } });

@@ -58,6 +58,12 @@ A mapped portable worker can run a test-only mission or run Test then Build agai
 
 Windows Chrome at phone width drafted Test then build for a native Ubuntu WSL worker on thekitchen. The worker's Node test and package receipts matched the same approved source fingerprint. The reviewed package downloaded from local Discover after creator acceptance. A separate Test-only run recorded evidence without transferring a package. The loopback regression covers missing scope, a failed assertion, an altered test receipt, removal of the required Test task, and source edits between steps. Native Omarchy and separate physical hosts remain open. [Mapped pipeline verification](../test/network-build.test.mjs)
 
+#### Multiplatform release candidates
+
+One mission can test and package the same declared source on two or three mapped portable workers for distinct desktop platforms. Studio compares source content by relative path and bytes. Each worker also checks its own frozen commands, tools, and file permissions. Studio verifies every test receipt before it starts any package job. The completed packages keep the shared content fingerprint on their private revisions and can be published together.
+
+Phone-width Windows Chrome drafted a candidate for native Windows and Ubuntu WSL workers on thekitchen. The two checkouts had different permission fingerprints and the same source content digest. Both real Node tests passed before either build was dispatched. After independent revision acceptance, both checked downloads appeared on one local Discover listing. The loopback tests also reject mismatched source and duplicate platform choices and stop both builds when the second test fails. Physical worker hosts and native Omarchy remain open. [Candidate mission and publication test](../test/network-matrix.test.mjs)
+
 ### Library asset versions
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.

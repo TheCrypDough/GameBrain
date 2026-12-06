@@ -229,19 +229,20 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     }
     return registered;
   }
-  async function capture(workspace, plan, configSha256) {
+  async function capture(workspace, plan, configSha256, sharedSource = false) {
     if (plan.webExport && !webBuilds) throw new StudioError('Configure Studio browser build storage for this portable web export.', 409);
     const [files, selectedTools] = await Promise.all([collectFiles(workspace, plan.inputs), registeredTools(plan)]);
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
-    const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
+    const inputs = { count: files.length, sha256: digest(JSON.stringify(files)),
+      ...(sharedSource && { contentSha256: digest(JSON.stringify(files.map(({ executable, ...file }) => file))) }) };
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
       version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
       ...(plan.unrealDesktop && { unrealDesktop: plan.unrealDesktop }),
       ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }), ...(plan.webExport && { webExport: true }) };
   }
-  async function draft(workspace, actions) {
+  async function draft(workspace, actions, { sharedSource } = {}) {
     const settings = await readPipeline(workspace);
-    return capture(workspace, selectedPlan(settings.value, platform, actions), settings.hash);
+    return capture(workspace, selectedPlan(settings.value, platform, actions), settings.hash, sharedSource);
   }
   async function draftUnity(workspace) {
     if (!canBuildUnity) throw new StudioError('Configure the Unity editor on a Linux or Windows Studio host.', 409);
@@ -290,7 +291,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       let current;
       if (approved.unityDesktop) current = await draftUnity(job.workspace);
       else if (approved.unrealDesktop) current = await draftUnreal(job.workspace);
-      else current = await draft(job.workspace, Object.keys(approved.commands));
+      else current = await draft(job.workspace, Object.keys(approved.commands), { sharedSource: Boolean(approved.inputs.contentSha256) });
       if (!isDeepStrictEqual(current, approved)) throw new StudioError('The inputs, pipeline, or registered tools changed after review. Draft a new mission.', 409);
       if (testedEditor) await confirmTestedEditor(job.workspace, approved, testedEditor);
     }

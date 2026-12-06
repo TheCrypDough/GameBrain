@@ -643,6 +643,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(build.inputs.sha256)}</code></p>
+      ${build.inputs.contentSha256 ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(build.inputs.contentSha256)}</code></p>` : ''}
       ${build.probe ? `<p>Version probe <code>${e(build.probe.line)}</code></p>` : build.unrealDesktop ?
         `<p>Build.version SHA-256 <code>${e(build.unrealDesktop.versionSha256)}</code></p>` : ''}
       ${build.testedEditor ? '<p>Packaged from the source verified by the attached editor report.</p>' : ''}
@@ -2383,6 +2384,18 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <button class="action">${pipelineChoices.test ? 'Draft mapped pipeline' : 'Draft network build'}</button>
         </form>
       </section>` : ''}
+    ${networkBuildOptions.length > 1 && pipelineChoices['test-build'] ? `
+      <section class="panel feedback"><h2>Multiplatform release candidate</h2>
+        <form method="post" action="${path}/network-matrix">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <fieldset class="scope-actions"><legend>Mapped workers</legend>
+            ${networkBuildOptions.map(worker => `<label><input type="checkbox" name="target-${e(worker.id)}" value="yes"> ${e(worker.name)}</label>`).join('')}
+          </fieldset>
+          <p>Choose workers for different package platforms. Each worker must pass its test before packaging starts.</p>
+          <button class="action">Draft release candidate</button>
+        </form>
+      </section>` : ''}
     ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
       <form method="post" action="${path}/portable-engine">
         <label>Pipeline actions<select name="plan">${options(portableChoices)}</select></label>
@@ -2741,6 +2754,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
+      ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
         <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
@@ -2914,6 +2928,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its test before any package step begins.</p>' : ''}
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
         ${repair.status ? `<strong>${e(repair.status)}</strong>` : ''}</p>` : ''}
       ${mission.desktopRepair || mission.androidRepair ? `<p><a href="${index}/${e(repair.missionId)}#task-${e(repair.taskId)}">Original packaged check</a></p>` : ''}

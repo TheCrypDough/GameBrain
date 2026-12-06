@@ -1,0 +1,22 @@
+{
+  "engine": "Portable Relay",
+  "version": "1.0",
+  "inputs": ["pipeline.mjs", "relay.txt"],
+  "profiles": {
+    "windows": {
+      "probe": { "tool": "node", "args": ["pipeline.mjs", "probe"], "line": "Portable Relay 1.0" },
+      "test": [{ "tool": "node", "args": ["pipeline.mjs", "test"], "line": "Relay source passed" }],
+      "build": [{ "tool": "node", "args": ["pipeline.mjs", "build", "{output}"] }]
+    },
+    "linux": {
+      "probe": { "tool": "node", "args": ["pipeline.mjs", "probe"], "line": "Portable Relay 1.0" },
+      "test": [{ "tool": "node", "args": ["pipeline.mjs", "test"], "line": "Relay source passed" }],
+      "build": [{ "tool": "node", "args": ["pipeline.mjs", "build", "{output}"] }]
+    },
+    "macos": {
+      "probe": { "tool": "node", "args": ["pipeline.mjs", "probe"], "line": "Portable Relay 1.0" },
+      "test": [{ "tool": "node", "args": ["pipeline.mjs", "test"], "line": "Relay source passed" }],
+      "build": [{ "tool": "node", "args": ["pipeline.mjs", "build", "{output}"] }]
+    }
+  }
+}

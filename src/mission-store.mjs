@@ -302,6 +302,28 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return previous?.id;
   }
 
+  function networkMatrixRequest(projectId, { requestId, scopeId, workers }) {
+    if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 3 ||
+        new Set(workers).size !== workers.length) {
+      throw new StudioError('Choose two or three mapped workers from the current release candidate form.', 409);
+    }
+    const current = scope(projectId);
+    if (!current || current.id !== scopeId || !workers.every(id => current.agents.includes(id)) ||
+        !['test', 'build'].every(action => current.actions.includes(action))) {
+      throw new StudioError('Reopen Missions with Test and Build allowed for each selected worker.', 409);
+    }
+    const previous = db.prepare(`SELECT m.id, json_extract(t.input, '$.networkMatrix') AS request
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND json_extract(t.input, '$.networkMatrix.requestId') = ?`).get(projectId, requestId);
+    if (previous) {
+      const saved = JSON.parse(previous.request);
+      if (saved.scopeId !== scopeId || JSON.stringify(saved.workers) !== JSON.stringify(workers)) {
+        throw new StudioError('Reopen Missions to draft a release candidate with different workers.', 409);
+      }
+    }
+    return { current, id: previous?.id };
+  }
+
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
@@ -926,6 +948,38 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + platform + ' from the approved worker workspace.' };
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
+        }
+        return id;
+      });
+    },
+    networkMatrixRequest,
+    draftNetworkMatrix(projectId, fields, plans, validateTask) {
+      return write(() => {
+        const { current, id: existing } = networkMatrixRequest(projectId, fields);
+        if (existing) return existing;
+        const baseline = plans[0]?.portable;
+        const contentSha256 = baseline?.inputs?.contentSha256;
+        if (!contentSha256 || plans.length !== fields.workers.length || plans.some((input, index) =>
+          input.networkBuild.agentId !== fields.workers[index] || !input.networkBuild.sharedSource ||
+          input.workspace !== current.workspace || input.portable.engine !== baseline.engine || input.portable.version !== baseline.version ||
+          input.portable.inputs.contentSha256 !== contentSha256 || input.portable.inputs.count !== baseline.inputs.count)) {
+          throw new StudioError('The workers must have the same declared source files and engine version.', 409);
+        }
+        if (new Set(plans.map(input => input.portable.platform)).size !== plans.length) {
+          throw new StudioError('Choose workers for different package platforms.', 409);
+        }
+        const id = create(projectId, { title: 'Multiplatform release candidate',
+          goal: 'Test the shared source on each target before building packages for revision review.' });
+        let position = 0;
+        for (const action of ['test', 'build']) {
+          for (const input of plans) {
+            const { engine, version, platform } = input.portable;
+            const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
+              agentId: input.networkBuild.agentId, action,
+              instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + platform + ' from the reviewed release candidate.' };
+            validateTask(task, input);
+            insertTask(id, ++position, task, { ...input, networkMatrix: fields });
+          }
         }
         return id;
       });
@@ -1730,6 +1784,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),
         testedEditorBuild: steps.some(task => task.input && JSON.parse(task.input).portable?.testedEditor),
         networkTestPipeline: steps.some(task => task.input && JSON.parse(task.input).networkBuild?.actions?.includes('test')),
+        networkMatrix: firstInput?.networkMatrix,
         desktopStartup: steps.some(task => task.input && JSON.parse(task.input).desktopStartup),
         godotPackage: steps.some(task => {
           const input = task.input && JSON.parse(task.input);
@@ -1819,6 +1874,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
             throw new StudioError('Draft another browser rebuild under the current scope.', 409);
+          }
+          if (input?.networkMatrix && input.networkMatrix.scopeId !== current.id) {
+            throw new StudioError('Draft another release candidate under the current scope.', 409);
           }
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);

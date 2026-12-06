@@ -128,6 +128,10 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       throw new StudioError('The build worker mapping changed after review. Draft a new mission.', 409);
     }
     checkPlan(input.portable, actions, approved.fingerprint);
+    if (approved.sharedSource && (actions.length !== 2 || input.portable.webExport ||
+        !buildDigestPattern.test(input.portable.inputs.contentSha256 ?? ''))) {
+      throw new StudioError('Configure an updated portable worker that can test and package the shared desktop source.', 409);
+    }
     if (actions.includes('build') && input.portable.webExport && !webBuilds) {
       throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);
     }
@@ -202,24 +206,26 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       return [...workers.values()].filter(config => agents?.includes(config.agentId) && config.workspaces.has(workspace))
         .map(config => ({ id: config.agentId, name: config.id }));
     },
-    async draft(agentId, workspace, expectedMapping, requested) {
+    async draft(agentId, workspace, expectedMapping, requested, { sharedSource = false } = {}) {
       const actions = networkPipelineActions(requested);
       const config = target(agentId, workspace);
       if (expectedMapping && ['agentId', 'key', 'origin'].some(key => config[key] !== expectedMapping[key])) {
         throw new StudioError('The network build workspace mapping changed since the original export.', 409);
       }
-      const { plan, fingerprint } = await clients.get(agentId).draft(config.key, actions);
-      const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint, ...(actions.includes('test') && { actions }) } };
+      const { plan, fingerprint } = await clients.get(agentId).draft(config.key, actions, sharedSource);
+      const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint, ...(actions.includes('test') && { actions }),
+        ...(sharedSource && { sharedSource }) } };
       validate(agentId, actions[0], input);
       return input;
     },
     validate,
     async queue({ agentId, requestId, taskId, workspace, action, input }) {
       const client = validate(agentId, action, input);
-      const { key, fingerprint, actions } = input.networkBuild;
+      const { key, fingerprint, actions, sharedSource } = input.networkBuild;
       jobs.enqueue({ id: requestId, taskId, workspace, action, input }, clock());
       try {
-        deliveryStatus(await client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }) }), requestId);
+        deliveryStatus(await client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }),
+          ...(sharedSource && { sharedSource }) }), requestId);
       } catch (error) {
         if (error instanceof BuildNetworkUnavailable || !(error instanceof StudioError)) throw error;
         const claim = jobs.claim(requestId, clock());

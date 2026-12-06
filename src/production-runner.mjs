@@ -241,9 +241,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       for (const action of actions) runnerFor(agentId, action, input);
       return { agentId, actions, input };
     },
-    draftNetworkBuild(worker, workspace, expectedMapping, actions) {
+    draftNetworkBuild(worker, workspace, expectedMapping, actions, options) {
       if (!networkBuild) throw new StudioError('Configure a network build worker on the Studio host.', 409);
-      return networkBuild.draft(worker, workspace, expectedMapping, actions);
+      return networkBuild.draft(worker, workspace, expectedMapping, actions, options);
     },
     draftPortableEngine(workspace, actions) {
       if (!portableEngine?.hasPortableTools) throw new StudioError('Register the project’s native tools on this Studio host.', 409);
