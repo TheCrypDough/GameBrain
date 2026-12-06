@@ -13,7 +13,8 @@ const passingTest = `
       SELECT 1 FROM mission_task step LEFT JOIN mission_run run ON run.task_id = step.id
       LEFT JOIN local_job receipt ON receipt.id = run.delivery_id AND receipt.task_id = step.id
       WHERE step.mission_id = m.id AND (json_extract(t.input, '$.editorRetestBatch') IS NULL OR
-        json_extract(step.input, '$.editorBatchBuild') IS NULL) AND (run.state IS NULL OR run.state <> 'completed' OR
+        coalesce(json_extract(step.input, '$.editorBatchBuild'), json_extract(step.input, '$.editorBatchStartup')) IS NULL)
+        AND (run.state IS NULL OR run.state <> 'completed' OR
         (json_extract(t.input, '$.editorRetestBatch') IS NOT NULL AND
           (json_extract(receipt.result, '$.editorCheck.outcome') IS NOT 'passed' OR
             json_extract(receipt.result, '$.editorCheck.candidateSha256') IS NOT json_extract(t.input, '$.editorCheck.sourceSha256'))))

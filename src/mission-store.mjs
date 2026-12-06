@@ -14,7 +14,7 @@ import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from '
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
-import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
+import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
   prepareDesktopStartup } from './desktop-startup.mjs';
 import { androidStartupSpecialist, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
@@ -853,7 +853,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       requestId: claim.id, godotWeb, viteBuild, sourceReport: reportId });
   }
 
-  function precedingDesktopPlan(projectId, missionId, { desktopStartup, roundtableDesktop, networkBuild }) {
+  function precedingDesktopPlan(projectId, missionId, { desktopStartup, roundtableDesktop, networkBuild, editorBatchStartup }) {
     const { revisionId, marker } = desktopStartup;
     const find = results => results.roundtableBuild(projectId, missionId, roundtableDesktop.buildTaskId, revisionId);
     const run = find(portableResults) ?? find(godotBuilds);
@@ -865,27 +865,48 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (expected?.architecture && target.architecture !== expected.architecture) ||
         (roundtableDesktop.worker && run.evidence.networkBuild?.worker !== roundtableDesktop.worker)) return null;
     if (networkBuild && !run.evidence.networkBuild?.worker) return null;
-    return prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker, platform });
+    const plan = prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker, platform });
+    if (editorBatchStartup) {
+      let tested;
+      try {
+        tested = editorTests.buildSource(projectId, missionId, editorBatchStartup.testTaskId);
+      } catch (error) {
+        if (error instanceof StudioError) return null;
+        throw error;
+      }
+      const reports = [tested, ...(tested.batch ?? [])];
+      if (!isDeepStrictEqual(run.evidence.testedEditor, tested.reference) ||
+          !isDeepStrictEqual(run.evidence.testedEditorBatch, reports.map(entry => entry.reference))) return null;
+      plan.editorReports = reports.map(({ reportDirectory, report }) => ({ reportDirectory, report }));
+    }
+    return plan;
   }
 
   function saveCheckedDesktopRevision(claim, input) {
     const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
     const report = repairResult(claim.mission_id, claim.id, input.networkBuild ? 'network-build' : 'desktop-startup')?.desktopStartup;
     if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
-        report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome)) {
+        report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome) ||
+        (input.editorBatchStartup && (report.launcher !== plan.target.path || report.profile !== plan.target.profile ||
+          !isDeepStrictEqual(report.editorReportSha256s, plan.editorReports.map(entry => entry.report.sha256))))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
         .run('The desktop startup report could not be linked to its exact build.', claim.id);
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.networkMatrix ? `Release candidate · ${evidence.platform}`
+    const label = input.editorBatchStartup ? 'Editor regression desktop build' : input.networkMatrix ? `Release candidate · ${evidence.platform}`
       : input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
-    const notes = input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
+    const notes = input.editorBatchStartup ? 'Built from the passing editor retests and checked against the reviewed startup log line.'
+      : input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
       : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
       VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
       .run(plan.revisionId, claim.project_id, `${label} · ${plan.revisionId}`,
         notes, now(), claim.mission_id, JSON.stringify(evidence));
+    if (input.editorBatchStartup) {
+      db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)').run(plan.revisionId, evidence.testedEditor.id,
+        JSON.stringify({ ...plan.editorReports[0].report, missionId: evidence.testedEditor.missionId }));
+    }
     if (report.outcome === 'failed' && !input.desktopStartupBaselineReport) {
       workbench.recordDesktopFinding(claim.project_id, claim.mission_id, claim.id);
     }
@@ -1616,10 +1637,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftEditorRetestBatch(projectId, scopeId, requestId, plan, originals, { portable, validateTask } = {}) {
+    draftEditorRetestBatch(projectId, scopeId, requestId, plan, originals, { portable, startupLog, validateTask } = {}) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the editor regressions before drafting a batch.');
       const reportIds = originals.map(check => check.id);
-      const limit = portable ? maxMissionTasks - 1 : maxMissionTasks;
+      const limit = maxMissionTasks - Number(Boolean(portable)) - Number(Boolean(startupLog));
       if (reportIds.length < 2 || reportIds.length > limit || new Set(reportIds).size !== reportIds.length) {
         throw new StudioError(`Choose 2–${limit} distinct editor regressions.`);
       }
@@ -1633,8 +1654,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             (plan.engine === 'unity' ? !portable.unityDesktop : portable.unrealDesktop?.versionSha256 !== plan.versionSha256))) {
           throw new StudioError('Allow the matching desktop Build worker and use the same editor version for tests and packaging.', 409);
         }
+        const startup = startupLog && desktopRecipeStartupAssignment(current, { portable }, desktopStartupPlatform);
+        if (startupLog && !startup) throw new StudioError('Allow the desktop startup tester and select a build for the Studio host.', 409);
+        const startupMarker = startup && desktopStartupMarker(startupLog);
         const recipes = originals.map(original => editorRetestRecipe(current, plan, original, true));
-        const signature = createHash('sha256').update(JSON.stringify([scopeId, reportIds, ...(portable ? ['desktop'] : [])])).digest('hex');
+        const signature = createHash('sha256').update(JSON.stringify([scopeId, reportIds, ...(portable ? ['desktop'] : []),
+          ...(startup ? [startupMarker, startup.target] : [])])).digest('hex');
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.editorRetestBatch.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.editorRetestBatch.requestId') = ?`).get(projectId, requestId);
@@ -1644,17 +1669,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const name = plan.engine === 'unity' ? 'Unity' : 'Unreal';
         const id = create(projectId, { title: portable ? `Retest and package ${name} desktop` : `Retest ${name} editor regressions`,
-          goal: portable ? 'Run every saved editor suite and package the reviewed source if all tests pass.'
+          goal: startup ? 'Retest the reviewed source, package it, and verify the desktop startup line.'
+            : portable ? 'Run every saved editor suite and package the reviewed source if all tests pass.'
             : 'Run each original editor suite against the same reviewed source.' });
         const testIds = recipes.map((recipe, index) => insertEditorCheck(id, index + 1, current, recipe,
           { editorRetest: { reportId: originals[index].id }, editorRetestBatch: { requestId, signature } }));
         if (portable) {
           const task = { specialist: builder.name, agentId: builder.id, action: 'build',
             instructions: 'Package the reviewed source after every editor retest passes.' };
+          const revisionId = startup && randomUUID();
           const input = { workspace: current.workspace, editorScopeId: current.id, portable,
+            ...(revisionId && { roundtableDesktopRevision: revisionId }),
             editorBatchBuild: { testTaskId: testIds[0], tests: testIds.length, sourceSha256: plan.sourceSha256 } };
           validateTask(task, input);
-          insertTask(id, testIds.length + 1, task, input);
+          const buildTaskId = insertTask(id, testIds.length + 1, task, input);
+          if (startup) addDesktopStartup(id, testIds.length + 2, current,
+            { revisionId, marker: startupMarker, expectedTarget: startup.target },
+            { roundtableDesktop: { buildTaskId }, editorBatchStartup: { testTaskId: testIds[0] } });
         }
         return id;
       });
@@ -2735,7 +2766,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               SELECT 1 FROM mission_task prior LEFT JOIN mission_run earlier ON earlier.task_id = prior.id
               WHERE prior.mission_id = t.mission_id AND prior.position < t.position
                 AND (earlier.state IS NULL OR earlier.state <> 'completed')
-                AND NOT (coalesce(json_extract(t.input, '$.editorRetestBatch'), json_extract(t.input, '$.editorBatchBuild')) IS NOT NULL AND
+                AND NOT (coalesce(json_extract(t.input, '$.editorRetestBatch'), json_extract(t.input, '$.editorBatchBuild'),
+                  json_extract(t.input, '$.editorBatchStartup')) IS NOT NULL AND
                   COALESCE(earlier.state IN ('failed', 'interrupted', 'cancelled'), 0))
             )
             AND NOT EXISTS (
@@ -2810,6 +2842,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.roundtableDesktop) {
         const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
         if (plan) input.desktopStartup = plan;
+        else if (input.editorBatchStartup) {
+          return { blockedReason: 'Desktop startup requires a verified package from the passing editor retests.' };
+        }
         else if (input.networkBuild) {
           const blockedReason = input.desktopStartupBaselineReport
             ? 'The rebuilt package has no verified player for the original platform, CPU architecture, and startup profile.'

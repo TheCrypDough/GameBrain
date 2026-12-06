@@ -298,19 +298,22 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     }
   };
   const marker = 'Relay station ready';
+  const startupCalls = [];
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state,
     async execute(file, args, { cwd }) {
       if (args.includes('--gamebrain-startup-check')) {
         assert.deepEqual(args.slice(0, 3), ['-batchmode', '-nographics', '-logFile']);
         assert.equal(cwd, dirname(file));
-        assert.equal(await readFile(join(cwd, 'Game_Data', 'scene'), 'utf8'), 'int pulses = 4;\n');
+        assert.match(await readFile(join(cwd, 'Game_Data', 'scene'), 'utf8'), /^int pulses = 4;\n/u);
+        startupCalls.push('unity');
         await writeFile(args[3], `Engine initialization finished\n${marker}\n`);
       } else {
         assert.deepEqual(args.slice(0, 4), ['-nullrhi', '-nosound', '-unattended', '-stdout']);
         assert.equal(args.at(-1), '-GameBrainStartupCheck');
         assert.equal(file, windows ? join(cwd, 'Relay', 'Binaries', 'Win64', 'Relay-Win64-Shipping.exe')
           : join(cwd, 'Relay', 'Binaries', 'Linux', 'Relay-Linux-Shipping'));
-        assert.equal(await readFile(join(cwd, 'Relay', 'Content', 'Paks', 'Relay.pak'), 'utf8'), 'int pulses = 4;\n');
+        assert.match(await readFile(join(cwd, 'Relay', 'Content', 'Paks', 'Relay.pak'), 'utf8'), /^int pulses = 4;\n/u);
+        startupCalls.push('unreal');
         await writeFile(args[4].slice('-abslog='.length), `[2026.12.05][  0]LogRelay: Display: ${marker}\n`);
       }
       return { code: 0, consoleText: '' };
@@ -821,7 +824,116 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal(await readFile(join(automatedPackage.output_directory, payload), 'utf8'), repaired);
     assert.equal(store.projectDetails(project).revisions.length, revisionsBefore);
     assert.match(await (await send(automaticBuild)).text(), /Use tested build in a revision/u);
+
+    const startupFields = { ...packageFields, requestId: randomUUID(), startupLog: marker };
+    assert.equal((await send(batchRoute, { ...startupFields, startupLog: marker + '\nAnother line' })).status, 400);
+    const withoutPackage = { ...startupFields };
+    delete withoutPackage.packDesktop;
+    assert.equal((await send(batchRoute, withoutPackage)).status, 409);
+    const noStartupScope = store.missions.saveScope(project, { ...scopeSettings,
+      agentIds: scopeSettings.agentIds.filter(agent => agent !== desktopStartupSpecialist.id) });
+    assert.equal((await send(batchRoute, { ...startupFields, scopeId: noStartupScope })).status, 409);
+    packageFields.scopeId = store.missions.saveScope(project, scopeSettings);
+    startupFields.scopeId = packageFields.scopeId;
+    const newStartupDraft = fields => post(batchRoute, { ...startupFields, requestId: randomUUID(), ...fields });
+
+    if (engine === 'unity') {
+      await writeFile(sourcePath, 'int pulses = 4;\n');
+      const noPackage = await newStartupDraft();
+      await approveBatch(noPackage);
+      const calls = startupCalls.length;
+      await runTask();
+      await runTask();
+      assert.equal(await worker.tick(), true);
+      assert.equal(await worker.tick(), true);
+      const blocked = details(noPackage);
+      assert.match(blocked.editorBatchBuild.last_error, /verified pass from every editor retest/u);
+      assert.match(blocked.tasks.at(-1).last_error, /requires a verified package/u);
+      assert.equal(blocked.tasks.at(-1).delivery_id, null);
+      assert.equal(startupCalls.length, calls);
+      await writeFile(sourcePath, repaired);
+
+      const tampered = await newStartupDraft();
+      await approveBatch(tampered);
+      await runTask();
+      await runTask();
+      await runTask();
+      const ready = details(tampered);
+      const secondReport = store.editorTests.get(project, ready.tasks[1].delivery_id);
+      const file = join(secondReport.output_directory, secondReport.evidence.reportFile);
+      const bytes = await readFile(file);
+      try {
+        await writeFile(file, 'The secondary editor report changed after passing.');
+        await runTask();
+        assert.match(details(tampered).tasks.at(-1).answer, /saved editor test report changed/u);
+        assert.equal(startupCalls.length, calls);
+        assert.equal(store.projectDetails(project).revisions.length, revisionsBefore);
+      } finally { await writeFile(file, bytes); }
+    }
+
+    let checkedDesktop;
+    if (engine === 'unity' && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + editorIndex);
+        await page.getByRole('checkbox', { name: 'Retest Studio.Replay' }).check();
+        await page.getByRole('checkbox', { name: 'Retest Studio.Gameplay' }).check();
+        await page.getByRole('checkbox', { name: 'Package a desktop build if every retest passes' }).check();
+        await page.getByLabel('Expected desktop startup log line', { exact: false }).fill(marker);
+        startupFields.requestId = await page.locator('input[name=requestId]').inputValue();
+        await page.getByRole('button', { name: 'Draft selected Unity retests' }).tap();
+        await page.getByRole('heading', { name: 'Desktop startup check' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+        checkedDesktop = new URL(page.url()).pathname;
+      } finally { await browser.close(); }
+    } else checkedDesktop = await post(batchRoute, startupFields);
+    assert.equal(await post(batchRoute, startupFields), checkedDesktop);
+    assert.equal((await send(batchRoute, { ...startupFields, startupLog: 'Another line' })).status, 409);
+    const planned = details(checkedDesktop);
+    assert.deepEqual(planned.tasks.map(task => task.action), ['test', 'test', 'build', 'test']);
+    const plannedStartup = JSON.parse(planned.tasks.at(-1).input).desktopStartup;
+    assert.equal(plannedStartup.marker, marker);
+    assert.equal(await worker.tick(), false);
+    await approveBatch(checkedDesktop);
+    const beforeStartup = startupCalls.length;
+    await runTask();
+    await runTask();
+    await runTask();
+    assert.equal(startupCalls.length, beforeStartup);
+    assert.equal(store.projectDetails(project).revisions.length, revisionsBefore);
+    await runTask();
+    assert.equal(startupCalls.length, beforeStartup + 1);
+    const checkedMission = details(checkedDesktop);
+    const checkedRevision = store.projectDetails(project).revisions.find(item => item.id === plannedStartup.revisionId);
+    const [startupResult] = checkedRevision.desktopStartupChecks;
+    assert.equal(checkedMission.complete, true);
+    assert.equal(startupResult.outcome, 'passed');
+    assert.equal(startupResult.buildId, checkedMission.editorBatchBuild.delivery_id);
+    assert.deepEqual(startupResult.editorReportSha256s, checkedRevision.buildEvidence.testedEditorBatch.map(item => item.reportSha256));
+    assert.equal(checkedRevision.editorTest.sha256, checkedRevision.buildEvidence.testedEditor.reportSha256);
+    assert.equal(checkedRevision.published, 0);
+    assert.equal((await send(`${route}/revisions/${checkedRevision.id}/publish`, {})).status, 409);
+    const privatePackage = await send(`${route}/revisions/${checkedRevision.id}/package`);
+    assert.equal(privatePackage.status, 200);
+    assert.equal(Buffer.from(await privatePackage.arrayBuffer()).readUInt32LE(), 0x04034b50);
+
     if (engine === 'unreal') {
+      const failsStartup = await newStartupDraft({ startupLog: 'Missing startup line' });
+      await approveBatch(failsStartup);
+      for (let step = 0; step < 4; step++) await runTask();
+      const result = details(failsStartup).tasks.at(-1);
+      assert.ok(result.desktop_finding_id);
+      const failure = await (await send(`${route}/workbench/${result.desktop_finding_id}`)).text();
+      assert.match(failure, /Missing startup line/u);
+      assert.match(await (await send(failsStartup)).text(), /Open Workbench finding/u);
+      const failedRevision = store.projectDetails(project).revisions.find(item => item.id === JSON.parse(result.desktop_startup).revisionId);
+      assert.equal(failedRevision.desktopStartupChecks[0].outcome, 'failed');
+      assert.equal(failedRevision.published, 0);
+
       const revoked = await newPackageDraft();
       await approveBatch(revoked);
       await runTask();

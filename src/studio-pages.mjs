@@ -1495,7 +1495,7 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
     </div></div>`, 'studio');
 }
 
-function editorRegressionGroup(path, checks, engine, scopeId, canPackage) {
+function editorRegressionGroup(path, checks, engine, scopeId, canPackage, canStartup) {
   const batchable = checks.filter(check => check.canRetest).length >= 2;
   const rows = `<ul class="index">${checks.map(check => `<li>
     <a href="${path}/${e(check.id)}">${e(editorNames[engine])} · ${e(check.evidence.suite)}</a>
@@ -1507,18 +1507,20 @@ function editorRegressionGroup(path, checks, engine, scopeId, canPackage) {
     ${batchable ? `<form method="post" action="${path}/batch-retest">
       <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
       ${rows}${canPackage ? '<label><input type="checkbox" name="packDesktop" value="yes"> Package a desktop build if every retest passes</label>' : ''}
+      ${canPackage && canStartup ? `<label>Expected desktop startup log line <span class="muted">Optional with packaging</span>
+        <input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>` : ''}
       <button class="action">Draft selected ${e(editorNames[engine])} retests</button></form>` : rows}
     </section>`;
 }
 
-export function editorRegressionPage(project, { failures, original, retests, scopeId, packageEngines = [] }) {
+export function editorRegressionPage(project, { failures, original, retests, scopeId, packageEngines = [], canStartup }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/editor-checks`;
   if (!original) return layout('Editor regressions', `<div class="hero">
     <a class="back" href="${base}/workbench">← Workbench</a><h1>Editor regressions</h1></div>
     ${failures.length ? Object.keys(editorNames).map(engine => {
       const checks = failures.filter(check => check.evidence.engine === engine);
-      return checks.length ? editorRegressionGroup(path, checks, engine, scopeId, packageEngines.includes(engine)) : '';
+      return checks.length ? editorRegressionGroup(path, checks, engine, scopeId, packageEngines.includes(engine), canStartup) : '';
     }).join('') : '<section class="panel"><p>No completed editor checks have recorded a failed suite.</p></section>'}`, 'studio');
   const { engine, suite, version, failures: cases, sourceSha256 } = original.evidence;
   const title = `${editorNames[engine]} · ${suite}`;
