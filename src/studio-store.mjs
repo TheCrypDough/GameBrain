@@ -8,7 +8,7 @@ import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
-import { audienceSchema, createAudienceStore } from './audience-store.mjs';
+import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
@@ -223,7 +223,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 44) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 45) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -271,6 +271,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 41) db.exec(workbenchDesktopSchema);
       if (version <= 42) db.exec(releaseDownloadSchema);
       if (version <= 43) db.exec(releaseTargetSchema);
+      if (version <= 44) db.exec(destinationActivitySchema);
     });
   } catch (error) {
     db.close();

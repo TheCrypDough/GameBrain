@@ -325,7 +325,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       <p class="prose">${e(entry.description)}</p>
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
-      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
+      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
         ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
@@ -335,15 +335,18 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
       <a class="quiet" href="${path}/export">Download release details</a>
-      ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download">Download browser ZIP</a>` : ''}
+      ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download" data-release-activity="${path}/activity"
+        data-campaign="${e(campaign)}" data-destination-key="browser-zip">Download browser ZIP</a>` : ''}
     </section></div>
     ${downloads.length ? `<section class="panel"><h2>Desktop downloads</h2><ul class="index">${downloads.map(option => {
       const target = releasePath(option.id);
-      return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}">Download ${e(option.label)}</a> ·
+      return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
+        data-destination-key="${e(option.id)}">Download ${e(option.label)}</a> ·
         <a href="${target}">Feedback for ${e(option.revision)}</a></li>`;
     }).join('')}</ul></section>` : ''}
     ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
-      <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}">${e(storefrontAction(option))} ↗</a> ·
+      <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
+        data-destination-key="${e(option.id)}">${e(storefrontAction(option))} ↗</a> ·
       <a href="${releasePath(option.id)}">Feedback for ${e(option.revision)}</a></li>`).join('')}</ul></section>` : ''}
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
@@ -1983,14 +1986,23 @@ export function audiencePage({ project, releases, links }, origin) {
   const available = releases.filter(release => !status(release));
   const counts = ({ visits, opens }) =>
     `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
+  const breakdown = (rows, label) => rows.length ? `<details><summary>Clicks by destination</summary>
+    <ul class="index">${rows.map(row => `<li>${e(row.label)}${row.revision === label ? '' : ` · ${e(row.revision)}`}
+      · ${formatBytes.format(row.clicks)} ${row.clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul></details>` : '';
+  const analysis = (releaseId, campaignId) => `<form method="post" action="${base}/audience/analysis">
+    <input type="hidden" name="releaseId" value="${e(releaseId)}">
+    ${campaignId ? `<input type="hidden" name="campaignId" value="${e(campaignId)}">` : ''}
+    <button class="quiet">Draft campaign analysis</button></form>`;
   return layout('Audience activity', `
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Audience activity</h1>
-      <p>Counts include one reported visit and one destination click per browser, per release, each UTC day.</p>
+      <p>Release totals count one reported visit and one open per browser each UTC day. Each destination has its own unique click count.</p>
       <a class="quiet" href="${projectPath(project.id)}#audience-feedback">Read audience feedback</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
         <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
         <p>${counts(release)} · ${formatBytes.format(release.notes)} feedback notes</p>
+        ${breakdown(release.destinations, release.label)}
+        ${analysis(release.id)}
         ${status(release) ? `<p class="muted">${e(status(release))}</p>` : ''}</div></li>`).join('')}</ul>`
         : '<p>Publish a revision to start measuring release activity.</p>'}</section>
     <section class="panel"><h2>Create campaign link</h2>
@@ -2002,6 +2014,8 @@ export function audiencePage({ project, releases, links }, origin) {
         const release = releases.find(item => item.id === link.release_id);
         return `<li class="project-row" id="campaign-${e(link.id)}"><div><h3>${e(link.label)}</h3>
           <p>${e(release.label)} · ${counts(link)}</p>
+          ${breakdown(link.destinations, release.label)}
+          ${analysis(link.release_id, link.id)}
           ${status(release) ? `<p class="muted">${e(status(release))}</p>`
             : `<label>Campaign URL<input readonly value="${e(origin + releasePath(link.release_id) + '?campaign=' + link.id)}"></label>`}
         </div></li>`;
