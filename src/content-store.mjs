@@ -77,7 +77,7 @@ function milliseconds(value) {
   return Math.round(Number(seconds) * 1000);
 }
 
-function clipTimes(input) {
+export function clipTimes(input) {
   const start = milliseconds(input.start);
   const end = milliseconds(input.end);
   if (end - start < 100) throw new StudioError('Choose an end time at least 0.1 seconds after the start.');
@@ -129,7 +129,7 @@ function optionalName(value, label) {
   return value;
 }
 
-export function createContentStore(db, write, project) {
+export function createContentStore(db, write, project, storyboards) {
   const blenderVersions = `
     SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title, v.credit, v.rights, v.source
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
@@ -144,6 +144,25 @@ export function createContentStore(db, write, project) {
     const row = db.prepare('SELECT * FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!row) throw new StudioError('Cut not found in this project.', 404);
     return row;
+  }
+
+  function create(projectId, input) {
+    project(projectId);
+    const id = randomUUID();
+    db.prepare('INSERT INTO content_cut VALUES (?, ?, ?, ?, ?)').run(id, projectId,
+      required(input.title, 'Cut title', 100), choice(input.format, cutFormats, 'cut format'), now());
+    return id;
+  }
+
+  const footage = `SELECT v.id, v.sha256, v.size FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+    WHERE p.project_id = ? AND v.id = ? AND v.preview IN ('video/mp4', 'video/webm')`;
+
+  function insertClip(id, versionId, position, start, end) {
+    db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, versionId, position, start, end);
+  }
+
+  function cutStoryboard(id) {
+    return db.prepare('SELECT storyboard_id AS id, version FROM storyboard_cut WHERE cut_id = ?').get(id);
   }
 
   const audioSources = `
@@ -267,12 +286,31 @@ export function createContentStore(db, write, project) {
         WHERE c.project_id = ? AND EXISTS (SELECT 1 FROM content_clip s WHERE s.cut_id = c.id)
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
-    create(projectId, input) {
-      project(projectId);
-      const id = randomUUID();
-      db.prepare('INSERT INTO content_cut VALUES (?, ?, ?, ?, ?)').run(id, projectId,
-        required(input.title, 'Cut title', 100), choice(input.format, cutFormats, 'cut format'), now());
-      return id;
+    create,
+    fromStoryboard(projectId, boardId, version) {
+      return write(() => {
+        const storyboard = storyboards.get(projectId, boardId, version);
+        const existing = db.prepare('SELECT cut_id FROM storyboard_cut WHERE storyboard_id = ? AND version = ?').get(boardId, version);
+        if (existing) return existing.cut_id;
+        const shots = storyboard.shots.map(shot => shot.video);
+        if (!shots.length || shots.some(shot => !shot)) throw new StudioError('Choose pinned footage for every shot before creating a rough cut.', 409);
+        if (shots.reduce((sum, shot) => sum + shot.end - shot.start, 0) > maxDuration) {
+          throw new StudioError('Keep a local cut to 20 minutes or less.');
+        }
+        const bytes = new Map();
+        for (const shot of shots) {
+          const pinned = db.prepare(footage).get(projectId, shot.id);
+          if (pinned?.sha256 !== shot.sha256) throw new StudioError('Pin each exact footage version to this project before creating the rough cut.', 409);
+          bytes.set(shot.id, pinned.size);
+        }
+        if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) {
+          throw new StudioError('The selected source versions exceed 512 MiB.');
+        }
+        const id = create(projectId, storyboard);
+        for (const [index, shot] of shots.entries()) insertClip(id, shot.id, index + 1, shot.start, shot.end);
+        db.prepare('INSERT INTO storyboard_cut VALUES (?, ?, ?)').run(id, boardId, version);
+        return id;
+      });
     },
     details(projectId, id) {
       const selected = cut(projectId, id);
@@ -281,7 +319,7 @@ export function createContentStore(db, write, project) {
         JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
         ORDER BY a.title, v.created_at DESC
       `).all(projectId);
-      return { cut: selected, clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
+      return { cut: selected, storyboard: cutStoryboard(id), clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
     setCaptions(projectId, id, fields) {
@@ -345,15 +383,12 @@ export function createContentStore(db, write, project) {
       const [start, end] = clipTimes(input);
       return write(() => {
         cut(projectId, id);
-        const pinned = db.prepare(`
-          SELECT v.id FROM project_library_version p JOIN library_version v ON v.id = p.version_id
-          WHERE p.project_id = ? AND v.id = ? AND v.preview IN ('video/mp4', 'video/webm')
-        `).get(projectId, input.versionId ?? '');
+        const pinned = db.prepare(footage).get(projectId, input.versionId ?? '');
         if (!pinned) throw new StudioError('Pin an MP4 or WebM version to this project first.', 409);
         const { total, position } = db.prepare(`SELECT count(*) AS total, COALESCE(max(position),0) AS position
           FROM content_clip WHERE cut_id = ?`).get(id);
         if (total >= maxClips) throw new StudioError(`A cut can hold up to ${maxClips} clips.`);
-        db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, pinned.id, position + 1, start, end);
+        insertClip(id, pinned.id, position + 1, start, end);
       });
     },
     trimClip(projectId, id, clipId, input) {
@@ -406,7 +441,8 @@ export function createContentStore(db, write, project) {
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
       const track = captions(id);
       if (track) verifyCaptions(track, duration);
-      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots,
+      const storyboard = cutStoryboard(id);
+      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots, ...(storyboard && { storyboard }),
         ...(voice && { narration: voice }), ...(cues.length && { audioCues: cues }), ...(track && { captions: track }) };
     },
     renders(projectId, cutId) {

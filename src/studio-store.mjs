@@ -11,6 +11,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
+import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
 import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
 import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
@@ -232,7 +233,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 54) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 55) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -290,6 +291,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 51) db.exec(artReplacementSchema);
       if (version <= 52) db.exec(releaseCoverSchema);
       if (version <= 53) db.exec(gameDesignSchema);
+      if (version <= 54) db.exec(storyboardSchema);
     });
   } catch (error) {
     db.close();
@@ -486,13 +488,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
+  const storyboards = createStoryboardStore(db, write, project);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign);
-  const content = createContentStore(db, write, project);
+    marketing, artDirection, gameDesign, storyboards);
+  const content = createContentStore(db, write, project, storyboards);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
@@ -563,6 +566,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     artDirection,
     releaseCovers,
     gameDesign,
+    storyboards,
     marketing,
     project,
     revision,

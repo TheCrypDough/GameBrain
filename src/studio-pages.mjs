@@ -17,6 +17,7 @@ import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { coverAltLimit } from './release-cover-store.mjs';
 import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
+import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
@@ -2010,6 +2011,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
 }
 
 const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${encodeURIComponent(cutId)}`;
+const storyboardPath = (projectId, id, version) => `${projectPath(projectId)}/content/storyboards${id ? `/${e(id)}` : ''}${version ? `/${e(version)}` : ''}`;
 const clipSeconds = milliseconds => milliseconds / 1000;
 
 export function contentPage(project, cuts) {
@@ -2017,7 +2019,8 @@ export function contentPage(project, cuts) {
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
-      <div class="row"><a class="quiet" href="${path}/content/shots">Blender shots</a>
+      <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
+        <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
@@ -2033,11 +2036,99 @@ export function contentPage(project, cuts) {
         <button class="action">Create cut</button></form></section></div>`, 'studio');
 }
 
-export function playableFilmPage(project, draft, renders, available, finding) {
+function storyboardSequenceFields(board = {}) {
+  return `<label>Sequence title<input name="title" maxlength="100" value="${e(board.title)}" required></label>
+    <label>Frame format<select name="format">${options(cutFormats, board.format)}</select></label>
+    ${area('intent', 'What should this sequence communicate?', 1400, board.intent)}`;
+}
+
+export function storyboardListPage(project, boards) {
+  const base = projectPath(project.id);
+  const path = storyboardPath(project.id);
+  return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+      <h1>Storyboards</h1><p>${e(project.title)}</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>
+      ${boards.length ? `<ul class="index">${boards.map(board => `<li><a href="${path}/${e(board.id)}">${e(board.title)}</a>
+        <p class="muted">${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · Version ${board.version}</p></li>`).join('')}</ul>`
+        : '<p class="muted">No sequences yet.</p>'}</section>
+    <section class="panel"><h2>New sequence</h2><form method="post" action="${path}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields()}
+      <button class="action">Create storyboard</button></form></section></div>`, 'studio');
+}
+
+function storyboardShotFields(stills, footage, shot = {}) {
+  const mediaOptions = (items, selected) => {
+    const values = Object.fromEntries(items.map(item => [item.id, `${item.title} · ${item.label}`]));
+    if (selected && !Object.hasOwn(values, selected.id)) values[selected.id] = `${selected.title} · ${selected.label} · pin required`;
+    return options(values, selected?.id);
+  };
+  const times = shot.video ? { start_ms: shot.video.start, end_ms: shot.video.end } : undefined;
+  return `<label>Shot name<input name="title" maxlength="80" value="${e(shot.title)}" required></label>
+    ${area('picture', 'Framing and action', 380, shot.picture)}
+    <label>Sound or transition notes<textarea name="notes" maxlength="240" rows="2">${e(shot.notes)}</textarea></label>
+    <label>Still reference<select name="stillId"><option value="">No still</option>${mediaOptions(stills, shot.still)}</select></label>
+    <label>Footage version<select name="videoId"><option value="">No footage yet</option>${mediaOptions(footage, shot.video)}</select></label>
+    ${trimFields(times)}`;
+}
+
+export function storyboardPage(project, { selected, versions, cut, stills, footage }, { editing, canPlan, canPreview }) {
+  const base = storyboardPath(project.id);
+  const path = storyboardPath(project.id, selected.id);
+  const saved = storyboardPath(project.id, selected.id, selected.version);
+  const expected = `<input type="hidden" name="expected" value="${selected.version}">`;
+  const shotCommand = (shotPath, command, label) => `<form method="post" action="${shotPath}/${command}">${expected}
+    <button class="quiet">${label}</button></form>`;
+  const allFootage = selected.shots.length && selected.shots.every(shot => shot.video);
+  return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
+      <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
+      ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
+    <div class="detail-grid studio-grid"><section><h2>Shots</h2>
+      ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {
+        const shotPath = `${path}/shots/${e(shot.id)}`;
+        const stillPath = shot.still && `${assetPath(shot.still.asset_id)}/versions/${e(shot.still.id)}/preview`;
+        return `<li class="panel"><h3>${e(shot.title)}</h3>
+          ${canPreview && stillPath ? `<img class="art-reference" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
+          <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
+          ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
+            · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
+          ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}
+            ${storyboardShotFields(stills, footage, shot)}<button class="action">Save shot</button></form></details>
+            <div class="row">${index ? shotCommand(shotPath, 'up', 'Move earlier') : ''}
+              ${index < selected.shots.length - 1 ? shotCommand(shotPath, 'down', 'Move later') : ''}
+              ${shotCommand(shotPath, 'remove', 'Remove shot')}</div>` : ''}</li>`;
+      }).join('')}</ol>` : '<p class="empty">No shots yet.</p>'}
+      ${editing && selected.shots.length < maxStoryboardShots ? `<section class="panel"><h3>Add a shot</h3>
+        <form method="post" action="${path}/shots">${expected}${storyboardShotFields(stills, footage)}
+          <button class="action">Add shot</button></form></section>` : ''}</section>
+    <section class="panel"><h2>Sequence actions</h2>
+      ${cut ? `<p><a class="action" href="${cutPath(project.id, cut.cut_id)}">Open rough cut</a></p>` : allFootage
+        ? `<form method="post" action="${saved}/rough-cut"><button class="action">Create rough cut</button></form>`
+        : '<p>Add footage to every shot to create a rough cut.</p>'}
+      ${canPlan && selected.shots.length ? `<form method="post" action="${saved}/review"><button class="quiet">Draft artist and editor review</button></form>` : ''}
+      ${editing ? `<details><summary>Edit sequence</summary><form method="post" action="${path}/sequence">${expected}
+        ${storyboardSequenceFields(selected)}<button class="quiet">Save sequence</button></form></details>` : ''}
+      <h3>Version history</h3><ul class="index">${versions.map(({ version }) => `<li><a href="${path}/${version}"${version === selected.version ? ' aria-current="page"' : ''}>Version ${version}</a></li>`).join('')}</ul>
+      </section></div>`, 'studio');
+}
+
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender) {
   const path = projectPath(project.id) + '/content';
   const action = path + '/playable-film' + (finding ? '?finding=' + e(finding.id) : '');
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
-  const scenes = draft?.scenes ?? ['s1', 's2', 's3'].map(seed);
+  const scenes = draft ? [...draft.scenes] : ['s1', 's2', 's3'].map(seed);
+  let incomingMessage;
+  if (incomingRender) {
+    const existing = scenes.find(scene => scene.renderId === incomingRender.id);
+    const nextId = Array.from({ length: filmSceneLimit }, (_, index) => `s${index + 1}`).find(id => !scenes.some(scene => scene.id === id));
+    if (existing) incomingMessage = `This render is already selected in ${existing.label || 'a scene'}.`;
+    else if (!draft) {
+      scenes[0] = { ...scenes[0], label: incomingRender.title, renderId: incomingRender.id };
+      incomingMessage = 'Review the prefilled opening scene and save the draft when ready.';
+    } else if (nextId) {
+      scenes.push({ ...seed(nextId), label: incomingRender.title, renderId: incomingRender.id });
+      incomingMessage = 'Review the added scene and save the draft when ready.';
+    } else incomingMessage = 'The film has 16 scenes. Choose an existing scene to use this render.';
+  }
   const sceneNames = Object.fromEntries(scenes.map(({ id, label }, index) => [id, label || 'Untitled scene ' + (index + 1)]));
   const renderNames = Object.fromEntries(renders.map(render => [render.id, render.title + ' · ' + formatPostTime.format(new Date(render.created_at))]));
   const row = scene => {
@@ -2059,7 +2150,8 @@ export function playableFilmPage(project, draft, renders, available, finding) {
   return layout('Playable film', `
     <div class="hero"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
       ${finding ? `<p>Expected on the next revision</p><p class="prose">${e(finding.failure)}</p>`
-        : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}</div>
+        : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}
+      ${available && incomingMessage ? `<p>${e(incomingMessage)}</p>` : ''}</div>
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
       !renders.length ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
       `<form method="post" action="${action}" data-film-editor data-scene-limit="${filmSceneLimit}">
@@ -2347,7 +2439,7 @@ export function musicPage(project, ready, cues, scope) {
     </section></div>`, 'studio');
 }
 
-export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders,
+export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
@@ -2360,7 +2452,7 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
   const cuePath = path + '/audio-cues';
   return layout(cut.title, `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
-      <p>${e(cutFormats[cut.format])}</p></div>
+      <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
     <div class="detail-grid studio-grid"><section><h2>Timeline</h2>
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         <form method="post" action="${path}/render"><button class="action">Draft render mission</button></form>`
@@ -2431,6 +2523,7 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
       ${latest.generatedNarration ? `<p><a href="${base}/missions/${e(latest.mission_id)}#task-${e(latest.generatedNarration.taskId)}">Open narration task</a></p>` : ''}
       ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
+      ${storyboard ? `<a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>` : ''}
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
         `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a></li>`).join('')}</ul></details>` : ''}
@@ -3418,7 +3511,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.slicePlan && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3453,6 +3546,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
+      ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
@@ -3477,7 +3571,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.slicePlan && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
