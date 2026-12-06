@@ -30,7 +30,51 @@ export function androidApkIdentity(badging, signature) {
     debuggable: /^application-debuggable\r?$/mu.test(badging) };
 }
 
-async function inspect(path, { java, aapt2, apksignerJar }, expected) {
+export function expectedAndroidApkIdentity(application, certificate) {
+  const applicationId = required(application, 'Expected APK application ID', 200);
+  const certificateSha256 = required(certificate, 'APK signing certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
+  if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
+    throw new StudioError('Enter the expected APK application ID and signing certificate SHA-256.');
+  }
+  return { applicationId, certificateSha256 };
+}
+
+export function hasAndroidLauncherAlias(manifest, applicationId, targetSdk) {
+  const root = { depth: -1, children: [] };
+  const stack = [root];
+  for (const line of manifest.split(/\r?\n/u)) {
+    const element = /^( +)E: ([\w-]+)\b/u.exec(line);
+    if (element) {
+      const depth = element[1].length;
+      while (stack.at(-1).depth >= depth) stack.pop();
+      const node = { tag: element[2], depth, attributes: new Map(), children: [] };
+      stack.at(-1).children.push(node);
+      stack.push(node);
+      continue;
+    }
+    const attribute = /^( +)A: (?:http:\/\/schemas\.android\.com\/apk\/res\/android:|android:)(name|enabled|exported|targetActivity)(?:\(0x[\da-f]+\))?=(.*)$/u.exec(line);
+    const node = stack.at(-1);
+    if (attribute && node.attributes && attribute[1].length > node.depth) node.attributes.set(attribute[2], attribute[3]);
+  }
+  const app = root.children.find(item => item.tag === 'manifest')?.children.find(item => item.tag === 'application');
+  const string = (node, name) => /^"([^"]+)"/u.exec(node.attributes.get(name) ?? '')?.[1];
+  const isTrue = value => /^(?:true|\(type 0x12\)0x(?:1|ffffffff))(?:\s|$)/iu.test(value);
+  const enabled = node => !node.attributes.has('enabled') || isTrue(node.attributes.get('enabled'));
+  const qualified = name => name?.startsWith('.') ? applicationId + name :
+    name && (name.includes('.') ? name : applicationId + '.' + name);
+  if (!app || !enabled(app)) return false;
+  const targets = new Set(app.children.filter(item => item.tag === 'activity' && enabled(item)).map(item => qualified(string(item, 'name'))));
+  const launcherCategories = ['android.intent.category.LAUNCHER', 'android.intent.category.LEANBACK_LAUNCHER'];
+  // Some AAPT2 versions omit a launcher reported through an activity-alias in badging.
+  return app.children.some(alias => alias.tag === 'activity-alias' && enabled(alias) && string(alias, 'name') &&
+    (isTrue(alias.attributes.get('exported')) || (!alias.attributes.has('exported') && targetSdk < 31)) &&
+    string(alias, 'targetActivity') && targets.has(qualified(string(alias, 'targetActivity'))) &&
+    alias.children.some(filter => filter.tag === 'intent-filter' &&
+      filter.children.some(item => item.tag === 'action' && string(item, 'name') === 'android.intent.action.MAIN') &&
+      filter.children.some(item => item.tag === 'category' && launcherCategories.includes(string(item, 'name')))));
+}
+
+export async function inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar }, expected) {
   const results = await Promise.allSettled([
     run(aapt2, ['dump', 'badging', path], tools),
     run(aapt2, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', path], tools),
@@ -53,7 +97,7 @@ async function inspect(path, { java, aapt2, apksignerJar }, expected) {
   const minSdk = Number(/^(?:minSdkVersion|sdkVersion):'(\d+)'\r?$/mu.exec(badging)?.[1]);
   const targetSdk = Number(/^targetSdkVersion:'(\d+)'\r?$/mu.exec(badging)?.[1]);
   if (!versionCode || !Number.isSafeInteger(minSdk) || minSdk < 1 || !Number.isSafeInteger(targetSdk) || targetSdk < minSdk ||
-      !/^(?:leanback-)?launchable-activity: name='[^']+'/mu.test(badging)) {
+      !(/^(?:leanback-)?launchable-activity: name='[^']+'/mu.test(badging) || hasAndroidLauncherAlias(manifest, expected.applicationId, targetSdk))) {
     throw new StudioError('The APK needs a version code, Android SDK levels and a launchable activity.', 409);
   }
   return { ...expected, versionCode, minSdk, targetSdk, abis: identity.abis };
@@ -98,11 +142,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
     canImport: Boolean(sourceDirectory),
     async attach(fields, save) {
       if (!sourceDirectory) throw new StudioError('Android release APK import is unavailable on this host.', 409);
-      const applicationId = required(fields.apkApplicationId, 'Expected APK application ID', 200);
-      const certificateSha256 = required(fields.apkSigningCertificate, 'APK signing certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
-      if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
-        throw new StudioError('Enter the expected APK application ID and signing certificate SHA-256.');
-      }
+      const expected = expectedAndroidApkIdentity(fields.apkApplicationId, fields.apkSigningCertificate);
       const expansionPaths = fields.apkSteamObbFiles?.trim() ? required(fields.apkSteamObbFiles, 'Steam OBB files', 4096)
         .split(/\r?\n/u).map(path => path.trim()).filter(Boolean) : [];
       const names = expansionPaths.map(path => posix.basename(path));
@@ -124,7 +164,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
         } finally {
           await handle.close();
         }
-        const metadata = await inspect(path, { java, aapt2, apksignerJar }, { applicationId, certificateSha256 });
+        const metadata = await inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar }, expected);
         const steamObbs = [];
         let remaining = nativeArtifactLimits.bytes - snapshot.size;
         for (const [index, input] of expansionPaths.entries()) {
