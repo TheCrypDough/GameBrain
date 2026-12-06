@@ -20,6 +20,7 @@ import { androidReleaseHost } from '../src/godot-android-release.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { councilPacket } from '../src/review-council.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -507,13 +508,40 @@ test('mapped Godot releases send reviewed Android artifacts through Studio witho
     assert.match(html, bundle ? /Signed Android App Bundle/u : /Signed Android APK/u);
     assert.match(html, new RegExp(fingerprint, 'u'));
     assert.doesNotMatch(html, /fixture\.p12|fixture-password|gamebrain-ephemeral-fixture-key/u);
+    assert.doesNotMatch(details(path).tasks[0].input, /fixture\.p12|fixture-password|gamebrain-ephemeral-fixture-key/u);
     assert.equal(await missions.tick(), false);
     assert.equal(dispatches, index + 1);
     const task = await run(path);
     assert.equal(task.run_state, 'completed', task.answer ?? task.last_error);
     const fields = { label: 'Mapped ' + format.toUpperCase(), notes: 'Signed by mapped worker.', portableResultId: task.delivery_id };
     assert.equal((await request(home + '/revisions', { ...fields, destination: bundle ? 'download' : 'store' })).status, 409);
-    const savedPath = await post(home + '/revisions', { ...fields, destination: bundle ? 'store' : 'download' });
+    const destination = bundle ? 'store' : 'download';
+    const chrome = env.GAMEBRAIN_TEST_CHROMIUM;
+    let savedPath;
+    if (chrome && bundle) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + home);
+        await page.getByLabel('Revision label', { exact: true }).fill(fields.label);
+        await page.getByLabel('Destination type').selectOption(destination);
+        await page.getByLabel('Revision notes').fill(fields.notes);
+        await page.getByLabel('Portable pipeline result').selectOption(task.delivery_id);
+        const [created] = await Promise.all([
+          page.waitForResponse(result => new URL(result.url()).pathname === home + '/revisions' && result.request().method() === 'POST'),
+          page.getByRole('button', { name: 'Add to review queue' }).click()
+        ]);
+        assert.equal(created.status(), 303);
+        savedPath = await created.headerValue('location');
+        await page.getByRole('link', { name: 'Download private Android App Bundle' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      } finally {
+        await browser.close();
+      }
+    } else savedPath = await post(home + '/revisions', { ...fields, destination });
     const revision = home + '/revisions/' + savedPath.split('#revision-').at(-1);
     const file = revision + (bundle ? '/android-bundle' : '/android-apk');
     const result = store.portableEngines.get(project, task.delivery_id);
@@ -534,6 +562,11 @@ test('mapped Godot releases send reviewed Android artifacts through Studio witho
       if (bundle) assert.ok(check.splitCount > 1);
       t.diagnostic(`Launched the exact reviewed ${format.toUpperCase()} on Android API ${check.device.api} and confirmed cleanup.`);
     }
+    const packet = await councilPacket(store.councilSource(project, revision.split('/').at(-1)), 'Tested the signed package.', {
+      verifyAndroidRelease: evidence => (bundle ? androidBundles : androidApks).verify(evidence)
+    });
+    assert.deepEqual([packet.artifacts[0].sha256, packet.artifacts[0].verifiedNow, packet.qa.smokePassed], [expected, true, true]);
+    if (androidStartup) assert.equal(packet.qa.androidStartup[0].outcome, 'passed');
     await post(revision + '/review', { decision: 'accepted', reviewer: 'QA', evidence: 'Reviewed the exact signed package.' });
     if (bundle) await post(revision + '/destination', { destination: 'store', url: 'https://play.google.com/store/apps/details?id=' + applicationId });
     const localFile = join(result.output_directory, 'game.' + format);

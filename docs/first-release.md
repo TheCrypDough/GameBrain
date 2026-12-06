@@ -92,6 +92,12 @@ A `godot-ios` worker can take an approved Godot checkout through an unsigned dev
 
 On December 6, 2026, the mapped worker ran Godot 4.7.2 and Xcode 27.1 on Apple Silicon. The approved *Weather Signal* mission passed its signal-restoration smoke test, generated the Xcode project and retained a private unsigned arm64 archive. Studio rejected a nonmatching preset and a template changed after review. The authenticated ZIP contained the matching Godot pack and an iOS device binary. The separate shared-scheme archive also passed in the same run. [Native Mac verification](https://github.com/TheCrypDough/GameBrain/actions/runs/47704170393)
 
+#### Mapped Godot Android releases
+
+A `godot-android-release` worker drafts a build for the registered Android application ID, signing certificate and APK or App Bundle preset. Studio records the Godot editor, preset and source fingerprints for approval. The worker stages the source, runs the gameplay smoke test, signs with its local key, and verifies the resulting package and signer. Studio checks the transferred exact artifact and receipt before it can enter revision review. [Worker setup](../README.md#run-builds-on-another-machine) · [Godot Android exports](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html)
+
+The Android Startup Specialist can check the saved APK or launch the exact App Bundle as generated splits on a configured emulator. Council review receives the package digest, recorded smoke result and startup evidence. After acceptance, the APK can become a Discover download and the App Bundle can accompany a storefront listing as a private upload candidate. [Android startup missions](#signed-android-startup-missions) · [Android App Bundles](https://developer.android.com/tools/bundletool)
+
 #### Network test and build
 
 A mapped portable worker can run a test-only mission or run Test then Build against one approved plan. Studio verifies the worker's test receipt against the selected version probe, assertions and source fingerprint before handing off to Build. A failed test blocks the handoff. A source change between Test and Build invalidates the package step. The checked package follows the existing revision acceptance and publication flow.

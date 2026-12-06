@@ -2298,7 +2298,9 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       ${portableResults.some(run => isPrivateIOSPackage(run.evidence)) ? '<p class="muted">To save an iOS package privately, choose Download and leave the URL empty.</p>' : ''}
       ${portableResults.some(run => run.evidence.godotAndroid) ? '<p class="muted">Choose Download with no URL for a mapped APK. Choose View storefront for an App Bundle to keep its file private.</p>' : ''}
       ${canCheckPlay && (canImportAndroidBundle || portableResults.some(run => run.evidence.godotAndroid?.bundle)) ?
-        `<label class="scope-actions"><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the Google Play production release for the attached App Bundle before publishing</label>` : ''}
+        `<fieldset class="scope-actions"><legend>Google Play publication</legend>
+          <label><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the production release before publishing on Discover</label>
+        </fieldset>` : ''}
       ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length && !run.evidence.godotAndroid && !isPrivateIOSPackage(run.evidence)) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
         <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
       </fieldset><p class="muted">Choose a completed portable build or Godot desktop build, select Download, and leave the destination URL empty.</p>` : ''}

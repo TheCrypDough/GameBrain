@@ -230,7 +230,13 @@ async function councilAssignments(runner, scope) {
   return scopedAssignments(runner, agents, scope);
 }
 
-export function createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, clock = Date.now }) {
+async function verifyCouncilAndroidRelease(evidence, androidApks, androidBundles) {
+  const storage = evidence.kind === 'android-apk' ? androidApks : androidBundles;
+  if (!storage) throw new StudioError('The saved Android release is unavailable for this review.', 409);
+  await storage.verify(evidence);
+}
+
+export function createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles, clock = Date.now }) {
   const { missions } = store;
   return async () => {
     const next = missions.nextAutomaticCouncil(clock());
@@ -246,6 +252,7 @@ export function createAutomaticRevisionReview({ store, runner, reviewMedia, webB
         return true;
       }
       packet = await councilPacket(source, null, { reviewMedia, webBuilds, automatic: true,
+        verifyAndroidRelease: evidence => verifyCouncilAndroidRelease(evidence, androidApks, androidBundles),
         verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
     } catch {
       missions.automaticCouncilOutcome(next, 'held', 'The saved artifact could not be verified. Open the revision to review its evidence.');
@@ -2185,6 +2192,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { observations } = await formData(request);
           const assignments = await councilAssignments(runner, scope);
           const packet = await councilPacket(source, observations, { reviewMedia, webBuilds,
+            verifyAndroidRelease: evidence => verifyCouncilAndroidRelease(evidence, androidApks, androidBundles),
             verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
@@ -3364,7 +3372,7 @@ async function start() {
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
-    reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds }) });
+    reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,

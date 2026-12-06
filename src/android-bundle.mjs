@@ -50,7 +50,7 @@ export async function inspectAndroidReleaseBundle(path, manifestPath, { bundleto
 }
 
 export function createAndroidBundles({ sourceDirectory, storageDirectory, workerPackageDirectory, bundletool, java = 'java' }) {
-  if (Boolean(sourceDirectory) !== Boolean(bundletool) || (sourceDirectory && (!isAbsolute(sourceDirectory) || !isAbsolute(bundletool))) ||
+  if ((sourceDirectory && (!isAbsolute(sourceDirectory) || !bundletool)) || (bundletool && !isAbsolute(bundletool)) ||
       (java !== 'java' && !isAbsolute(java))) {
     throw new Error('Use absolute paths for the Android bundle source, bundletool JAR and optional Java executable.');
   }

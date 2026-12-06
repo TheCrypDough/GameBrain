@@ -60,7 +60,8 @@ export function checkMappedAndroidReceipt(evidence, plan) {
   const parsed = parseReceipt(bytes, format);
   const receiptName = format === 'apk' ? androidReleaseReceiptName : androidBundleReceiptName;
   const [file, report] = [parsed.artifact.file, receiptName].map(path => evidence.artifacts.find(item => item.path === path));
-  if (evidence.artifacts.length !== 2 || !file || !report ||
+  if ((format === 'apk' ? receipt.bundle !== undefined : receipt.apk !== undefined) ||
+      evidence.artifacts.length !== 2 || !file || !report ||
       file.sha256 !== parsed.artifact.sha256 || file.bytes !== parsed.artifact.size ||
       report.sha256 !== parsed.evidence.receiptSha256 || report.bytes !== bytes.length ||
       file.executable || report.executable || receipt.preset !== preset || receipt.version !== plan.version ||

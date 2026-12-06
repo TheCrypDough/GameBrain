@@ -58,12 +58,13 @@ export function hasCouncilEvidence(source) {
     (source.nativeBuild && source.nativeBuild.kind !== 'apple-distribution'));
 }
 
-export async function councilPacket(source, observations, { reviewMedia, webBuilds, verifyDesktopPackage, automatic = false }) {
+export async function councilPacket(source, observations, { reviewMedia, webBuilds, verifyDesktopPackage, verifyAndroidRelease, automatic = false }) {
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = automatic ? null : required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
   let browser = [];
   let desktopStartup = [];
+  let androidStartup = [];
   if (media) {
     if (!reviewMedia) throw new StudioError('The saved video preview is unavailable for this review.', 409);
     await reviewMedia.verify(media);
@@ -90,6 +91,14 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
       buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false,
       ...(nativeBuild.ipa && { sha256: nativeBuild.ipa.sha256, bytes: nativeBuild.ipa.size }) });
+  } else if (nativeBuild?.kind === 'android-apk' || nativeBuild?.kind === 'android-bundle') {
+    if (!verifyAndroidRelease) throw new StudioError('The saved Android release is unavailable for this review.', 409);
+    await verifyAndroidRelease(nativeBuild);
+    const { size, sha256 } = nativeBuild.apk ?? nativeBuild.bundle;
+    artifacts.push({ kind: nativeBuild.apk ? 'Signed Android release APK' : 'Signed Android App Bundle',
+      platform: 'android', bytes: size, sha256, verifiedNow: true });
+    androidStartup = (source.androidTests ?? []).map(({ missionId, device, outcome, reason, splitCount }) =>
+      ({ missionId, api: device.api, abi: device.abi, outcome, ...(reason && { reason }), ...(splitCount && { splitCount }) }));
   } else if (nativeBuild) {
     const iosPackage = nativeBuild.iosSimulator || nativeBuild.iosArchive;
     if (iosPackage || source.desktopTests?.length) await verifyDesktopPackage(nativeBuild);
@@ -114,7 +123,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     findings: source.findings,
     ...(source.comparisons?.length && { creatorComparisons: source.comparisons }),
     qa: {
-      ...(nativeBuild?.smoke?.passed && { smokePassed: true }),
+      ...((nativeBuild?.smoke?.passed || nativeBuild?.godotRelease?.smoke?.passed) && { smokePassed: true }),
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.headless && { packagedHeadlessBootPassed: true }),
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.target === 'android-emulator'
         && { androidEmulatorBoot: { api: nativeBuild.boot.api, abi: nativeBuild.boot.abi } }),
@@ -124,6 +133,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(nativeBuild?.iosSimulator?.playtest && { iosSimulatorPlaytest: nativeBuild.iosSimulator.playtest }),
       ...(browser.length && { browser }),
       ...(desktopStartup.length && { desktopStartup }),
+      ...(androidStartup.length && { androidStartup }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,
         passed: editorTest.passed, warnings: editorTest.warnings } })
     }
