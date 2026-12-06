@@ -475,6 +475,12 @@ Workbench lists completed failed Unity and Unreal checks as soon as a report is 
 
 In the subprocess fixtures for both engines, the unchanged three-pulse source failed again. A creator edit to four pulses passed the original named test and produced a desktop package bound to the new report and source fingerprint. Changed source or report bytes, a substituted test list, a stale scope and access from another project were refused. A 390-pixel Chrome session opened the Unity failure from Workbench and drafted its retest. Licensed-editor replay and native Omarchy verification remain open. [Editor regression verification](../test/editor-tests.test.mjs)
 
+### Batch editor regression retests
+
+One approved mission replays the selected Unity or Unreal regressions in their original workspace against one reviewed source fingerprint. Each check uses its saved suite and, in Unity, its saved test mode. Workbench records each outcome beside its original failure. A test that still fails or a report Studio cannot verify leaves the other checks eligible to run. The desktop build becomes available after every selected check passes, and its receipt records and verifies every report on the same source.
+
+In the subprocess fixtures, two different suites first produced one pass and one failure in each engine. Another run substituted a test name and still completed the other check. After the creator fixed both cases, the batch produced a build tied to both reports. Changing the second report blocked packaging and later blocked revision attachment until the exact bytes were restored. Phone-width Chrome selected the two Unity suites from Workbench. Licensed-editor execution and native Omarchy verification remain open. [Batch editor retest verification](../test/editor-tests.test.mjs)
+
 ### Unity and Unreal builds from tested source
 
 Studio can draft an authorized desktop build from a passing staged editor check. It reconstructs the tested source in a clean copy, applies the exact recorded replacement when there is one, checks the tested fingerprint and verifies the saved report. The private package carries that source fingerprint and can enter revision review with the matching report automatically attached.

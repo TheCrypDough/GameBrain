@@ -954,7 +954,8 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       ${build.inputs.contentSha256 ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(build.inputs.contentSha256)}</code></p>` : ''}
       ${build.probe ? `<p>Version probe <code>${e(build.probe.line)}</code></p>` : build.unrealDesktop ?
         `<p>Build.version SHA-256 <code>${e(build.unrealDesktop.versionSha256)}</code></p>` : ''}
-      ${build.testedEditor ? '<p>Packaged from the source verified by the attached editor report.</p>' : ''}
+      ${build.testedEditorBatch ? `<p>Packaged from the source verified by ${build.testedEditorBatch.length} editor reports.</p>`
+        : build.testedEditor ? '<p>Packaged from the source verified by the attached editor report.</p>' : ''}
       <ul>${build.checks.map(check => `<li>${e(check.tool)} · ${e(check.line || 'Command completed')}</li>`).join('')}</ul>
       ${build.artifacts.length ? `<ul class="artifact-list">${build.artifacts.map(file =>
         `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
@@ -1494,16 +1495,30 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
     </div></div>`, 'studio');
 }
 
+function editorRegressionGroup(path, checks, engine, scopeId) {
+  const batchable = checks.filter(check => check.canRetest).length >= 2;
+  const rows = `<ul class="index">${checks.map(check => `<li>
+    <a href="${path}/${e(check.id)}">${e(editorNames[engine])} · ${e(check.evidence.suite)}</a>
+    <p class="muted">${e(check.evidence.version)} · ${e(check.evidence.mode)} · ${e(check.evidence.failed)} failed</p>
+    <time datetime="${e(new Date(check.created_at).toISOString())}">${e(formatPostTime.format(check.created_at))}</time>
+    ${batchable && check.canRetest ? `<label><input type="checkbox" name="report-${e(check.id)}" value="yes"> Retest ${e(check.evidence.suite)}</label>` : ''}
+    </li>`).join('')}</ul>`;
+  return `<section class="panel"><h2>${e(editorNames[engine])}</h2>
+    ${batchable ? `<form method="post" action="${path}/batch-retest">
+      <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+      ${rows}<button class="action">Draft selected ${e(editorNames[engine])} retests</button></form>` : rows}
+    </section>`;
+}
+
 export function editorRegressionPage(project, { failures, original, retests, scopeId }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/editor-checks`;
   if (!original) return layout('Editor regressions', `<div class="hero">
     <a class="back" href="${base}/workbench">← Workbench</a><h1>Editor regressions</h1></div>
-    <section class="panel">${failures.length ? `<ul class="index">${failures.map(check => `<li>
-      <a href="${path}/${e(check.id)}">${e(editorNames[check.evidence.engine])} · ${e(check.evidence.suite)}</a>
-      <p class="muted">${e(check.evidence.version)} · ${e(check.evidence.failed)} failed</p>
-      <time datetime="${e(new Date(check.created_at).toISOString())}">${e(formatPostTime.format(check.created_at))}</time></li>`).join('')}</ul>`
-      : '<p>No completed editor checks have recorded a failed suite.</p>'}</section>`, 'studio');
+    ${failures.length ? Object.keys(editorNames).map(engine => {
+      const checks = failures.filter(check => check.evidence.engine === engine);
+      return checks.length ? editorRegressionGroup(path, checks, engine, scopeId) : '';
+    }).join('') : '<section class="panel"><p>No completed editor checks have recorded a failed suite.</p></section>'}`, 'studio');
   const { engine, suite, version, failures: cases, sourceSha256 } = original.evidence;
   const title = `${editorNames[engine]} · ${suite}`;
   return layout(title, `<div class="hero"><a class="back" href="${path}">← Editor regressions</a><h1>${e(title)}</h1>
@@ -3371,6 +3386,7 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   const buildWorker = engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist;
   const canBuild = testedBuildEngines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(buildWorker.id) && scope.actions.includes('build');
+  const batchPassed = !mission.editorRetestOutcomes || mission.editorRetestOutcomes.passed === mission.editorRetestOutcomes.total;
   const regressionId = assignment.editorRetest?.reportId ||
     (result?.outcome === 'failed' && task.run_state === 'completed' && !assignment.editorRepairBuild && task.delivery_id);
   return `<div class="review"><h4>${name} editor check</h4>
@@ -3380,9 +3396,9 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
       ${result.failures.length ? `<ul>${result.failures.map(failure =>
         `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>` : ''}` : ''}
     ${regressionId ? `<p><a href="${project}/workbench/editor-checks/${e(regressionId)}">Open editor regression</a></p>` : ''}
-    ${result?.outcome === 'passed' && mission.complete ?
+    ${result?.outcome === 'passed' && mission.complete && batchPassed ?
       `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>
-        ${canBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
+        ${canBuild && (!mission.editorRetestOutcomes || task.position === 1) ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
           <button class="action">Draft desktop build from tested source</button></form>` : ''}` : ''}
     ${canDraft ? `<details><summary>Editor repair loop</summary><form method="post" action="${path}/tasks/${e(task.id)}/editor-repair">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -3668,6 +3684,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
+  const editorRetests = mission.editorRetestOutcomes;
   const candidateStartup = mission.networkMatrix?.startupMarker && mission.tasks
     .filter(task => task.desktop_startup).map(task => JSON.parse(task.desktop_startup).outcome);
   const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
@@ -3681,6 +3698,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
       ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its source test before any package step begins.</p>' : ''}
+      ${editorRetests ? `<p>${editorRetests.passed} of ${editorRetests.total} editor retests passed · ${editorRetests.failed} still failing ·
+        ${editorRetests.unavailable} could not be verified</p>` : ''}
       ${candidateStartup ? `<p>${candidateStartup.length} of ${mission.networkMatrix.workers.length} packaged startup reports ·
         ${candidateStartup.filter(outcome => outcome === 'passed').length} passed · ${candidateStartup.filter(outcome => outcome === 'failed').length} failed</p>` : ''}
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
