@@ -9,6 +9,7 @@ import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
+import { gameDesignMarkdown } from './game-design-store.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
@@ -71,7 +72,7 @@ import { createAndroidApks } from './android-apk.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
+import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
@@ -95,6 +96,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
+const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -483,6 +485,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
       const generation = path.match(artGenerationRoute);
+      const gameDesignTarget = path.match(gameDesignRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
@@ -496,7 +499,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
-        || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
+        || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
       const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
       if (method !== 'GET' && method !== 'POST' &&
           !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
@@ -2373,6 +2376,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               missions.authorize(projectId, missionId, mode, reviewed, providerCredits);
             } else missions.setPaused(projectId, missionId, operation === 'pause');
             return redirect(response, back);
+          }
+        }
+        if (gameDesignTarget) {
+          const [, projectId, number, action] = gameDesignTarget;
+          const projectUrl = `/studio/projects/${projectId}`;
+          back = projectUrl + '/game-design';
+          const project = store.project(projectId);
+          const design = store.gameDesign.page(projectId, number === undefined ? undefined : Number(number));
+          if (method === 'GET' && !action) {
+            return page(response, gameDesignPage(project, design, {
+              editing: number === undefined, canPlan: canConsultSpecialists(store.missions.scope(projectId))
+            }));
+          }
+          if ((method === 'GET' || method === 'HEAD') && action === 'download') {
+            const body = gameDesignMarkdown(project, design.selected);
+            response.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Length': Buffer.byteLength(body),
+              'Content-Disposition': `attachment; filename="gdd-v${design.selected.version}.md"` });
+            return response.end(method === 'HEAD' ? undefined : body);
+          }
+          if (method === 'POST' && number === undefined) {
+            const saved = store.gameDesign.save(projectId, await formData(request));
+            return redirect(response, `${back}/${saved}`);
+          }
+          if (method === 'POST' && action === 'plan') {
+            back += `/${number}`;
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local specialist model before drafting a slice plan.', 409);
+            const id = store.missions.draftGameSlice(projectId, Number(number), (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${projectUrl}/missions/${id}`);
           }
         }
         const target = path.match(studioRoute);

@@ -615,6 +615,14 @@ Windows Studio sent a roundtable build and startup check to a native Ubuntu WSL 
 
 In a cross-OS rehearsal, Windows Studio sent a Canvas recommendation to a native Ubuntu WSL worker on the same workstation. It verified the Linux output, opened that exact package in revision review and served the accepted download from local Discover. Phone-width Chrome also started a native Windows package check through a separate loopback build worker. Studio recovered a lost receipt without a second build, ran the transferred player and saved its private revision. The test rejected an unmapped workspace, changed worker source and a substituted launcher. The alternate used the original plan after the source was restored. These rehearsals used model fixtures. Separate physical hosts, cross-machine Unity and Unreal SDK builds and native Omarchy remain open. [Network roundtable test](../test/network-build.test.mjs)
 
+### Versioned game design
+
+Open **Game Design Document** from a game's Canvas. Save the player fantasy, core loop and playtest criteria, and add controls, progression, world direction and the scope of the first playable slice as they take shape. Combine genre lenses such as RPG and stealth action. Each changed save creates a numbered version that can be reopened or downloaded as Markdown. [BMad's game design workflow](https://github.com/bmad-code-org/bmad-module-game-dev-studio/blob/main/src/workflows/2-design/gds-gdd/SKILL.md)
+
+Use **Draft first playable slice plan** on the current design to stage two assignments under the project's Plan scope. The Gameplay Designer turns that version into implementation steps. The Playability Specialist receives the same design and the designer's completed handoff, then defines observable checks. The mission starts as a draft for review. Named specialist assignments and leadership roundtables capture the current design when drafted, and missions created from a roundtable retain the reviewed version.
+
+The fixture tests exercise the two specialist handoffs, version history, Markdown download, stale saves, project isolation and roundtable proposals. The browser test covers Canvas and drafting at 390 CSS pixels when Chromium is configured. Native Omarchy verification remains open. [Game design tests](../test/game-design.test.mjs) · [Roundtable tests](../test/lead-review.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.

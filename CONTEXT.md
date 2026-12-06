@@ -14,7 +14,7 @@ One game, film or other creative work in production, with its own design decisio
 
 ### Game Design Document (GDD)
 
-The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work.
+The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work. Studio preserves each saved version and records which version informed a roundtable or planning mission.
 
 ### Specialist
 
