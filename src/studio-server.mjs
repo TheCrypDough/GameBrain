@@ -2302,7 +2302,7 @@ async function start() {
     unrealEditor }) : undefined;
   const workerConfig = process.env.GAMEBRAIN_BUILD_WORKERS;
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
-    outputRoot: join(directory, 'portable-packages') }) : undefined;
+    outputRoot: join(directory, 'portable-packages'), webBuilds }) : undefined;
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup,
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });

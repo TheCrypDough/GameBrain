@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,8 @@ import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { buildDigest, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -18,6 +20,8 @@ import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const marker = 'Remote relay ready';
 const nativePlayer = process.platform === 'win32' && process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
@@ -391,4 +395,197 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.match(rejected.tasks[0].answer, /launcher differs from its approved build plan/u);
   assert.equal(rejected.tasks[1].run_state, null);
   assert.equal(store.catalog()[0].id, release.id);
+});
+
+test('a worker browser export resumes transfer and runs its saved playtest in Studio', { timeout: 90_000 }, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-web-')));
+  const local = join(root, 'studio-project');
+  const remote = join(root, 'worker-project');
+  const state = join(root, 'studio');
+  const projectKey = 'portable-web-proof';
+  const externalOrigin = process.env.GAMEBRAIN_TEST_WEB_WORKER_ORIGIN;
+  const keyFile = externalOrigin ? process.env.GAMEBRAIN_TEST_WEB_WORKER_KEY_FILE : join(root, 'worker.key');
+  const key = 'gamebrain-portable-web-worker-fixture-key';
+  await Promise.all([local, remote, state].map(path => mkdir(path)));
+  let worker;
+  const options = { directory: join(root, 'worker-state'), projects: new Map([[projectKey, { directory: remote, pipeline: 'portable' }]]),
+    accessKey: key, tools: new Map([['node', process.execPath]]) };
+  if (!externalOrigin) {
+    await writeFile(keyFile, key + '\n', { mode: 0o600 });
+    await writeFile(join(remote, 'index.html'), `<!DOCTYPE html><title>Signal Room</title><button id="pulse">Send pulse</button>
+      <output id="status">Waiting</output><script type="module" src="./relay.js"></script>`);
+    await writeFile(join(remote, 'relay.js'), `document.getElementById('pulse').onclick = () =>
+      document.getElementById('status').textContent = 'Remote signal restored.';`);
+    await writeFile(join(remote, 'build.mjs'), `import { appendFile, copyFile } from 'node:fs/promises';
+      import { join } from 'node:path';
+      await appendFile('calls', 'build\\n');
+      for (const file of ['index.html', 'relay.js']) await copyFile(file, join(process.argv[2], file));`);
+    const profile = { webExport: true, probe: { tool: 'node', args: ['--version'], line: process.version },
+      build: [{ tool: 'node', args: ['build.mjs', '{output}'] }] };
+    await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Signal Room Exporter', version: process.versions.node,
+      inputs: ['index.html', 'relay.js', 'build.mjs'], profiles: { windows: profile, linux: profile, macos: profile } }));
+    worker = await startBuildWorker(options);
+  }
+  const store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
+  const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
+  const workbenchFiles = createWorkbenchFiles(join(state, 'workbench'));
+  const origin = externalOrigin || 'http://127.0.0.1:' + worker.port;
+  const registry = readBuildWorkers(JSON.stringify({ web: { url: origin, keyFile, workspaces: { [local]: projectKey } } }));
+  let at = Date.now();
+  let drop = true;
+  let dropped = false;
+  let corrupt = false;
+  const queued = [];
+  const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs, webBuilds, outputRoot: join(state, 'portable-packages'),
+    clock: () => at, async request(url, settings) {
+      const response = await fetch(url, settings);
+      if (settings.method === 'POST' && url.includes('/v1/builds/') && response.ok) queued.push(url);
+      if (response.ok && url.endsWith('/files/1')) {
+        if (drop) {
+          drop = false;
+          dropped = true;
+          await response.body.cancel();
+          throw new Error('Interrupted after receiving the first browser file.');
+        }
+        if (corrupt) {
+          corrupt = false;
+          const changed = new Uint8Array(await response.arrayBuffer());
+          changed[0] ^= 1;
+          return new Response(changed);
+        }
+      }
+      return response;
+    } });
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const browserQa = chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chrome,
+    getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: 'ollama', model: 'fixture-network-web', async installedDigest() { return 'd'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      let content = 'Review the browser playtest after the remote build.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [['gamebrain-worker-web', ['build']]]);
+        assert.equal(request.format.properties.options.items.properties.tasks.maxItems, 1);
+        assert.doesNotMatch(JSON.stringify(packet), /portable-web-proof|fingerprint|worker-project/u);
+        const option = (title, goal) => ({ title, goal, tradeoff: 'Check the retained revision.', tasks: [
+          { assignment: 1, action: 'build', instructions: 'Export the mapped workspace for the saved playtest.' }
+        ] });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Confirm the signal first.', options: [
+          option('Check the signal', 'Run the saved pulse check.'), option('Review the control', 'Review the interaction on the phone profile.')
+        ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText, browserQa });
+  const missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  const accessKey = 'network-web-studio-fixture-key';
+  const server = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    await worker?.close();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const studio = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  function send(path, fields, authenticated = true) {
+    return fetch(studio + path, { method: fields ? 'POST' : 'GET', redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: studio, Cookie: authenticated ? cookie : '' } });
+  }
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Signal Room', creator: 'Fixture', media: 'game', description: 'Restore the remote signal.' });
+  const base = `/studio/projects/${project}`;
+  const workerId = 'gamebrain-worker-web';
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const scope = { workspace: local, mode: 'mission', agentIds: [workerId], actions: ['build'] };
+  store.missions.saveScope(project, scope);
+  async function draft() {
+    const path = await post(base + '/missions/network-build', { worker: workerId });
+    assert.match(await (await send(path)).text(), /Browser export · Build host/u);
+    await post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
+    return path;
+  }
+  async function tick() {
+    await missionWorker.tick();
+    await runner.stop();
+    at += 4000;
+    await setTimeout(15);
+  }
+  async function until(check) {
+    for (let turn = 0; turn < 100; turn++) {
+      if (check()) return;
+      await tick();
+    }
+    assert.fail('The worker mission did not reach the expected state.');
+  }
+  const manual = await draft();
+  await until(() => dropped);
+  assert.deepEqual(await readdir(join(state, 'web-builds')), []);
+  if (worker) {
+    const port = worker.port;
+    await worker.close();
+    worker = await startBuildWorker({ ...options, port });
+  }
+  await until(() => details(manual).complete);
+  assert.equal(queued.length, 1);
+  if (worker) assert.equal(await readFile(join(remote, 'calls'), 'utf8'), 'build\n');
+  const completed = details(manual).tasks[0];
+  const saved = store.browserBuildJobs.get(project, completed.delivery_id);
+  assert.deepEqual(saved.build.files.map(file => file.path), ['index.html', 'relay.js']);
+  assert.equal(saved.build.provenance.networkBuild.worker, 'web');
+  if (externalOrigin) assert.equal(saved.build.provenance.platform, 'linux');
+  assert.equal(store.portableEngines.list(project).length, 0);
+  assert.match(await (await send(manual)).text(), /\?browserBuild=.*Use build in a revision/u);
+
+  const damaged = await draft();
+  corrupt = true;
+  await until(() => details(damaged).tasks[0].run_state === 'failed');
+  assert.match(details(damaged).tasks[0].answer, /does not match its reviewed size or SHA-256/u);
+  assert.deepEqual(await readdir(join(state, 'web-builds')), [saved.build.id]);
+  assert.deepEqual(store.catalog(), []);
+  if (!browserQa) return;
+
+  const briefId = randomUUID();
+  await post(base + '/conversation', { id: briefId, brief: 'Build on the mapped worker and check the browser controls.' });
+  const roundtableScope = store.missions.saveScope(project, { ...scope, mode: 'yolo', actions: ['build', 'plan', 'test'],
+    agentIds: [workerId, browserQaSpecialist.id, ...roundtableTeam.map(role => role.id)] });
+  assert.match(await (await send(base)).text(), /Playtest the browser build/u);
+  const roundtable = await post(base + '/missions/lead-review', { group: 'production-roundtable', expectedScopeId: roundtableScope,
+    requestId: randomUUID(), briefId, profile: 'phone', plan: 'tap #pulse\nexpect text #status | Remote signal restored.' });
+  await until(() => details(roundtable).complete);
+  const lead = details(roundtable).tasks.at(-1);
+  const production = `${base}/missions/${JSON.parse(lead.proposal_missions)[0]}`;
+  await until(() => details(production).complete);
+  const report = store.browserQaJobs.get(project, details(production).tasks[1].delivery_id);
+  assert.deepEqual([report.outcome, report.passed, report.profile], ['passed', 2, 'phone']);
+  const { build } = store.revisionWebBuild(project, report.revisionId);
+  assert.equal(build.provenance.networkBuild.worker, 'web');
+  assert.equal(report.manifestSha256, webBuildFingerprint(build));
+  const revision = `${base}/revisions/${report.revisionId}`;
+  assert.equal((await send(revision + '/publish', {})).status, 409);
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The worker export restored the signal in Chrome.' });
+  await post(revision + '/publish', {});
+  const [released] = store.catalog();
+  const publicBytes = Buffer.from(await (await send(`/play-assets/${released.id}/index.html`, undefined, false)).arrayBuffer());
+  assert.equal(createHash('sha256').update(publicBytes).digest('hex'), build.files[0].sha256);
+
+  const { chromium } = await import('playwright-core');
+  browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.goto(`${studio}/releases/${released.id}/play`);
+  const player = page.frameLocator('iframe');
+  await player.getByRole('button', { name: 'Send pulse' }).tap();
+  await player.getByText('Remote signal restored.').waitFor();
 });

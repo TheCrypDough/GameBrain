@@ -13,6 +13,7 @@ import { createPortableEngineRunner, fileParts, readPortableTools } from './port
 import { createPrivateStreamer } from './private-media.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { readProviderKey } from './studio-files.mjs';
+import { createWebBuilds } from './web-build.mjs';
 
 const buildRoute = /^\/v1\/builds\/([a-f0-9]{64})(?:\/files\/(0|[1-9]\d{0,3}))?$/u;
 const streamFile = createPrivateStreamer();
@@ -59,9 +60,11 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   const state = await realpath(directory);
   const engineStore = openBuildWorkerStore(join(state, 'build-worker.sqlite'));
   const { jobs } = engineStore;
+  const webDirectory = join(state, 'web-builds');
+  const webBuilds = createWebBuilds({ storageDirectory: webDirectory });
   let engine;
   try {
-    engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), tools, unityEditor, unrealEditor, clock });
+    engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), webBuilds, tools, unityEditor, unrealEditor, clock });
   } catch (error) {
     engineStore.close();
     throw error;
@@ -123,14 +126,18 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       }
       if (request.method !== 'GET' || !previous) throw new StudioError('Build worker delivery not found.', 404);
       await confirm(previous, previous.input.networkWorkspace);
-      const evidence = previous.status === 'completed' && JSON.parse(previous.result)?.portableEngine;
+      const result = previous.status === 'completed' && JSON.parse(previous.result);
+      const browserBuild = result?.browserBuild;
+      const evidence = browserBuild ? { kind: 'portable-web', provenance: browserBuild.provenance, artifacts: browserBuild.files }
+        : result?.portableEngine;
       if (index === undefined) {
         const delivery = engine.delivery(id);
         return send(response, 200, { ...delivery, ...(evidence && { evidence }) });
       }
       const file = evidence?.artifacts?.[Number(index)];
-      if (!file || !previous.output_directory) throw new StudioError('Build worker package file not found.', 404);
-      const path = join(previous.output_directory, ...fileParts(file.path));
+      const output = browserBuild ? join(webDirectory, browserBuild.id) : previous.output_directory;
+      if (!file || !output) throw new StudioError('Build worker export file not found.', 404);
+      const path = join(output, ...fileParts(file.path));
       if (await realpath(path).catch(() => null) !== path) throw new StudioError('The build worker package path changed.', 409);
       return await streamFile(request, response, { path, size: file.bytes, digest: file.sha256, type: 'application/octet-stream' });
     } catch (error) {

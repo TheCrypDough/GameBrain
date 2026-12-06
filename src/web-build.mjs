@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ZipFile } from 'yazl';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, readChunks, regularFile } from './studio-files.mjs';
+import { assertPortablePaths, inside, readChunks, regularFile } from './studio-files.mjs';
 import { byteRange, saveSnapshot } from './private-media.mjs';
 import { receiveWebUpload, zipWebFiles } from './web-upload.mjs';
 
@@ -119,6 +119,28 @@ function assetPolicy(origin, prefix, frameAncestors) {
   ].join('; ');
 }
 
+async function writeWebStream(output, source, limitBytes, overflow) {
+  await mkdir(dirname(output), { recursive: true, mode: 0o700 });
+  const sink = await open(output, 'wx', 0o600);
+  const hash = createHash('sha256');
+  let bytes = 0;
+  async function* chunks() {
+    for await (const chunk of source) {
+      bytes += chunk.length;
+      if (bytes > limitBytes) throw overflow();
+      hash.update(chunk);
+      yield chunk;
+    }
+  }
+  try {
+    await sink.writeFile(chunks());
+    await sink.sync();
+  } finally {
+    await sink.close();
+  }
+  return { bytes, sha256: hash.digest('hex') };
+}
+
 export function createWebBuilds({ sourceDirectory, storageDirectory }) {
   if (sourceDirectory !== undefined && !isAbsolute(sourceDirectory)) throw new Error('Set GAMEBRAIN_WEB_SOURCE_DIR to an absolute path.');
   const verified = new Map();
@@ -211,6 +233,41 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     });
   }
 
+  async function receiveWorkerExport(files, download, save) {
+    if (!Array.isArray(files) || !files.length || files.length > maxEntries) {
+      throw new StudioError('The worker browser export has an invalid file count.', 409);
+    }
+    let size = 0;
+    for (const file of files) {
+      const parts = typeof file?.path === 'string' && file.path.split('/');
+      if (!parts || file.path.length > 1024 || parts.length > 24 || !parts.every(validZipSegment) || !mime(file.path) ||
+          !Number.isSafeInteger(file.bytes) || file.bytes < 0 || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(file.sha256)) {
+        throw new StudioError('The worker returned invalid browser file evidence.', 409);
+      }
+      size += file.bytes;
+      if (size > limit) throw new StudioError('Web builds can contain up to 512 MiB of files.', 413);
+    }
+    assertPortablePaths(files);
+    if (new Set(files.map(file => file.path)).size !== files.length) {
+      throw new StudioError('The worker returned duplicate browser file evidence.', 409);
+    }
+    if (!files.some(file => file.path === topPage && file.bytes > 0)) {
+      throw new StudioError('Include an index.html entry point in the web export.', 409);
+    }
+    return retain(save, async (_storage, add) => {
+      for (const [index, file] of files.entries()) {
+        await add(file.path, async output => {
+          const copied = await writeWebStream(output, await download(index) ?? [], file.bytes,
+            () => new StudioError('A worker browser file exceeds its reviewed size.', 409));
+          if (copied.bytes !== file.bytes || copied.sha256 !== file.sha256) {
+            throw new StudioError('A worker browser file does not match its reviewed size or SHA-256.', 409);
+          }
+          return copied;
+        });
+      }
+    });
+  }
+
   async function upload(request, save) {
     if (uploading) throw new StudioError('Another browser export is uploading. Try again after it finishes.', 409);
     uploading = true;
@@ -228,22 +285,8 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
         for await (const file of zipWebFiles(path, maxEntries, validArchivePath)) {
           await add(file.path, async (output, available) => {
             if (file.size > available) throw new StudioError('Web builds can contain up to 512 MiB of files.', 413);
-            await mkdir(dirname(output), { recursive: true, mode: 0o700 });
-            const sink = await open(output, 'wx', 0o600);
-            const hash = createHash('sha256');
-            async function* chunks() {
-              for await (const chunk of file.chunks()) {
-                hash.update(chunk);
-                yield chunk;
-              }
-            }
-            try {
-              await sink.writeFile(chunks());
-              await sink.sync();
-            } finally {
-              await sink.close();
-            }
-            return { bytes: file.size, sha256: hash.digest('hex') };
+            return writeWebStream(output, file.chunks(), available,
+              () => new StudioError('Web builds can contain up to 512 MiB of files.', 413));
           });
         }
       });
@@ -265,6 +308,7 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
     async attach(value, save) { return snapshot(await sourceFolder(value), save); },
     upload,
     snapshot,
+    receiveWorkerExport,
     async assemble(entries, save) {
       if (entries.length > maxEntries) throw new StudioError('Web builds can contain up to 2048 entries.', 413);
       return retain(save, async (_storage, add) => {
