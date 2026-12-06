@@ -926,6 +926,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
     return `<details><summary>Verified App Store Connect build</summary>
       <p><code>${e(build.bundleId)}</code> · Version ${e(build.version)} · Build ${e(build.buildNumber)}</p>
       <p>iOS · ${e(iosChannels[build.channel])} · Upload checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time></p>
+      ${build.ipa ? `<p>IPA matched the Apple upload · ${e(formatBytes.format(build.ipa.size))} bytes<br>SHA-256 <code class="preview-hash">${e(build.ipa.sha256)}</code></p>` : ''}
       ${iosCheckedAt ? `<p>Distribution confirmed at publication <time datetime="${e(iosCheckedAt)}">${e(iosCheckedAt.slice(0, 10))}</time>.</p>` :
         '<p>Studio rechecks Apple’s distribution status when you publish.</p>'}</details>`;
   }
@@ -1952,7 +1953,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 }
 
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
-  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, canRunAndroidStartup,
     productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
@@ -2038,6 +2039,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
         <label>iOS bundle ID<input name="iosBundleId" maxlength="200" placeholder="com.example.game" autocapitalize="off" spellcheck="false"></label>
         <label>iOS version<input name="iosVersion" maxlength="40" placeholder="1.0.0"></label>
         <label>iOS build number<input name="iosBuildNumber" maxlength="40" placeholder="42"></label>
+        ${canCheckIPA ? `<label>Signed IPA file <span class="muted">optional</span><input name="iosIPAFile" maxlength="1024" aria-describedby="ios-ipa-help" spellcheck="false"></label>
+          <p id="ios-ipa-help">Use a path in the configured IPA folder to match its SHA-256 to the completed Apple upload.</p>` : ''}
         <p>Choose View storefront. Use the exact version and build number shown in App Store Connect. Add the public TestFlight or App Store URL now or after reviewing the build.</p>
       </details>` : ''}
       ${canImportPreview ? `<details><summary>Attach a private video preview</summary>

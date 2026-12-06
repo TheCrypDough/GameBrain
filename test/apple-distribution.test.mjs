@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,13 +14,19 @@ const issuerId = '10000000-0000-4000-8000-000000000001';
 const keyId = 'FIXTURE000';
 const appId = '6741230123';
 const buildId = '20000000-0000-4000-8000-000000000002';
+const uploadId = '30000000-0000-4000-8000-000000000003';
+const assetId = '40000000-0000-4000-8000-000000000004';
+const uploadedBytes = Buffer.from('Synthetic IPA bytes for the App Store Connect contract fixture.');
+const ipaSha = createHash('sha256').update(uploadedBytes).digest('hex');
 const bundleId = 'games.gamebrain.weather-signal';
 const testFlightUrl = 'https://testflight.apple.com/join/Ab3Dxy90';
 const appStoreUrl = 'https://apps.apple.com/us/app/weather-signal/id' + appId;
 const profile = { iosBundleId: bundleId, iosVersion: '1.2.0', iosBuildNumber: '42' };
 const chromiumPath = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const state = { version: '1.2.0', platform: 'IOS', buildNumber: '42', processingState: 'VALID', betaState: 'IN_BETA_TESTING',
-  storeState: 'READY_FOR_DISTRIBUTION', attachedGroup: true, publicLinkEnabled: true, downloadable: true };
+  storeState: 'READY_FOR_DISTRIBUTION', attachedGroup: true, publicLinkEnabled: true, downloadable: true,
+  assetId, uploadId, uploadBuildId: buildId, uploadState: 'COMPLETE', deliveryState: 'COMPLETE', assetType: 'ASSET',
+  uti: 'com.apple.ipa', uploadSize: uploadedBytes.length, hashAlgorithm: 'SHA_256', uploadHash: ipaSha };
 const resource = (type, id, attributes) => ({ type, id, attributes });
 const relationship = (type, id) => ({ data: { type, id } });
 
@@ -32,11 +38,15 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   const keyFile = join(root, 'AuthKey_fixture.p8');
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   await writeFile(keyFile, pem, { mode: 0o600 });
+  const ipaDirectory = join(root, 'exports');
+  const ipaFile = 'Weather Signal.ipa';
+  await mkdir(ipaDirectory);
+  await writeFile(join(ipaDirectory, ipaFile), uploadedBytes);
   const accessKey = 'gamebrain-apple-distribution-test-access';
   const requests = [];
   const date = Date.parse('2026-12-05T14:00:00Z');
   const fixture = { ...state };
-  const appleDistribution = createAppleDistribution({ issuerId, keyId, keyFile, clock: () => date,
+  const appleDistribution = createAppleDistribution({ issuerId, keyId, keyFile, ipaDirectory, clock: () => date,
     async request(address, options) {
       const url = new URL(address);
       requests.push(url);
@@ -59,6 +69,16 @@ test('privately records one iOS upload and verifies its authorized Apple destina
         assert.equal(url.searchParams.get('filter[bundleId]'), bundleId);
         return Response.json({ data: [app] });
       }
+      if (url.pathname === '/v1/buildUploads/' + fixture.uploadId) {
+        assert.equal(url.searchParams.get('include'), 'assetFile');
+        assert.match(url.searchParams.get('fields[buildUploadFiles]'), /sourceFileChecksums/u);
+        const asset = resource('buildUploadFiles', fixture.assetId, { assetType: fixture.assetType, uti: fixture.uti,
+          fileSize: fixture.uploadSize, assetDeliveryState: { state: fixture.deliveryState },
+          sourceFileChecksums: { file: { algorithm: fixture.hashAlgorithm, hash: fixture.uploadHash } } });
+        return Response.json({ data: { ...resource('buildUploads', fixture.uploadId, { platform: fixture.platform,
+          cfBundleShortVersionString: fixture.version, cfBundleVersion: fixture.buildNumber, state: { state: fixture.uploadState } }),
+          relationships: { build: relationship('builds', fixture.uploadBuildId), assetFile: relationship(asset.type, asset.id) } }, included: [asset] });
+      }
       assert.equal(url.pathname, '/v1/builds');
       assert.equal(url.searchParams.get('filter[app]'), appId);
       assert.equal(url.searchParams.get('filter[version]'), profile.iosBuildNumber);
@@ -70,6 +90,11 @@ test('privately records one iOS upload and verifies its authorized Apple destina
         relationships: { app: relationship('apps', app.id), preReleaseVersion: relationship('preReleaseVersions', version.id) } };
       const included = [app, version];
       const include = url.searchParams.get('include');
+      if (include.includes('buildUpload') && !fixture.missingUpload) {
+        const upload = resource('buildUploads', fixture.uploadId, { state: { state: fixture.uploadState } });
+        build.relationships.buildUpload = relationship(upload.type, upload.id);
+        included.push(upload);
+      }
       if (include.includes('betaGroups')) {
         const detail = resource('buildBetaDetails', 'beta-detail', { externalBuildState: fixture.betaState });
         const group = resource('betaGroups', 'group-1', { isInternalGroup: Boolean(fixture.internalGroup),
@@ -133,6 +158,21 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   fixture.ambiguous = true;
   assert.equal((await send(revisions, fields)).status, 409);
   fixture.ambiguous = false;
+  const signed = { ...fields, iosIPAFile: ipaFile };
+  const beforeBadPath = requests.length;
+  assert.equal((await send(revisions, { ...signed, iosIPAFile: '../' + ipaFile })).status, 400);
+  assert.equal(requests.length, beforeBadPath);
+  for (const changes of [{ missingUpload: true }, { uploadState: 'PROCESSING' }, { deliveryState: 'FAILED' },
+    { uploadBuildId: 'unrelated-build' }, { assetType: 'ASSET_SPI' }, { uti: 'com.apple.pkg' },
+    { uploadSize: uploadedBytes.length + 1 }, { hashAlgorithm: 'MD5' }, { uploadHash: 'f'.repeat(64) }]) {
+    Object.assign(fixture, changes);
+    const failed = await send(revisions, signed);
+    assert.equal(failed.status, 409);
+    assert.match(await failed.text(), /Apple did not confirm a completed IPA upload/u);
+    for (const key of Object.keys(changes)) fixture[key] = state[key];
+  }
+  assert.deepEqual(store.projectDetails(project).revisions, []);
+  fixture.uploadHash = Buffer.from(ipaSha, 'hex').toString('base64');
 
   if (chromiumPath) {
     const { chromium } = await import('playwright-core');
@@ -151,21 +191,26 @@ test('privately records one iOS upload and verifies its authorized Apple destina
       await page.getByLabel('iOS bundle ID').fill(profile.iosBundleId);
       await page.getByLabel('iOS version', { exact: true }).fill(profile.iosVersion);
       await page.getByLabel('iOS build number').fill(profile.iosBuildNumber);
+      await page.getByLabel('Signed IPA file').fill(ipaFile);
       await page.getByRole('button', { name: 'Add to review queue', exact: true }).click();
       await page.getByText('Verified App Store Connect build', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     } finally { await browser.close(); }
   } else {
-    await post(revisions, fields);
+    await post(revisions, signed);
   }
+  fixture.uploadHash = ipaSha.toUpperCase();
   const [beta] = store.projectDetails(project).revisions;
+  const ipa = { uploadId, assetId, size: uploadedBytes.length, sha256: ipaSha };
   assert.deepEqual(beta.buildEvidence, { kind: 'apple-distribution', platform: 'ios', channel: 'testflight', bundleId,
-    version: profile.iosVersion, buildNumber: profile.iosBuildNumber, appId, buildId, checkedAt: new Date(date).toISOString() });
+    version: profile.iosVersion, buildNumber: profile.iosBuildNumber, appId, buildId, checkedAt: new Date(date).toISOString(), ipa });
+  assert.match(await (await send(base)).text(), /IPA matched the Apple upload/u);
+  await rm(join(ipaDirectory, ipaFile));
   assert.equal(beta.url, '');
   const betaPath = revisions + '/' + beta.id;
   const packet = await councilPacket(store.councilSource(project, beta.id), 'Review the owner’s described iOS build.', {});
   assert.deepEqual(packet.artifacts, [{ kind: 'Recorded iOS upload in App Store Connect', version: '1.2.0',
-    buildNumber: '42', platform: 'ios', verifiedNow: false }]);
+    buildNumber: '42', platform: 'ios', verifiedNow: false, bytes: uploadedBytes.length, sha256: ipaSha }]);
   assert.deepEqual(packet.qa, {});
   const requestCount = requests.length;
   assert.equal((await send(betaPath + '/publish', {})).status, 409);
@@ -174,8 +219,12 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   await post(betaPath + '/destination', { destination: 'store', url: testFlightUrl + '?source=fixture' });
   await post(betaPath + '/review', { decision: 'accepted', reviewer: 'Studio', evidence: 'Reviewed the mobile build metadata.' });
   assert.throws(() => store.publish(project, beta.id), /Recheck the reviewed iOS build/u);
+  const { ipa: verifiedUpload, ...metadataCheck } = await appleDistribution.checkPublication(beta.buildEvidence, testFlightUrl);
+  assert.deepEqual(verifiedUpload, ipa);
+  assert.throws(() => store.publish(project, beta.id, { appleCheck: metadataCheck }), /Recheck the reviewed iOS build/u);
   for (const changes of [{ betaState: 'WAITING_FOR_BETA_REVIEW' }, { expired: true }, { attachedGroup: false },
-    { publicLinkEnabled: false }, { internalGroup: true }, { replacementId: 'another-build-resource' }]) {
+    { publicLinkEnabled: false }, { internalGroup: true }, { replacementId: 'another-build-resource' },
+    { assetId: 'different-asset' }, { uploadId: 'different-upload' }, { uploadHash: '0'.repeat(64) }]) {
     Object.assign(fixture, changes);
     assert.equal((await send(betaPath + '/publish', {})).status, 409);
     for (const key of Object.keys(changes)) fixture[key] = state[key];
@@ -186,7 +235,8 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   const betaExport = await (await send(betaRelease + '/export', undefined, true)).json();
   assert.deepEqual(betaExport.destination, { type: 'store', url: testFlightUrl, platform: 'ios', channel: 'testflight',
     checkedAt: new Date(date).toISOString() });
-  assert.doesNotMatch(JSON.stringify(betaExport), /FIXTURE000|issuerId|BEGIN PRIVATE KEY|buildBetaDetail|api\.appstoreconnect/u);
+  assert.doesNotMatch(JSON.stringify(betaExport), /FIXTURE000|issuerId|BEGIN PRIVATE KEY|buildBetaDetail|api\.appstoreconnect|uploadId|assetId/u);
+  assert.ok(!JSON.stringify(betaExport).includes(ipaSha));
 
   const storefront = { ...fields, iosChannel: 'app-store', url: appStoreUrl, label: 'iOS release' };
   assert.equal((await send(revisions, { ...storefront, url: appStoreUrl.replace(appId, '6749990000') })).status, 400);
@@ -211,6 +261,7 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   const reopened = openStudio(database);
   try {
     assert.equal(reopened.revisionBuildEvidence(project, stable.id).buildId, buildId);
+    assert.deepEqual(reopened.revisionBuildEvidence(project, beta.id).ipa, ipa);
     assert.equal(reopened.release(publicPath.split('/').at(-1)).ios_channel, 'app-store');
     assert.equal(reopened.release(betaRelease.split('/').at(-1)).ios_checked_at, new Date(date).toISOString());
   } finally { reopened.close(); }
@@ -257,6 +308,10 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   assert.match(await unavailable.text(), /public TestFlight link/u);
   assert.equal(store.catalog()[0].id, currentId);
   fixture.publicLinkEnabled = true;
+  fixture.uploadHash = '0'.repeat(64);
+  assert.equal((await send(history, restore)).status, 409);
+  assert.equal(store.catalog()[0].id, currentId);
+  fixture.uploadHash = ipaSha;
   await post(history, restore);
   assert.equal(store.catalog()[0].id, grouped.id);
   assert.deepEqual(await (await send(groupedPath + '/export', undefined, true)).json(), groupedExport);

@@ -428,7 +428,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     const apple = evidence?.kind === 'apple-distribution';
     if (apple && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
         appleCheck.appId !== evidence.appId || appleCheck.buildId !== evidence.buildId || !appleCheck.distributionId ||
-        !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)))) {
+        !appleCheck.state || !Number.isFinite(Date.parse(appleCheck.checkedAt)) ||
+        (evidence.ipa && !isDeepStrictEqual(appleCheck.ipa, evidence.ipa)))) {
       throw new StudioError('Recheck the reviewed iOS build with App Store Connect before publishing.', 409);
     }
     const play = evidence?.kind === 'android-bundle' && evidence.googlePlay;
