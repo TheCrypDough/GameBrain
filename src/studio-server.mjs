@@ -48,7 +48,7 @@ import { createProductionRunner } from './production-runner.mjs';
 import { createReviewMedia } from './review-media.mjs';
 import { canConveneCouncil, councilPacket, councilSpecialist, hasCouncilEvidence } from './review-council.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
-import { downloadRevisionPackage, hasRevisionPackage, verifyRevisionPackage } from './revision-package.mjs';
+import { downloadRevisionPackage, hasRevisionPackage, isPrivateIOSPackage, verifyRevisionPackage } from './revision-package.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
@@ -2829,8 +2829,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
               const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
               const hostedPackage = fields.hostedPackage === 'yes';
-              if (hostedPackage && portable?.evidence.iosSimulator) {
-                throw new StudioError('The iOS Simulator package can only be downloaded from a private revision.', 409);
+              if (hostedPackage && isPrivateIOSPackage(portable?.evidence)) {
+                throw new StudioError('The iOS package can only be downloaded from a private revision.', 409);
               }
               if (portable) {
                 if (fields.buildDirectory?.trim() || nativeBuild || (fields.missionId && fields.missionId !== portable.mission_id)) {

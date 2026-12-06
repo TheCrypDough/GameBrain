@@ -20,7 +20,7 @@ import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
 import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
-import { hasRevisionPackage } from './revision-package.mjs';
+import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
@@ -952,10 +952,13 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
   }
   if (build.kind === 'portable-engine') {
     const simulator = build.iosSimulator;
+    const archive = build.iosArchive;
     return `<details><summary>${e(build.engine)} ${e(build.version)} · Portable ${e(build.action)} evidence</summary>
       ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       ${simulator ? `<p>iOS Simulator startup passed on ${e(simulator.device.name)} · iOS ${e(simulator.runtime.version)} · ${e(simulator.architecture)}.</p>
         <p><code>${e(simulator.bundleId)}</code> · Version ${e(simulator.version)} · Build ${e(simulator.buildNumber)} · Simulator SDK ${e(simulator.sdk)}</p>` : ''}
+      ${archive ? `<p>Unsigned iOS device archive · ${e(archive.architecture)} · ${e(archive.configuration)}</p>
+        <p><code>${e(archive.bundleId)}</code> · Version ${e(archive.version)} · Build ${e(archive.buildNumber)} · Device SDK ${e(archive.sdk)}</p>` : ''}
       ${build.godotDesktop ? `<p>${e(build.godotDesktop.preset)} · ${e(build.desktopLauncher.architecture)} · Headless startup passed${build.godotDesktop.boot.xrMode === 'off' ? ' with XR disabled' : ''}.</p>
         <p>Smoke test <code>${e(build.godotDesktop.smoke)}</code> and startup marker <code>${e(build.godotDesktop.boot.marker)}</code></p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
@@ -1292,7 +1295,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${hasRevisionPackage(revision.buildEvidence) ?
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
-    ${revision.buildEvidence?.iosSimulator ? '' : `<a class="quiet" href="${target}/listing-preview">Preview listing</a>`}
+    ${isPrivateIOSPackage(revision.buildEvidence) ? '' : `<a class="quiet" href="${target}/listing-preview">Preview listing</a>`}
     ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
     <a class="quiet" href="${path}/marketing?revision=${e(revision.id)}#launch-team">Launch copy</a>
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
@@ -1318,7 +1321,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
         <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
         <button class="quiet">Record review</button></form></details>`}
-    ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo && !revision.buildEvidence?.hostedPackage && !revision.buildEvidence?.iosSimulator ?
+    ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo && !revision.buildEvidence?.hostedPackage && !isPrivateIOSPackage(revision.buildEvidence) ?
       `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
       ${input('url', 'Destination URL', 2048, 'url')}<button class="quiet">Save destination</button></form></details>` : ''}
@@ -2074,9 +2077,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
           `${editorNames[test.evidence.engine]} ${test.evidence.version} · ${test.title} · ${formatPostTime.format(test.created_at)}`])), testedReport ?? selectedEditorTest)}</select></label>` : ''}
       ${portableResults.length ? `<label>Portable pipeline result<select name="portableResultId">
         <option value="">Choose a completed test or build</option>${options(Object.fromEntries(portableResults.map(run => [run.id,
-          run.mission_title + ' · ' + run.evidence.version + ' · ' + (run.evidence.iosSimulator ? 'iOS Simulator' : run.evidence.platform) + ' · ' + run.action])), selectedPortableResult)}</select></label>` : ''}
-      ${portableResults.some(run => run.evidence.iosSimulator) ? '<p class="muted">For an iOS Simulator result, choose Download and leave the URL empty to save a private revision.</p>' : ''}
-      ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length && !run.evidence.iosSimulator) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
+          run.mission_title + ' · ' + run.evidence.version + ' · ' + (run.evidence.iosSimulator ? 'iOS Simulator' : run.evidence.iosArchive ?
+            'Unsigned iOS device archive' : run.evidence.platform) + ' · ' + run.action])), selectedPortableResult)}</select></label>` : ''}
+      ${portableResults.some(run => isPrivateIOSPackage(run.evidence)) ? '<p class="muted">To save an iOS package privately, choose Download and leave the URL empty.</p>' : ''}
+      ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length && !isPrivateIOSPackage(run.evidence)) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
         <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
       </fieldset><p class="muted">Choose a completed portable build or Godot desktop build, select Download, and leave the destination URL empty.</p>` : ''}
       ${completed.length ? `<label>Completed mission<select name="missionId">
@@ -3541,6 +3545,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p>Headless startup${edit.portable.godotDesktop.headlessXrOff ? ' with XR disabled' : ''} must report <code>${e(edit.portable.godotDesktop.startupMarker)}</code>.</p>` : ''}
       ${edit.portable.iosSimulator ? `<p>iOS Simulator · ${e(edit.portable.iosSimulator.device.name)} · iOS ${e(edit.portable.iosSimulator.runtime.version)} · ${e(edit.portable.iosSimulator.architecture)}</p>
         <p>Shared scheme <code>${e(edit.portable.iosSimulator.scheme)}</code> · Bundle <code>${e(edit.portable.iosSimulator.bundleId)}</code></p>` : ''}
+      ${edit.portable.iosArchive ? `<p>Unsigned iOS device archive · ${e(edit.portable.iosArchive.architecture)} · Device SDK ${e(edit.portable.iosArchive.sdk)}</p>
+        <p>Shared scheme <code>${e(edit.portable.iosArchive.scheme)}</code> · Bundle <code>${e(edit.portable.iosArchive.bundleId)}</code></p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.editorBatchBuild ? `<p>Reviewed editor source SHA-256 <code class="preview-hash">${e(edit.editorBatchBuild.sourceSha256)}</code></p>` : ''}

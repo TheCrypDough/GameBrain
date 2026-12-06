@@ -7,4 +7,5 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
 </Scheme>
