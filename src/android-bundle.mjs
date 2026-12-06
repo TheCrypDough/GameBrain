@@ -1,45 +1,29 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { extname, isAbsolute, join } from 'node:path';
+import { extname, isAbsolute, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { androidPackageName, androidSha256, maxAndroidReleaseBytes, readGodotAndroidReceipt } from './godot-android-receipt.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, regularFile } from './studio-files.mjs';
 
 const execute = promisify(execFile);
 const verifier = fileURLToPath(new URL('./AndroidBundleAudit.java', import.meta.url));
-const maxBytes = 1024 * 1024 * 1024;
-const packageName = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
-const sha256 = /^[a-f0-9]{64}$/u;
 const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
-export function createAndroidBundles({ sourceDirectory, storageDirectory, bundletool, java = 'java' }) {
-  if (Boolean(sourceDirectory) !== Boolean(bundletool) || (sourceDirectory && (!isAbsolute(sourceDirectory) || !isAbsolute(bundletool))) ||
-      (java !== 'java' && !isAbsolute(java))) {
-    throw new Error('Use absolute paths for the Android bundle source, bundletool JAR and optional Java executable.');
+export function expectedAndroidBundleIdentity(application, certificate) {
+  const applicationId = required(application, 'Expected Android package name', 200);
+  const certificateSha256 = required(certificate, 'Upload certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
+  if (!androidPackageName.test(applicationId) || !androidSha256.test(certificateSha256)) {
+    throw new StudioError('Enter the expected Android package name and its SHA-256 upload certificate fingerprint.');
   }
-  const stream = createPrivateStreamer();
-  let busy = false;
+  return { applicationId, certificateSha256 };
+}
+
+export async function inspectAndroidReleaseBundle(path, manifestPath, { bundletool, java = 'java' }, { applicationId, certificateSha256 }) {
   const run = args => execute(java, ['-Xmx512m', ...args], { timeout: 120_000, maxBuffer: 1024 * 1024, windowsHide: true });
-
-  async function openBundle(input) {
-    const file = required(input, 'Android bundle file', 1024);
-    const parts = file.split('/');
-    if (extname(file).toLowerCase() !== '.aab' || /[\\:\0]/u.test(file) || parts.some(part => !part || part === '.' || part === '..')) {
-      throw new StudioError('Choose an AAB file relative to the configured Android bundle folder.');
-    }
-    try {
-      const root = await realpath(sourceDirectory);
-      const path = await realpath(join(root, ...parts));
-      if (!inside(root, path)) throw new Error();
-      return await regularFile(path);
-    } catch {
-      throw new StudioError('Choose a readable AAB inside the Android bundle folder.');
-    }
-  }
-
   async function audit(...args) {
     try {
       return (await run([verifier, ...args])).stdout;
@@ -48,28 +32,51 @@ export function createAndroidBundles({ sourceDirectory, storageDirectory, bundle
       throw new StudioError(message?.slice(14, 210) || 'Java could not verify the bundle signature or manifest.', 409);
     }
   }
+  await audit('signature', path, certificateSha256);
+  let version;
+  let manifest;
+  try {
+    const argumentsFor = ['-jar', bundletool];
+    version = (await run([...argumentsFor, 'version'])).stdout.trim();
+    if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error();
+    await run([...argumentsFor, 'validate', '--bundle=' + path]);
+    manifest = (await run([...argumentsFor, 'dump', 'manifest', '--bundle=' + path])).stdout;
+  } catch {
+    throw new StudioError('Bundletool could not validate the AAB. Check the file, Java and the configured bundletool JAR.', 409);
+  }
+  await writeFile(manifestPath, manifest, { mode: 0o600, flag: 'wx' });
+  const metadata = JSON.parse(await audit('manifest', manifestPath, applicationId));
+  return { applicationId, certificateSha256, bundletoolVersion: version, ...metadata };
+}
 
-  async function inspect(path, manifestPath, applicationId, certificateSha256) {
-    await audit('signature', path, certificateSha256);
-    let version;
-    let manifest;
-    try {
-      const argumentsFor = ['-jar', bundletool];
-      version = (await run([...argumentsFor, 'version'])).stdout.trim();
-      if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error();
-      await run([...argumentsFor, 'validate', '--bundle=' + path]);
-      manifest = (await run([...argumentsFor, 'dump', 'manifest', '--bundle=' + path])).stdout;
-    } catch {
-      throw new StudioError('Bundletool could not validate the AAB. Check the file, Java and the configured bundletool JAR.', 409);
+export function createAndroidBundles({ sourceDirectory, storageDirectory, bundletool, java = 'java' }) {
+  if (Boolean(sourceDirectory) !== Boolean(bundletool) || (sourceDirectory && (!isAbsolute(sourceDirectory) || !isAbsolute(bundletool))) ||
+      (java !== 'java' && !isAbsolute(java))) {
+    throw new Error('Use absolute paths for the Android bundle source, bundletool JAR and optional Java executable.');
+  }
+  const stream = createPrivateStreamer();
+  let busy = false;
+
+  async function openImport(input, extension, label) {
+    const file = required(input, 'Android ' + label + ' file', 1024);
+    const parts = file.split('/');
+    if (extname(file).toLowerCase() !== extension || /[\\:\u0000-\u001f\u007f]/u.test(file) ||
+        parts.some(part => !part || part === '.' || part === '..' || /[. ]$/u.test(part))) {
+      throw new StudioError('Choose an ' + label + ' file relative to the configured Android bundle folder.');
     }
-    await writeFile(manifestPath, manifest, { mode: 0o600, flag: 'wx' });
-    const metadata = JSON.parse(await audit('manifest', manifestPath, applicationId));
-    return { bundletoolVersion: version, ...metadata };
+    try {
+      const root = await realpath(sourceDirectory);
+      const path = await realpath(join(root, ...parts));
+      if (!inside(root, path)) throw new Error();
+      return await regularFile(path);
+    } catch {
+      throw new StudioError('Choose a readable ' + label + ' inside the Android bundle folder.');
+    }
   }
 
   function storedBundle(evidence) {
     const bundle = evidence?.bundle;
-    if (evidence?.kind !== 'android-bundle' || !snapshotId.test(bundle?.id ?? '') || !sha256.test(bundle.sha256)) {
+    if (evidence?.kind !== 'android-bundle' || !snapshotId.test(bundle?.id ?? '') || !androidSha256.test(bundle.sha256)) {
       throw new StudioError('This revision has no private Android App Bundle.', 404);
     }
     return { path: join(storageDirectory, bundle.id + '.aab'), size: bundle.size, digest: bundle.sha256 };
@@ -79,11 +86,8 @@ export function createAndroidBundles({ sourceDirectory, storageDirectory, bundle
     canImport: Boolean(sourceDirectory),
     async attach(fields, save) {
       if (!sourceDirectory) throw new StudioError('Android App Bundle import is unavailable on this host.', 409);
-      const applicationId = required(fields.androidApplicationId, 'Expected Android package name', 200);
-      const certificateSha256 = required(fields.androidUploadCertificate, 'Upload certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
-      if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
-        throw new StudioError('Enter the expected Android package name and its SHA-256 upload certificate fingerprint.');
-      }
+      const receiptPath = fields.androidBundleReceiptFile?.trim();
+      if (receiptPath && fields.androidBundleFile?.trim()) throw new StudioError('Choose the Godot receipt or the AAB file.');
       if (busy) throw new StudioError('Studio is already verifying an Android App Bundle. Try again when it finishes.', 429);
       busy = true;
       const id = randomUUID();
@@ -92,14 +96,29 @@ export function createAndroidBundles({ sourceDirectory, storageDirectory, bundle
       let retained = false;
       let handle;
       try {
-        const source = await openBundle(fields.androidBundleFile);
+        const receipt = receiptPath && await readGodotAndroidReceipt(openImport, receiptPath, 'aab');
+        const expected = expectedAndroidBundleIdentity(fields.androidApplicationId?.trim() || receipt?.application.applicationId,
+          fields.androidUploadCertificate);
+        if (receipt && (receipt.application.applicationId !== expected.applicationId ||
+            receipt.application.certificateSha256 !== expected.certificateSha256)) {
+          throw new StudioError('The Godot receipt must match the expected application ID and upload certificate.', 409);
+        }
+        const input = receipt ? posix.join(posix.dirname(receiptPath), receipt.artifact.file) : fields.androidBundleFile;
+        const source = await openImport(input, '.aab', 'AAB');
         handle = source.handle;
-        if (source.info.size < 22 || source.info.size > maxBytes) throw new StudioError('Choose an Android App Bundle within the 1 GiB import limit.');
+        if (source.info.size < 22 || source.info.size > maxAndroidReleaseBytes) throw new StudioError('Choose an Android App Bundle within the 1 GiB import limit.');
         await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
         const snapshot = await saveSnapshot(handle, source.info, path);
-        const metadata = await inspect(path, manifest, applicationId, certificateSha256);
-        const result = await save({ kind: 'android-bundle', platform: 'android', applicationId, certificateSha256,
-          ...metadata, bundle: { id, ...snapshot }, checkedAt: new Date().toISOString() });
+        if (receipt && (snapshot.sha256 !== receipt.artifact.sha256 || snapshot.size !== receipt.artifact.size)) {
+          throw new StudioError('The AAB bytes do not match the Godot release receipt.', 409);
+        }
+        const metadata = await inspectAndroidReleaseBundle(path, manifest, { bundletool, java }, expected);
+        if (receipt && (metadata.versionCode !== receipt.application.versionCode || metadata.minSdk !== receipt.application.minSdk ||
+            metadata.targetSdk !== receipt.application.targetSdk)) {
+          throw new StudioError('The inspected AAB metadata does not match the Godot release receipt.', 409);
+        }
+        const result = await save({ kind: 'android-bundle', platform: 'android', ...metadata,
+          ...(receipt && { godotRelease: receipt.evidence }), bundle: { id, ...snapshot }, checkedAt: new Date().toISOString() });
         retained = true;
         return result;
       } finally {

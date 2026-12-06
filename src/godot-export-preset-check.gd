@@ -31,6 +31,21 @@ func _initialize() -> void:
 				push_error("Choose an unsigned Android APK preset for external signing.")
 				quit(1)
 				return
+		elif platform == "Android" and args[3] == "unsigned-aab":
+			if config.get_value(options, "package/signed", true) or config.get_value(options, "gradle_build/export_format", 0) != 1 or not config.get_value(options, "gradle_build/use_gradle_build", false):
+				push_error("Choose an unsigned Android App Bundle preset with Gradle Build enabled.")
+				quit(1)
+				return
+			var build_directory: String = config.get_value(options, "gradle_build/gradle_build_directory", "")
+			var source_template: String = config.get_value(options, "gradle_build/android_source_template", "")
+			if not _project_resource(build_directory) or not _project_resource(source_template):
+				push_error("Keep the Gradle build directory and any custom Android source template inside the Godot project.")
+				quit(1)
+				return
+			var project_directory := args[0].get_base_dir()
+			var android_directory := "android" if build_directory.is_empty() else build_directory.trim_prefix("res://")
+			if not DirAccess.dir_exists_absolute(project_directory.path_join(android_directory).path_join("build")):
+				print("GameBrain needs to install the Android build template.")
 		elif config.get_value(options, "binary_format/architecture", "x86_64") != args[3]:
 			push_error("Choose an export preset that matches the Godot worker's native architecture.")
 			quit(1)
@@ -48,3 +63,9 @@ func _initialize() -> void:
 
 	print("GameBrain verified the Godot export preset.")
 	quit(0)
+
+func _project_resource(path: String) -> bool:
+	if path.is_empty():
+		return true
+	var relative := path.trim_prefix("res://")
+	return path.begins_with("res://") and not relative.is_empty() and not relative.begins_with("/") and not relative.contains(":") and not relative.contains("\\") and ".." not in relative.split("/")

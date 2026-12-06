@@ -9,8 +9,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createAndroidApks, hasAndroidLauncherAlias } from '../src/android-apk.mjs';
+import { createAndroidBundles } from '../src/android-bundle.mjs';
 import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
-import { androidReleaseReceiptName } from '../src/godot-android-release.mjs';
+import { androidBundleReceiptName, androidReleaseReceiptName } from '../src/godot-android-receipt.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -20,6 +21,25 @@ const execute = promisify(execFile);
 const toolSuffix = process.platform === 'win32' ? '.exe' : '';
 const applicationId = 'dev.gamebrain.weathersignal';
 const digest = buffer => createHash('sha256').update(buffer).digest('hex');
+const cli = fileURLToPath(new URL('../src/godot-android-release.mjs', import.meta.url));
+const fixture = fileURLToPath(new URL('../fixtures/godot/weather-signal', import.meta.url));
+const java = process.env.GAMEBRAIN_ANDROID_JAVA ?? 'java';
+
+async function signingFixture(root) {
+  const keytool = java === 'java' ? 'keytool' : join(dirname(java), 'keytool' + toolSuffix);
+  const keystore = join(root, 'fixture.p12');
+  const passwordFile = join(root, 'fixture-password');
+  const alias = 'release';
+  await writeFile(passwordFile, 'gamebrain-ephemeral-fixture-key\n', { mode: 0o600 });
+  const keyArgs = ['-keystore', keystore, '-storepass:file', passwordFile, '-alias', alias];
+  const toolOptions = { windowsHide: true, timeout: 15_000 };
+  await execute(keytool, ['-genkeypair', ...keyArgs, '-storetype', 'PKCS12', '-keyalg', 'RSA', '-keysize', '2048',
+    '-validity', '3650', '-dname', 'CN=GameBrain temporary Godot fixture'], toolOptions);
+  const cert = await execute(keytool, ['-exportcert', ...keyArgs], { ...toolOptions, encoding: 'buffer' });
+  return { fingerprint: digest(cert.stdout), keystore, passwordFile, alias, env: { ...process.env,
+    GAMEBRAIN_ANDROID_RELEASE_KEYSTORE: keystore, GAMEBRAIN_ANDROID_RELEASE_ALIAS: alias,
+    GAMEBRAIN_ANDROID_RELEASE_PASSWORD_FILE: passwordFile } };
+}
 
 test('APK intake recognizes an enabled launcher alias with a declared target and one complete intent filter', () => {
   const manifest = `  E: manifest (line=1)
@@ -51,13 +71,6 @@ test('exports and signs a real Godot release and publishes the accepted APK byte
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-godot-release-apk-')));
   const project = join(root, 'source');
   const apkFolder = join(root, 'export');
-  const cli = fileURLToPath(new URL('../src/godot-android-release.mjs', import.meta.url));
-  const fixture = fileURLToPath(new URL('../fixtures/godot/weather-signal', import.meta.url));
-  const java = process.env.GAMEBRAIN_ANDROID_JAVA ?? 'java';
-  const keytool = java === 'java' ? 'keytool' : join(dirname(java), 'keytool' + toolSuffix);
-  const keystore = join(root, 'fixture.p12');
-  const passwordFile = join(root, 'fixture-password');
-  const alias = 'release';
   let store, server, runner;
   t.after(async () => {
     if (server?.listening) await new Promise(resolve => server.close(resolve));
@@ -67,15 +80,8 @@ test('exports and signs a real Godot release and publishes the accepted APK byte
   });
   await cp(fixture, project, { recursive: true, filter: path => !['.godot', '.gamebrain'].includes(path.split(/[\\/]/u).at(-1)) });
   const originalPresets = await readFile(join(project, 'export_presets.cfg'));
-  await writeFile(passwordFile, 'gamebrain-ephemeral-fixture-key\n', { mode: 0o600 });
-  const keyArgs = ['-keystore', keystore, '-storepass:file', passwordFile, '-alias', alias];
-  await execute(keytool, ['-genkeypair', ...keyArgs, '-storetype', 'PKCS12', '-keyalg', 'RSA', '-keysize', '2048',
-    '-validity', '3650', '-dname', 'CN=GameBrain temporary Godot fixture'], { windowsHide: true, timeout: 15_000 });
-  const cert = await execute(keytool, ['-exportcert', ...keyArgs], { encoding: 'buffer', windowsHide: true, timeout: 15_000 });
-  const fingerprint = digest(cert.stdout);
-  const options = { timeout: 100_000, windowsHide: true, env: { ...process.env,
-    GAMEBRAIN_ANDROID_RELEASE_KEYSTORE: keystore, GAMEBRAIN_ANDROID_RELEASE_ALIAS: alias,
-    GAMEBRAIN_ANDROID_RELEASE_PASSWORD_FILE: passwordFile } };
+  const { fingerprint, env } = await signingFixture(root);
+  const options = { timeout: 100_000, windowsHide: true, env };
   const exportApk = (out, preset, signer = fingerprint) => execute(process.execPath,
     [cli, project, out, applicationId, signer, preset], options);
   await assert.rejects(exportApk(join(project, 'invalid'), 'Android Release'), /outside the Godot project/u);
@@ -204,4 +210,141 @@ test('exports and signs a real Godot release and publishes the accepted APK byte
   const downloaded = await request(`/releases/${published}/download`);
   assert.equal(downloaded.status, 200);
   assert.equal(digest(Buffer.from(await downloaded.arrayBuffer())), receipt.apk.sha256);
+});
+
+test('exports a real signed Godot App Bundle and retains the exact private Play upload candidate', {
+  skip: !process.env.GAMEBRAIN_TEST_GODOT_ANDROID_BUNDLE && 'Configure Godot, its Gradle Android template, Android SDK and bundletool.',
+  timeout: 850_000
+}, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-godot-release-aab-')));
+  const project = join(root, 'source');
+  const out = join(root, 'export');
+  const storage = join(root, 'managed-bundles');
+  const bundletool = process.env.GAMEBRAIN_BUNDLETOOL_JAR;
+  let store, server;
+  t.after(async () => {
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    store?.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await cp(fixture, project, { recursive: true, filter: path => !['.godot', '.gamebrain', 'android'].includes(path.split(/[\\/]/u).at(-1)) });
+  const presets = join(project, 'export_presets.cfg');
+  const originalPresets = await readFile(presets, 'utf8');
+  const { fingerprint, keystore, passwordFile, alias, env } = await signingFixture(root);
+  const build = (...args) => execute(process.execPath, [cli, '--aab', project, out, applicationId, fingerprint, ...args],
+    { timeout: 780_000, windowsHide: true, env });
+  await assert.rejects(build('Android Release'), /unsigned Android App Bundle preset with Gradle Build/u);
+  await writeFile(presets, originalPresets.replace('gradle_build/export_format=1',
+    'gradle_build/export_format=1\ngradle_build/gradle_build_directory="res://../outside"'));
+  await assert.rejects(build(), /inside the Godot project/u);
+  await writeFile(presets, originalPresets);
+  await assert.rejects(stat(out), { code: 'ENOENT' });
+  const { stdout } = await build();
+  const receipt = JSON.parse(stdout);
+  const receiptPath = join(out, androidBundleReceiptName);
+  const receiptBytes = await readFile(receiptPath);
+  const bundleBytes = await readFile(join(out, 'game.aab'));
+  assert.deepEqual(JSON.parse(receiptBytes), receipt);
+  assert.equal(receipt.application.applicationId, applicationId);
+  assert.equal(receipt.application.certificateSha256, fingerprint);
+  assert.equal(receipt.bundle.sha256, digest(bundleBytes));
+  assert.deepEqual(receipt.smoke, { resource: 'res://smoke.gd', passed: true });
+  assert.doesNotMatch(stdout, /fixture\.p12|fixture-password|gamebrain-ephemeral-fixture-key/u);
+  assert.equal(await readFile(presets, 'utf8'), originalPresets);
+  await assert.rejects(stat(join(project, 'android')), { code: 'ENOENT' });
+  await assert.rejects(stat(join(project, '.godot')), { code: 'ENOENT' });
+  assert.deepEqual((await readdir(out)).sort(), [androidBundleReceiptName, 'game.aab'].sort());
+  assert.ok(!(await readdir(root)).some(name => name.startsWith('.gamebrain-android-release-')));
+
+  store = openStudio(join(root, 'studio.sqlite'));
+  const androidBundles = createAndroidBundles({ sourceDirectory: root, storageDirectory: storage, bundletool, java });
+  const accessKey = 'godot-aab-studio-fixture';
+  server = createStudioServer({ store, accessKey, androidBundles }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const request = (path, fields) => fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual',
+    headers: { Origin: origin, Cookie: cookie }, body: fields && new URLSearchParams(fields) });
+  async function post(path, fields) {
+    const response = await request(path, fields);
+    assert.equal(response.status, 303, await response.text());
+  }
+  cookie = (await request('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  const id = store.createProject({ title: 'Weather Signal', media: 'game', creator: 'Fixture studio', description: 'Restore the signal.' });
+  const base = `/studio/projects/${id}/revisions`;
+  const fields = { label: 'Google Play candidate', destination: 'store', notes: 'Verified game upload.',
+    androidBundleReceiptFile: 'export/' + androidBundleReceiptName, androidUploadCertificate: fingerprint };
+  for (const change of [{ androidBundleFile: 'export/game.aab' }, { androidBundleReceiptFile: '../' + androidBundleReceiptName }]) {
+    assert.equal((await request(base, { ...fields, ...change })).status, 400);
+  }
+  assert.equal((await request(base, { ...fields, androidUploadCertificate: '0'.repeat(64) })).status, 409);
+  await writeFile(receiptPath, JSON.stringify({ ...receipt, bundle: { ...receipt.bundle, sha256: '0'.repeat(64) } }));
+  assert.match(await (await request(base, fields)).text(), /AAB bytes do not match/u);
+  await writeFile(receiptPath, JSON.stringify({ ...receipt, application: { ...receipt.application, versionCode: receipt.application.versionCode + 1 } }));
+  assert.match(await (await request(base, fields)).text(), /inspected AAB metadata does not match/u);
+  assert.equal(store.projectDetails(id).revisions.length, 0);
+  assert.deepEqual(await readdir(storage), []);
+  await writeFile(receiptPath, receiptBytes);
+
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(`${origin}/studio/projects/${id}`);
+      await page.getByLabel('Revision label', { exact: true }).fill(fields.label);
+      await page.getByLabel('Destination type').selectOption('store');
+      await page.getByLabel('Revision notes').fill(fields.notes);
+      await page.getByText('Attach a signed Android App Bundle', { exact: true }).click();
+      await page.getByLabel('Godot App Bundle receipt', { exact: true }).fill(fields.androidBundleReceiptFile);
+      await page.getByLabel('Upload certificate SHA-256', { exact: true }).fill(fields.androidUploadCertificate);
+      const [submitted] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === base && response.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Add to review queue' }).click()
+      ]);
+      assert.equal(submitted.status(), 303);
+      await page.getByText('Verified Android App Bundle', { exact: true }).click();
+      await page.getByRole('heading', { name: 'Godot release receipt' }).waitFor();
+      await page.getByText(receipt.sourceSha256, { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally {
+      await browser.close();
+    }
+  } else await post(base, fields);
+  const [saved] = store.projectDetails(id).revisions;
+  const evidence = saved.buildEvidence;
+  assert.equal(evidence.bundle.sha256, receipt.bundle.sha256);
+  assert.deepEqual(evidence.godotRelease, {
+    version: receipt.version, preset: receipt.preset, sourceSha256: receipt.sourceSha256,
+    smoke: receipt.smoke, receiptSha256: digest(receiptBytes)
+  });
+  const revision = `${base}/${saved.id}`;
+  const download = await request(revision + '/android-bundle');
+  assert.equal(download.status, 200);
+  const downloaded = join(root, 'studio-download.aab');
+  const downloadedBytes = Buffer.from(await download.arrayBuffer());
+  assert.equal(digest(downloadedBytes), receipt.bundle.sha256);
+  await writeFile(downloaded, downloadedBytes);
+  const apkSet = join(root, 'studio-download.apks');
+  await execute(java, ['-Xmx1g', '-jar', bundletool, 'build-apks', '--bundle=' + downloaded, '--output=' + apkSet,
+    '--mode=universal', '--ks=' + keystore, '--ks-key-alias=' + alias, '--ks-pass=file:' + passwordFile],
+  { windowsHide: true, timeout: 60_000 });
+  const jar = java === 'java' ? 'jar' : join(dirname(java), 'jar' + toolSuffix);
+  assert.match((await execute(jar, ['--list', '--file', apkSet])).stdout, /(?:^|\n)universal\.apk\r?(?:$|\n)/u);
+
+  const url = 'https://play.google.com/store/apps/details?id=' + applicationId;
+  await post(revision + '/destination', { destination: 'store', url });
+  assert.equal((await request(revision + '/publish', {})).status, 409);
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'QA', evidence: 'Verified phone candidate.' });
+  await post(revision + '/publish', {});
+  const release = '/releases/' + store.catalog()[0].id;
+  cookie = '';
+  const listing = await (await request(release + '/export')).json();
+  assert.equal(listing.destination.url, url);
+  assert.doesNotMatch(JSON.stringify(listing), /sourceSha256|certificateSha256|android-bundle/u);
+  assert.equal((await request(release + '/download')).status, 404);
+  assert.equal((await request(revision + '/android-bundle')).status, 401);
+  t.diagnostic(`Godot ${receipt.version} signed a Play upload candidate for API ${evidence.targetSdk}. The exact private Studio download produced a universal APK.`);
 });
