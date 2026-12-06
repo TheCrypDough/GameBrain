@@ -49,8 +49,14 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const renderer = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'render-work'),
     libraryFiles, reviewMedia, executable: ffmpeg, probe: ffprobe });
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const legacyFilmReports = new Set();
+  const browserJobs = { ...store.browserQaJobs, get(projectId, id) {
+    const report = store.browserQaJobs.get(projectId, id);
+    if (legacyFilmReports.has(id)) delete report.film.checkKey;
+    return report;
+  } };
   const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
-    jobs: store.browserQaJobs, getRevision: store.revisionWebBuild });
+    jobs: browserJobs, getRevision: store.revisionWebBuild });
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, browserQa });
   const key = 'local-playable-film-fixture';
   const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles, workbenchFiles });
@@ -311,6 +317,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   assert.equal(createHash('sha256').update(after).digest('hex'), renders[0].preview.sha256);
   await post(base + '/withdraw', { releaseId: published.id });
   assert.equal((await send(media, undefined, { auth: false })).status, 404);
+  await writeFile(sourceClip, after);
 
   await t.test('checks the saved film branches, records a wrong ending and retests a later revision', { skip: !chrome }, async () => {
     const route = `${base}/workbench/browser-qa`;
@@ -369,6 +376,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     const failed = await runCheck(await post(route, { ...request, revisionId: brokenRevision }));
     assert.equal(failed.outcome, 'failed');
     assert.match(failed.film.failure, /Play The echo carries after choosing Follow the echo/u);
+    assert.deepEqual(JSON.parse(failed.film.checkKey), ['s1', 'Follow the echo', 's3']);
     const finding = await post(route + '/' + failed.id + '/finding', {});
     assert.match(await (await send(finding)).text(), /Playable film QA · Wrong destination/u);
 
@@ -376,15 +384,52 @@ test('renders, reviews, exports and publishes one captioned film with two playab
       store.addRevision(project, { label: 'Generic browser build', destination: 'browser', notes: 'No authored film graph.' }, null, null, saved));
     assert.equal((await send(route, { ...request, revisionId: plain })).status, 409);
     assert.equal((await send(finding + '/browser-retest', { revisionId: plain })).status, 409);
-
-    const repairedRevision = await webBuilds.assemble(await Promise.all(build.files.map(async ({ path }) =>
-      ({ path, content: await readFile(join(webStore, build.id, path)) }))), saved =>
-      store.addRevision(project, { label: 'Corrected choice', destination: 'browser', notes: 'Both choices lead to their original endings.' },
-        null, null, { ...saved, playableFilm: build.playableFilm }));
     assert.equal((await send(finding + '/browser-retest', { revisionId: revision.id })).status, 409);
-    const retested = await runCheck(await post(finding + '/browser-retest', { revisionId: repairedRevision }));
+    const findingId = finding.split('/').at(-1);
+    assert.equal((await send(`${author.replace(project, other)}?finding=${findingId}`)).status, 404);
+    await page.goto(origin + finding);
+
+    async function reviseChoice(firstTarget, secondTarget, label) {
+      await page.getByRole('link', { name: 'Edit film draft for this finding' }).click();
+      await page.getByText(failed.film.failure, { exact: true }).waitFor();
+      const choices = page.locator('[data-film-scene="s1"]').getByLabel('Goes to');
+      await choices.nth(0).selectOption(firstTarget);
+      await choices.nth(1).selectOption(secondTarget);
+      await page.getByLabel('Revision label').fill(label);
+      await page.getByRole('button', { name: 'Create private revision' }).click();
+      await page.waitForURL(url => url.pathname === finding && url.searchParams.has('revision'));
+      const id = new URL(page.url()).searchParams.get('revision');
+      await page.getByRole('link', { name: `Play ${label}`, exact: true }).waitFor();
+      assert.equal(await page.getByLabel('Browser revision', { exact: true }).inputValue(), id);
+      return id;
+    }
+
+    const redirected = await reviseChoice('s3', 's2', 'Redirected choice');
+    const standalone = await runCheck(await post(route, { ...request, revisionId: redirected }));
+    assert.equal(standalone.outcome, 'passed', standalone.film.failure);
+    const redirectedRetest = await runCheck(await post(finding + '/browser-retest', { revisionId: redirected }));
+    assert.equal(redirectedRetest.outcome, 'failed');
+    assert.equal(redirectedRetest.film.failure, 'Restore the original check before retesting. ' + failed.film.failure);
+
+    legacyFilmReports.add(failed.id);
+    await page.goto(`${origin}${route}?finding=${findingId}&revision=${redirected}`);
+    await page.getByRole('button', { name: 'Draft playable film retest' }).click();
+    await page.waitForURL('**/missions/*');
+    const legacyRetest = await runCheck(new URL(page.url()).pathname);
+    assert.equal(legacyRetest.outcome, 'failed');
+    assert.equal(legacyRetest.film.failure, redirectedRetest.film.failure);
+    legacyFilmReports.delete(failed.id);
+
+    await page.goto(origin + finding);
+    const repairedRevision = await reviseChoice('s2', 's3', 'Corrected choice');
+    await page.getByRole('button', { name: 'Draft playable film retest' }).click();
+    await page.waitForURL('**/missions/*');
+    await page.getByText(failed.film.failure, { exact: true }).waitFor();
+    const retested = await runCheck(new URL(page.url()).pathname);
     assert.equal(retested.outcome, 'passed', retested.film.failure);
-    assert.equal(retested.finding_id, finding.split('/').at(-1));
+    assert.equal(retested.revisionId, repairedRevision);
+    assert.equal(retested.finding_id, findingId);
+    assert.equal(retested.film.originalCheck, failed.film.failure);
     assert.match(await (await send(finding)).text(), /7 of 7 scene and choice checks passed/u);
     assert.equal(store.catalog().length, 0);
   });
