@@ -449,6 +449,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.storyboardReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('A storyboard review keeps the artist and editor handoffs together.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.blenderShot.storyboard') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new render to change the storyboard shot or camera.', 409);
+    }
     if (artDirection.fromMission(projectId, missionId) || db.prepare(`SELECT 1 FROM mission_task
       WHERE mission_id = ? AND json_extract(input, '$.artInspection') IS NOT NULL`).get(missionId)) {
       throw new StudioError('The art mission keeps the selected specialist and source image.', 409);
@@ -2276,8 +2279,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         gameDesignVersion: firstInput?.gameDesignVersion ?? firstInput?.modelTrial?.slice?.designVersion ??
           (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
-        storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard,
+        storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard,
         storyboardReview: Boolean(firstInput?.storyboardReview),
+        storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,

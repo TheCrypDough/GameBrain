@@ -20,7 +20,7 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
   const run = (binary, args, timeout, cwd) => execute(binary, args, { timeout, cwd, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
 
   async function perform(job) {
-    const { source, title, scene, camera, format, startFrame, endFrame } = job.input.blenderShot;
+    const { source, title, scene, camera, format, startFrame, endFrame, storyboard } = job.input.blenderShot;
     const [width, height] = formats[format];
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'shot-'));
@@ -53,7 +53,7 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
       }
       const preview = await reviewMedia.retainRender(output);
       return { status: 'completed', answer: `Rendered ${frames} frames from ${receipt.scene} · ${receipt.camera} in Blender ${receipt.version}.`,
-        data: { preview, title, format, width, height, durationSeconds: result.durationSeconds,
+        data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, ...(storyboard && { storyboard }),
           blender: { ...receipt, frames, startFrame, endFrame } } };
     } finally {
       await rm(scratch, { recursive: true, force: true });

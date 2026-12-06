@@ -74,7 +74,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  releaseHistoryPage, storyboardListPage, storyboardPage, tripoModelsPage } from './studio-pages.mjs';
+  releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -86,6 +86,7 @@ const releaseActivityScript = await readFile(new URL('./release-activity.js', im
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
+const studioId = new RegExp(`^${uuid}$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
@@ -119,6 +120,7 @@ const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfie
 const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
+const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
@@ -385,16 +387,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     return runner.draftVoice({ ...fields, script }, scriptSource);
   }
 
-  async function pinRender(projectId, renderId, media, provenance, filename) {
+  async function pinRender(projectId, renderId, media, provenance, filename, usePinned) {
     const existing = store.library.savedRender(renderId, media);
     if (existing) {
       await libraryFiles.verify(store.library.version(existing.assetId, existing.versionId));
+      if (usePinned) return store.library.saveRender(projectId, renderId, media, provenance, undefined, usePinned);
       store.library.pin(projectId, existing.assetId, existing.versionId);
       return existing;
     }
     return reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media,
-      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot), filename));
+      snapshot => store.library.saveRender(projectId, renderId, media, provenance, snapshot, usePinned), filename));
   }
+
+  function storyboardShot(projectId, { boardId, boardVersion, shotId }) {
+    if (![boardId, boardVersion, shotId].some(Boolean)) return undefined;
+    if (!studioId.test(boardId ?? '') || !/^[1-9][0-9]{0,14}$/u.test(boardVersion ?? '') || !studioId.test(shotId ?? '')) {
+      throw new StudioError('Open the shot from a saved storyboard version.');
+    }
+    return store.storyboards.shot(projectId, boardId, Number(boardVersion), shotId);
+  }
+
+  const blenderProvenance = render => ({ title: render.title, label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`,
+    tool: `Blender ${render.blender.version}` });
 
   function playableRelease(id) {
     const entry = store.release(id);
@@ -1434,9 +1448,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/content/shots`;
           const render = store.content.render(projectId, renderId);
           if (!render.blender) throw new StudioError('Select a finished Blender shot.', 404);
-          const saved = await pinRender(projectId, render.id, render.preview, { title: render.title,
-            label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`, tool: `Blender ${render.blender.version}` });
+          const saved = await pinRender(projectId, render.id, render.preview, blenderProvenance(render));
           return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
+        }
+        const storyboardRender = path.match(storyboardRenderRoute);
+        if (storyboardRender) {
+          const [, projectId, renderId] = storyboardRender;
+          const base = `/studio/projects/${projectId}/content`;
+          back = path;
+          const render = store.content.render(projectId, renderId);
+          if (!render.blender || !render.storyboard) throw new StudioError('Open a finished Blender render from a storyboard shot.', 404);
+          if (!libraryFiles || !reviewMedia) throw new StudioError('The Library and private render storage are unavailable.', 409);
+          const existing = store.library.savedRender(render.id, render.preview);
+          const target = store.storyboards.renderTarget(projectId, render.storyboard, existing?.versionId);
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            return page(response, storyboardRenderPage(store.project(projectId), render, target));
+          }
+          const { expected } = await formData(request);
+          if (!target.attached && (!target.unchanged || expected !== String(target.board.version) || render.durationSeconds < 0.1)) {
+            throw new StudioError('Reopen the render to check the current storyboard and clip duration.', 409);
+          }
+          const saved = await pinRender(projectId, render.id, render.preview, blenderProvenance(render), undefined, asset => ({
+            ...asset, boardVersion: store.storyboards.attachRender(projectId, render.storyboard, expected, asset.versionId, render.durationSeconds)
+          }));
+          return redirect(response, `${base}/storyboards/${render.storyboard.id}/${saved.boardVersion}#shot-${render.storyboard.shotId}`);
         }
         if (voiceTarget) {
           const [, projectId, renderId, action] = voiceTarget;
@@ -1574,12 +1610,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (blenderTarget) {
           const [, projectId] = blenderTarget;
           back = path;
+          const fields = method === 'POST' ? await formData(request) : Object.fromEntries(url.searchParams);
+          const followup = storyboardShot(projectId, fields);
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
-              store.content.blenderRenders(projectId), store.missions.scope(projectId)));
+              store.content.blenderRenders(projectId), store.missions.scope(projectId), followup));
           }
-          const shot = store.content.blenderShot(projectId, await formData(request));
+          const shot = store.content.blenderShot(projectId, followup ? { ...fields, title: followup.shot.title, format: followup.board.format } : fields);
+          if (followup) {
+            const { board, shot: selected } = followup;
+            shot.storyboard = { id: board.id, version: board.version, shotId: selected.id };
+          }
           runner.validateTask?.({ agentId: blenderSpecialist.id, action: 'render' }, { blenderShot: shot });
           const missionId = store.missions.draftBlenderShot(projectId, shot);
           return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);

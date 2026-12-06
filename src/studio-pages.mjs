@@ -2086,11 +2086,13 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {
         const shotPath = `${path}/shots/${e(shot.id)}`;
         const stillPath = shot.still && `${assetPath(shot.still.asset_id)}/versions/${e(shot.still.id)}/preview`;
-        return `<li class="panel"><h3>${e(shot.title)}</h3>
+        const blenderQuery = new URLSearchParams({ boardId: selected.id, boardVersion: selected.version, shotId: shot.id });
+        return `<li class="panel" id="shot-${e(shot.id)}"><h3>${e(shot.title)}</h3>
           ${canPreview && stillPath ? `<img class="art-reference" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
           <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
+          <p><a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
           ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}
             ${storyboardShotFields(stills, footage, shot)}<button class="action">Save shot</button></form></details>
             <div class="row">${index ? shotCommand(shotPath, 'up', 'Move earlier') : ''}
@@ -2219,21 +2221,45 @@ export function voiceTakesPage(project, voices, takes, scope, references = []) {
       </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
-export function blenderShotsPage(project, sources, renders, scope) {
+export function storyboardRenderPage(project, render, { source, board, unchanged, attached }) {
+  const base = `${projectPath(project.id)}/content`;
+  const destination = `${storyboardPath(project.id, board.id, board.version)}#shot-${e(render.storyboard.shotId)}`;
+  return layout('Review storyboard render', `
+    <div class="hero"><a class="back" href="${base}/shots">← Blender shots</a><h1>${e(source.shot.title)}</h1>
+      <p><a href="${storyboardPath(project.id, source.board.id, source.board.version)}#shot-${e(source.shot.id)}">Source storyboard · Version ${source.board.version}</a></p>
+      <p class="prose">${e(source.shot.picture)}</p></div>
+    <section class="panel"><h2>Finished render</h2>
+      <p>${e(render.blender.scene)} · ${e(render.blender.camera)} · Frames ${render.blender.startFrame}–${render.blender.endFrame}</p>
+      <video class="review-video" controls playsinline preload="metadata" src="${base}/renders/${e(render.id)}/preview"></video>
+      ${attached ? `<p><a href="${destination}">Open shot with this footage</a></p>`
+        : !unchanged ? '<p>The shot or frame format has changed. Pin the render to Library to use it in the updated storyboard.</p>'
+        : render.durationSeconds < 0.1 ? '<p>Render at least 0.1 seconds for a storyboard clip.</p>'
+        : `<form method="post" action="${base}/renders/${e(render.id)}/storyboard">
+          <input type="hidden" name="expected" value="${board.version}">
+          <p>This saves a new version of ${e(board.title)} with the full render selected for this shot.</p>
+          <button class="action">Use render as shot footage</button></form>`}
+    </section>`, 'studio');
+}
+
+export function blenderShotsPage(project, sources, renders, scope, followup) {
   const base = projectPath(project.id);
   const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
+  const source = followup && storyboardPath(project.id, followup.board.id, followup.board.version);
   return layout('Blender shots', `
-    <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>Blender shots</h1>
-    <p>Render a camera and frame range from a pinned Blender file.</p></div>
+    <div class="hero"><a class="back" href="${source ? `${source}#shot-${e(followup.shot.id)}` : `${base}/content`}">← ${source ? 'Storyboard shot' : 'Content Studio'}</a><h1>${source ? e(followup.shot.title) : 'Blender shots'}</h1>
+    ${source ? `<p>Storyboard · Version ${followup.board.version} · ${e(cutFormats[followup.board.format])}</p>
+      <p class="prose">${e(followup.shot.picture)}</p>` : '<p>Render a camera and frame range from a pinned Blender file.</p>'}</div>
     <section class="panel"><h2>Draft a shot</h2>
       ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Blender Camera and Shots Specialist</a>.</p>`
         : sources.length ? `<form class="review" method="post" action="${base}/content/shots">
-          ${input('title', 'Shot title', 100)}
+          ${source ? `<input type="hidden" name="boardId" value="${e(followup.board.id)}">
+            <input type="hidden" name="boardVersion" value="${followup.board.version}">
+            <input type="hidden" name="shotId" value="${e(followup.shot.id)}">` : input('title', 'Shot title', 100)}
           <label>Pinned Blender version<select name="versionId">${options(Object.fromEntries(sources.map(source =>
             [source.version_id, `${source.title} · ${source.label}`])))}</select></label>
           <label>Scene name (optional)<input name="scene" maxlength="128" placeholder="Use the saved scene"></label>
           <label>Camera name (optional)<input name="camera" maxlength="128" placeholder="Use the scene camera"></label>
-          <label>Frame format<select name="format">${options(cutFormats)}</select></label>
+          ${source ? '' : `<label>Frame format<select name="format">${options(cutFormats)}</select></label>`}
           <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="1" required></label>
           <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="24" required></label>
           <p class="muted">Use a packed scene and up to ${maxBlenderFrames} frames for the preview.</p>
@@ -2245,6 +2271,7 @@ export function blenderShotsPage(project, sources, renders, scope) {
         <p class="muted">${e(render.blender.scene)} · ${e(render.blender.camera)} · Frames ${render.blender.startFrame}–${render.blender.endFrame} · Blender ${e(render.blender.version)}</p>
         <video class="review-video" controls playsinline preload="none" src="${base}/content/renders/${e(render.id)}/preview"></video>
         <div class="row"><a class="quiet" href="${base}/missions/${e(render.mission_id)}">Render mission</a>
+        ${render.storyboard ? `<a class="quiet" href="${base}/content/renders/${e(render.id)}/storyboard">Review for storyboard</a>` : ''}
         <a class="quiet" href="${base}#${render.revision_id ? `revision-${e(render.revision_id)}` : 'revisions'}">${render.revision_id ? 'Open revision' : 'Add to revision queue'}</a>
         <form method="post" action="${base}/content/renders/${e(render.id)}/library"><button class="quiet">Pin shot to Library</button></form></div>
       </article>`).join('')}</section>` : ''}`, 'studio');
@@ -3480,7 +3507,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
         · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(cutFormats[edit.blenderShot.format])}</p>
-      <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a></div>` : ''}
+      <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a>
+      ${edit.blenderShot.storyboard && task.run_state === 'completed' ? `<a href="${projectPath(mission.project_id)}/content/renders/${e(task.delivery_id)}/storyboard">Review for storyboard</a>` : ''}</div>` : ''}
     ${edit?.blenderModel ? `<div class="review"><h4>Blender model</h4>
       <p>${blenderSourceLink(edit.blenderModel.source)}</p>
       <p>Source SHA-256 <code class="preview-hash">${e(edit.blenderModel.source.sha256)}</code></p>
@@ -3511,7 +3539,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3546,7 +3574,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
-      ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
+      ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
@@ -3571,7 +3599,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
