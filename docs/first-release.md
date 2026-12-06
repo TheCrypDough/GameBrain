@@ -391,6 +391,12 @@ In Scoped YOLO, the owner can ask the roundtable to start one recommendation bas
 
 Phone-width Chrome started the roundtable from Canvas. A local model fixture supplied the proposals, and the native Node-backed portable pipeline ran a test and produced a verified package through the regular mission worker. The checks cover replaying the same submission, reopening the worker before the handoff, blocking changed source, pausing or changing scope, and retaining review before publication. The scoped handoff supports configured Unity and Unreal desktop build recipes as well. Those engine paths and a live model remain to be qualified through this workflow. [Roundtable tests](../test/lead-review.test.mjs)
 
+#### Browser builds from the roundtable
+
+The roundtable can also hand off to a scoped Vite or Godot Web worker. Studio records the source fingerprint before convening. Vite checks the locked version, launcher hash and Node version. Godot checks the named preset, smoke settings and editor version, then runs the smoke test on the staged project before export. The selected alternative can also be opened as a draft using the same saved recipe.
+
+On December 5, 2026, native Vite built the locked Three.js *Weather Signal* project on Windows. Chrome at 390 CSS pixels played the private revision and restored the signal. Godot 4.7.2 under Ubuntu WSL exported the same game with a custom preset name and passed the project smoke test. Studio verified the exported WebAssembly and package with the browser build's manifest. A model fixture selected the recommendation. The tests refused changed source, a modified Vite launcher and an unknown Godot preset, and verified that each completed export stayed in private revision review. Native Omarchy, a live model recommendation and browser play of this roundtable's Godot build remain open. [Browser roundtable tests](../test/roundtable-web.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.

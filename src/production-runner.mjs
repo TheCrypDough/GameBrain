@@ -61,6 +61,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   }
 
   function roundtablePipelineAgent({ agentId, action }) {
+    if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
+    if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
     const entry = local.get(agentId);
     return [portableSpecialist.id, unityBuildSpecialist.id, unrealBuildSpecialist.id].includes(agentId) &&
       Boolean(entry?.runner && entry.specialist.actions.includes(action));
@@ -195,14 +197,16 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return prepare ? { workspace, ...await prepare() } : { workspace };
     },
     roundtablePipelineAgent,
-    async freezeRoundtablePipeline({ agentId, actions }, workspace) {
+    async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset } = {}) {
       const task = { agentId, action: actions[0] };
       if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }))) {
         throw new StudioError('Choose a configured local build or test pipeline for the roundtable.', 409);
       }
-      const portable = agentId === portableSpecialist.id ? await portableEngine.draft(workspace, actions)
-        : (await proposalBuild(task, workspace)()).portable;
-      const input = { workspace, portable };
+      let input;
+      if (agentId === godotSpecialist.id) input = { workspace, godotWeb: await godot.freezeWeb(workspace, godotPreset) };
+      else if (agentId === browserBuildSpecialist.id) input = { workspace, viteBuild: await browserBuild.freeze(workspace) };
+      else input = { workspace, ...(agentId === portableSpecialist.id ? { portable: await portableEngine.draft(workspace, actions) }
+        : await proposalBuild(task, workspace)()) };
       for (const action of actions) runnerFor(agentId, action, input);
       return { agentId, actions, input };
     },

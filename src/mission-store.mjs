@@ -139,7 +139,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       !current.agents.includes(task.agentId) || !current.actions.includes(task.action))) {
       throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
     }
-    return { selected, index, current, briefId: source.brief_id };
+    const recipes = JSON.parse(step.input)?.roundtableRecipes;
+    const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
+    if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the local pipeline recipes.', 409);
+    return { selected, index, current, briefId: source.brief_id, ...(frozenInputs && { frozenInputs }) };
   }
 
   function tasks(missionId) {
@@ -463,6 +466,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return existing?.id;
   }
 
+  function roundtableInputs(tasks, recipes) {
+    return tasks.map(task => recipes.find(recipe => recipe.agentId === task.agentId && recipe.actions.includes(task.action))?.input);
+  }
+
   function followRoundtable(claim, recipes) {
     const proposal = repairResult(claim.mission_id, claim.id, 'ollama')?.leadProposal;
     if (!proposal) return;
@@ -474,7 +481,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const index = proposal.recommendation - 1;
     const selected = proposal.options[index];
-    const inputs = selected.tasks.map(task => recipes.find(recipe => recipe.agentId === task.agentId && recipe.actions.includes(task.action))?.input);
+    const inputs = roundtableInputs(selected.tasks, recipes);
     if (inputs.some(input => !input)) return hold('Automatic handoff held because the recommendation needs a different pipeline. Review the options to continue.');
     const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs);
     startReady(id, current);
@@ -1166,7 +1173,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId } = proposalSelection(projectId, missionId, taskId, option);
+        const { existing, selected, index, current, briefId, frozenInputs } = proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
           prepared.inputs.some(input => input.workspace !== current.workspace))) {
@@ -1175,7 +1182,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const inputs = selected.tasks.map((task, position) => {
           const metadata = task.roleId
             ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current)
-            : prepared?.inputs[position] ?? { workspace: current.workspace };
+            : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };
           validateTask(task, metadata);
           return metadata;
         });

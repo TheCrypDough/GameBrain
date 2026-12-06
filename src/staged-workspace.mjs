@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, opendir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { saveSnapshot } from './private-media.mjs';
+import { fingerprintFile, saveSnapshot } from './private-media.mjs';
 import { applySourceChange } from './source-changes.mjs';
+import { StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
 export const maxStagedBytes = 512 * 1024 * 1024;
@@ -37,28 +38,28 @@ export async function stageWorkspace(workspace, staged, studioState, omit, limit
   const files = [];
   let entries = 0;
   let bytes = 0;
-  async function copy(relative) {
+  async function collect(relative) {
     const source = join(workspace, ...relative);
-    const target = join(staged, ...relative);
+    const target = staged && join(staged, ...relative);
     if (relative.length > 24 || await realpath(source) !== source) throw new Error('Use regular workspace folders up to 24 levels deep.');
-    await mkdir(target, { mode: 0o700 });
+    if (target) await mkdir(target, { mode: 0o700 });
     for await (const entry of await opendir(source)) {
       const path = join(source, entry.name);
       if (path === studioState || omit(entry.name, relative)) continue;
       if (++entries > limits.entries) throw new Error(`Keep the build workspace within ${limits.entries} source entries.`);
       const parts = [...relative, entry.name];
       if (entry.isDirectory()) {
-        await copy(parts);
+        await collect(parts);
         continue;
       }
       if (!entry.isFile()) throw new Error(`Use a regular project source file at ${parts.join('/')}.`);
       const { handle, info } = await regularFile(path);
       try {
         if (bytes + info.size > limits.bytes) throw new Error(`Keep the build source within ${sizeLabel(limits.bytes)}.`);
-        const destination = join(target, entry.name);
-        const saved = await saveSnapshot(handle, info, destination);
+        const destination = target && join(target, entry.name);
+        const saved = destination ? await saveSnapshot(handle, info, destination) : await fingerprintFile(handle, info);
         const mode = limits.preserveExecutable ? info.mode & 0o111 : 0;
-        if (mode) await chmod(destination, 0o600 | mode);
+        if (destination && mode) await chmod(destination, 0o600 | mode);
         files.push({ path: parts.join('/'), bytes: saved.size, sha256: saved.sha256,
           ...(limits.preserveExecutable && { executable: mode !== 0 }) });
         bytes += saved.size;
@@ -67,6 +68,15 @@ export async function stageWorkspace(workspace, staged, studioState, omit, limit
       }
     }
   }
-  await copy([]);
+  await collect([]);
   return files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+}
+
+export async function fingerprintWorkspace(workspace, studioState, omit) {
+  try {
+    return sourceFilesDigest(await stageWorkspace(workspace, null, studioState, omit));
+  } catch (error) {
+    const message = error.code ? 'The workspace changed or contains unreadable source files. Review it before building.' : error.message;
+    throw new StudioError(message, 409);
+  }
 }

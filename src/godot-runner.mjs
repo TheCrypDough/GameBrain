@@ -6,7 +6,7 @@ import { runGodotPackageCheck } from './godot-package-check.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
-import { buildGodotWeb } from './godot-web.mjs';
+import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { releaseManifestText } from './release-artifacts.mjs';
@@ -82,5 +82,6 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
   }
 
   return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
+    ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
     desktopPlatform: desktopChecks ? platform : null };
 }
