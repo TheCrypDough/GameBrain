@@ -461,6 +461,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftAudienceAnalysis(projectId, draft, scopeId, validateTask = () => {}) {
+      return write(() => {
+        const id = create(projectId, draft);
+        const current = scope(projectId);
+        if (scopeId && current?.id === scopeId && canConsultSpecialists(current)) {
+          const role = specialistNamed('Campaign Analyst');
+          const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: 'Use the recorded audience evidence to draft a private campaign recommendation for creator review.' };
+          const input = specialistWork(projectId, undefined, role, current);
+          validateTask(assignment, input);
+          insertTask(id, 1, assignment, input);
+        }
+        return id;
+      });
+    },
     packageRepairSource,
     editorRepairSource,
     consultations,

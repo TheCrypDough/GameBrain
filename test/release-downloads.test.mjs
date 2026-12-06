@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
 import { releaseDownloadSchema } from '../src/release-targets.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -36,7 +37,13 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
     await writeFile(join(outputDirectory, releaseManifestName), manifest);
     return { status: 'completed', outputDirectory, manifestHash: createHash('sha256').update(manifest).digest('hex'), answer: 'Checked sample package.' };
   } }), async ready() { return true; } };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot });
+  let analysisRuns = 0;
+  const localText = { ...createLocalWorker({ jobs: studio.ollamaJobs, async perform(job) {
+    analysisRuns += 1;
+    assert.equal(job.input.specialistWork.roleId, 'campaign-analyst');
+    return { status: 'completed', answer: 'Compare storefront traffic with a follow-up survey.' };
+  } }), async ready() { return true; } };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, localText });
   const worker = createMissionWorker({ missions: studio.missions, runner, interval: 0 });
   const key = 'multi-platform-release-test-key';
   const server = createStudioServer({ store: studio, accessKey: key, runner, webBuilds }).listen(0, '127.0.0.1');
@@ -88,11 +95,14 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   }
   const windows = await packageRevision('windows');
   const linux = await packageRevision('linux');
+  const steamUrl = 'https://store.steampowered.com/app/123456/Relay_Crossroads/';
+  const steam = studio.addRevision(project, { label: 'Steam page', notes: 'Reviewed Steam store link.', destination: 'store', url: steamUrl });
+  studio.review(project, steam, review);
   const windowsPath = base + '/revisions/' + windows.id;
   const linuxPath = base + '/revisions/' + linux.id;
   await post(windowsPath + '/review', review);
   const selected = { packageSelection: 'yes', expectedReleaseId: '',
-    ['package-' + windows.id]: 'yes', ['package-' + linux.id]: 'yes' };
+    ['package-' + windows.id]: 'yes', ['package-' + linux.id]: 'yes', ['package-' + steam]: 'yes' };
   assert.equal((await request(mainPath + '/publish', selected, false)).status, 401);
   assert.equal((await request(mainPath + '/publish', selected)).status, 409);
   assert.deepEqual(studio.catalog(), []);
@@ -110,6 +120,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
     await writeFile(payload, 'Reviewed game data for linux');
   }
 
+  let campaign;
+  let visitor;
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
@@ -122,23 +134,35 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       await primary.getByText('Additional release destinations', { exact: true }).click();
       await primary.getByLabel('Windows · x64 · Windows build').check();
       await primary.getByLabel('Linux · x64 · Linux build').check();
+      await primary.getByLabel('Steam · Steam page').check();
       const [published] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === mainPath + '/publish' && response.request().method() === 'POST'),
         primary.getByRole('button', { name: 'Publish Browser playtest' }).click()
       ]);
       assert.equal(published.status(), 303);
-      await page.goto(origin + '/releases/' + studio.catalog()[0].id);
+      const [listed] = studio.catalog();
+      campaign = studio.audience.createCampaign(project, { releaseId: listed.id, label: 'Developer newsletter' });
+      await page.context().route(steamUrl, route => route.fulfill({ body: 'Local storefront fixture.' }));
+      await page.goto(origin + '/releases/' + listed.id + '?campaign=' + campaign);
       await page.getByRole('link', { name: 'Download Windows · x64' }).waitFor();
       await page.getByRole('link', { name: 'Download Linux · x64' }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      const [download, activity] = await Promise.all([
-        page.waitForEvent('download'),
-        page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/activity') &&
-          new URLSearchParams(response.request().postData()).get('kind') === 'open'),
-        page.getByRole('link', { name: 'Download Windows · x64' }).click()
+      const opened = () => page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/activity') &&
+        new URLSearchParams(response.request().postData()).get('kind') === 'open');
+      for (let click = 0; click < 2; click++) {
+        const [download, activity] = await Promise.all([
+          page.waitForEvent('download'), opened(), page.getByRole('link', { name: 'Download Windows · x64' }).click()
+        ]);
+        assert.equal(activity.status(), 204);
+        visitor = new URLSearchParams(activity.request().postData()).get('browser');
+        assert.ok(visitor);
+        assert.match(download.suggestedFilename(), /^gamebrain-package-/u);
+      }
+      const [popup, storefrontClick] = await Promise.all([
+        page.waitForEvent('popup'), opened(), page.getByRole('link', { name: 'View on Steam' }).click()
       ]);
-      assert.equal(activity.status(), 204);
-      assert.match(download.suggestedFilename(), /^gamebrain-package-/u);
+      assert.equal(storefrontClick.status(), 204);
+      await popup.close();
     } finally { await browser.close(); }
   } else await post(mainPath + '/publish', selected);
 
@@ -152,10 +176,52 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const delivery = await (await request(releasePath + '/export', undefined, false)).json();
   assert.deepEqual(delivery.downloads.map(item => item.platform), ['linux', 'windows']);
   assert.equal(delivery.destination.url, origin + releasePath + '/play');
-  assert.equal(studio.audience.projectReport(project).releases.filter(item => item.current).length, 3);
-  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
-    assert.equal(studio.audience.projectReport(project).releases.find(item => item.id === release.id).opens, 1);
+  assert.equal(studio.audience.projectReport(project).releases.filter(item => item.current).length, 4);
+  const [storefront] = delivery.storefronts;
+  const steamId = new URL(storefront.releaseUrl).pathname.split('/').at(-1);
+  const windowsId = new URL(delivery.downloads.find(item => item.platform === 'windows').releaseUrl).pathname.split('/').at(-1);
+  const activityPath = releasePath + '/activity';
+  if (!campaign) {
+    campaign = studio.audience.createCampaign(project, { releaseId: release.id, label: 'Developer newsletter' });
+    visitor = randomUUID();
+    for (const destination of [windowsId, windowsId, steamId]) {
+      assert.equal((await request(activityPath, { kind: 'open', browser: visitor, campaign, destination }, false)).status, 204);
+    }
   }
+  const reportRow = studio.audience.projectReport(project).releases.find(item => item.id === release.id);
+  assert.equal(reportRow.opens, 1);
+  assert.deepEqual(reportRow.destinations.map(item => [item.label, item.revision, item.clicks]), [
+    ['Steam', 'Steam page', 1], ['Windows · x64', 'Windows build', 1]
+  ]);
+  const reportCampaign = studio.audience.projectReport(project).links.find(item => item.id === campaign);
+  assert.deepEqual(reportCampaign.destinations, reportRow.destinations);
+  const repeatedCampaign = studio.audience.createCampaign(project, { releaseId: release.id, label: 'Another link' });
+  assert.equal((await request(activityPath, { kind: 'open', browser: visitor, campaign: repeatedCampaign, destination: windowsId }, false)).status, 204);
+  const repeated = studio.audience.projectReport(project).links.find(item => item.id === repeatedCampaign);
+  assert.deepEqual(repeated.destinations, []);
+  const invalid = { kind: 'open', browser: randomUUID(), campaign, destination: randomUUID() };
+  assert.equal((await request(activityPath, invalid, false)).status, 404);
+  assert.equal((await request(activityPath, { ...invalid, kind: 'visit', destination: windowsId }, false)).status, 400);
+  assert.doesNotMatch(JSON.stringify(delivery), /Developer newsletter|destination_key|clicks/u);
+  const analysisPage = base + '/marketing/audience';
+  const analysisRoute = analysisPage + '/analysis';
+  assert.match(await (await request(analysisPage)).text(), /Clicks by destination[\s\S]*Steam · Steam page[\s\S]*1 click/u);
+  assert.equal((await request(analysisRoute, { releaseId: release.id, campaignId: campaign }, false)).status, 401);
+  assert.equal((await request(analysisRoute, { releaseId: steamId, campaignId: campaign })).status, 404);
+  studio.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  const analysis = await post(analysisRoute, { releaseId: release.id, campaignId: campaign });
+  const analysisId = analysis.split('/').at(-1);
+  const draft = studio.missions.details(project, analysisId);
+  assert.match(draft.goal, /Developer newsletter[\s\S]*1 release open[\s\S]*Steam · Steam page: 1[\s\S]*Windows · x64 · Windows build: 1/u);
+  assert.deepEqual(draft.tasks.map(({ specialist, action }) => [specialist, action]), [['Campaign Analyst', 'plan']]);
+  assert.equal(await worker.tick(), false);
+  assert.equal(analysisRuns, 0);
+  await post(analysis + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  assert.equal(await worker.tick(), true);
+  assert.equal(studio.missions.details(project, analysisId).complete, true);
+  assert.equal(analysisRuns, 1);
   for (const { platform, url, releaseUrl } of delivery.downloads) {
     const response = await request(new URL(url).pathname, undefined, false);
     assert.equal(response.status, 200);
@@ -185,6 +251,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const [report] = studio.moderation.dashboard().pending.rows;
   studio.moderation.decide(report.id, { action: 'hold', note: 'Hold the Linux package for review.' });
   assert.equal((await request(new URL(heldDownload.url).pathname, undefined, false)).status, 404);
+  const heldId = new URL(heldDownload.releaseUrl).pathname.split('/').at(-1);
+  assert.equal((await request(activityPath, { ...invalid, destination: heldId }, false)).status, 404);
   assert.deepEqual(studio.catalog({ platform: 'linux' }), []);
   assert.match(await (await request(releasePath, undefined, false)).text(), /Download Windows · x64/u);
   assert.doesNotMatch(await (await request(releasePath, undefined, false)).text(), /Download Linux · x64/u);
@@ -194,6 +262,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   await post(mainPath + '/publish', { packageSelection: 'yes', expectedReleaseId: release.id, ['package-' + windows.id]: 'yes' });
   const [updated] = studio.catalog();
   assert.notEqual(updated.id, release.id);
+  assert.equal((await request('/releases/' + updated.id + '/activity', { ...invalid, destination: steamId }, false)).status, 404);
   assert.equal(studio.releaseDownloads(updated.id).length, 1);
   assert.equal(studio.releaseDownloads(release.id).length, 2);
   const legacyPath = join(root, 'previous-schema.sqlite');
@@ -202,16 +271,23 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const previous = new DatabaseSync(legacyPath);
   try {
     previous.exec(releaseDownloadSchema);
-    previous.exec(`INSERT INTO release_download SELECT release_id, target_release_id FROM release_target;
-      DROP TABLE release_target;`);
+    previous.exec(`INSERT INTO release_download SELECT t.release_id, t.target_release_id FROM release_target t
+      JOIN release r ON r.id = t.target_release_id JOIN revision v ON v.id = r.revision_id WHERE v.destination = 'download';
+      DROP TABLE release_target;
+      DROP TABLE release_destination_seen;
+      DROP TABLE release_destination_daily;`);
   } finally { previous.close(); }
   const migrated = openStudio(legacyPath);
   try {
-    assert.deepEqual(migrated.releaseTargets(release.id), studio.releaseTargets(release.id));
+    assert.deepEqual(migrated.releaseDownloads(release.id), studio.releaseDownloads(release.id));
     assert.deepEqual(migrated.releaseTargets(updated.id), studio.releaseTargets(updated.id));
     assert.equal(migrated.catalog({ platform: 'windows' })[0].id, updated.id);
+    const oldReport = migrated.audience.projectReport(project).releases.find(item => item.id === release.id);
+    assert.equal(oldReport.opens, 1);
+    assert.deepEqual(oldReport.destinations, []);
   } finally { migrated.close(); }
   await post(base + '/withdraw', { releaseId: updated.id });
+  assert.equal((await request(activityPath, { ...invalid, destination: windowsId }, false)).status, 404);
   for (const item of delivery.downloads) assert.equal((await request(new URL(item.url).pathname, undefined, false)).status, 404);
   assert.deepEqual(studio.catalog(), []);
 });

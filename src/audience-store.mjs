@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
-import { currentRelease } from './release-targets.mjs';
+import { currentRelease, releaseTarget } from './release-targets.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const audienceSchema = `
@@ -28,14 +28,97 @@ export const audienceSchema = `
   PRAGMA user_version = 23;
 `;
 
+export const destinationActivitySchema = `
+  CREATE TABLE release_destination_seen (
+    day TEXT NOT NULL,
+    release_id TEXT NOT NULL REFERENCES release(id),
+    destination_key TEXT NOT NULL,
+    visitor TEXT NOT NULL,
+    PRIMARY KEY(day, release_id, destination_key, visitor)
+  ) WITHOUT ROWID, STRICT;
+  CREATE TABLE release_destination_daily (
+    release_id TEXT NOT NULL REFERENCES release(id),
+    day TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,
+    destination_key TEXT NOT NULL,
+    clicks INTEGER NOT NULL CHECK(clicks > 0),
+    PRIMARY KEY(release_id, day, campaign_id, destination_key)
+  ) WITHOUT ROWID, STRICT;
+  PRAGMA user_version = 45;
+`;
+
 const browserId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const totals = `COALESCE(sum(CASE WHEN kind = 'visit' THEN total ELSE 0 END), 0) AS visits,
   COALESCE(sum(CASE WHEN kind = 'open' THEN total ELSE 0 END), 0) AS opens`;
+const primaryLabels = { browser: 'Browser play', watch: 'Watch', store: 'Storefront', download: 'Download', external: 'Release website' };
+
+function compareClicks(a, b) {
+  return b.clicks - a.clicks || a.label.localeCompare(b.label);
+}
 
 export function createAudienceStore(db, write, project, release) {
   let lastPrunedDay;
   function campaign(releaseId, id) {
     return browserId.test(id ?? '') ? db.prepare('SELECT id FROM release_campaign WHERE release_id = ? AND id = ?').get(releaseId, id)?.id : undefined;
+  }
+
+  function checkDestination(entry, destination) {
+    if (destination === 'primary') return;
+    if (destination === 'browser-zip' && entry.hasWebBuild && entry.hasWebDownload) return;
+    if (browserId.test(destination) && db.prepare(`SELECT 1 FROM release_target t
+      WHERE t.release_id = ? AND t.target_release_id = ?`).get(entry.id, destination)) {
+      release(destination);
+      return;
+    }
+    throw new StudioError('Choose a destination available on this release.', 404);
+  }
+
+  function destinationActivity(projectId) {
+    const byRelease = new Map();
+    const byCampaign = new Map();
+    const rows = db.prepare(`SELECT d.release_id, d.destination_key, d.campaign_id, sum(d.clicks) AS clicks,
+      v.label AS revision, v.destination, v.url, v.build_evidence
+      FROM release_destination_daily d JOIN release r ON r.id = d.release_id
+      LEFT JOIN release_target child ON child.release_id = r.id AND child.target_release_id = d.destination_key
+      LEFT JOIN release alternate ON alternate.id = child.target_release_id
+      JOIN revision v ON v.id = coalesce(alternate.revision_id, r.revision_id)
+      WHERE r.project_id = ? GROUP BY d.release_id, d.destination_key, d.campaign_id`).all(projectId);
+    for (const { release_id, destination_key, campaign_id, clicks, revision, destination, url, build_evidence } of rows) {
+      const target = releaseTarget({ evidence: JSON.parse(build_evidence), destination, url });
+      const label = destination_key === 'browser-zip' ? 'Browser ZIP' : target?.label ?? primaryLabels[destination];
+      const row = { key: destination_key, label, revision, clicks };
+      if (!byRelease.has(release_id)) byRelease.set(release_id, new Map());
+      const destinations = byRelease.get(release_id);
+      const existing = destinations.get(destination_key);
+      if (existing) existing.clicks += clicks;
+      else destinations.set(destination_key, { ...row });
+      if (campaign_id) {
+        if (!byCampaign.has(campaign_id)) byCampaign.set(campaign_id, []);
+        byCampaign.get(campaign_id).push(row);
+      }
+    }
+    return { byRelease, byCampaign };
+  }
+
+  function projectReport(projectId) {
+    const ownerProject = project(projectId);
+    const { byRelease, byCampaign } = destinationActivity(projectId);
+    const releases = db.prepare(`SELECT r.id, r.withdrawn_at, v.label,
+        ${activeHold('v.id')} IS NOT NULL AS held,
+        ${currentRelease} AS current, (SELECT count(*) FROM feedback f WHERE f.release_id = r.id) AS notes,
+        a.visits, a.opens
+      FROM release r JOIN revision v ON v.id = r.revision_id
+      LEFT JOIN listing l ON l.project_id = r.project_id
+      LEFT JOIN (SELECT release_id, ${totals} FROM release_activity_daily
+        WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) a ON a.release_id = r.id
+      WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId)
+      .map(row => ({ ...row, destinations: [...(byRelease.get(row.id)?.values() ?? [])].sort(compareClicks) }));
+    const links = db.prepare(`SELECT c.id, c.label, c.release_id, ${totals}
+      FROM release_campaign c JOIN release r ON r.id = c.release_id
+      LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
+      WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId)
+      .map(row => ({ ...row, destinations: (byCampaign.get(row.id) ?? []).sort(compareClicks) }));
+    return { project: ownerProject, releases, links };
   }
   return {
     campaign,
@@ -49,38 +132,62 @@ export function createAudienceStore(db, write, project, release) {
       });
     },
     record(releaseId, input, date = new Date()) {
-      const { kind, browser } = input;
-      if (!['visit', 'open'].includes(kind) || !browserId.test(browser ?? '')) throw new StudioError('Invalid release activity.');
+      const { kind, browser, destination: destinationKey = '' } = input;
+      if (!['visit', 'open'].includes(kind) || !browserId.test(browser ?? '') || (destinationKey && kind !== 'open')) {
+        throw new StudioError('Invalid release activity.');
+      }
       const day = date.toISOString().slice(0, 10);
       const visitor = createHash('sha256').update(JSON.stringify([releaseId, day, browser])).digest('hex');
       write(() => {
-        release(releaseId);
-        if (lastPrunedDay !== day) db.prepare('DELETE FROM release_activity_seen WHERE day < ?').run(day);
+        const entry = release(releaseId);
+        if (destinationKey) checkDestination(entry, destinationKey);
+        if (lastPrunedDay !== day) {
+          db.prepare('DELETE FROM release_activity_seen WHERE day < ?').run(day);
+          db.prepare('DELETE FROM release_destination_seen WHERE day < ?').run(day);
+        }
+        const campaignId = campaign(releaseId, input.campaign) ?? '';
         const result = db.prepare('INSERT INTO release_activity_seen VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
           .run(day, releaseId, kind, visitor);
         if (result.changes) {
           db.prepare(`INSERT INTO release_activity_daily VALUES (?, ?, ?, ?, 1)
-            ON CONFLICT DO UPDATE SET total = total + 1`).run(releaseId, day, campaign(releaseId, input.campaign) ?? '', kind);
+            ON CONFLICT DO UPDATE SET total = total + 1`).run(releaseId, day, campaignId, kind);
+        }
+        if (destinationKey) {
+          const destinationVisitor = createHash('sha256').update(JSON.stringify([releaseId, day, browser, destinationKey])).digest('hex');
+          const clicked = db.prepare(`INSERT INTO release_destination_seen VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+            .run(day, releaseId, destinationKey, destinationVisitor);
+          if (clicked.changes) db.prepare(`INSERT INTO release_destination_daily VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT DO UPDATE SET clicks = clicks + 1`).run(releaseId, day, campaignId, destinationKey);
         }
       });
       lastPrunedDay = day;
     },
-    projectReport(projectId) {
-      const ownerProject = project(projectId);
-      const releases = db.prepare(`SELECT r.id, r.withdrawn_at, v.label,
-          ${activeHold('v.id')} IS NOT NULL AS held,
-          ${currentRelease} AS current, (SELECT count(*) FROM feedback f WHERE f.release_id = r.id) AS notes,
-          a.visits, a.opens
-        FROM release r JOIN revision v ON v.id = r.revision_id
-        LEFT JOIN listing l ON l.project_id = r.project_id
-        LEFT JOIN (SELECT release_id, ${totals} FROM release_activity_daily
-          WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) a ON a.release_id = r.id
-        WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId);
-      const links = db.prepare(`SELECT c.id, c.label, c.release_id, ${totals}
-        FROM release_campaign c JOIN release r ON r.id = c.release_id
-        LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
-        WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId);
-      return { project: ownerProject, releases, links };
+    projectReport,
+    analysisDraft(projectId, { releaseId, campaignId }) {
+      const report = projectReport(projectId);
+      const selected = report.releases.find(item => item.id === releaseId);
+      const link = campaignId && report.links.find(item => item.id === campaignId && item.release_id === releaseId);
+      if (!selected || (campaignId && !link)) throw new StudioError('Select an audience report from this project.', 404);
+      const { visits, opens, destinations } = link || selected;
+      const header = [
+        `Audience evidence captured ${new Date().toISOString()} for release ${selected.label}.`,
+        `Release page: /releases/${selected.id}`,
+        link ? `Campaign: ${link.label}.` : 'All campaign and direct traffic.',
+        `Recorded totals: ${visits ?? 0} ${visits === 1 ? 'visit' : 'visits'} and ${opens ?? 0} release ${opens === 1 ? 'open' : 'opens'}, deduplicated by browser and UTC day.`,
+        'Destination clicks are counted separately. They do not measure installs or purchases.'
+      ].join('\n');
+      const lines = [];
+      let length = header.length;
+      for (const item of destinations) {
+        const line = `${item.label} · ${item.revision}: ${item.clicks}`;
+        if (length + line.length > 1530) break;
+        lines.push(line);
+        length += line.length + 1;
+      }
+      const evidence = lines.length ? lines.join('\n') : 'No attributed destination clicks recorded.';
+      const remainder = lines.length < destinations.length ? '\nSee Audience activity for the remaining destinations.' : '';
+      return { title: `Analyze audience · ${link ? link.label : selected.label}`.slice(0, 120),
+        goal: `${header}\n\n${evidence}${remainder}\n\nPropose one measurable follow-up campaign and identify what additional evidence would test it.` };
     }
   };
 }

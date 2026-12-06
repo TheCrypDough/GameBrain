@@ -3,7 +3,7 @@ if (releaseAction && globalThis.crypto?.randomUUID) {
   const endpoint = releaseAction.dataset.releaseActivity;
   const campaign = releaseAction.dataset.campaign;
   const storageKey = 'gamebrain-release-activity';
-  function record(kind) {
+  function record(kind, destination) {
     let browser;
     try {
       const day = new Date().toISOString().slice(0, 10);
@@ -15,6 +15,7 @@ if (releaseAction && globalThis.crypto?.randomUUID) {
       }
     } catch { return; }
     const body = new URLSearchParams({ kind, browser, campaign });
+    if (destination) body.set('destination', destination);
     void fetch(endpoint, { method: 'POST', body, keepalive: true, credentials: 'omit' }).catch(() => {});
   }
   function recordVisit() {
@@ -27,7 +28,7 @@ if (releaseAction && globalThis.crypto?.randomUUID) {
   for (const type of ['click', 'auxclick']) {
     for (const action of [releaseAction, ...otherActions]) {
       action.addEventListener(type, event => {
-        if (event.isTrusted && [0, 1].includes(event.button)) record('open');
+        if (event.isTrusted && [0, 1].includes(event.button)) record('open', action.dataset.destinationKey);
       });
     }
   }

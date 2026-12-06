@@ -118,7 +118,7 @@ const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/ch
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
-const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience$`);
+const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -1330,8 +1330,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const audienceTarget = path.match(audienceRoute);
         if (audienceTarget) {
-          const [, projectId] = audienceTarget;
-          back = path;
+          const [, projectId, action] = audienceTarget;
+          back = `/studio/projects/${projectId}/marketing/audience`;
+          if (action === 'analysis') {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            const draft = store.audience.analysisDraft(projectId, await formData(request));
+            const scope = store.missions.scope(projectId);
+            const agents = canConsultSpecialists(scope) && runner.listAgents ? await runner.listAgents().catch(() => []) : [];
+            const scopeId = Array.isArray(agents) && agents.some(agent => agent.id === specialistConsultant.id) ? scope.id : undefined;
+            const id = store.missions.draftAudienceAnalysis(projectId, draft, scopeId, (task, input) => runner.validateTask?.(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+          }
           if (method === 'GET') return page(response, audiencePage(store.audience.projectReport(projectId), origin));
           const id = store.audience.createCampaign(projectId, await formData(request));
           return redirect(response, `${back}#campaign-${id}`);
