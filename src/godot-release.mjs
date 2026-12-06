@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { inspectMacOSLauncher } from './macos-launcher.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
@@ -63,6 +64,7 @@ async function linuxArchitecture(executable) {
 }
 
 export function inspectDesktopLauncher(platform, executable) {
+  if (platform === 'macos') return inspectMacOSLauncher(executable);
   return targets.get(platform).architecture(executable);
 }
 

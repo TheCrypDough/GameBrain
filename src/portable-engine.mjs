@@ -20,6 +20,7 @@ export const fileLimit = nativeArtifactLimits.entries;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const toolName = /^[a-z][a-z0-9-]{0,31}$/u;
 const platformNames = { win32: 'windows', linux: 'linux', darwin: 'macos' };
+export const portableBuildPlatforms = Object.values(platformNames);
 export const portableSpecialist = { id: 'gamebrain-portable-engine', name: 'Portable engine worker', actions: ['test', 'build'] };
 export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], build: ['build'] };
 
@@ -123,7 +124,6 @@ function selectedPlan(settings, platform, actions) {
   }
   let desktopLauncher;
   if (commands.build && profile.desktopLauncher !== undefined) {
-    if (!['windows', 'linux'].includes(platform)) throw new StudioError('Declare a desktop launcher on a Windows or Linux build profile.');
     desktopLauncher = fileParts(profile.desktopLauncher).join('/');
     if (platform === 'windows' && !desktopLauncher.toLowerCase().endsWith('.exe')) {
       throw new StudioError('Use the path to a Windows .exe for the desktop launcher.');
@@ -131,7 +131,6 @@ function selectedPlan(settings, platform, actions) {
   }
   let runtimeStartup;
   if (commands.build && profile.runtimeStartup !== undefined) {
-    if (!['windows', 'linux'].includes(platform)) throw new StudioError('Declare a runtime startup command on a Windows or Linux profile.');
     runtimeStartup = portableRuntimeCommand(profile.runtimeStartup);
   }
   return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands,
@@ -437,7 +436,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (job.action === 'build' && approved.desktopLauncher) {
         const path = approved.desktopLauncher;
         const file = artifacts.find(artifact => artifact.path === path);
-        if (!file?.bytes || (platform === 'linux' && !file.executable)) {
+        if (!file?.bytes || (platform !== 'windows' && !file.executable)) {
           throw new Error('The declared desktop launcher is missing or lacks execute permission.');
         }
         const architecture = await inspectDesktopLauncher(platform, join(output, ...fileParts(path))).catch(() => null);

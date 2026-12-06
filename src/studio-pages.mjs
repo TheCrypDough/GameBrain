@@ -3046,7 +3046,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           </fieldset>
           <p>Choose workers for different platforms. Every source test must pass before packaging starts.</p>
           <label>Expected packaged startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
-          <p class="muted">Requires a Windows or Linux startup target on every selected worker. Each worker checks its own package.</p>
+          <p class="muted">Each selected worker needs a desktop startup target and checks its own package.</p>
           <button class="action">Draft release candidate</button>
         </form>
       </section>` : ''}

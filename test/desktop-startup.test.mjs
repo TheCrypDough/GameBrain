@@ -23,6 +23,7 @@ import { openStudio } from '../src/studio-store.mjs';
 
 const run = promisify(execFile);
 const windows = desktopStartupPlatform === 'windows';
+const classicDesktop = windows || desktopStartupPlatform === 'linux';
 const player = windows ? 'relay.exe' : 'relay';
 const godotPlayer = windows ? 'game.exe' : 'game';
 const marker = 'Relay station ready';
@@ -98,7 +99,7 @@ async function testBinary(root) {
 }
 
 test('a packaged Unreal check selects the verified inner player for the current platform', {
-  skip: !desktopStartupPlatform && 'Run on a Windows or Linux host.'
+  skip: !classicDesktop && 'This fixture uses Unity and Unreal Windows and Linux profiles.'
 }, () => {
   const inner = windows ? 'Windows/Relay/Binaries/Win64/Relay-Win64-Shipping.exe' : 'Linux/Relay/Binaries/Linux/Relay-Linux-Shipping';
   const wrapper = windows ? 'Windows/Relay.exe' : 'Linux/Relay.sh';
@@ -114,7 +115,7 @@ test('a packaged Unreal check selects the verified inner player for the current 
 });
 
 test('Studio verifies and checks the packaged desktop player from a reviewed revision', {
-  skip: !desktopStartupPlatform && 'Run on a Windows or Linux host.', timeout: 45_000
+  skip: !classicDesktop && 'This fixture also covers the managed Godot Windows and Linux export.', timeout: 45_000
 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain desktop startup-')));
   const workspace = join(root, 'game');

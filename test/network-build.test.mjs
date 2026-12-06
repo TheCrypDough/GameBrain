@@ -114,7 +114,7 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
       const response = await fetch(url, options);
       if (reportUnsupportedStartupPlatform && url.endsWith('/v1/drafts') && response.ok) {
         const { plan } = await response.json();
-        plan.platform = 'macos';
+        plan.platform = 'android';
         return Response.json({ plan, fingerprint: buildDigest(plan) });
       }
       if (swapLauncher && options.method === 'GET' && /\/v1\/builds\/[a-f0-9]{64}$/u.test(url) && response.ok) {
@@ -339,7 +339,7 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.match(revisionForm, /<option value="download" selected>/u);
   assert.ok(revisionForm.includes(`<option value="${retriedBuild.tasks[0].delivery_id}" selected>`));
   assert.equal(await readFile(join(remote, 'calls'), 'utf8'), callsBefore + 'build\n');
-  if (!desktopStartupPlatform) return;
+  if (!desktopStartupPlatform || desktopStartupPlatform === 'macos') return;
 
   const player = desktopStartupPlatform === 'windows' ? 'relay.exe' : 'relay';
   await writeTestPlayer(root, join(remote, player));

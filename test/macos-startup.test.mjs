@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, realpath, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
+import { inspectMacOSLauncher } from '../src/macos-launcher.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+const execute = promisify(execFile);
+const intel = 0x01000007;
+const arm = 0x0100000c;
+
+test('validates macOS executable slices and rejects invalid universal tables', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-mach-o-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const binary = join(root, 'player');
+  function slice(cpu, type = 2) {
+    const bytes = Buffer.alloc(48);
+    bytes.writeUInt32LE(0xfeedfacf, 0);
+    bytes.writeUInt32LE(cpu, 4);
+    bytes.writeUInt32LE(type, 12);
+    bytes.writeUInt32LE(1, 16);
+    bytes.writeUInt32LE(16, 20);
+    return bytes;
+  }
+  for (const [cpu, arch] of [[intel, 'x64'], [arm, 'arm64']]) {
+    await writeFile(binary, slice(cpu));
+    assert.equal(await inspectMacOSLauncher(binary), arch);
+  }
+  for (const wide of [false, true]) {
+    const recordBytes = wide ? 32 : 20;
+    const table = Buffer.alloc(8 + recordBytes * 2);
+    table.writeUInt32BE(wide ? 0xcafebabf : 0xcafebabe);
+    table.writeUInt32BE(2, 4);
+    for (const [index, cpu] of [intel, arm].entries()) {
+      const record = 8 + index * recordBytes;
+      const offset = table.length + index * 48;
+      table.writeUInt32BE(cpu, record);
+      if (wide) {
+        table.writeBigUInt64BE(BigInt(offset), record + 8);
+        table.writeBigUInt64BE(48n, record + 16);
+      } else {
+        table.writeUInt32BE(offset, record + 8);
+        table.writeUInt32BE(48, record + 12);
+      }
+    }
+    await writeFile(binary, Buffer.concat([table, slice(intel), slice(arm)]));
+    assert.equal(await inspectMacOSLauncher(binary), 'universal');
+    await writeFile(binary, Buffer.concat([table, slice(intel), slice(intel)]));
+    await assert.rejects(inspectMacOSLauncher(binary), /architecture records differ/u);
+    await writeFile(binary, Buffer.concat([table, slice(intel)]));
+    await assert.rejects(inspectMacOSLauncher(binary), /invalid Mach-O slice/u);
+  }
+  await writeFile(binary, slice(arm, 6));
+  await assert.rejects(inspectMacOSLauncher(binary), /Mach-O executable/u);
+});
+
+test('macOS builds, checks and downloads the exact universal app bundle', {
+  skip: process.platform !== 'darwin' && 'Requires a Mac with the standard Xcode command-line tools.', timeout: 90_000
+}, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-macos-app-')));
+  const workspace = join(root, 'workspace');
+  const state = join(root, 'studio');
+  const app = 'Relay Watch.app';
+  const player = app + '/Contents/MacOS/relay';
+  const marker = 'Relay Watch loaded its packaged resource.';
+  const tools = new Map([['node', process.execPath], ['clang', '/usr/bin/clang'], ['codesign', '/usr/bin/codesign']]);
+  await Promise.all([workspace, state].map(directory => mkdir(directory)));
+  await writeFile(join(workspace, 'main.c'), `
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <unistd.h>
+    int main(int argc, char **argv) {
+      if (argc != 2 || strcmp(argv[1], "--gamebrain-startup-check")) return 2;
+      char cwd[4096], line[256];
+      const char *home = getenv("HOME");
+      if (!getcwd(cwd, sizeof(cwd))) return 3;
+      if (strstr(cwd, "desktop-startup-work") && (!home || !strstr(home, "desktop-startup-work"))) return 4;
+      FILE *resource = fopen("../Resources/ready.txt", "r");
+      if (!resource || !fgets(line, sizeof(line), resource)) return 5;
+      fclose(resource);
+      fputs(line, stdout);
+      return 0;
+    }`);
+  await writeFile(join(workspace, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+    <plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>relay</string>
+    <key>CFBundleIdentifier</key><string>org.gamebrain.fixture.relay-watch</string>
+    <key>CFBundleName</key><string>Relay Watch</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    </dict></plist>`);
+  await writeFile(join(workspace, 'ready.txt'), marker + '\n');
+  await writeFile(join(workspace, 'package.mjs'), `import { copyFile, mkdir } from 'node:fs/promises';
+    import { join } from 'node:path';
+    const target = join(process.argv[2], ${JSON.stringify(app)}, 'Contents');
+    for (const folder of ['MacOS', 'Resources']) await mkdir(join(target, folder), { recursive: true });
+    await copyFile('Info.plist', join(target, 'Info.plist'));
+    await copyFile('ready.txt', join(target, 'Resources', 'ready.txt'));`);
+  await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Relay Watch', version: process.versions.node,
+    inputs: ['main.c', 'Info.plist', 'ready.txt', 'package.mjs'], profiles: { macos: {
+      probe: { tool: 'node', args: ['--version'], line: process.version },
+      test: [{ tool: 'clang', args: ['-fsyntax-only', 'main.c'] }, { tool: 'node', args: ['--version'], line: process.version }],
+      build: [
+        { tool: 'node', args: ['package.mjs', '{output}'] },
+        { tool: 'clang', args: ['-arch', 'arm64', '-arch', 'x86_64', 'main.c', '-o', '{output}/' + player] },
+        { tool: 'codesign', args: ['--force', '--sign', '-', '--timestamp=none', '{output}/' + app] }
+      ], desktopLauncher: player
+    } } }));
+  const store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
+  let at = Date.now();
+  const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot: join(state, 'portable-packages'), tools, clock: () => at });
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state, tools, clock: () => at });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup });
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  const key = 'gamebrain-macos-launch-fixture';
+  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await worker.stop();
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie;
+  const send = (path, fields, auth = true) => fetch(origin + path, { redirect: 'manual',
+    headers: { Origin: origin, ...(auth && cookie && { Cookie: cookie }) },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Relay Watch', media: 'game', creator: 'Fixture', description: 'A portable Mac build.' });
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [portableSpecialist.id, desktopStartupSpecialist.id], actions: ['test', 'build'] });
+  const base = '/studio/projects/' + project;
+  assert.match(await (await send(base + '/missions')).text(), /Expected desktop startup line/u);
+  const draft = await post(base + '/missions/portable-engine', { plan: 'test-build', startupLog: marker });
+  const missionId = draft.split('/').at(-1);
+  const details = () => store.missions.details(project, missionId);
+  assert.equal(await worker.tick(), false);
+  await post(draft + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  for (let step = 0; step < 6; step++) {
+    assert.equal(await worker.tick(), true, JSON.stringify(details().tasks.map(task => task.answer)));
+    await runner.stop();
+    at += 4000;
+  }
+  assert.equal(details().complete, true, JSON.stringify(details().tasks.map(task => task.answer)));
+  const report = JSON.parse(details().tasks[2].desktop_startup);
+  const [revision] = store.projectDetails(project).revisions;
+  assert.deepEqual([report.outcome, report.exitCode, report.launcher, report.revisionId], ['passed', 0, player, revision.id]);
+  assert.deepEqual(revision.buildEvidence.desktopLauncher, { path: player, architecture: 'universal' });
+  assert.equal(revision.desktopStartupChecks[0].packageSha256, report.packageSha256);
+  const revisionPath = base + '/revisions/' + revision.id;
+  assert.equal((await send(revisionPath + '/publish', {})).status, 409);
+  const privateZip = Buffer.from(await (await send(revisionPath + '/package')).arrayBuffer());
+  await post(revisionPath + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The checked Mac player read its packaged resource.' });
+  await post(revisionPath + '/publish', {});
+  const [release] = store.catalog();
+  const publicZip = await send('/releases/' + release.id + '/download', undefined, false);
+  assert.equal(publicZip.status, 200);
+  assert.deepEqual(Buffer.from(await publicZip.arrayBuffer()), privateZip);
+  const zipPath = join(root, 'reviewed.zip');
+  const extracted = join(root, 'extracted');
+  await writeFile(zipPath, privateZip);
+  await execute('/usr/bin/unzip', ['-q', zipPath, '-d', extracted], { timeout: 15_000 });
+  const verifiedBundle = join(extracted, 'build', app);
+  await execute('/usr/bin/codesign', ['--verify', '--strict', verifiedBundle], { timeout: 15_000 });
+  const downloadedPlayer = join(extracted, 'build', player);
+  assert.ok((await stat(downloadedPlayer)).mode & 0o111);
+  assert.equal(await inspectMacOSLauncher(downloadedPlayer), 'universal');
+  const launched = await execute(downloadedPlayer, ['--gamebrain-startup-check'], { cwd: dirname(downloadedPlayer), timeout: 15_000 });
+  assert.equal(launched.stdout.trim(), marker);
+  assert.equal(await readFile(join(extracted, 'build', app, 'Contents', 'Resources', 'ready.txt'), 'utf8'), marker + '\n');
+  assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
+});

@@ -1471,7 +1471,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const startup = startupMarker && desktopRecipeStartupAssignment(current, { portable }, desktopPlatform);
         if (startupMarker && !startup) {
-          throw new StudioError('Declare a desktopLauncher or runtimeStartup for the current Windows or Linux build and allow the desktop startup tester.', 409);
+          throw new StudioError('Declare a desktopLauncher or runtimeStartup for this host and allow the desktop startup tester.', 409);
         }
         const revisionId = (playtest || startup) && randomUUID();
         const id = create(projectId, { title: portable.engine + (revisionId ? ' checked pipeline' : portable.testedEditor ? ' tested desktop build'
@@ -1555,7 +1555,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { startupMarker, findingId } = fields;
         const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
         if (startupAssignments.some(assignment => !assignment)) {
-          throw new StudioError('A packaged startup check needs a Windows or Linux startup target on every selected worker.', 409);
+          throw new StudioError('A packaged startup check needs a desktop startup target on every selected worker.', 409);
         }
         const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
         if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
