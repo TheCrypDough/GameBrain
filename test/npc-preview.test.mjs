@@ -155,6 +155,9 @@ test('private character snapshots pin authored versions and isolate dialogue fro
   assert.equal((await post(path + '/public-dialogue', { visibility: 'public' })).status, 409);
   assert.equal((await post(path + '/publish', {})).status, 303);
   const publicRelease = store.catalog()[0].id;
+  store.setPublicDialogue(projectId, revision, true);
+  assert.match(await (await send(project, { cookie })).text(), /Public dialogue is turned off on this host/u);
+  assert.match(await (await send('/releases/' + publicRelease + '/play')).text(), /\/play-assets\//u);
   assert.equal((await send('/play-assets/' + publicRelease + '/.gamebrain/characters', { requestOrigin: 'null' })).status, 404);
   assert.equal((await send('/play-assets/' + publicRelease + '/')).status, 200);
   await post('/studio/sign-out', {});

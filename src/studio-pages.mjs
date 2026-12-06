@@ -1438,7 +1438,8 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       </form>` : ''}
     ${revision.publicDialogue || (publicDialogueConfigured && revision.npcCount && revision.hasWebBuild && revision.decision === 'accepted' && !revision.held) ?
       `<details><summary>Live characters on Discover</summary><form method="post" action="${target}/public-dialogue">
-        <p>${revision.publicDialogue ? 'Public dialogue is enabled for this revision while it is current on Discover.' :
+        <p>${revision.publicDialogue ? (publicDialogueConfigured ? 'Public dialogue is enabled for this revision while it is current on Discover.' :
+          'This revision is opted in. Public dialogue is turned off on this host.') :
           'Players can talk to the characters pinned to this revision. The local model may repeat material from the selected character cards.'}</p>
         <input type="hidden" name="visibility" value="${revision.publicDialogue ? 'private' : 'public'}">
         <button class="quiet">${revision.publicDialogue ? 'Turn off public dialogue' : 'Enable public dialogue'}</button>
