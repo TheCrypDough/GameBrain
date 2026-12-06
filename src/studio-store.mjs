@@ -632,13 +632,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           json_extract(v.build_evidence, '$.platform') AS platform
         FROM revision v JOIN review w ON w.revision_id = v.id
         WHERE v.project_id = ? AND w.decision = 'accepted' AND ${activeHold('v.id')} IS NULL
-          AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux', 'macos')
-          AND ((json_extract(v.build_evidence, '$.engine') = 'godot' AND json_extract(v.build_evidence, '$.kind') IS NULL)
-            OR (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
+          AND ((json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux', 'macos')
+            AND ((json_extract(v.build_evidence, '$.engine') = 'godot' AND json_extract(v.build_evidence, '$.kind') IS NULL)
+              OR (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
               AND json_extract(v.build_evidence, '$.action') = 'build'
               AND json_extract(v.build_evidence, '$.jobId') IS NOT NULL
               AND COALESCE(json_extract(v.build_evidence, '$.desktopLauncher.path'),
-                json_extract(v.build_evidence, '$.unityDesktop.launcher')) IS NOT NULL))
+                json_extract(v.build_evidence, '$.unityDesktop.launcher')) IS NOT NULL)))
+            OR (json_extract(v.build_evidence, '$.platform') = 'android' AND json_extract(v.build_evidence, '$.kind') = 'android-apk'))
         ORDER BY v.rowid DESC`)
         .all(projectId).map(({ id, label, platform, build_evidence }) => ({ id, label, platform, evidence: JSON.parse(build_evidence) }));
     },

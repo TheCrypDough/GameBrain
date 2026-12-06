@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { createAndroidApks } from '../src/android-apk.mjs';
 import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -32,6 +33,7 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   const state = join(root, 'state');
   const inbox = join(root, 'inbox');
   const storageDirectory = join(state, 'android-apks');
+  const steamapps = join(root, 'steamapps');
   await Promise.all([mkdir(state), mkdir(inbox)]);
   const store = openStudio(join(state, 'studio.sqlite'));
   const androidApks = createAndroidApks({ sourceDirectory: inbox, storageDirectory, aapt2, apksignerJar, java });
@@ -40,7 +42,7 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, androidStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const accessKey = 'studio-android-apk-fixture';
-  const server = createStudioServer({ store, accessKey, androidApks, runner }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, accessKey, androidApks, runner, steamInstall: createSteamInstallCheck({ steamapps }) }).listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
     await runner.stop();
@@ -101,6 +103,8 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   await makeApk('test-only', { flags: 'android:testOnly="true"' });
   await makeApk('split', { split: 'android:requiredSplitTypes="base__abi" android:isSplitRequired="true"' });
   const bytes = await readFile(release);
+  const obbFiles = { 'relay-content.obb': 'Reviewed environment data.\n', 'relay-media.obb': 'Reviewed audio data.\n' };
+  for (const [name, content] of Object.entries(obbFiles)) await writeFile(join(inbox, name), content);
   if (!server.listening) await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
   const project = store.createProject({ title: 'Relay Proof', media: 'game', creator: 'Studio', description: 'A native relay switch.' });
@@ -119,7 +123,8 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   const login = await request('/studio/sign-in', { fields: { key: accessKey } });
   cookie = login.headers.get('set-cookie').split(';')[0];
   const fields = { label: 'Android 17', notes: 'Signed release candidate.', destination: 'download', androidApkFile: 'release.apk',
-    apkApplicationId: applicationId, apkSigningCertificate: fingerprint.match(/../gu).join(':').toUpperCase() };
+    apkApplicationId: applicationId, apkSigningCertificate: fingerprint.match(/../gu).join(':').toUpperCase(),
+    apkSteamObbFiles: Object.keys(obbFiles).join('\n') };
   for (const [change, status, message] of [
     [{ destination: 'store' }, 400, /Choose Download/u],
     [{ url: 'https://example.test/app' }, 400, /empty/u],
@@ -128,6 +133,9 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
     [{ androidApkFile: 'debug.apk' }, 409, /standalone release APK/u],
     [{ androidApkFile: 'test-only.apk' }, 409, /standalone release APK/u],
     [{ androidApkFile: 'split.apk' }, 409, /standalone release APK/u],
+    [{ androidApkFile: '' }, 400, /Attach a signed release APK/u],
+    [{ apkSteamObbFiles: 'relay-content.obb\nmissing.obb' }, 400, /readable OBB/u],
+    [{ apkSteamObbFiles: 'relay-content.obb\nother/relay-content.obb' }, 400, /distinct filenames/u],
     [{ apkApplicationId: 'com.gamebrain.other' }, 409, /application ID/u],
     [{ apkSigningCertificate: '0'.repeat(64) }, 409, /matching signer/u]
   ]) {
@@ -155,6 +163,7 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
     await page.getByLabel('APK file', { exact: true }).fill(fields.androidApkFile);
     await page.getByLabel('Expected APK application ID').fill(fields.apkApplicationId);
     await page.getByLabel('APK signing certificate SHA-256').fill(fields.apkSigningCertificate);
+    await page.getByLabel('Steam OBB files').fill(fields.apkSteamObbFiles);
     const [created] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === revisions && response.request().method() === 'POST'),
       page.getByRole('button', { name: 'Add to review queue' }).click()
@@ -178,6 +187,8 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   assert.deepEqual([evidence.applicationId, evidence.certificateSha256, evidence.versionCode, evidence.minSdk, evidence.targetSdk],
     [applicationId, fingerprint, '17', 24, 35]);
   assert.equal(evidence.apk.sha256, digest(bytes));
+  assert.deepEqual(evidence.steamObbs, Object.entries(obbFiles).map(([name, content]) =>
+    ({ name, size: Buffer.byteLength(content), sha256: digest(content) })));
   assert.equal((await request(privateDownload, { anonymous: true })).status, 401);
   assert.equal((await request(privateDownload.replace(project, other))).status, 404);
   assert.deepEqual(Buffer.from(await (await request(privateDownload)).arrayBuffer()), bytes);
@@ -198,9 +209,48 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
     t.diagnostic(`Started the reviewed APK on Android API ${startup.device.api} (${startup.device.abi}) and confirmed test uninstall.`);
   }
   assert.equal((await request(revisions, { fields })).status, 409);
-  assert.deepEqual(await readdir(storageDirectory), [evidence.apk.id + '.apk']);
+  assert.deepEqual((await readdir(storageDirectory)).sort(), ['.apk', '-0.obb', '-1.obb'].map(suffix => evidence.apk.id + suffix).sort());
   assert.equal((await request(revision + '/publish', { fields: {} })).status, 409);
+  const steam = base + '/marketing/steam';
+  const kitFields = { appId: '2000', androidRevision: saved.id, androidDepot: '2001' };
+  assert.equal((await request(steam, { fields: kitFields })).status, 409);
   await post(revision + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the release APK.' });
+  assert.match(await (await request(steam)).text(), /Accepted Android revision/u);
+  assert.equal((await request(steam, { fields: kitFields, anonymous: true })).status, 401);
+  assert.equal((await request(steam.replace(project, other), { fields: kitFields })).status, 409);
+  const stored = await androidApks.steamFiles(evidence);
+  await writeFile(stored[1].source, 'Unreviewed expansion files.');
+  assert.equal((await request(steam, { fields: kitFields })).status, 409);
+  await writeFile(stored[1].source, Object.values(obbFiles)[0]);
+  const kit = await request(steam, { fields: kitFields });
+  assert.equal(kit.status, 200, kit.ok ? undefined : await kit.text());
+  const archivePath = join(root, 'steam-frame-preview.zip');
+  const extracted = join(root, 'preview');
+  await writeFile(archivePath, Buffer.from(await kit.arrayBuffer()));
+  await mkdir(extracted);
+  await command(tool('jar'), ['--extract', '--file', archivePath], { cwd: extracted });
+  const kitManifest = JSON.parse(await readFile(join(extracted, 'steam-kit.json'), 'utf8'));
+  const [depot] = kitManifest.depots;
+  assert.deepEqual([kitManifest.preview, depot.platform, depot.executable, depot.android.applicationId, depot.android.certificateSha256],
+    [true, 'android', 'game.apk', applicationId, fingerprint]);
+  assert.match(await readFile(join(extracted, kitManifest.appScript), 'utf8'), /"Preview" "1"/u);
+  assert.match(await readFile(join(extracted, depot.script), 'utf8'), /"ContentRoot" "\.\.\/content\/android"/u);
+  const depotDirectory = join(extracted, depot.content);
+  assert.deepEqual(await readFile(join(depotDirectory, depot.executable)), bytes);
+  for (const [name, content] of Object.entries(obbFiles)) {
+    assert.equal(await readFile(join(depotDirectory, 'obb', name), 'utf8'), content);
+  }
+  const install = join(steamapps, 'common', 'Relay Proof');
+  await mkdir(join(steamapps, 'common'), { recursive: true });
+  await rename(depotDirectory, install);
+  await writeFile(join(steamapps, 'appmanifest_2000.acf'), '"AppState" { "appid" "2000" "buildid" "2007" "StateFlags" "4" ' +
+    '"installdir" "Relay Proof" "InstalledDepots" { "2001" { "manifest" "20009" } } }');
+  const installFields = { revisionId: saved.id, appId: '2000', depotId: '2001', buildId: '2007', branch: 'public', expectedManifest: '20009' };
+  await post(steam + '/install', installFields);
+  const [checkedInstall] = store.steamInstalls.list(project);
+  assert.deepEqual([checkedInstall.platform, checkedInstall.files], ['android', 3]);
+  await writeFile(join(install, 'obb', 'relay-content.obb'), 'Incorrect installed expansion.');
+  assert.equal((await request(steam + '/install', { fields: installFields })).status, 409);
   const modified = Buffer.from(bytes);
   modified[0] ^= 1;
   await writeFile(managed, modified);
@@ -222,7 +272,7 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   const main = store.addRevision(project, { label: 'Game website', notes: 'Primary destination.', url: 'https://example.test/game', destination: 'external' });
   const mainPath = revisions + '/' + main;
   const childName = 'Android 17 alternate';
-  await post(revisions, { ...fields, label: childName });
+  await post(revisions, { ...fields, label: childName, apkSteamObbFiles: '' });
   const child = store.projectDetails(project).revisions.find(item => item.label === childName);
   await post(revisions + '/' + child.id + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the same APK on the alternate release.' });
   await post(mainPath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the official website.' });
@@ -262,6 +312,7 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   try {
     const onDisk = createAndroidApks({ storageDirectory: join(recovered, 'android-apks') });
     await onDisk.verify(restored.revisionBuildEvidence(project, child.id));
+    assert.equal((await onDisk.steamFiles(restored.revisionBuildEvidence(project, saved.id))).length, 3);
     assert.deepEqual(await readFile(join(recovered, 'android-apks', evidence.apk.id + '.apk')), bytes);
   } finally {
     restored.close();

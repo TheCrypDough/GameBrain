@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm } from 'node:fs/promises';
-import { extname, isAbsolute, join } from 'node:path';
+import { extname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, regularFile } from './studio-files.mjs';
+import { nativeArtifactLimits } from './staged-workspace.mjs';
+import { assertPortablePaths, inside, regularFile } from './studio-files.mjs';
 
 const run = promisify(execFile);
 const tools = { timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
@@ -13,6 +14,12 @@ const maxBytes = 1024 * 1024 * 1024;
 const packageName = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
 const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+
+export function androidSteamFiles(evidence) {
+  const files = [{ path: 'game.apk', bytes: evidence.apk.size, sha256: evidence.apk.sha256 }];
+  return files.concat((evidence.steamObbs ?? []).map(({ name, size, sha256 }) =>
+    ({ path: 'obb/' + name, bytes: size, sha256 })));
+}
 
 export function androidApkIdentity(badging, signature) {
   const applicationId = /^package: name='([^']+)'/mu.exec(badging)?.[1];
@@ -60,12 +67,12 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
   const stream = createPrivateStreamer();
   let busy = false;
 
-  async function openApk(input) {
-    const file = required(input, 'Android APK file', 1024);
+  async function openImport(input, extension, label) {
+    const file = required(input, 'Android ' + label + ' file', 1024);
     const parts = file.split('/');
-    if (extname(file).toLowerCase() !== '.apk' || /[\\:\0]/u.test(file) ||
+    if (extname(file).toLowerCase() !== extension || /[\\:\u0000-\u001f\u007f]/u.test(file) ||
         parts.some(part => !part || part === '.' || part === '..' || /[. ]$/u.test(part))) {
-      throw new StudioError('Choose an APK file relative to the configured Android APK folder.');
+      throw new StudioError('Choose an ' + label + ' file relative to the configured Android APK folder.');
     }
     try {
       const root = await realpath(sourceDirectory);
@@ -73,7 +80,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
       if (!inside(root, path)) throw new Error();
       return await regularFile(path);
     } catch {
-      throw new StudioError('Choose a readable APK inside the Android APK folder.');
+      throw new StudioError('Choose a readable ' + label + ' inside the Android APK folder.');
     }
   }
 
@@ -85,6 +92,8 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
     return { path: join(storageDirectory, apk.id + '.apk'), size: apk.size, digest: apk.sha256 };
   }
 
+  const obbPath = (id, index) => join(storageDirectory, `${id}-${index}.obb`);
+
   return {
     canImport: Boolean(sourceDirectory),
     async attach(fields, save) {
@@ -94,30 +103,62 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
       if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
         throw new StudioError('Enter the expected APK application ID and signing certificate SHA-256.');
       }
+      const expansionPaths = fields.apkSteamObbFiles?.trim() ? required(fields.apkSteamObbFiles, 'Steam OBB files', 4096)
+        .split(/\r?\n/u).map(path => path.trim()).filter(Boolean) : [];
+      const names = expansionPaths.map(path => posix.basename(path));
+      assertPortablePaths(names.map(name => ({ path: name })));
+      if (new Set(names).size !== names.length) throw new StudioError('Use distinct filenames for the Steam OBB files.');
       if (busy) throw new StudioError('Wait for the current APK import to finish.', 409);
       busy = true;
       const id = randomUUID();
       const path = join(storageDirectory, id + '.apk');
-      let snapshot;
+      const savedPaths = [];
       try {
-        const { handle, info } = await openApk(fields.androidApkFile);
+        const { handle, info } = await openImport(fields.androidApkFile, '.apk', 'APK');
+        let snapshot;
         try {
           if (!info.size || info.size > maxBytes) throw new StudioError('Choose an APK no larger than 1 GiB.', 413);
           await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
           snapshot = await saveSnapshot(handle, info, path);
+          savedPaths.push(path);
         } finally {
           await handle.close();
         }
         const metadata = await inspect(path, { java, aapt2, apksignerJar }, { applicationId, certificateSha256 });
-        const evidence = { kind: 'android-apk', platform: 'android', hostedPackage: true, ...metadata, apk: { id, ...snapshot } };
+        const steamObbs = [];
+        let remaining = nativeArtifactLimits.bytes - snapshot.size;
+        for (const [index, input] of expansionPaths.entries()) {
+          const { handle, info } = await openImport(input, '.obb', 'OBB');
+          try {
+            if (!info.size || info.size > remaining) throw new StudioError('Use nonempty OBB files and keep the full package within 8 GiB.', 413);
+            const destination = obbPath(id, index);
+            steamObbs.push({ name: names[index], ...await saveSnapshot(handle, info, destination) });
+            savedPaths.push(destination);
+            remaining -= info.size;
+          } finally {
+            await handle.close();
+          }
+        }
+        const evidence = { kind: 'android-apk', platform: 'android', hostedPackage: true, ...metadata, apk: { id, ...snapshot },
+          ...(steamObbs.length && { steamObbs }) };
         await stream.verify(stored(evidence));
         return await save(evidence);
       } catch (error) {
-        if (snapshot) await rm(path, { force: true });
+        await Promise.all(savedPaths.map(file => rm(file, { force: true })));
         throw error;
       } finally {
         busy = false;
       }
+    },
+    async steamFiles(evidence) {
+      const apk = stored(evidence);
+      const files = androidSteamFiles(evidence);
+      assertPortablePaths(files);
+      for (const [index, file] of files.entries()) {
+        file.source = index ? obbPath(evidence.apk.id, index - 1) : apk.path;
+        await stream.verify({ path: file.source, size: file.bytes, digest: file.sha256 });
+      }
+      return files;
     },
     verify: evidence => stream.verify(stored(evidence)),
     stage: (evidence, destination) => stream.withVerified(stored(evidence), async (handle, info) => {
