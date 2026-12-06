@@ -372,7 +372,7 @@ export function createContentStore(db, write, project) {
         throw new StudioError('Clip not found in this cut.', 404);
       }
     },
-    recipe(projectId, id) {
+    recipe(projectId, id, { includeNarration = true } = {}) {
       const selected = cut(projectId, id);
       const shots = clips(id);
       if (!shots.length) throw new StudioError('Add a clip before drafting a render.', 409);
@@ -381,7 +381,7 @@ export function createContentStore(db, write, project) {
         throw new StudioError('Keep a local cut to 20 minutes or less.');
       }
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
-      const voice = narration(id);
+      const voice = includeNarration ? narration(id) : null;
       if (voice) bytes.set(voice.version_id, voice.size);
       const cues = audioCues(id);
       const pinnedAudio = db.prepare(`${audioSources} AND v.id = ?`);

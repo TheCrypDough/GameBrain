@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { verifyCaptions } from './captions.mjs';
+import { saveSnapshot } from './private-media.mjs';
 import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 
 const execute = promisify(execFile);
@@ -27,18 +28,25 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     const inputs = ['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined];
     const audioSources = new Map();
     async function stageAudio(asset) {
-      if (audioSources.has(asset.version_id)) return audioSources.get(asset.version_id);
+      const sourceId = asset.version_id ?? asset.audio.id;
+      if (audioSources.has(sourceId)) return audioSources.get(sourceId);
       const index = audioSources.size + 1;
-      const extension = extname(asset.filename).toLowerCase();
+      const filename = asset.filename ?? 'Narration.mp3';
+      const extension = extname(filename).toLowerCase();
       const input = join(scratch, `audio-${index}${extension}`);
       const format = extension === '.mp3' ? 'mp3' : 'wav';
-      await libraryFiles.stageAudio(asset, input);
+      if (asset.audio) {
+        const snapshot = await reviewMedia.withVerified(asset.audio, (handle, info) => saveSnapshot(handle, info, input));
+        if (snapshot.sha256 !== asset.audio.sha256 || snapshot.size !== asset.audio.size) {
+          throw new Error('The generated narration changed before rendering.');
+        }
+      } else await libraryFiles.stageAudio(asset, input);
       const recording = await inspectMedia(input, { executable: probe, formatWhitelist: format });
       if (recording.streams.length !== 1 || recording.streams[0].type !== 'audio' || !recording.durationSeconds) {
-        throw new Error(`${asset.filename} needs one valid audio track.`);
+        throw new Error(`${filename} needs one valid audio track.`);
       }
       const source = { index, durationMs: Math.round(recording.durationSeconds * 1000) };
-      audioSources.set(asset.version_id, source);
+      audioSources.set(sourceId, source);
       inputs.push('-protocol_whitelist', 'file', '-f', format, '-i', input);
       return source;
     }
@@ -76,7 +84,8 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     if (job.input.comparisonVideo) {
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
     }
-    const { title, format, clips, narration, audioCues = [], captions } = job.input;
+    const { title, format, clips, narration, generatedNarration, audioCues = [], captions } = job.input;
+    const voice = generatedNarration ?? narration;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -122,12 +131,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
-      const needsMix = narration || audioCues.length;
+      const needsMix = voice || audioCues.length;
       const joined = needsMix ? join(scratch, 'joined.mp4') : final;
       await writeFile(list, outputs.map(output => `file '${output}'\n`).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
-      if (needsMix) await mixAudio(joined, final, scratch, narration, audioCues);
+      if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues);
       const result = await inspectMedia(final, { executable: probe, formatWhitelist: 'mov' });
       const video = result.streams.find(track => track.type === 'video');
       const audio = result.streams.find(track => track.type === 'audio');
@@ -138,10 +147,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       if (captions) verifyCaptions(captions, Math.round(result.durationSeconds * 1000));
       const preview = await reviewMedia.retainRender(final);
-      const tracks = [narration && 'the selected narration', audioCues.length && `${audioCues.length} timed audio cues`, 'stereo audio'].filter(Boolean);
+      const tracks = [voice && 'the selected narration', audioCues.length && `${audioCues.length} timed audio cues`, 'stereo audio'].filter(Boolean);
       return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4. Mixed ${tracks.join(', ')}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
-          ...(narration && { narration }), ...(audioCues.length && { audioCues }), ...(captions && { captions }) } };
+          ...(narration && { narration }), ...(generatedNarration && { generatedNarration }),
+          ...(audioCues.length && { audioCues }), ...(captions && { captions }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

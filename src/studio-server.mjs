@@ -58,7 +58,7 @@ import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
-import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
+import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -97,7 +97,7 @@ const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narrated-render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -326,6 +326,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     return { src: `/screen-assets/${id}/`, characters };
   }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
+
+  async function draftVoice(projectId, fields) {
+    if (!runner.draftVoice || !reviewMedia) throw new StudioError('Voice rendering is unavailable on this host.', 409);
+    if (!fields.referenceId) return runner.draftVoice(fields);
+    if (fields.script?.trim()) throw new StudioError('Choose a Library script or enter text for this take.');
+    if (!loadLibraryScript) throw new StudioError('Library scripts are unavailable on this host.', 409);
+    const scriptSource = store.library.referenceIdentity(projectId, fields.referenceId);
+    const script = await loadLibraryScript(scriptSource);
+    if (script.length > voiceScriptLimit) throw new StudioError(`Use a Library script with at most ${voiceScriptLimit} characters.`);
+    return runner.draftVoice({ ...fields, script }, scriptSource);
+  }
 
   async function pinRender(projectId, renderId, media, provenance, filename) {
     const existing = store.library.savedRender(renderId, media);
@@ -1225,19 +1236,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               libraryFiles ? store.library.references(projectId) : []));
           }
           if (method === 'POST' && !renderId) {
-            if (!runner.draftVoice || !reviewMedia) throw new StudioError('Voice rendering is unavailable on this host.', 409);
             const fields = await formData(request);
-            let scriptSource;
-            if (fields.referenceId) {
-              if (fields.script?.trim()) throw new StudioError('Choose a Library script or enter text for this take.');
-              if (!loadLibraryScript) throw new StudioError('Library scripts are unavailable on this host.', 409);
-              scriptSource = store.library.referenceIdentity(projectId, fields.referenceId);
-              fields.script = await loadLibraryScript(scriptSource);
-              if (fields.script.length > voiceScriptLimit) {
-                throw new StudioError(`Use a Library script with at most ${voiceScriptLimit} characters.`);
-              }
-            }
-            const draft = store.missions.draftVoiceTake(projectId, await runner.draftVoice(fields, scriptSource));
+            const draft = store.missions.draftVoiceTake(projectId, await draftVoice(projectId, fields));
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
@@ -1423,12 +1423,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (cutId) back += `/cuts/${cutId}`;
           if (method === 'GET' && cutId && !operation) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
-            return page(response, cutPage(store.project(projectId), content.details(projectId, cutId), content.renders(projectId, cutId)));
+            const details = content.details(projectId, cutId);
+            const scope = store.missions.scope(projectId);
+            const references = details.clips.length && loadLibraryScript && reviewMedia && runner.filmRenderConfigured &&
+              canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id) ? store.library.references(projectId) : [];
+            const voices = references.length ? await runner.voiceOptions?.() ?? [] : [];
+            return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
+              { voices, references, scopeId: scope?.id }));
           }
           if (method === 'POST' && operation === 'render' && !clipId) {
             const recipe = content.recipe(projectId, cutId);
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const missionId = store.missions.draftRender(projectId, recipe);
+            return redirect(response, `${projectPath}/missions/${missionId}`);
+          }
+          if (method === 'POST' && operation === 'narrated-render' && !clipId) {
+            const fields = await formData(request);
+            const recipe = content.recipe(projectId, cutId, { includeNarration: false });
+            if (!fields.referenceId) throw new StudioError('Select a pinned Library script to narrate this cut.');
+            runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
+            const voiceTake = await draftVoice(projectId, { voice: fields.voice, referenceId: fields.referenceId, title: recipe.title });
+            const missionId = store.missions.draftNarratedCut(projectId, fields, recipe, voiceTake);
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && operation === 'narration' && !clipId) {

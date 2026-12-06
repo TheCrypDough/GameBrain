@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -70,7 +70,7 @@ for (const provider of ['elevenlabs', 'espeak']) {
     });
 
     await mkdir(source);
-    await ffmpeg(['-f', 'lavfi', '-i', 'color=blue:s=160x120:r=30:d=1.2', '-c:v', 'libx264', '-threads', '1', '-an', join(source, 'film.mp4')]);
+    await ffmpeg(['-f', 'lavfi', '-i', 'color=blue:s=160x120:r=30:d=4.2', '-c:v', 'libx264', '-threads', '1', '-an', join(source, 'film.mp4')]);
     if (provider === 'elevenlabs') {
       await writeFile(keyFile, `${key}\n`, { mode: 0o600 });
       const mp3 = join(root, 'fixture.mp3');
@@ -231,6 +231,94 @@ for (const provider of ['elevenlabs', 'espeak']) {
       assert.equal(requests.length, 2);
       assert.equal(store.content.voiceTakes(project).length, 1);
     }
+    providerFailure = false;
+    await writeFile(join(libraryDirectory, scriptId), reviewedScript);
+    const narrated = await post(`${base}/content/cuts`, { title: 'Station opening', format: 'landscape' });
+    await post(`${narrated}/clips`, { versionId: clipId, start: '0', end: '4' });
+    await post(`${narrated}/narration`, { versionId });
+    await post(`${narrated}/captions`, { label: 'English', language: 'en', cues: '00:00.000 --> 00:03.000\nWelcome to the station.' });
+    const narratedRoute = narrated + '/narrated-render';
+    const narratedFields = { voice: selection, referenceId: scriptId, requestId: randomUUID(),
+      scopeId: store.missions.scope(project).id };
+    const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+    let narratedMission;
+    if (chrome && provider === 'elevenlabs') {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+      try {
+        const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await phone.context().addCookies([{ name, value, url: origin }]);
+        await phone.goto(origin + narrated);
+        await phone.getByText('Record a script and render this cut').tap();
+        const form = phone.locator('form[action$="/narrated-render"]');
+        narratedFields.requestId = await form.locator('[name="requestId"]').inputValue();
+        await form.getByLabel('Library script').selectOption(scriptId);
+        await form.getByLabel('Voice').selectOption(selection);
+        await form.getByRole('button', { name: 'Draft narrated cut' }).tap();
+        await phone.waitForURL('**/missions/*');
+        narratedMission = new URL(phone.url()).pathname;
+        assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+      } finally { await browser.close(); }
+    } else narratedMission = await post(narratedRoute, narratedFields);
+    assert.equal(await post(narratedRoute, narratedFields), narratedMission);
+    assert.equal((await send(narratedRoute, { fields: { ...narratedFields, referenceId: laterId } })).status, 409);
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    const [recordTask, renderTask] = details(narratedMission).tasks;
+    assert.deepEqual([recordTask.agent_id, renderTask.agent_id], [voiceSpecialist.id, ffmpegSpecialist.id]);
+    assert.equal((await send(`${narratedMission}/tasks/${recordTask.id}/remove`, { fields: {} })).status, 409);
+    const oldClip = store.content.details(project, narrated.split('/').at(-1)).clips[0];
+    await post(`${narrated}/captions`, { clear: 'yes' });
+    await post(`${narrated}/clips/${oldClip.id}/trim`, { start: '0', end: '0.2' });
+    assert.equal(await post(narratedRoute, narratedFields), narratedMission);
+    const sent = requests.length;
+    if (provider === 'elevenlabs') {
+      const denied = await send(`${narratedMission}/authorize`, { fields: { mode, reviewed: details(narratedMission).reviewKey } });
+      assert.equal(denied.status, 409);
+      assert.equal(await worker.tick(), false);
+      assert.equal(requests.length, sent);
+    }
+    const voiceTask = await dispatch(narratedMission, paid);
+    assert.equal(voiceTask.run_state, 'completed', voiceTask.answer);
+    assert.equal(details(narratedMission).tasks[1].run_state, null);
+    async function finishRender(path) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      now += 4000;
+      await worker.tick();
+      return details(path).tasks[1];
+    }
+    const rendered = await finishRender(narratedMission);
+    assert.equal(rendered.run_state, 'completed', rendered.answer ?? rendered.last_error);
+    const generated = store.content.voiceTake(project, voiceTask.delivery_id);
+    const [withNarration] = store.content.renders(project, narrated.split('/').at(-1));
+    assert.deepEqual(withNarration.generatedNarration, { taskId: voiceTask.id, audio: generated.audio, durationSeconds: generated.durationSeconds });
+    assert.equal(generated.scriptSource.id, scriptId);
+    assert.ok(Math.abs(withNarration.durationSeconds - 4) < 0.15);
+    assert.equal(withNarration.captions.cues[0].text, 'Welcome to the station.');
+    assert.equal(store.content.details(project, narrated.split('/').at(-1)).narration.version_id, versionId);
+    assert.equal(requests.length, sent + (provider === 'elevenlabs' ? 1 : 0));
+    assert.ok(rendered.film_roundtable_revision);
+    const generatedRevision = `${base}/revisions/${rendered.film_roundtable_revision}`;
+    assert.equal((await send(`${generatedRevision}/publish`, { fields: {} })).status, 409);
+    assert.equal((await send(`${generatedRevision}/preview/media`, { anonymous: true, method: 'HEAD' })).status, 401);
+    assert.deepEqual(Buffer.from(await (await send(`${generatedRevision}/preview/media`)).arrayBuffer()),
+      await readFile(join(storageDirectory, withNarration.preview.id)));
+    await post(`${generatedRevision}/review`, { reviewer: 'Screening', decision: 'accepted', evidence: 'Reviewed narration, picture and captions.' });
+    await post(`${generatedRevision}/publish`, {});
+    const [narratedRelease] = store.catalog();
+    const released = await send(`/releases/${narratedRelease.id}/watch/media`, { anonymous: true });
+    assert.equal(released.status, 200);
+    assert.equal(sha256(Buffer.from(await released.arrayBuffer())), withNarration.preview.sha256);
+
+    const short = await post(narratedRoute, { ...narratedFields, requestId: randomUUID() });
+    const preserved = await dispatch(short, paid);
+    assert.equal(preserved.run_state, 'completed', preserved.answer);
+    const blocked = await finishRender(short);
+    assert.equal(blocked.run_state, 'failed');
+    assert.match(blocked.last_error, /narration is longer than the reviewed cut/u);
+    assert.equal(blocked.film_roundtable_revision, null);
+    assert.equal((await send(`${page}/${preserved.delivery_id}/preview`)).status, 200);
     assert.deepEqual(await readdir(scratchRoot), []);
   });
 }
