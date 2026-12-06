@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildGodotAndroid } from './godot-android.mjs';
+import { buildGodotAndroid, readAndroidEmulator } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
@@ -11,9 +11,9 @@ import { regularFile } from './studio-files.mjs';
 export const packageCheckLogLimit = 300;
 const omit = omitBrowserBuildSource('godot');
 const packagePresets = { windows: 'Windows Desktop', linux: 'Linux Desktop', android: 'Android' };
-const desktopPresetPlatforms = { windows: 'Windows Desktop', linux: 'Linux' };
+const presetPlatforms = { windows: 'Windows Desktop', linux: 'Linux', android: 'Android' };
 
-function logLine(input, label) {
+export function godotPackageLogLine(input, label) {
   const line = required(input, label, packageCheckLogLimit);
   if (/[\u0000-\u001f\u007f]/u.test(line)) throw new StudioError(`${label} must use one line.`);
   return line;
@@ -23,31 +23,35 @@ async function godotPackagePlan(workspace, platform, preset) {
   const plan = await readGodotExportPlan(workspace, preset?.trim() || packagePresets[platform]);
   const settings = await readGodotSettings(workspace);
   if (settings.hash !== plan.settingsHash) throw new StudioError('The Godot settings changed while preparing the check.', 409);
-  return { ...plan, platform, startupMarker: logLine(settings.value.startupMarker, 'Godot packaged startup marker') };
+  return { ...plan, platform, startupMarker: godotPackageLogLine(settings.value.startupMarker, 'Godot packaged startup marker') };
 }
 
 export async function draftGodotPackageCheck(workspace, platform, { preset, expectedLog }) {
-  return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: logLine(expectedLog, 'Expected packaged log line') };
+  return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: godotPackageLogLine(expectedLog, 'Expected packaged log line') };
 }
 
-export async function freezeGodotDesktop({ workspace, platform, preset, executable, scratchRoot, studioState }) {
+export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android }) {
   const plan = await godotPackagePlan(workspace, platform, preset);
+  const mobile = platform === 'android';
   const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
   if (!project) throw new StudioError('Choose a scoped Godot project with a project.godot file.', 409);
   await project.handle.close();
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
-  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-desktop-preset-'));
+  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-package-preset-'));
   try {
     let expectedVersion;
+    let plannedEmulator;
     try {
       expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
       if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
-      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, desktopPresetPlatforms[platform]);
+      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform]);
+      if (mobile) plannedEmulator = await readAndroidEmulator(android);
     } catch (error) {
-      throw new StudioError(`Godot desktop export is unavailable. ${error.message.slice(0, 450)}`, 409);
+      throw new StudioError(`Godot ${mobile ? 'Android' : 'desktop'} export is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
     const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
-    return { ...plan, expectedLog: plan.startupMarker, expectedVersion, sourceSha256 };
+    return { ...plan, expectedLog: mobile ? godotPackageLogLine(expectedLog, 'Expected packaged log line') : plan.startupMarker,
+      expectedVersion, sourceSha256, ...(plannedEmulator && { plannedEmulator }) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -94,7 +98,7 @@ export async function runGodotPackageCheck({ workspace, platform, plan, candidat
           if (outcome === 'failed') throw new PackagedCheckFailed();
         } };
       manifest = plan.platform === 'android' ? await buildGodotAndroid({ ...check, tools: android, expectedLog: plan.expectedLog,
-        expectedDevice: candidate?.expectedDevice }) : await buildGodotDesktopRelease(platform, check);
+        expectedDevice: candidate?.expectedDevice, plannedEmulator: plan.plannedEmulator }) : await buildGodotDesktopRelease(platform, check);
     } catch (error) {
       if (!(error instanceof PackagedCheckFailed)) throw error;
       return { result };

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
-import { freezeGodotDesktop, runGodotPackageCheck } from './godot-package-check.mjs';
+import { freezeGodotPackage, runGodotPackageCheck } from './godot-package-check.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
@@ -14,6 +14,8 @@ import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { required } from './studio-fields.mjs';
 
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
+export const canRunGodotPackagedCheck = scope => Boolean(scope?.agents.includes(godotSpecialist.id) &&
+  scope.actions.includes('build') && scope.actions.includes('test'));
 
 export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot',
   android = androidWorkerTools(), web, desktopChecks, clock = Date.now }) {
@@ -32,8 +34,10 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         : !result.observed ? 'The expected packaged log line was absent.' : 'The original smoke test and packaged log check passed.';
       const manifestHash = manifest && createHash('sha256').update(releaseManifestText(manifest)).digest('hex');
       const roundtable = Boolean(job.input.roundtableDesktopRevision);
-      const godotDesktopBuild = roundtable && manifest ? { ...await verifyRevisionBuild(outputDirectory, manifestHash), jobId: job.id } : undefined;
-      return { status: roundtable && !manifest ? 'failed' : 'completed', data: { godotPackage: result, godotDesktopBuild },
+      const androidRoundtable = Boolean(job.input.roundtableAndroidRevision);
+      const evidence = (roundtable || androidRoundtable) && manifest ? { ...await verifyRevisionBuild(outputDirectory, manifestHash), jobId: job.id } : undefined;
+      return { status: roundtable && !manifest ? 'failed' : 'completed', data: { godotPackage: result,
+        ...(evidence && (androidRoundtable ? { godotAndroidBuild: evidence } : { godotDesktopBuild: evidence })) },
         answer: `Godot ${packageCheck.platform === 'android' ? 'Android' : 'desktop'} check ${result.outcome}. ${reason}`,
         ...(manifest && { outputDirectory, manifestHash }) };
     }
@@ -89,6 +93,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
 
   return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
     ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
-    ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotDesktop({ ...desktopChecks, workspace, platform, preset, executable }) }),
+    ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotPackage({ ...desktopChecks, workspace, platform, preset, executable }) }),
+    ...(desktopChecks && android && { freezeAndroid: (workspace, { preset, expectedLog }) =>
+      freezeGodotPackage({ ...desktopChecks, workspace, platform: 'android', preset, expectedLog, executable, android }) }),
     desktopPlatform: desktopChecks ? platform : null };
 }

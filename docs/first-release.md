@@ -435,6 +435,12 @@ Choose a Godot desktop preset for the local host, or use its default. Studio rec
 
 Godot 4.7.2 on Ubuntu WSL exported *Weather Signal* with a custom Linux desktop preset. A source change blocked the first build. Once the reviewed source was restored, the alternate exported and launched the same reviewed project, and its accepted Discover download matched the private ZIP. An incorrect startup assertion created a Workbench finding on a separate revision. Model replies used fixtures. Native Windows Godot, graphical play and physical Omarchy acceptance for this flow remain open. [Godot 4.7.2 release](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) · [Native Godot roundtable test](../test/godot-desktop-repair.test.mjs)
 
+#### Godot Android checks from the roundtable
+
+On a Linux Studio host with a configured Android emulator, choose **Check the Android build** under the Production roundtable. Studio saves the source, Godot version, Android preset, expected startup line and emulator serial, API and ABI. The recommended and alternate missions use that saved plan. A passing startup check creates a private debug APK revision. A failed assertion keeps its log on the mission so it can feed the existing Android repair loop. Google Play distribution uses the separately reviewed signed bundle workflow.
+
+Phone-width Windows Chrome rehearsed the Canvas submission with a fixture worker. The checks covered changed source, a passing private APK, a failed assertion linked to a repair draft, and blocked publication of the debug APK. The Linux tests verified that a changed emulator API blocks work before export. A native Android roundtable run on a dedicated emulator and physical-device play remain open. [Android roundtable verification](../test/godot-android-repair.test.mjs)
+
 #### Roundtable builds on another machine
 
 A registered build worker can join the Production roundtable once its workspace is mapped to the Studio project and its Build action is in scope. Studio asks the worker for its exact plan before the roundtable. The recommendation and alternate both use the saved worker plan. A changed source fingerprint or launcher stops the affected task. For a normal build, the completed task opens its package in the private revision form. With a desktop startup check, Studio runs the transferred package if its platform and launcher match the Studio host.

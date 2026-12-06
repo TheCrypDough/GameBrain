@@ -40,14 +40,17 @@ export function createGodotBuildStore(db, stateDirectory) {
     build(projectId, id) {
       const result = db.prepare(`SELECT ${buildFields} ${completedBuild} AND j.id = ? AND (${finishedMission} OR EXISTS (
         SELECT 1 FROM revision v WHERE v.project_id = m.project_id AND v.mission_id = m.id
-          AND v.id = json_extract(t.input, '$.roundtableDesktopRevision') AND json_extract(v.build_evidence, '$.jobId') = j.id))`).get(projectId, id);
+          AND v.id = coalesce(json_extract(t.input, '$.roundtableDesktopRevision'), json_extract(t.input, '$.roundtableAndroidRevision'))
+          AND json_extract(v.build_evidence, '$.jobId') = j.id))`).get(projectId, id);
       if (!result) throw new StudioError('Select a completed Godot build from this project.', 404);
       return locate(result);
     },
-    roundtableBuild(projectId, missionId, taskId, revisionId) {
-      const row = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.godotDesktopBuild') AS evidence
-        ${completedBuild} AND m.id = ? AND t.id = ? AND json_extract(t.input, '$.roundtableDesktopRevision') = ?`)
-        .get(projectId, missionId, taskId, revisionId);
+    roundtableBuild(projectId, missionId, taskId, revisionId, platform = 'desktop') {
+      const android = platform === 'android';
+      const row = db.prepare(`SELECT ${buildFields}, json_extract(j.result, ?) AS evidence
+        ${completedBuild} AND m.id = ? AND t.id = ? AND json_extract(t.input, ?) = ?`)
+        .get(android ? '$.godotAndroidBuild' : '$.godotDesktopBuild', projectId, missionId, taskId,
+          android ? '$.roundtableAndroidRevision' : '$.roundtableDesktopRevision', revisionId);
       if (!row?.evidence) return null;
       const { evidence, ...job } = row;
       return { ...locate(job), evidence: JSON.parse(evidence) };

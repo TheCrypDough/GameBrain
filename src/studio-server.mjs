@@ -16,9 +16,9 @@ import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEdit
 import { canCheckDesktopRecipe, canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
   draftDesktopStartup } from './desktop-startup.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
-import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
+import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
-import { draftGodotPackageCheck } from './godot-package-check.mjs';
+import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
@@ -150,10 +150,10 @@ function redirect(response, location) {
   response.end();
 }
 
-function scopedAssignments(runner, agents, scope, productionPipeline = false, desktopStartup = false) {
+function scopedAssignments(runner, agents, scope, productionPipeline = false, target) {
   return reviewAssignments(agents, scope, async task => {
     try {
-      if (productionPipeline && !runner.roundtablePipelineAgent?.(task, scope.workspace, desktopStartup)) return false;
+      if (productionPipeline && !runner.roundtablePipelineAgent?.(task, scope.workspace, target)) return false;
       if (!await runner.canPrepareProposalTask?.(task, scope.workspace)) runner.validateTask(task);
       return true;
     } catch (error) {
@@ -1682,7 +1682,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && resource === 'lead-review') {
             const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes, startupLog,
-              godotDesktopPreset } = await formData(request);
+              godotDesktopPreset, androidLog, godotAndroidPreset } = await formData(request);
             if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
@@ -1697,7 +1697,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const playtest = automatic && plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
             const startupMarker = automatic && startupLog?.trim() ? desktopStartupMarker(startupLog) : undefined;
             const desktopPreset = startupMarker && godotDesktopPreset?.trim() ? required(godotDesktopPreset, 'Godot desktop preset', 100) : undefined;
-            if (startupMarker && playtest) throw new StudioError('Choose either desktop startup or browser playtesting for this roundtable.');
+            const androidCheck = automatic && androidLog?.trim() ? {
+              preset: required(godotAndroidPreset?.trim() || 'Android', 'Godot Android preset', 100),
+              expectedLog: godotPackageLogLine(androidLog, 'Expected Android startup line')
+            } : undefined;
+            if ([startupMarker, playtest, androidCheck].filter(Boolean).length > 1) throw new StudioError('Choose one build check for this roundtable.');
+            if (androidCheck && (!runner.canCheckAndroid || !canRunGodotPackagedCheck(scope))) {
+              throw new StudioError('Configure the Godot Android emulator and allow Godot Build and Test in this project.', 409);
+            }
             if (startupMarker && (!runner.desktopStartupPlatform || !canRunDesktopStartup(scope))) {
               throw new StudioError('Allow Test for the Local desktop startup tester on this host.', 409);
             }
@@ -1713,7 +1720,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (automatic) {
               const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest, repairSettings,
-                startupMarker, desktopPreset });
+                startupMarker, desktopPreset, androidCheck });
               if (existing) return redirect(response, `${index}/${existing}`);
             }
             if (typeof runner.validateTask !== 'function') {
@@ -1729,7 +1736,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (repairSettings && !agents.some(agent => agent.id === sourceSpecialist.id)) {
               throw new StudioError('The Project Source Review Specialist is unavailable. Check the configured local runner.', 409);
             }
-            let assignments = await scopedAssignments(runner, agents, scope, automatic, Boolean(startupMarker));
+            const target = androidCheck ? 'android' : startupMarker ? 'desktop' : undefined;
+            let assignments = await scopedAssignments(runner, agents, scope, automatic, target);
             if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
             if (startupMarker) assignments = assignments.filter(({ agentId, actions }) => actions.includes('build') &&
               runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace))
@@ -1737,8 +1745,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             let recipes;
             if (automatic) {
               const candidates = await Promise.allSettled(assignments.map(async assignment => {
-                const recipe = await runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset, desktopPreset,
-                  desktopStartup: Boolean(startupMarker) });
+                const recipe = await runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset, desktopPreset, target, androidCheck });
                 if (startupMarker && !canCheckDesktopRecipe(recipe.input, runner.desktopStartupPlatform)) {
                   throw new StudioError('Configure a native desktop build with a launcher for the startup check.', 409);
                 }
@@ -1755,13 +1762,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (result.status === 'fulfilled') {
                   recipes.push(result.value);
                   const assignment = assignments[index];
-                  const name = result.value.input.godotWeb ? 'Godot Web Build Specialist' : result.value.input.godotPackage
-                    ? 'Godot Desktop Build Specialist' : assignment.name;
+                  const name = result.value.input.godotWeb ? 'Godot Web Build Specialist' : androidCheck ? 'Godot Android Build and Test Specialist'
+                    : result.value.input.godotPackage ? 'Godot Desktop Build Specialist' : assignment.name;
                   eligible.push({ ...assignment, name, number: eligible.length + 1 });
                 } else if (result.reason instanceof StudioError) unavailable.push(result.reason.message);
                 else throw result.reason;
               }
-              const missingPipeline = playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
+              const missingPipeline = androidCheck ? 'Configure a scoped Godot Android build and emulator to run the startup check.'
+                : playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
                 : startupMarker ? 'Configure a scoped native desktop build with a launcher for the startup check.'
                   : 'Configure a scoped build or test pipeline for the production roundtable.';
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
@@ -1774,7 +1782,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               roundtableRepair = { settings: repairSettings, scopeId: scope.id, review };
             }
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest,
-              roundtableRepair, startupMarker, desktopPreset });
+              roundtableRepair, startupMarker, desktopPreset, androidCheck });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -1920,6 +1928,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             const scope = store.missions.scope(projectId);
+            const canConveneAndroid = runner.canCheckAndroid && canRunGodotPackagedCheck(scope);
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidBundle: androidBundles?.canImport,
@@ -1932,10 +1941,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
-              productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && scope.agents.some(agentId =>
+              productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && (canConveneAndroid || scope.agents.some(agentId =>
                 scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }, scope.workspace) ||
-                  (runner.desktopStartupPlatform && canRunDesktopStartup(scope) && runner.roundtableDesktopPipelineAgent?.({ agentId, action }, scope.workspace))))
+                  (runner.desktopStartupPlatform && canRunDesktopStartup(scope) && runner.roundtableDesktopPipelineAgent?.({ agentId, action }, scope.workspace)))))
                 ? scope.id : undefined,
+              canConveneAndroid,
               canConveneGodotWeb: scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') &&
                 runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
               canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) &&
