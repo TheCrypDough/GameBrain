@@ -7,7 +7,7 @@ import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:uti
 import { verifyEditorReport } from './editor-tests.mjs';
 import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { fileParts, portableRuntimeCommand, resolvePortableRuntime, verifyPortableResult } from './portable-engine.mjs';
+import { fileParts, portableBuildPlatforms, portableRuntimeCommand, resolvePortableRuntime, verifyPortableResult } from './portable-engine.mjs';
 import { isManagedGodotDesktop, verifyManagedGodotDesktop } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
@@ -16,7 +16,7 @@ import { required, StudioError } from './studio-fields.mjs';
 const runFile = promisify(execFile);
 const maxLogBytes = 4 * 1024 * 1024;
 const timeout = 30_000;
-export const desktopStartupPlatform = { win32: 'windows', linux: 'linux' }[process.platform];
+export const desktopStartupPlatform = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
 export const desktopStartupSpecialist = { id: 'gamebrain-desktop-qa', name: 'Local desktop startup tester', actions: ['test'] };
 export const desktopStartupMarkerLimit = 240;
 
@@ -29,7 +29,7 @@ export function desktopStartupMarker(value) {
 }
 
 export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
-  if (!platform) return false;
+  if (!portableBuildPlatforms.includes(platform)) return false;
   if (godotPackage) return godotPackage.platform === platform && Boolean(godotPackage.expectedVersion && godotPackage.sourceSha256);
   return Boolean(portable?.platform === platform && !portable.webExport && portable.commands?.build?.length &&
     (portable.desktopLauncher || portable.runtimeStartup || portable.unityDesktop || portable.unrealDesktop));
@@ -48,20 +48,20 @@ export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
   const agentId = networkBuild?.agentId ?? desktopStartupSpecialist.id;
   const platform = networkBuild ? portable?.platform : studioPlatform;
   if (!scope?.agents.includes(agentId) || !scope.actions.includes('test') ||
-      !['linux', 'windows'].includes(platform) || !canCheckDesktopRecipe(input, platform)) return null;
+      !canCheckDesktopRecipe(input, platform)) return null;
   const profile = godotPackage ? 'godot' : portableStartupProfile(portable);
   return { agentId, target: { platform, profile, ...(portable?.runtimeStartup && { runtimeStartup: portable.runtimeStartup }) } };
 }
 
 export function desktopStartupTarget(evidence, platform) {
-  if (!platform || evidence?.platform !== platform) return null;
+  if (!portableBuildPlatforms.includes(platform) || evidence?.platform !== platform) return null;
   if (isManagedGodotDesktop(evidence)) {
     return { path: evidence.executable, architecture: evidence.architecture, profile: 'godot' };
   }
   if (evidence.kind !== 'portable-engine' || evidence.action !== 'build') return null;
   const runtime = evidence.runtimeStartup;
   if (runtime) {
-    if (!['linux', 'windows'].includes(platform) || evidence.desktopLauncher || evidence.unityDesktop || evidence.unrealDesktop ||
+    if (evidence.desktopLauncher || evidence.unityDesktop || evidence.unrealDesktop ||
         typeof runtime.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(runtime.sha256)) return null;
     try {
       const command = portableRuntimeCommand(runtime);
@@ -78,7 +78,7 @@ export function desktopStartupTarget(evidence, platform) {
   const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
   const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
   const file = evidence.artifacts?.find(item => item.path === path);
-  if (!file?.bytes || !architecture || (platform === 'linux' && !file.executable) ||
+  if (!file?.bytes || !architecture || (platform !== 'windows' && !file.executable) ||
       (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) return null;
   return { path, architecture, profile };
 }
@@ -101,12 +101,13 @@ function isolatedEnvironment(profile) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
   return { ...env, APPDATA: profile, LOCALAPPDATA: profile, XDG_CONFIG_HOME: profile, XDG_CACHE_HOME: profile,
+    ...(process.platform === 'darwin' && { HOME: profile, CFFIXED_USER_HOME: profile }),
     XDG_DATA_HOME: profile, XDG_STATE_HOME: profile, TMPDIR: profile, TEMP: profile, TMP: profile };
 }
 
 async function launchPlayer(file, args, { cwd, env, timeoutMs }) {
-  const linux = process.platform === 'linux';
-  const child = spawn(file, args, { cwd, env, detached: linux, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const posix = process.platform !== 'win32';
+  const child = spawn(file, args, { cwd, env, detached: posix, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const stdout = [];
   const stderr = [];
   let bytes = 0;
@@ -116,7 +117,7 @@ async function launchPlayer(file, args, { cwd, env, timeoutMs }) {
     reason ??= cause;
     if (stopping || child.exitCode !== null || child.signalCode !== null || !child.pid) return;
     stopping = (async () => {
-      if (linux) {
+      if (posix) {
         try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
       } else {
         const system = env.SystemRoot ?? env.WINDIR;
@@ -143,7 +144,7 @@ async function launchPlayer(file, args, { cwd, env, timeoutMs }) {
       child.once('error', reject);
       child.once('exit', (code, signal) => resolve({ code, signal }));
     });
-    if (linux && child.pid) {
+    if (posix && child.pid) {
       try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
     }
     await Promise.race([closed, delay(250, undefined, { ref: false })]);
@@ -216,7 +217,7 @@ export function createDesktopStartupRunner({ jobs, studioState, tools = new Map(
       const staged = join(scratch, 'package');
       await stageWorkspace(await realpath(run.output_directory), staged, state, () => false, nativeArtifactLimits);
       await verifyDesktopStartupPackage(run, evidence, staged);
-      if (evidence.platform === 'linux' && evidence.networkBuild?.storagePlatform === 'win32') {
+      if (evidence.platform !== 'windows' && evidence.networkBuild?.storagePlatform === 'win32') {
         for (const file of evidence.artifacts.filter(file => file.executable)) {
           await chmod(join(staged, ...fileParts(file.path)), 0o700);
         }

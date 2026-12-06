@@ -2367,7 +2367,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist.', 409);
             }
             if (startupMarker && (!runner.desktopStartupPlatform || !canRunDesktopStartup(scope))) {
-              throw new StudioError('Allow Test for the desktop startup specialist on this Windows or Linux Studio host.', 409);
+              throw new StudioError('Allow Test for the desktop startup specialist on this desktop Studio host.', 409);
             }
             const input = await runner.draftPortableEngine(scope.workspace, actions);
             const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata),
@@ -2479,7 +2479,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 });
                 if (startupMarker) {
                   const startup = desktopRecipeStartupAssignment(scope, recipe.input, runner.desktopStartupPlatform);
-                  if (!startup) throw new StudioError('Configure a Windows or Linux build with a reviewed startup target and Test assignment.', 409);
+                  if (!startup) throw new StudioError('Configure a desktop build with a reviewed startup target and Test assignment.', 409);
                   recipe.input.desktopStartupAssignment = startup;
                 }
                 if (repairSettings) {
@@ -2507,7 +2507,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const missingPipeline = filmCut ? 'Configure a scoped FFmpeg worker for the selected cut.'
                 : androidCheck ? 'Configure a scoped Godot Android build and emulator to run the startup check.'
                 : playtest ? 'Configure a scoped browser export pipeline to run the playtest.'
-                : startupMarker ? 'Configure a scoped native desktop build with a launcher for the startup check.'
+                : startupMarker ? 'Configure a scoped desktop build with a startup target.'
                   : 'Configure a scoped build or test pipeline for the production roundtable.';
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
               assignments = eligible;

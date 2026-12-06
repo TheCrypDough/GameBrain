@@ -42,7 +42,7 @@ async function exercise(t, registeredRuntime) {
     const projectKey = 'startup-player';
     const platform = externalOrigin ? 'linux' : desktopStartupPlatform;
     const launcher = registeredRuntime ? 'relay.mjs' : platform === 'windows' ? 'relay.exe' : 'relay';
-    const native = registeredRuntime || process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
+    const native = registeredRuntime || platform === 'macos' || process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
     const startupLine = join(remote, 'startup.txt');
     const executable = join(remote, registeredRuntime ? 'player.mjs' : platform === 'windows' ? 'player.exe' : 'player');
     const tools = new Map([['node', process.execPath]]);

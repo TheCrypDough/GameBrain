@@ -229,9 +229,13 @@ The portable rehearsal used the registered Node executable and a small custom br
 
 The portable pipeline can include its source tests, Build, and one package check in a single reviewed mission. Browser exports run the creator’s steps and browser profile against the exact saved export. Windows and Linux desktop packages run their declared launcher against an expected startup line. A failed source test stops packaging. A completed package check keeps the exact build and private report together. Failed package checks create a Workbench finding that preserves the original evidence. Creator acceptance and publication remain separate steps. [Browser pipeline regression](../test/roundtable-web.test.mjs) · [Desktop pipeline regression](../test/desktop-startup.test.mjs)
 
+#### macOS app packages
+
+A Mac Studio host or mapped worker can check a portable package’s declared Mach-O executable. Studio records Intel, Apple silicon, or universal architecture and verifies the same launcher in a temporary copy before running the expected log assertion. Reviewed app bundles can be packaged as Discover downloads with their executable bits intact. The fixture builds and signs a universal app with an ad hoc signature, checks a bundled resource at startup, and verifies the signature and launch after extracting the published ZIP. Developer ID notarization, App Store distribution, and packages that require symbolic links need separate qualification. [Mac package tests](../test/macos-startup.test.mjs) · [Mapped desktop tests](../test/network-startup.test.mjs)
+
 #### Runtime-dependent desktop packages
 
-The portable profile can bind a package member to a registered Windows or Linux runtime and an argument list. The startup task records the runtime executable’s SHA-256, verifies the original package and the temporary copy, and records the exit code and expected log line. Local Studio and mapped build workers use the same package check. A downloadable runtime-dependent package still requires the runtime on the player’s machine. The SteamPipe kit requires a native launcher in the package. [LÖVE and Python regression](../test/portable-engine.test.mjs) · [Mapped runtime regression](../test/network-startup.test.mjs)
+The portable profile can bind a package member to a registered desktop runtime and an argument list. The startup task records the runtime executable’s SHA-256, verifies the original package and the temporary copy, and records the exit code and expected log line. Local Studio and mapped build workers use the same package check. A downloadable runtime-dependent package still requires the runtime on the player’s machine. The SteamPipe kit requires a native launcher in the package. [LÖVE and Python regression](../test/portable-engine.test.mjs) · [Mapped runtime regression](../test/network-startup.test.mjs)
 
 #### Workbench rebuild and retest
 

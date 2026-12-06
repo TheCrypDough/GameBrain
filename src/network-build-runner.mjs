@@ -9,13 +9,13 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
+import { artifactLimit, fileLimit, fileParts, portableBuildPlatforms, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths } from './studio-files.mjs';
 import { unityDesktopTargets } from './unity-desktop.mjs';
 
 const states = new Set(['queued', 'running', 'completed', 'failed', 'interrupted']);
-const platforms = new Set(['linux', 'windows', 'macos']);
+const platforms = new Set(portableBuildPlatforms);
 
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
@@ -29,7 +29,7 @@ function checkPlan(plan, actions, fingerprint) {
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
     (actions.includes('test') && (!plan.probe?.line || !commands.test.at(-1)?.line || plan.unityDesktop || plan.unrealDesktop)) ||
     (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || runtime || plan.unityDesktop || plan.unrealDesktop)) ||
-    (runtime && (!actions.includes('build') || !['linux', 'windows'].includes(plan.platform) || plan.desktopLauncher ||
+    (runtime && (!actions.includes('build') || plan.desktopLauncher ||
       plan.unityDesktop || plan.unrealDesktop || typeof plan.selectedTools?.[runtime.tool]?.path !== 'string' ||
       !buildDigestPattern.test(runtime.sha256 ?? ''))) ||
     (godot && (plan.engine !== 'godot' || !plan.webExport || actions.join() !== 'build' ||
@@ -175,7 +175,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     if (input.desktopStartup) {
       const plan = input.desktopStartup;
       const evidence = plan.run?.evidence;
-      const launcher = evidence && ['linux', 'windows'].includes(evidence.platform) && desktopStartupTarget(evidence, evidence.platform);
+      const launcher = evidence && platforms.has(evidence.platform) && desktopStartupTarget(evidence, evidence.platform);
       if (action !== 'test' || !launcher || !isDeepStrictEqual(launcher, plan.target) ||
           evidence.networkBuild?.worker !== workers.get(agentId).id || !buildDigestPattern.test(plan.run.id ?? '') ||
           !buildTaskPattern.test(plan.revisionId ?? '') || plan.packageSha256 !== buildDigest(evidence.artifacts) ||
