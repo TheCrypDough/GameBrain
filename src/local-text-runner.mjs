@@ -52,7 +52,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     const frame = qa?.visual && await loadQaFrame(qa.frame.image);
     const format = qa ? browserQaProposalFormat(qa.controls, qa.visual)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
-      : assignments ? leadProposalFormat(assignments) : null;
+      : assignments ? leadProposalFormat(assignments, review?.maxTasks) : null;
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));
@@ -123,7 +123,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     if (qa) return browserQaProposal(qa, answer);
     if (judging) return judgment(council.packet, answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);
-    if (assignments) return leadProposal(assignments, answer, role.name);
+    if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks);
     return { status: 'completed', answer: answer.trim().slice(0, 3600) };
   }
 
