@@ -205,6 +205,17 @@ const webDownloadSchema = `
   PRAGMA user_version = 37;
 `;
 
+const listingDraftSchema = `
+  CREATE TABLE listing_draft (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    id TEXT NOT NULL,
+    targets TEXT NOT NULL CHECK (json_valid(targets)),
+    review_key TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
+  PRAGMA user_version = 61;
+`;
+
 export const feedbackKinds = { general: 'General note', friction: 'Problem or friction', positive: 'What worked well', suggestion: 'Suggestion' };
 export const feedbackLimits = { note: 1600, steps: 800, expected: findingLimits.expected };
 
@@ -236,7 +247,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 60) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 61) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -300,6 +311,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 57) db.exec(toolSearchSchema);
       if (version <= 58) db.exec(automaticToolSearchSchema);
       if (version <= 59) db.exec(projectDecisionSchema);
+      if (version <= 60) db.exec(listingDraftSchema);
     });
   } catch (error) {
     db.close();
@@ -427,6 +439,24 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       expectedReleaseId, expectedRestoreId, reviewKey };
   }
 
+  function listingDraft(projectId, revisionId) {
+    revision(projectId, revisionId);
+    const row = db.prepare('SELECT id, targets, review_key FROM listing_draft WHERE revision_id = ?').get(revisionId);
+    return row && { id: row.id, targets: JSON.parse(row.targets), reviewKey: row.review_key };
+  }
+
+  function checkListingDraft(projectId, revisionId, expectedId) {
+    const draft = listingDraft(projectId, revisionId);
+    if ((draft?.id ?? '') !== expectedId) {
+      throw new StudioError('The release draft changed. Reopen it from the revision.', 409);
+    }
+    return draft;
+  }
+
+  function removeListingDraft(revisionId) {
+    db.prepare('DELETE FROM listing_draft WHERE revision_id = ?').run(revisionId);
+  }
+
   function checkedPublication({ url, evidence }, { appleCheck, playCheck } = {}) {
     const apple = evidence?.kind === 'apple-distribution';
     if (apple && (appleCheck?.url !== url || appleCheck.channel !== evidence.channel ||
@@ -539,6 +569,26 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     publication,
     publicationTargets,
     listingPreview,
+    listingDraft,
+    saveListingDraft(projectId, revisionId, ids, { listingReviewKey, expectedDraftId }) {
+      write(() => {
+        checkListingDraft(projectId, revisionId, expectedDraftId);
+        const preview = listingPreview(projectId, revisionId, ids);
+        if (preview.reviewKey !== listingReviewKey) {
+          throw new StudioError('The listing preview changed. Reopen it before saving a release draft.', 409);
+        }
+        db.prepare(`INSERT INTO listing_draft (revision_id, id, targets, review_key, updated_at) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(revision_id) DO UPDATE SET id = excluded.id, targets = excluded.targets,
+            review_key = excluded.review_key, updated_at = excluded.updated_at`)
+          .run(revisionId, randomUUID(), JSON.stringify(preview.targets.map(target => target.revisionId)), preview.reviewKey, now());
+      });
+    },
+    discardListingDraft(projectId, revisionId, expectedId) {
+      write(() => {
+        checkListingDraft(projectId, revisionId, expectedId);
+        removeListingDraft(revisionId);
+      });
+    },
     releaseTargets,
     releaseDownloads: id => releaseTargets(id).filter(item => item.kind === 'download'),
     releaseParent,
@@ -736,7 +786,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         project: saved,
         creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`
-          SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
+          SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title, d.id AS listing_draft_id,
             t.evidence AS editor_test,
             (SELECT json_object('state', i.state, 'message', i.message, 'mission_id', i.mission_id, 'active', s.active)
              FROM automatic_council_intake i JOIN execution_scope s ON s.id = i.scope_id WHERE i.revision_id = v.id) AS automatic_council,
@@ -757,6 +807,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (SELECT r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = v.project_id) = v.id AS current
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
+          LEFT JOIN listing_draft d ON d.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
         `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, public_rating, automatic_council, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
@@ -933,9 +984,17 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         return id;
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck, coverKey, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId, listingReviewKey } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck, coverKey, targetRevisionIds, targetChecks,
+      expectedReleaseId, expectedRestoreId, listingReviewKey, listingDraftId } = {}) {
       return write(() => {
         const primary = publication(projectId, revisionId);
+        if (listingDraftId !== undefined) {
+          const draft = checkListingDraft(projectId, revisionId, listingDraftId);
+          if (!draft || draft.reviewKey !== listingReviewKey) {
+            throw new StudioError('Review and save the updated release draft before publishing.', 409);
+          }
+          removeListingDraft(revisionId);
+        }
         if (listingReviewKey !== undefined && listingPreview(projectId, revisionId, targetRevisionIds).reviewKey !== listingReviewKey) {
           throw new StudioError('The listing preview changed. Review the current listing before publishing.', 409);
         }

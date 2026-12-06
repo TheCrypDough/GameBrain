@@ -100,7 +100,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup))?)?$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
@@ -2703,11 +2703,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, resource, revisionId, operation] = target;
           if (method === 'GET' && resource === 'revisions' && operation === 'listing-preview') {
             back = `/studio/projects/${projectId}#revision-${revisionId}`;
-            const selected = publicationTargetSelection(Object.fromEntries(url.searchParams));
+            const draft = store.listingDraft(projectId, revisionId);
+            const fromDraft = url.searchParams.get('savedDraft') === 'yes';
+            if (fromDraft && !draft) throw new StudioError('This release draft is no longer saved.', 404);
+            const selected = fromDraft ? draft.targets : publicationTargetSelection(Object.fromEntries(url.searchParams));
             const listing = store.listingPreview(projectId, revisionId, selected);
             const choices = libraryFiles && !listing.published ? store.releaseCovers.choices(projectId) : [];
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, listingPreviewPage(projectId, revisionId, listing, choices));
+            return page(response, listingPreviewPage(projectId, revisionId, listing, choices, { draft, fromDraft }));
           }
           back = `/studio/projects/${projectId}`;
           if (resource === 'decisions' && !revisionId) {
@@ -2966,11 +2969,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               back += `#revision-${revisionId}`;
               store.saveReleaseDetails(projectId, revisionId, await formData(request));
             }
+            else if (operation === 'release-draft') {
+              back += `#revision-${revisionId}`;
+              const fields = await formData(request);
+              store.saveListingDraft(projectId, revisionId, publicationTargetSelection(fields), fields);
+              return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?savedDraft=yes`);
+            }
+            else if (operation === 'discard-release-draft') {
+              back += `#revision-${revisionId}`;
+              const { expectedDraftId } = await formData(request);
+              store.discardListingDraft(projectId, revisionId, expectedDraftId);
+            }
             else if (operation === 'release-cover') {
               const fields = await formData(request);
               const selections = publicationTargetSelection(fields);
               const params = new URLSearchParams();
-              if (selections) {
+              if (fields.savedDraft === 'yes') params.set('savedDraft', 'yes');
+              else if (selections) {
                 params.set('packageSelection', 'yes');
                 for (const id of selections) params.set(`package-${id}`, 'yes');
               }
@@ -3000,6 +3015,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'publish') {
               const publication = store.publication(projectId, revisionId);
               const fields = request.headers['content-type'] ? await formData(request) : {};
+              if (fields.listingDraftId !== undefined) back += `/revisions/${revisionId}/listing-preview?savedDraft=yes`;
               const targetRevisionIds = publicationTargetSelection(fields);
               const targets = store.publicationTargets(projectId, revisionId, publication, targetRevisionIds ?? []);
               const targetChecks = new Map();
@@ -3007,7 +3023,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const primaryChecks = await verifyPublication(projectId, revisionId, publication);
               store.publish(projectId, revisionId, { ...primaryChecks, targetRevisionIds, targetChecks,
                 expectedReleaseId: fields.expectedReleaseId ?? (targetRevisionIds ? '' : undefined), expectedRestoreId: fields.expectedRestoreId,
-                listingReviewKey: fields.listingReviewKey });
+                listingReviewKey: fields.listingReviewKey, listingDraftId: fields.listingDraftId });
+              if (fields.listingDraftId !== undefined) return redirect(response, `/studio/projects/${projectId}#revision-${revisionId}`);
             }
             return redirect(response, back);
           }

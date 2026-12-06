@@ -127,10 +127,25 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.ok(previewHtml.includes(steamUrl));
   assert.doesNotMatch(previewHtml, /Send feedback|release-activity\.js|Reviewed this exact target/u);
   const originalKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(previewHtml)[1];
+  const draftForm = { ...selected, listingReviewKey: originalKey, expectedDraftId: '' };
+  const savedPath = previewPath + '?savedDraft=yes';
+  assert.equal((await request(mainPath + '/release-draft', draftForm, false)).status, 401);
+  assert.equal(await post(mainPath + '/release-draft', draftForm), savedPath);
+  assert.equal((await request(mainPath + '/release-draft', draftForm)).status, 409);
+  assert.equal((await request(savedPath, undefined, false)).status, 303);
+  assert.match(await (await request('/studio')).text(), /Browser playtest[\s\S]*Release draft/u);
+  const savedDraft = studio.listingDraft(project, main);
+  assert.deepEqual(new Set(savedDraft.targets), new Set([windows.id, linux.id, steam]));
+  assert.deepEqual(studio.catalog(), []);
   await post(mainPath + '/release-details', { instructions: 'Start by tuning all three relays.' });
   const changed = await request(mainPath + '/publish', { ...selected, listingReviewKey: originalKey });
   assert.equal(changed.status, 409);
   assert.match(await changed.text(), /listing preview changed/u);
+  const savedForm = { ...selected, listingReviewKey: originalKey, listingDraftId: savedDraft.id };
+  assert.equal((await request(mainPath + '/publish', savedForm)).status, 409);
+  const staleDraft = await (await request(savedPath)).text();
+  assert.match(staleDraft, /The listing has changed/u);
+  assert.doesNotMatch(staleDraft, /<button class="action">Publish Browser playtest/u);
   const currentHtml = await (await request(selectedPreview)).text();
   const reviewedKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(currentHtml)[1];
   assert.notEqual(reviewedKey, originalKey);
@@ -151,15 +166,12 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
     const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      const [name, value] = cookie.split('=');
+      const secondCookie = (await request('/studio/sign-in', { key, device: 'Phone browser' }, false)).headers.get('set-cookie').split(';')[0];
+      assert.notEqual(secondCookie, cookie);
+      const [name, value] = secondCookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
-      await page.goto(origin + base);
-      const primary = page.locator('#revision-' + main);
-      await primary.getByText('Additional release destinations', { exact: true }).click();
-      await primary.getByLabel('Windows · x64 · Windows build').check();
-      await primary.getByLabel('Linux · x64 · Linux build').check();
-      await primary.getByLabel('Steam · Steam page').check();
-      await primary.getByRole('button', { name: 'Preview selected destinations' }).click();
+      await page.goto(origin + '/studio');
+      await page.getByRole('region', { name: 'Needs attention' }).getByRole('link', { name: 'Browser playtest' }).click();
       await page.getByText('Private Discover listing preview', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Play in browser' }).waitFor();
       await page.getByRole('link', { name: 'Download Windows · x64' }).waitFor();
@@ -168,6 +180,19 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       await page.getByText('Start by tuning all three relays.').waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       assert.deepEqual(studio.catalog(), []);
+      await page.getByRole('button', { name: 'Save updated release draft' }).click();
+      await page.getByText('Release draft saved.', { exact: true }).waitFor();
+      assert.equal((await request(mainPath + '/discard-release-draft', { expectedDraftId: savedDraft.id })).status, 409);
+      const refreshed = studio.listingDraft(project, main);
+      await writeFile(payload, 'Changed game data');
+      try {
+        assert.equal((await request(mainPath + '/publish', { ...savedForm,
+          listingReviewKey: refreshed.reviewKey, listingDraftId: refreshed.id })).status, 409);
+        assert.deepEqual(studio.listingDraft(project, main), refreshed);
+        assert.deepEqual(studio.catalog(), []);
+      } finally {
+        await writeFile(payload, 'Reviewed game data for linux');
+      }
       const [published] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === mainPath + '/publish' && response.request().method() === 'POST'),
         page.getByRole('button', { name: 'Publish Browser playtest' }).click()
@@ -197,14 +222,25 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       assert.equal(storefrontClick.status(), 204);
       await popup.close();
     } finally { await browser.close(); }
-  } else await post(mainPath + '/publish', { ...selected, listingReviewKey: reviewedKey });
+  } else {
+    await post(mainPath + '/release-draft', { ...draftForm, listingReviewKey: reviewedKey, expectedDraftId: savedDraft.id });
+    await post(mainPath + '/publish', { ...savedForm, listingReviewKey: reviewedKey, listingDraftId: studio.listingDraft(project, main).id });
+  }
 
   const [release] = studio.catalog();
+  assert.equal(studio.listingDraft(project, main), undefined);
+  assert.equal((await request(savedPath)).status, 404);
   assert.equal(studio.catalog().length, 1);
   assert.equal(release.revision_id, main);
   await post(mainPath + '/publish', selected);
   assert.equal(studio.catalog()[0].id, release.id);
-  assert.match(await (await request(previewPath)).text(), /Windows build[\s\S]*Steam page/u);
+  const livePreview = await (await request(previewPath)).text();
+  assert.match(livePreview, /Windows build[\s\S]*Steam page/u);
+  const liveKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(livePreview)[1];
+  await post(mainPath + '/release-draft', { ...draftForm, listingReviewKey: liveKey });
+  await post(mainPath + '/discard-release-draft', { expectedDraftId: studio.listingDraft(project, main).id });
+  assert.equal(studio.listingDraft(project, main), undefined);
+  assert.equal(studio.catalog()[0].id, release.id);
   for (const platform of ['windows', 'linux']) assert.equal(studio.catalog({ platform })[0].id, release.id);
   const releasePath = '/releases/' + release.id;
   const delivery = await (await request(releasePath + '/export', undefined, false)).json();
@@ -312,6 +348,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
+      DROP TABLE listing_draft;
       DROP TABLE project_decision;
       DROP TABLE brief_tool_search_plan;
       DROP TABLE automatic_tool_search_scope;

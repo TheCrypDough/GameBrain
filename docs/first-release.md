@@ -361,6 +361,12 @@ A public release page shows other current releases from its creator and related 
 
 Studio can show a private listing preview for a saved revision before publication. It displays the player-facing details and the proposed browser, screening, download or storefront actions. Creators can preview a selection of additional destinations from the revision card. Hosted actions open the exact private build, video or package. Publishing from the preview carries the reviewed selection forward and rejects a changed listing or changed selection. Normal acceptance, moderation, artifact integrity and storefront checks still apply. Phone-width Chrome previewed and published a browser build with Windows, Linux and Steam destinations. The hosted film regression previewed the private screening and rejected an altered video before publishing. [Multi-platform release test](../test/release-downloads.test.mjs) · [Hosted film test](../test/content.test.mjs)
 
+### Private release drafts
+
+Studio saves one private release draft per main revision and keeps its selected additional destinations. A draft can be saved before acceptance and reopened from the revision or **Needs attention**. Changes to the preview require a fresh save before publication from the draft. Publication checks the selected packages and storefronts and clears the draft in the same transaction as the release. The published listing stays available while a draft is saved or discarded.
+
+Windows Chrome at 390 CSS pixels resumed a draft from a second Studio session, saved the refreshed preview, and published its browser build, Windows and Linux packages, and Steam link. The test also covered stale edits, stale discard requests, changed package bytes and draft privacy. An authenticated backup rehearsal restored a pending draft and the previous public release together. [Release workflow](../test/release-downloads.test.mjs) · [Backup regression](../test/studio-recovery.test.mjs)
+
 ### Discover cover art
 
 The private listing preview can select an approved, pinned Library image up to 4 MiB and save a description for assistive technology. Studio verifies the artwork before publication and locks the exact cover to that revision. The public page, catalog, share metadata, release JSON and private press kit use that version. [Open Graph image metadata](https://ogp.me/#structured)
