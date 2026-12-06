@@ -42,7 +42,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
-import { browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
+import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -1210,6 +1210,7 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
         <a href="${path}/${e(row.id)}">${e(row.title)}</a><p class="muted">${e(row.revision_label)}</p></div>
         <span class="type">${e(row.last_result?.startsWith('browser-') ? browserRetestResults[row.last_result.slice(8)]
           : row.last_result?.startsWith('desktop-') ? desktopRetestResults[row.last_result.slice(8)]
+          : row.last_result?.startsWith('android-') ? androidRetestResults[row.last_result.slice(8)]
           : retestResults[row.last_result] ?? 'Awaiting retest')}</span></li>`).join('')}</ul>`
         : '<p class="muted">No findings on these revisions.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Workbench pages">
@@ -1227,8 +1228,9 @@ function browserReportLink(base, revisionId, reportId) {
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
 
-export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
-  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild, desktopCandidateRebuild }) {
+export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
+  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild,
+    desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1243,6 +1245,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
       ${baseline?.film ? `<p><a href="${base}/content/playable-film?finding=${e(item.id)}">Edit film draft for this finding</a></p>` : ''}
       ${desktopBaseline ? `<p><a href="${base}/missions/${e(desktopBaseline.missionId)}#task-${e(desktopBaseline.taskId)}">Original failed desktop report</a></p>` : ''}
+      ${androidBaseline ? `<p><a href="${base}/missions/${e(androidBaseline.missionId)}#task-${e(androidBaseline.taskId)}">Original failed Android report</a></p>` : ''}
       <div class="review"><h2>Follow-up missions</h2>
         ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
           <a href="${base}/missions/${e(mission.id)}">${e(mission.title)}</a>
@@ -1300,12 +1303,19 @@ export function findingPage(project, { item, missions, retests, candidates, base
         <p>Review the current ${e(desktopBaseline.engine)} source on ${e(desktopRebuild.name)} and replay the original startup check on the rebuilt
           ${e(desktopBaseline.platform)} ${e(desktopBaseline.architecture)} package.</p>
         <button class="action">Draft worker rebuild and retest</button></form>` : ''}
+      ${androidRevisions?.length ? `<form method="post" action="${path}/android-retest">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Android revision<select name="revisionId">${options(Object.fromEntries(androidRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
+        <p>Replay startup on ${e(androidBaseline.device.serial)} · Android API ${e(androidBaseline.device.api)} · ${e(androidBaseline.device.abi)}.</p>
+        <button class="action">Draft Android retest</button></form>`
+        : androidBaseline && androidRetestAvailable ? `<p><a href="${base}#revisions">Attach a later signed APK</a> with the same
+          app ID and signing certificate and support for the original emulator.</p>` : ''}
       ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
         ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>` : ''}
-        ${retest.kind === 'desktop' ? `<a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open desktop retest report</a>` : ''}</div>
-        <span class="type">${e((retest.kind === 'desktop' ? desktopRetestResults : retest.kind === 'browser' ? browserRetestResults : retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
+        ${retest.kind === 'desktop' || retest.kind === 'android' ? `<a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open ${retest.kind === 'desktop' ? 'desktop' : 'Android'} retest report</a>` : ''}</div>
+        <span class="type">${e(({ desktop: desktopRetestResults, browser: browserRetestResults, android: androidRetestResults }[retest.kind] ?? retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
       ${candidates.length ? `<form method="post" action="${path}/retest">
         <label>Retested revision<select name="revisionId">${options(Object.fromEntries(candidates.map(candidate => [candidate.id, candidate.label])))}</select></label>
         <label>Result<select name="result">${options(retestResults, 'failed')}</select></label>

@@ -28,6 +28,7 @@ test('checks exact Android revisions in approved missions and links startup fail
   let exits = false;
   let installations = 0;
   let removals = 0;
+  let expectedBytes = apk;
   let fingerprint = 'gamebrain/test/image:30/test/build:userdebug/dev-keys';
   const adb = async (...args) => {
     const key = args.slice(0, 3).join(' ');
@@ -39,7 +40,7 @@ test('checks exact Android revisions in approved missions and links startup fail
     if (args[0] === 'install') {
       assert.equal(present, false);
       assert.notEqual(args[2], apkPath);
-      assert.deepEqual(await readFile(args[2]), apk);
+      assert.deepEqual(await readFile(args[2]), expectedBytes);
       present = true;
       installations++;
       return 'Performing Push Install\nSuccess';
@@ -133,6 +134,7 @@ test('checks exact Android revisions in approved missions and links startup fail
   const failed = await runCheck(await draft());
   assert.equal(JSON.parse(failed.android_startup).outcome, 'failed');
   const finding = store.workbench.details(project, failed.android_startup_finding);
+  assert.equal(finding.androidBaseline.id, failed.delivery_id);
   assert.match(JSON.stringify(finding), /did not stay alive/u);
   assert.match(await (await get(base)).text(), /Open Workbench finding/u);
   assert.match(await (await get(base + '/workbench/' + failed.android_startup_finding)).text(), /Android startup/u);
@@ -150,4 +152,80 @@ test('checks exact Android revisions in approved missions and links startup fail
   assert.equal((await runCheck(path)).run_state, 'failed');
   assert.equal(installations, 2);
   assert.equal(store.projectDetails(project).revisions.find(x => x.id === revision).androidStartupChecks.length, 2);
+
+  async function candidate(label, bytes, overrides = {}, owner = project) {
+    const id = randomUUID();
+    await writeFile(join(storageDirectory, id + '.apk'), bytes);
+    return store.addRevision(owner, { ...revisionFields, label }, { ...evidence,
+      apk: { id, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, ...overrides });
+  }
+  const stillBrokenBytes = Buffer.from('Signed APK with the launch issue still present');
+  const fixedBytes = Buffer.from('Signed APK with the launch issue fixed');
+  const stillBroken = await candidate('First fix', stillBrokenBytes);
+  const fixed = await candidate('Second fix', fixedBytes);
+  const wrongSigner = await candidate('Different signer', fixedBytes, { certificateSha256: '2'.repeat(64) });
+  const duplicate = await candidate('Same bytes', apk);
+  const wrongAbi = await candidate('Different architecture', fixedBytes, { abis: ['arm64-v8a'] });
+  const foreign = await candidate('Other project APK', fixedBytes, {}, other);
+  const findingPath = base + '/workbench/' + failed.android_startup_finding;
+  const retest = findingPath + '/android-retest';
+  const requestId = randomUUID();
+  const scopeId = store.missions.scope(project).id;
+  const fields = { requestId, scopeId };
+  for (const revisionId of [revision, legacy, wrongSigner, duplicate, wrongAbi, foreign]) {
+    assert.equal((await send(retest, { ...fields, revisionId })).status, 409);
+  }
+  fingerprint += '.changed';
+  assert.equal((await send(retest, { ...fields, revisionId: stillBroken })).status, 409);
+  fingerprint = fingerprint.replace(/\.changed$/u, '');
+  const first = await send(retest, { ...fields, revisionId: stillBroken });
+  assert.equal(first.status, 303, await first.text());
+  const firstPath = first.headers.get('location');
+  assert.equal((await send(retest, { ...fields, revisionId: stillBroken })).headers.get('location'), firstPath);
+  assert.equal((await send(retest, { ...fields, revisionId: fixed })).status, 409);
+  expectedBytes = stillBrokenBytes;
+  const repeated = await runCheck(firstPath);
+  assert.equal(repeated.android_startup_finding, failed.android_startup_finding);
+  assert.equal(JSON.parse(repeated.android_startup).outcome, 'failed');
+
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + findingPath);
+      await page.getByRole('link', { name: 'Original failed Android report' }).waitFor();
+      const select = page.getByLabel('Android revision');
+      assert.deepEqual((await select.locator('option').allTextContents()).toSorted(), ['First fix', 'Second fix']);
+      await select.selectOption(fixed);
+      await page.getByRole('button', { name: 'Draft Android retest' }).click();
+      await page.getByRole('heading', { name: 'Retest Android startup', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      path = new URL(page.url()).pathname;
+    } finally {
+      await browser.close();
+    }
+  } else {
+    const response = await send(retest, { requestId: randomUUID(), scopeId, revisionId: fixed });
+    assert.equal(response.status, 303, await response.text());
+    path = response.headers.get('location');
+  }
+  assert.equal(await worker.tick(), false);
+  expectedBytes = fixedBytes;
+  exits = false;
+  const corrected = await runCheck(path);
+  assert.equal(corrected.android_startup_finding, failed.android_startup_finding);
+  assert.equal(JSON.parse(corrected.android_startup).outcome, 'passed');
+  assert.deepEqual([installations, removals, present], [4, 4, false]);
+  const history = store.workbench.details(project, failed.android_startup_finding);
+  assert.equal(history.androidBaseline.id, failed.delivery_id);
+  assert.deepEqual(history.retests.map(({ kind, result, revision_id }) => [kind, result, revision_id]),
+    [['android', 'passed', fixed], ['android', 'failed', stillBroken]]);
+  const html = await (await get(findingPath)).text();
+  assert.match(html, /Android startup passed/u);
+  assert.match(html, /Android startup failed/u);
+  assert.match(html, /Open Android retest report/u);
+  assert.match(await (await get(base + '/workbench')).text(), /Android startup passed/u);
 });

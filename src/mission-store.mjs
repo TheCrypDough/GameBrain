@@ -983,7 +983,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftAndroidStartup(projectId, scopeId, plan) {
+    draftAndroidStartup(projectId, scopeId, plan, retest) {
+      if (retest && !batchIdPattern.test(retest.requestId ?? '')) throw new StudioError('Refresh the Android retest form before submitting.');
       return write(() => {
         const current = scope(projectId);
         if (!canRunAndroidStartup(current) || current.id !== scopeId) {
@@ -991,12 +992,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const selected = db.prepare('SELECT label, build_evidence FROM revision WHERE id = ? AND project_id = ?').get(plan.revisionId, projectId);
         const evidence = selected && JSON.parse(selected.build_evidence);
-        if (evidence?.kind !== 'android-apk' || evidence.apk.sha256 !== plan.target.apk.sha256 ||
-            evidence.applicationId !== plan.target.applicationId) throw new StudioError('The reviewed APK revision changed.', 409);
-        const id = create(projectId, { title: 'Android startup check', goal: `Start the signed APK from ${selected.label} on the reviewed emulator.` });
+        if (evidence?.kind !== 'android-apk' || !isDeepStrictEqual(evidence.apk, plan.target.apk) ||
+            evidence.applicationId !== plan.target.applicationId || evidence.certificateSha256 !== plan.target.certificateSha256) {
+          throw new StudioError('The reviewed APK revision changed.', 409);
+        }
+        let androidRetest;
+        if (retest) {
+          const baseline = workbench.androidBaseline(projectId, retest.findingId);
+          if (!workbench.androidRetestRevisions(projectId, baseline, plan.revisionId).length) {
+            throw new StudioError('Choose a later compatible APK with the original app ID and signing certificate.', 409);
+          }
+          if (!isDeepStrictEqual(baseline.device, plan.device)) {
+            throw new StudioError('Use the same emulator and system image as the original Android startup check.', 409);
+          }
+          const signature = createHash('sha256').update(JSON.stringify([retest.findingId, baseline.id, scopeId, plan])).digest('hex');
+          const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.androidRetest.signature') AS signature
+            FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            WHERE m.project_id = ? AND json_extract(t.input, '$.androidRetest.requestId') = ?`).get(projectId, retest.requestId);
+          if (existing) {
+            if (existing.signature !== signature) throw new StudioError('Reopen the finding to choose a different Android retest.', 409);
+            return existing.id;
+          }
+          androidRetest = { baselineId: baseline.id, requestId: retest.requestId, signature };
+        }
+        const id = create(projectId, { title: retest ? 'Retest Android startup' : 'Android startup check',
+          goal: `Start the signed APK from ${selected.label} on the reviewed emulator.` });
         insertTask(id, 1, { specialist: androidStartupSpecialist.name, agentId: androidStartupSpecialist.id, action: 'test',
           instructions: 'Start the exact APK on the dedicated emulator, check the app process and remove the test installation.' },
-        { workspace: current.workspace, androidStartup: plan, androidStartupScopeId: current.id });
+        { workspace: current.workspace, androidStartup: plan, androidStartupScopeId: current.id, ...(androidRetest && { androidRetest }) });
+        if (retest) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, retest.findingId);
         return id;
       });
     },

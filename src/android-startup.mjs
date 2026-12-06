@@ -13,6 +13,9 @@ const apiFloor = 24;
 const packageId = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const launcherCategories = ['android.intent.category.LAUNCHER', 'android.intent.category.LEANBACK_LAUNCHER'];
 
+export const supportsAndroidEmulator = (apk, device) =>
+  device.api >= apk.minSdk && (!apk.abis.length || apk.abis.includes(device.abi));
+
 function apkTarget(evidence) {
   if (evidence?.kind !== 'android-apk' || !packageId.test(evidence.applicationId ?? '')) {
     throw new StudioError('Choose a saved Android release APK.', 409);
@@ -91,7 +94,7 @@ export function createAndroidStartupRunner({ jobs, studioState, apks, adbPath, s
       const device = await readDevice(adb, serial).catch(error => { throw new StudioError(
         error instanceof StudioError ? error.message : 'Start the configured Android test emulator and wait for it to finish booting.', 409);
       });
-      if (device.api < target.minSdk || (target.abis.length && !target.abis.includes(device.abi))) {
+      if (!supportsAndroidEmulator(target, device)) {
         throw new StudioError('The reviewed APK does not target this emulator’s Android API and native ABI.', 409);
       }
       return { revisionId, target, device };
@@ -134,17 +137,25 @@ export function createAndroidStartupRunner({ jobs, studioState, apks, adbPath, s
   };
 }
 
-export function listAndroidStartupChecks(db, projectId, revisionId, evidence) {
-  if (evidence?.kind !== 'android-apk') return [];
-  return db.prepare(`SELECT m.id AS mission_id, t.id AS task_id, f.finding_id,
-    j.result -> '$.androidStartup' AS result
+export const androidStartupReceipts = `
+  SELECT j.id, m.project_id, m.id AS mission_id, t.id AS task_id, f.finding_id, v.id AS revision_id,
+    j.result -> '$.androidStartup' AS result, j.input -> '$.androidStartup' AS plan,
+    json_extract(t.input, '$.androidRetest.baselineId') AS baseline_id, r.updated_at, j.rowid AS recent
     FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+    JOIN revision v ON v.id = json_extract(t.input, '$.androidStartup.revisionId') AND v.project_id = m.project_id
     LEFT JOIN workbench_mission f ON f.mission_id = m.id
-    WHERE m.project_id = ? AND j.provider = 'android-startup' AND j.status = 'completed'
-      AND json_extract(j.result, '$.androidStartup.revisionId') = ?
-      AND json_extract(j.result, '$.androidStartup.apkSha256') = ?
-      AND json_extract(j.result, '$.androidStartup.applicationId') = ?
-    ORDER BY r.updated_at DESC, j.rowid DESC LIMIT 5`).all(projectId, revisionId, evidence.apk.sha256, evidence.applicationId)
+    WHERE j.provider = 'android-startup' AND j.status = 'completed'
+      AND json_extract(j.result, '$.androidStartup.revisionId') = v.id
+      AND json_extract(j.result, '$.androidStartup.apkSha256') = json_extract(v.build_evidence, '$.apk.sha256')
+      AND json_extract(j.result, '$.androidStartup.applicationId') = json_extract(v.build_evidence, '$.applicationId')
+      AND json_extract(j.result, '$.androidStartup.outcome') IN ('passed', 'failed')
+      AND j.result -> '$.androidStartup.device' = t.input -> '$.androidStartup.device'
+`;
+
+export function listAndroidStartupChecks(db, projectId, revisionId, evidence) {
+  if (evidence?.kind !== 'android-apk') return [];
+  return db.prepare(`SELECT * FROM (${androidStartupReceipts}) WHERE project_id = ? AND revision_id = ?
+    ORDER BY updated_at DESC, recent DESC LIMIT 5`).all(projectId, revisionId)
     .map(({ mission_id, task_id, finding_id, result }) => ({ ...JSON.parse(result), missionId: mission_id, taskId: task_id, findingId: finding_id }));
 }
