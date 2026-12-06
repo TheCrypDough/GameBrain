@@ -60,6 +60,12 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     return null;
   }
 
+  function roundtablePipelineAgent({ agentId, action }) {
+    const entry = local.get(agentId);
+    return [portableSpecialist.id, unityBuildSpecialist.id, unrealBuildSpecialist.id].includes(agentId) &&
+      Boolean(entry?.runner && entry.specialist.actions.includes(action));
+  }
+
   function runnerFor(agentId, action, input) {
     const entry = local.get(agentId);
     if (!entry && typeof agentId === 'string' && agentId.startsWith(buildWorkerPrefix)) {
@@ -187,6 +193,18 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     async prepareProposalTask(task, workspace) {
       const prepare = proposalBuild(task, workspace);
       return prepare ? { workspace, ...await prepare() } : { workspace };
+    },
+    roundtablePipelineAgent,
+    async freezeRoundtablePipeline({ agentId, actions }, workspace) {
+      const task = { agentId, action: actions[0] };
+      if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }))) {
+        throw new StudioError('Choose a configured local build or test pipeline for the roundtable.', 409);
+      }
+      const portable = agentId === portableSpecialist.id ? await portableEngine.draft(workspace, actions)
+        : (await proposalBuild(task, workspace)()).portable;
+      const input = { workspace, portable };
+      for (const action of actions) runnerFor(agentId, action, input);
+      return { agentId, actions, input };
     },
     draftNetworkBuild(worker, workspace) {
       if (!networkBuild) throw new StudioError('Configure a network build worker on the Studio host.', 409);

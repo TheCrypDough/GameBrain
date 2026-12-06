@@ -385,6 +385,12 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL asked the same in
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* brief, convened the roundtable and authorized it. The installed Ollama `qwen2.5:7b` model running in Ubuntu under WSL produced 16 named replies. The Project Lead reviewed the department reports, and the Main Studio Agent proposed two missions. Canvas showed every reply without horizontal overflow. Choosing a proposal created a separate draft linked to the roundtable and held it for approval. Windows and Ubuntu regression tests also cover earlier owner context, project isolation, missing scope and Scoped YOLO. Department-led tool execution and the native Omarchy desktop run remain open. [Roundtable tests](../test/lead-review.test.mjs)
 
+### Production roundtable
+
+In Scoped YOLO, the owner can ask the roundtable to start one recommendation based on the brief. GameBrain saves the configured local build and test commands, registered tools and source fingerprint before convening. The Main Studio Agent receives assignment names and actions, and GameBrain starts the selected option with the saved inputs. The handoff and source proposal are recorded together. Pausing or changing scope before that handoff leaves the options available to review. The worker checks the same saved inputs before executing, and a completed package can enter private revision review.
+
+Phone-width Chrome started the roundtable from Canvas. A local model fixture supplied the proposals, and the native Node-backed portable pipeline ran a test and produced a verified package through the regular mission worker. The checks cover replaying the same submission, reopening the worker before the handoff, blocking changed source, pausing or changing scope, and retaining review before publication. The scoped handoff supports configured Unity and Unreal desktop build recipes as well. Those engine paths and a live model remain to be qualified through this workflow. [Roundtable tests](../test/lead-review.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.

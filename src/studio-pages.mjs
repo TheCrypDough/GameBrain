@@ -1275,7 +1275,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured }) {
+function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1295,7 +1295,8 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
             : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           <p class="prose">${e(post.body)}</p>
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
-            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions/${e(post.mission_id)}/tasks/${e(post.id)}/proposal`)}
+            ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
+            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions)}
           </details>` : ''}
           ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
@@ -1303,7 +1304,15 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               <input type="hidden" name="briefId" value="${e(post.id)}">
               ${roundtableConfigured ? '<button class="quiet" name="group" value="roundtable">Convene project roundtable</button>' : ''}
               <button class="quiet">Ask studio leads</button></form>` : ''}
-            </div>`}</li>`;
+            </div>`}
+          ${!handoff && productionScopeId ? `<details><summary>Production roundtable</summary>
+            <p class="muted">The leads propose options and start one recommended mission under Scoped YOLO. It uses your configured local build or test commands. Any release still needs review.</p>
+            <form method="post" action="${path}/missions/lead-review">
+              <input type="hidden" name="briefId" value="${e(post.id)}">
+              <input type="hidden" name="expectedScopeId" value="${e(productionScopeId)}">
+              <input type="hidden" name="requestId" value="${randomUUID()}">
+              <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
+            </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
       <form method="post" action="${path}/conversation" class="conversation-composer">
         <input type="hidden" name="id" value="${randomUUID()}">
@@ -1347,7 +1356,7 @@ function audienceFeedbackRow(base, item) {
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup } = {}) {
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1372,7 +1381,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured })}
+    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2297,15 +2306,18 @@ function tuningChanges({ file, before, after }) {
       `<li>${e(name)} · ${e(before[name])} → ${e(after[name])}</li>`).join('')}</ul></div>`;
 }
 
-function proposalCard(proposal, path) {
+function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions) {
+  const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
+  const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
   return `<div class="review">
     ${proposal.options.map((option, index) => `<section class="panel revision">
       <h4>${e(option.title)}</h4>${index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : ''}
       <p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p></li>`).join('')}</ol>
-      <form method="post" action="${path}"><input type="hidden" name="option" value="${index}">
-        <button class="quiet">Draft this mission</button></form></section>`).join('')}</div>`;
+      ${missionIds[index] ? `<p><a class="quiet" href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
+        : `<form method="post" action="${path}"><input type="hidden" name="option" value="${index}">
+          <button class="quiet">Draft this mission</button></form>`}</section>`).join('')}</div>`;
 }
 
 function councilRatings(ratings) {
@@ -2482,7 +2494,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
-      ? proposalCard(JSON.parse(task.lead_proposal), `${path}/tasks/${e(task.id)}/proposal`) : ''}
+      ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions) : ''}
     ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
         <p>${e(edit.qaPlanning.revisionLabel)} · ${e(browserQaProfiles[qaProposal.profile])}</p>
         <p>Build SHA-256 <code class="preview-hash">${e(edit.qaPlanning.manifestSha256)}</code></p>
