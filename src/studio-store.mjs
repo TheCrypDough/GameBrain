@@ -10,6 +10,7 @@ import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
+import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
 import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
@@ -110,7 +111,7 @@ const schema = `
 
 const readRelease = `
   SELECT r.id, r.project_id, r.revision_id, r.created_at, p.title, p.creator, cp.id AS creator_id, p.media,
-    p.description, v.label AS revision, v.destination, v.url, v.release_details,
+    p.description, v.label AS revision, v.destination, v.url, v.release_details, cover.alt_text AS coverAlt,
     ${currentRelease} AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
@@ -126,6 +127,7 @@ const readRelease = `
   JOIN project p ON p.id = r.project_id
   JOIN creator_profile cp ON cp.name = p.creator
   JOIN revision v ON v.id = r.revision_id
+  LEFT JOIN revision_cover cover ON cover.revision_id = v.id
 `;
 const catalogReleases = `${readRelease} WHERE r.id = l.release_id AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL`;
 const currentActivityWeek = "date('now', '-6 days')";
@@ -229,7 +231,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 52) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 53) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -285,6 +287,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 49) db.exec(releaseRatingSchema);
       if (version <= 50) db.exec(artDirectionSchema);
       if (version <= 51) db.exec(artReplacementSchema);
+      if (version <= 52) db.exec(releaseCoverSchema);
     });
   } catch (error) {
     db.close();
@@ -386,7 +389,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     `).all(current.release_id).map(row => row.revision_id) : []);
     const delivery = { url: saved.url, evidence, destination: saved.destination };
     const targets = publicationTargets(projectId, revisionId, delivery, selected).map(item => ({
-      ...item.target, revisionId: item.revisionId, revision: revision(projectId, item.revisionId).label
+      ...item.target, revisionId: item.revisionId, revision: revision(projectId, item.revisionId).label,
+      coverKey: releaseCovers.get(item.revisionId)?.reviewKey
     })).sort((a, b) => a.label.localeCompare(b.label));
     const { webId, videoId, decision, held } = db.prepare(`SELECT
       (SELECT json_extract(b.build, '$.id') FROM revision_web_build b WHERE b.revision_id = v.id) AS webId,
@@ -400,11 +404,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     };
     const expectedReleaseId = current?.release_id ?? '';
     const expectedRestoreId = lastRestoreId(projectId);
+    const cover = releaseCovers.get(revisionId);
+    const published = Boolean(cover?.published || db.prepare('SELECT 1 FROM release WHERE revision_id = ?').get(revisionId));
     const reviewKey = createHash('sha256').update(JSON.stringify([
-      projectId, revisionId, entry, webId, videoId, evidence, targets, decision, held, expectedReleaseId, expectedRestoreId
+      projectId, revisionId, entry, webId, videoId, evidence, targets, decision, held, expectedReleaseId, expectedRestoreId, cover?.reviewKey
     ])).digest('hex');
-    const canPublish = !held && decision === 'accepted' && Boolean(entry.url || webId || videoId || entry.hasHostedPackage);
-    return { entry, target: releaseTarget(delivery), targets, canPublish, held, decision, isCurrent,
+    const canPublish = !held && decision === 'accepted' && (!cover || cover.ready) && Boolean(entry.url || webId || videoId || entry.hasHostedPackage);
+    return { entry, target: releaseTarget(delivery), targets, canPublish, held, decision, isCurrent, published, cover,
       expectedReleaseId, expectedRestoreId, reviewKey };
   }
 
@@ -422,6 +428,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       throw new StudioError('Confirm the reviewed bundle on the Google Play production track before publishing.', 409);
     }
     return { apple: apple ? appleCheck : null, play: play ? playCheck : null };
+  }
+
+  function checkCover(revisionId, key) {
+    if (releaseCovers.forPublication(revisionId)?.reviewKey !== key) {
+      throw new StudioError('The selected cover changed. Review the current listing before publishing.', 409);
+    }
   }
 
   const mainRelease = 'NOT EXISTS(SELECT 1 FROM release_target t WHERE t.target_release_id = r.id)';
@@ -470,6 +482,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
   const artDirection = createArtDirectionStore(db, write, project);
+  const releaseCovers = createReleaseCoverStore(db, write, revision);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
@@ -544,6 +557,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     editorTests: createEditorTestStore(db, stateDirectory),
     library,
     artDirection,
+    releaseCovers,
     marketing,
     project,
     revision,
@@ -872,6 +886,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => {
         const plan = restoreReleasePlan(projectId, input);
         const receipts = plan.releases.flatMap(item => {
+          checkCover(item.revisionId, checks.get(item.id)?.coverKey);
           const checked = checkedPublication(item, checks.get(item.id));
           return checked.apple || checked.play ? [{ releaseId: item.id, ...checked }] : [];
         });
@@ -882,20 +897,23 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         return id;
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId, listingReviewKey } = {}) {
+    publish(projectId, revisionId, { appleCheck, playCheck, coverKey, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId, listingReviewKey } = {}) {
       return write(() => {
         const primary = publication(projectId, revisionId);
         if (listingReviewKey !== undefined && listingPreview(projectId, revisionId, targetRevisionIds).reviewKey !== listingReviewKey) {
           throw new StudioError('The listing preview changed. Review the current listing before publishing.', 409);
         }
+        checkCover(revisionId, coverKey);
         const primaryChecks = checkedPublication(primary, { appleCheck, playCheck });
         const current = db.prepare(`
           SELECT r.id, r.revision_id FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?
         `).get(projectId);
         if (current?.revision_id === revisionId && targetRevisionIds === undefined) return current.id;
-        const targets = publicationTargets(projectId, revisionId, primary, targetRevisionIds ?? []).map(item => ({
-          ...item, checks: checkedPublication(item, targetChecks?.get(item.revisionId))
-        }));
+        const targets = publicationTargets(projectId, revisionId, primary, targetRevisionIds ?? []).map(item => {
+          const checks = targetChecks?.get(item.revisionId);
+          checkCover(item.revisionId, checks?.coverKey);
+          return { ...item, checks: checkedPublication(item, checks) };
+        });
         if (current?.revision_id === revisionId) {
           const saved = db.prepare(`SELECT r.revision_id FROM release_target d JOIN release r ON r.id = d.target_release_id
             WHERE d.release_id = ? ORDER BY r.revision_id`).all(current.id).map(row => row.revision_id);

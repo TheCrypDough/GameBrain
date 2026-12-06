@@ -144,14 +144,15 @@ export function createMarketingStore(db, write, project, revision, browserQa) {
           WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC`).all(projectId),
         availableMedia: db.prepare(`${availableMedia} ORDER BY a.title, v.rowid DESC`).all(projectId),
         releases: db.prepare(`
-          SELECT id, revision, hasCopy, hasMedia FROM (
+          SELECT id, revision, hasCopy, hasMedia, hasCover FROM (
             SELECT r.id, v.label AS revision, r.created_at, r.rowid AS position,
               EXISTS (SELECT 1 FROM marketing_asset a WHERE a.revision_id = r.revision_id AND a.approved_at IS NOT NULL AND a.retired_at IS NULL) AS hasCopy,
-              EXISTS (SELECT 1 ${kitMedia} AND m.revision_id = r.revision_id) AS hasMedia
+              EXISTS (SELECT 1 ${kitMedia} AND m.revision_id = r.revision_id) AS hasMedia,
+              EXISTS (SELECT 1 FROM revision_cover c WHERE c.revision_id = r.revision_id) AS hasCover
             FROM release r JOIN listing l ON l.project_id = r.project_id
             JOIN revision v ON v.id = r.revision_id WHERE r.project_id = ? AND r.withdrawn_at IS NULL
               AND ${activeHold('v.id')} IS NULL
-          ) WHERE hasCopy OR hasMedia ORDER BY created_at DESC, position DESC
+          ) WHERE hasCopy OR hasMedia OR hasCover ORDER BY created_at DESC, position DESC
         `).all(projectId)
       };
     },

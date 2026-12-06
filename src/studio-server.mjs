@@ -84,7 +84,7 @@ const releaseActivityScript = await readFile(new URL('./release-activity.js', im
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|rating|report|export|play|download|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
 const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/projects/${uuid}|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
@@ -93,7 +93,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|desktop-startup|android-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -220,6 +220,7 @@ function releaseDelivery(store, release, origin) {
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.releaseDetails && { releaseDetails: release.releaseDetails }),
+    ...(release.coverAlt && { cover: { url: `${origin}/releases/${release.id}/cover`, alt: release.coverAlt } }),
     ...(downloads.length && { downloads: downloads.map(target => ({
       platform: target.platform, ...(target.architecture && { architecture: target.architecture }),
       revision: target.revision, ...androidDownloadDetails(target),
@@ -272,7 +273,9 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
     ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
   ].join('\n') + '\n';
   if (format === 'zip') {
-    const mediaVersions = store.marketing.approvedMedia(projectId, release.revision_id);
+    const cover = store.releaseCovers.get(release.revision_id);
+    const approved = store.marketing.approvedMedia(projectId, release.revision_id);
+    const mediaVersions = cover ? [cover, ...approved.filter(version => version.id !== cover.id)] : approved;
     if (!mediaVersions.length && !copy.length) throw new StudioError('This release has no approved press assets or marketing copy.', 404);
     return downloadPressKit(response, release, { title, creator, format: media, revision, releaseUrl, ...delivery, copy }, copyText, mediaVersions, libraryFiles);
   }
@@ -418,6 +421,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
 
   async function verifyPublication(projectId, revisionId, publication) {
+    const cover = store.releaseCovers.forPublication(revisionId);
+    if (cover) {
+      if (!libraryFiles) throw new StudioError('Cover storage is unavailable on this host.', 409);
+      await libraryFiles.readImage(cover);
+    }
     const checks = await verifyDistribution(projectId, publication);
     const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
     if (savedWebBuild) {
@@ -430,7 +438,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       await reviewMedia.verify(hosted.media);
       if (hosted.captions) verifyCaptions(hosted.captions);
     }
-    return checks;
+    return { ...checks, coverKey: cover?.reviewKey };
   }
 
   const server = createServer(async (request, response) => {
@@ -486,7 +494,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
-      const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
+      const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
       if (method !== 'GET' && method !== 'POST' &&
           !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
@@ -569,6 +577,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       }
       if (method === 'GET' && (path === '/' || path === '/creators' || path === '/following' ||
           (creatorTarget && !creatorTarget[2]))) {
+        response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
         const following = path === '/following';
         const viewer = following || creatorTarget || path === '/creators' ? store.community.viewer(origin, request.headers.cookie) : null;
         if (following && !viewer) return redirect(response, '/community?returnTo=%2Ffollowing');
@@ -662,6 +671,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (release) {
         const [, id, operation] = release;
         back = `/releases/${id}`;
+        if ((method === 'GET' || method === 'HEAD') && operation === 'cover') {
+          const entry = store.release(id);
+          const cover = store.releaseCovers.get(entry.revision_id);
+          if (!cover || !libraryFiles) throw new StudioError('This release has no cover image.', 404);
+          return await libraryFiles.serve(request, response, cover, true);
+        }
         if (method === 'GET' && !operation) {
           const entry = store.release(id);
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
@@ -669,7 +684,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const vote = store.community.votes(entry.project_id, viewer?.id);
           const rating = store.community.ratings(entry.revision_id, viewer?.id);
           const reported = viewer && store.moderation.hasReport(entry.revision_id, viewer.id);
-          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'`);
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'; img-src 'self'`);
           const targets = store.releaseTargets(id);
           const target = (entry.hasHostedPackage || entry.destination === 'store') &&
             releaseTarget({ evidence: store.revisionBuildEvidence(entry.project_id, entry.revision_id), destination: entry.destination, url: entry.url });
@@ -2334,7 +2349,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && resource === 'revisions' && operation === 'listing-preview') {
             back = `/studio/projects/${projectId}#revision-${revisionId}`;
             const selected = publicationTargetSelection(Object.fromEntries(url.searchParams));
-            return page(response, listingPreviewPage(projectId, revisionId, store.listingPreview(projectId, revisionId, selected)));
+            const listing = store.listingPreview(projectId, revisionId, selected);
+            const choices = libraryFiles && !listing.published ? store.releaseCovers.choices(projectId) : [];
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, listingPreviewPage(projectId, revisionId, listing, choices));
           }
           back = `/studio/projects/${projectId}`;
           if (resource === 'release-history' && !revisionId) {
@@ -2570,6 +2588,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               back += `#revision-${revisionId}`;
               store.saveReleaseDetails(projectId, revisionId, await formData(request));
             }
+            else if (operation === 'release-cover') {
+              const fields = await formData(request);
+              const selections = publicationTargetSelection(fields);
+              const params = new URLSearchParams();
+              if (selections) {
+                params.set('packageSelection', 'yes');
+                for (const id of selections) params.set(`package-${id}`, 'yes');
+              }
+              back = `${back}/revisions/${revisionId}/listing-preview${params.size ? '?' + params : ''}`;
+              let image;
+              if (fields.versionId) {
+                if (!libraryFiles) throw new StudioError('Cover storage is unavailable on this host.', 409);
+                image = store.releaseCovers.approvedImage(projectId, fields.versionId);
+                await libraryFiles.readImage(image);
+              }
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving cover art.', 401);
+              store.releaseCovers.save(projectId, revisionId, { ...fields, checkedDecisionId: image?.decision_id });
+              return redirect(response, back);
+            }
             else if (operation === 'web-download') {
               const { visibility } = await formData(request);
               if (visibility !== 'public' && visibility !== 'private') throw new StudioError('Choose a browser ZIP visibility.');
@@ -2588,7 +2625,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const targetRevisionIds = publicationTargetSelection(fields);
               const targets = store.publicationTargets(projectId, revisionId, publication, targetRevisionIds ?? []);
               const targetChecks = new Map();
-              for (const target of targets) targetChecks.set(target.revisionId, await verifyDistribution(projectId, target));
+              for (const target of targets) targetChecks.set(target.revisionId, await verifyPublication(projectId, target.revisionId, target));
               const primaryChecks = await verifyPublication(projectId, revisionId, publication);
               store.publish(projectId, revisionId, { ...primaryChecks, targetRevisionIds, targetChecks,
                 expectedReleaseId: fields.expectedReleaseId ?? (targetRevisionIds ? '' : undefined), expectedRestoreId: fields.expectedRestoreId,
