@@ -675,6 +675,12 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* br
 
 The creator can ask selected roles across departments about a Canvas brief or shared handoff. The question and replies appear on the shared Canvas. The mission records the selected post, the preceding question when available, and the project's current decisions. Each recipient receives the same source and can answer independently. Mission approval and Scoped YOLO govern when the requests start. A private specialist reply becomes a source only after the creator shares it. [Canvas question test](../test/canvas-questions.test.mjs)
 
+### Canvas reply plans
+
+The Main Studio Agent can propose two missions from a shared Canvas reply and a creator’s focus. The planning request saves the selected advice and available assignments. The chosen option inherits that advice and the reviewed project decisions. The creator reviews the new draft under the current scope before starting it, including when Scoped YOLO started the planning request.
+
+The workflow test uses a QA reply to propose a browser build, runs a real Node-backed portable pipeline after approval, and plays the accepted Lantern Relay export from local Discover. Phone-width Chrome exercises plan creation and verifies the lantern’s response to a pulse. The planning responses use a model fixture. [Canvas reply plan test](../test/canvas-reply-plan.test.mjs)
+
 ### Project decisions
 
 The creator can record the accepted direction or rejected alternative for a project and why they chose it. Saving a new version keeps the earlier decision visible in history. Studio freezes up to eight recent current decisions when drafting a lead review, named local specialist task or specialist question. The reviewed version follows a chosen roundtable proposal into its mission, including a Scoped YOLO handoff. The mission page exposes its original snapshot. [Lead review verification](../test/lead-review.test.mjs) · [Specialist thread verification](../test/specialist-conversations.test.mjs)

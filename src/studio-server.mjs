@@ -24,7 +24,7 @@ import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
-import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadScopeMessage, nominatedAssignments, projectLeadId, reviewAssignments, reviewTeam, studioLead } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryImageLoader, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -80,7 +80,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -104,6 +104,7 @@ const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
+const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
@@ -2754,6 +2755,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local specialist model before drafting a slice plan.', 409);
             const id = store.missions.draftGameSlice(projectId, Number(number), (task, input) => runner.validateTask(task, input));
             return redirect(response, `${projectUrl}/missions/${id}`);
+          }
+        }
+        const replyPlan = path.match(canvasReplyPlanRoute);
+        if (replyPlan) {
+          const [, projectId, postId] = replyPlan;
+          back = path;
+          const project = store.project(projectId);
+          const scope = store.missions.scope(projectId);
+          const source = store.missions.canvasQuestionSource(projectId, 'handoff', postId);
+          if (method === 'GET') return page(response, canvasReplyPlanPage(project, source, canPlanCanvasReply(scope) ? scope : null));
+          if (method === 'POST') {
+            const { scopeId, requestId, focus } = await formData(request);
+            if (!canPlanCanvasReply(scope) || scope.id !== scopeId) throw new StudioError('Reopen the Canvas reply and allow Plan for the Main Studio Agent.', 409);
+            const agents = await runner.listAgents?.().catch(() => []) ?? [];
+            if (!Array.isArray(agents) || !agents.some(agent => agent?.id === studioLead.id) || typeof runner.validateTask !== 'function') {
+              throw new StudioError('Start the configured local model for the Main Studio Agent.', 409);
+            }
+            let assignments = await scopedAssignments(runner, agents, scope);
+            if (canConsultSpecialists(scope) && agents.some(agent => agent?.id === specialistConsultant.id)) {
+              assignments = nominatedAssignments(assignments, [source.roleId, projectLeadId]);
+            }
+            const id = store.missions.draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments },
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
         }
         const canvasQuestion = path.match(canvasQuestionRoute);

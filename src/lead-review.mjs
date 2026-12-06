@@ -45,6 +45,8 @@ export function canConveneLeads(scope, roundtable = false) {
   return Boolean(scope?.actions.includes('plan') && reviewTeam(roundtable).every(role => scope.agents.includes(role.id)));
 }
 
+export const canPlanCanvasReply = scope => Boolean(scope?.actions.includes('plan') && scope.agents.includes(studioLead.id));
+
 export function leadScopeMessage(roundtable) {
   return roundtable
     ? 'Allow Plan for the Producer, Creative Director, Main Studio Agent and Local specialist conversations in the project scope.'

@@ -1927,6 +1927,30 @@ function canvasQuestionLink(path, kind, postId) {
   return `${path}/conversation/question/${kind}/${e(postId)}`;
 }
 
+function canvasReplyPlanLink(path, postId) {
+  return `${path}/conversation/plan/${e(postId)}`;
+}
+
+export function canvasReplyPlanPage(project, source, scope) {
+  const back = projectPath(project.id);
+  const path = canvasReplyPlanLink(back, source.postId);
+  return layout('Plan from this reply', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
+    <h1>Plan from this reply</h1></div><div class="detail-grid studio-grid">
+    <section class="panel"><h2>${e(source.author)}’s reply</h2>
+      ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
+      <p class="prose">${e(source.body)}</p>
+      <a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>
+    </section><section class="panel"><h2>Mission options</h2>
+      ${scope ? `<form method="post" action="${path}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3"></textarea></label>
+        <p>The Main Studio Agent will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
+        <button class="action">${scope.mode === 'yolo' ? 'Request mission options' : 'Draft planning review'}</button>
+      </form>` : `<a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent in Missions</a>`}
+    </section></div>`, 'studio');
+}
+
 export function canvasQuestionPage(project, source, scope) {
   const back = projectPath(project.id);
   const path = canvasQuestionLink(back, source.kind, source.postId);
@@ -1994,6 +2018,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
           <p class="prose">${e(post.body)}</p>
           ${post.kind === 'question' ? '' : `<a class="quiet" href="${canvasQuestionLink(path, post.kind, post.id)}">${handoff ? 'Ask about this reply' : 'Ask specialists about this brief'}</a>`}
+          ${handoff && !post.lead_proposal ? `<a class="quiet" href="${canvasReplyPlanLink(path, post.id)}">Plan from this reply</a>` : ''}
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions)}
@@ -3792,7 +3817,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       : task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p>
-        ${mission.canvasQuestion && task.run_state === 'completed' ? `<a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>` : ''}</div>` : ''}
+        ${mission.canvasQuestion && task.run_state === 'completed' ? `<div class="row">
+          <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
+          <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions) : ''}
     ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
@@ -4025,6 +4052,13 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         ${mission.canvasQuestion.source.excerpt ? '<p>Source post excerpt</p>' : ''}
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
+      </details>` : ''}
+      ${mission.canvasReplyPlan ? `<details open><summary>Source Canvas reply · ${e(mission.canvasReplyPlan.source.author)}</summary>
+        ${mission.canvasReplyPlan.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasReplyPlan.source.previousQuestion)}</p>` : ''}
+        <p class="prose">${e(mission.canvasReplyPlan.source.body)}</p>
+        ${mission.canvasReplyPlan.source.excerpt ? '<p>Source post excerpt</p>' : ''}
+        ${mission.proposal ? `<p class="muted prose">${e(mission.canvasReplyPlan.focus)}</p>` : ''}
+        <a href="${index}/${e(mission.canvasReplyPlan.source.missionId)}#task-${e(mission.canvasReplyPlan.source.postId)}">Original handoff</a>
       </details>` : ''}
       ${mission.announcementReview ? `<section aria-labelledby="saved-announcement-evidence"><h2 id="saved-announcement-evidence">Saved announcement evidence</h2>
         <p>Captured <time datetime="${e(mission.announcementReview.capturedAt)}">${e(mission.announcementReview.capturedAt)}</time>
