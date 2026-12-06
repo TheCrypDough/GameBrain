@@ -10,6 +10,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths } from './studio-files.mjs';
+import { unityDesktopTargets } from './unity-desktop.mjs';
 
 const states = new Set(['queued', 'running', 'completed', 'failed', 'interrupted']);
 const platforms = new Set(['linux', 'windows', 'macos']);
@@ -30,6 +31,13 @@ function checkEvidence(evidence, plan) {
       !evidence.artifacts.length || evidence.artifacts.length > fileLimit ||
       ['platform', 'engine', 'version', 'configSha256', 'inputs'].some(key => !isDeepStrictEqual(evidence[key], plan[key]))) {
     throw new StudioError('The worker result differs from the approved build plan.', 409);
+  }
+  const unreal = plan.unrealDesktop && { project: plan.unrealDesktop.project, versionSha256: plan.unrealDesktop.versionSha256 };
+  const unity = plan.unityDesktop ? { launcher: unityDesktopTargets[plan.platform]?.launcher, architecture: 'x64' } : undefined;
+  if (!isDeepStrictEqual(evidence.unityDesktop, unity) || !isDeepStrictEqual(evidence.unrealDesktop, unreal) ||
+      Boolean(evidence.desktopLauncher) !== Boolean(plan.desktopLauncher || unreal) ||
+      (plan.desktopLauncher && evidence.desktopLauncher?.path !== plan.desktopLauncher)) {
+    throw new StudioError('The worker launcher differs from its approved build plan.', 409);
   }
   let bytes = 0;
   for (const file of evidence.artifacts) {

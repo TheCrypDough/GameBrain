@@ -1308,7 +1308,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               <button class="quiet">Ask studio leads</button></form>` : ''}
             </div>`}
           ${!handoff && productionScopeId ? `<details><summary>Production roundtable</summary>
-            <p class="muted">The leads propose options and start one recommended mission under Scoped YOLO. It uses your configured local build or test commands. Any release still needs review.</p>
+            <p class="muted">The leads propose options and start one recommended mission under Scoped YOLO. It uses your configured build or test commands. Any release still needs review.</p>
             <form method="post" action="${path}/missions/lead-review">
               <input type="hidden" name="briefId" value="${e(post.id)}">
               <input type="hidden" name="expectedScopeId" value="${e(productionScopeId)}">
@@ -1413,8 +1413,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
   const nativeSelected = godotBuilds.some(build => build.id === selectedNativeBuild);
-  const testedReport = portableResults.find(run => run.id === selectedPortableResult)?.evidence.testedEditor?.id;
-  const destination = nativeSelected ? 'download' : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
+  const portableSelected = portableResults.find(run => run.id === selectedPortableResult);
+  const testedReport = portableSelected?.evidence.testedEditor?.id;
+  const destination = nativeSelected || portableSelected?.evidence.artifacts.length ? 'download'
+    : project.media === 'film' && !browserBuilds.some(build => build.id === selectedBrowserBuild) ? 'watch' : 'browser';
   const choices = revisions.filter(item => item.decision === 'accepted' && !item.held).flatMap(item => {
     const target = releaseTarget({ evidence: item.buildEvidence, destination: item.destination, url: item.url });
     return target ? [{ id: item.id, revision: item.label, ...target }] : [];
@@ -2541,11 +2543,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
+      <p>Target platform ${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
-        <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>
-        ${task.run_state === 'completed' && mission.complete ? `<p><a class="quiet"
-          href="${project}?portableResult=${e(task.delivery_id)}#revisions">Use tested build in a revision</a></p>` : ''}` : ''}
+        <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
         <code>${e(edit.portable.unrealDesktop.versionSha256)}</code></p>` : ''}
       ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
@@ -2554,7 +2555,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].filter(Boolean).map(command => `<li>
         <code>${e(edit.portable.selectedTools[command.tool].path)}</code>
         <pre class="prose">${e(JSON.stringify(command.args))}</pre>
-        ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>` : ''}
+        ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>
+      ${task.action === 'build' && task.run_state === 'completed' && mission.complete && !edit.roundtableDesktopRevision ? `<p><a class="quiet"
+        href="${project}?portableResult=${e(task.delivery_id)}#revisions">${edit.portable.testedEditor ? 'Use tested build in a revision' : 'Use build in a revision'}</a></p>` : ''}` : ''}
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}

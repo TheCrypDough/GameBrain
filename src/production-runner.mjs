@@ -60,12 +60,20 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     return null;
   }
 
-  function roundtablePipelineAgent({ agentId, action }) {
-    if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
-    if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
+  function roundtableDesktopPipelineAgent({ agentId, action }, workspace) {
     const entry = local.get(agentId);
+    if (networkBuild && entry?.runner === networkBuild) {
+      return action === 'build' && networkBuild.options(workspace, [agentId]).length > 0;
+    }
     return [portableSpecialist.id, unityBuildSpecialist.id, unrealBuildSpecialist.id].includes(agentId) &&
       Boolean(entry?.runner && entry.specialist.actions.includes(action));
+  }
+
+  function roundtablePipelineAgent(task, workspace) {
+    const { agentId, action } = task;
+    if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
+    if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
+    return roundtableDesktopPipelineAgent(task, workspace);
   }
 
   function runnerFor(agentId, action, input) {
@@ -200,10 +208,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return prepare ? { workspace, ...await prepare() } : { workspace };
     },
     roundtablePipelineAgent,
+    roundtableDesktopPipelineAgent,
     async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset } = {}) {
       const task = { agentId, action: actions[0] };
-      if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }))) {
-        throw new StudioError('Choose a configured local build or test pipeline for the roundtable.', 409);
+      if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }, workspace))) {
+        throw new StudioError('Choose a configured build or test pipeline for the roundtable.', 409);
       }
       let input;
       if (agentId === godotSpecialist.id) input = { workspace, godotWeb: await godot.freezeWeb(workspace, godotPreset) };

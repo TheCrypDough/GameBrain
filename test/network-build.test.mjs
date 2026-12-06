@@ -1,18 +1,53 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { readBuildWorkers } from '../src/build-network.mjs';
+import { promisify } from 'node:util';
+import { buildDigest, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
+import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
+import { roundtableTeam } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+const marker = 'Remote relay ready';
+const nativePlayer = process.platform === 'win32' && process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
+
+async function writeTestPlayer(root, path) {
+  if (nativePlayer) {
+    const source = join(root, 'Relay.cs');
+    await writeFile(source, `using System; class Relay { static int Main(string[] args) {
+      if (args.Length != 1 || args[0] != "--gamebrain-startup-check") return 2;
+      Console.WriteLine("${marker}"); return 0;
+    } }`);
+    const compiler = join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+    await promisify(execFile)(compiler, ['/nologo', '/platform:x64', '/out:' + path, source], { windowsHide: true, timeout: 30_000 });
+    return;
+  }
+  const fixture = Buffer.alloc(72);
+  if (desktopStartupPlatform === 'windows') {
+    fixture.write('MZ');
+    fixture.writeUInt32LE(64, 0x3c);
+    fixture.write('PE\0\0', 64);
+    fixture.writeUInt16LE(0x8664, 68);
+  } else {
+    fixture.writeUInt32BE(0x7f454c46);
+    fixture[4] = 2;
+    fixture[5] = 1;
+    fixture.writeUInt16LE(0x3e, 18);
+  }
+  await writeFile(path, fixture);
+  await chmod(path, 0o755);
+}
 
 test('a reviewed network build survives receipt loss and a worker restart, then publishes the checked package', {
   timeout: 90_000
@@ -31,11 +66,16 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   await writeFile(join(remote, 'source.txt'), 'Checked worker output');
   await writeFile(join(remote, 'build.mjs'), `
     import assert from 'node:assert/strict';
-    import { appendFile, readFile, writeFile } from 'node:fs/promises';
+    import { appendFile, chmod, copyFile, readFile, writeFile } from 'node:fs/promises';
     import { join } from 'node:path';
     assert.equal(process.env.GAMEBRAIN_BUILD_WORKER_KEY_FILE, undefined);
     await appendFile('calls', 'build\\n');
     await writeFile(join(process.argv[2], 'relay.dat'), await readFile('source.txt'));
+    if (process.argv[3]) {
+      const output = join(process.argv[2], process.argv[3]);
+      await copyFile(process.argv[3], output);
+      await chmod(output, 0o755);
+    }
   `);
   const profile = { probe: { tool: 'node', args: ['--version'], line: process.version },
     build: [{ tool: 'node', args: ['build.mjs', '{output}'] }] };
@@ -58,9 +98,21 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   let delivery;
   let droppedArtifact = false;
   let corruptArtifact = false;
+  let swapLauncher = false;
+  let reportOtherPlatform = false;
   const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs,
     outputRoot: join(studioDirectory, 'portable-packages'), clock: () => clock, async request(url, options) {
       const response = await fetch(url, options);
+      if (reportOtherPlatform && url.endsWith('/v1/drafts') && response.ok) {
+        const { plan } = await response.json();
+        plan.platform = plan.platform === 'windows' ? 'linux' : 'windows';
+        return Response.json({ plan, fingerprint: buildDigest(plan) });
+      }
+      if (swapLauncher && options.method === 'GET' && /\/v1\/builds\/[a-f0-9]{64}$/u.test(url) && response.ok) {
+        const delivery = await response.json();
+        if (delivery.evidence?.desktopLauncher) delivery.evidence.desktopLauncher.path = 'relay.dat';
+        return Response.json(delivery);
+      }
       if (loseReceipt && options.method === 'POST' && url.includes('/v1/builds/') && response.ok) {
         loseReceipt = false;
         delivery = (await response.json()).id;
@@ -79,7 +131,31 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
       }
       return response;
     } });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => clock, backend: {
+    provider: 'ollama', model: 'network-roundtable-fixture', async installedDigest() { return 'e'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      let content = 'Use the scoped build worker.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [['gamebrain-worker-peer', ['build']]]);
+        assert.doesNotMatch(JSON.stringify(packet), /fingerprint|isolated-relay|worker-project|Remote relay ready/u);
+        const option = (title, goal) => ({ title, goal, tradeoff: 'Review the private package.',
+          tasks: [{ assignment: packet.assignments[0].number, action: 'build', instructions: 'Build on the mapped worker.' }] });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Check the distributed build.', options: [
+          option('Build the relay', 'Return verified project files.'), option('Rehearse the build', 'Review the worker output.')
+        ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: studioDirectory,
+    ...(!nativePlayer && { async execute(_file, args, { cwd }) {
+      assert.deepEqual(args, ['--gamebrain-startup-check']);
+      assert.equal(await readFile(join(cwd, 'relay.dat'), 'utf8'), 'Checked worker output');
+      return { code: 0, consoleText: marker + '\n' };
+    } }) });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText, desktopStartup });
   const missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const studioKey = 'gamebrain-studio-private-fixture-key';
   const server = createStudioServer({ store, accessKey: studioKey, runner });
@@ -205,4 +281,114 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.equal(failed.run_state, 'failed', failed.answer);
   assert.match(failed.answer, /reviewed size or SHA-256/u);
   assert.deepEqual(store.portableEngines.list(project).map(run => run.id), [delivery]);
+
+  const leadRoute = missions + '/lead-review';
+  const briefId = store.postBrief(project, { id: randomUUID(), brief: 'Build the relay using the mapped workspace.' });
+  const agents = [workerId, ...roundtableTeam.map(role => role.id), ...(desktopStartup ? [desktopStartupSpecialist.id] : [])];
+  const scope = { mode: 'yolo', agentIds: agents, actions: ['plan', 'build', ...(desktopStartup ? ['test'] : [])] };
+  const fields = { briefId, group: 'production-roundtable', requestId: randomUUID() };
+  const unmapped = store.missions.saveScope(project, { ...scope, workspace: remote });
+  assert.equal((await send(leadRoute, { ...fields, expectedScopeId: unmapped })).status, 409);
+  fields.expectedScopeId = store.missions.saveScope(project, { ...scope, workspace: local });
+
+  async function advance() {
+    const worked = await missionWorker.tick();
+    await runner.stop();
+    clock += 4000;
+    return worked;
+  }
+  const missionInfo = path => store.missions.details(project, path.split('/').at(-1));
+  async function handoff(path) {
+    for (let step = 0; step < roundtableTeam.length * 2; step++) assert.equal(await advance(), true);
+    const lead = missionInfo(path).tasks.at(-1);
+    const [id] = Object.values(JSON.parse(lead.proposal_missions));
+    assert.ok(id, lead.answer);
+    return { path: `${missions}/${id}`, option: `${path}/tasks/${lead.id}/proposal` };
+  }
+  async function finish(path) {
+    for (let step = 0; step < 25; step++) {
+      await advance();
+      const mission = missionInfo(path);
+      if (mission.complete || mission.tasks.some(task => task.run_state === 'failed')) return mission;
+      await setTimeout(15);
+    }
+    assert.fail(JSON.stringify(missionInfo(path).tasks.map(({ run_state, answer, last_error }) => ({ run_state, answer, last_error }))));
+  }
+  const callsBefore = await readFile(join(remote, 'calls'), 'utf8');
+  const remoteRoundtable = await post(leadRoute, fields);
+  assert.equal(await post(leadRoute, fields), remoteRoundtable);
+  await writeFile(join(remote, 'source.txt'), 'Changed after the production plan');
+  const selected = await handoff(remoteRoundtable);
+  const staleRecommendation = await finish(selected.path);
+  assert.match(staleRecommendation.tasks[0].answer, /inputs changed/u);
+  assert.equal(await readFile(join(remote, 'calls'), 'utf8'), callsBefore);
+  await writeFile(join(remote, 'source.txt'), 'Checked worker output');
+  const originalOption = await post(selected.option, { option: '1' });
+  const selectedBuild = JSON.parse(staleRecommendation.tasks[0].input);
+  assert.deepEqual(JSON.parse(missionInfo(originalOption).tasks[0].input), selectedBuild);
+  assert.equal(selectedBuild.networkBuild.key, projectKey);
+  assert.equal(missionInfo(originalOption).state, 'draft');
+  await post(originalOption + '/authorize', { mode: 'yolo', reviewed: missionInfo(originalOption).reviewKey });
+  const retriedBuild = await finish(originalOption);
+  assert.equal(retriedBuild.complete, true);
+  assert.match(await (await send(originalOption)).text(), /Use build in a revision/u);
+  const revisionForm = await (await send(`${base}?portableResult=${retriedBuild.tasks[0].delivery_id}`)).text();
+  assert.match(revisionForm, /<option value="download" selected>/u);
+  assert.ok(revisionForm.includes(`<option value="${retriedBuild.tasks[0].delivery_id}" selected>`));
+  assert.equal(await readFile(join(remote, 'calls'), 'utf8'), callsBefore + 'build\n');
+  if (!desktopStartup) return;
+
+  const player = desktopStartupPlatform === 'windows' ? 'relay.exe' : 'relay';
+  await writeTestPlayer(root, join(remote, player));
+  const desktopProfile = { ...profile, build: [{ tool: 'node', args: ['build.mjs', '{output}', player] }], desktopLauncher: player };
+  await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Relay fixture', version: process.version.slice(1),
+    inputs: ['source.txt', 'build.mjs', player], profiles: { [desktopStartupPlatform]: desktopProfile } }));
+  const startupFields = { ...fields, requestId: randomUUID(), startupLog: marker };
+  reportOtherPlatform = true;
+  assert.equal((await send(leadRoute, startupFields)).status, 409);
+  reportOtherPlatform = false;
+  let desktopRoundtable;
+  if (browser) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+    await page.goto(origin + base);
+    const brief = page.locator(`#brief-${briefId}`);
+    await brief.getByText('Production roundtable', { exact: true }).click();
+    await brief.getByText('Check the desktop build', { exact: true }).click();
+    await brief.getByLabel('Expected desktop startup line').fill(marker);
+    await brief.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+    await page.waitForURL(url => url.pathname.startsWith(missions + '/'));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    desktopRoundtable = new URL(page.url()).pathname;
+    await page.close();
+  } else desktopRoundtable = await post(leadRoute, startupFields);
+  const desktop = await handoff(desktopRoundtable);
+  loseReceipt = true;
+  assert.equal(await missionWorker.tick(), true);
+  const lostDelivery = delivery;
+  clock += 32_000;
+  const checkedMission = await finish(desktop.path);
+  assert.equal(checkedMission.complete, true, JSON.stringify(checkedMission.tasks.map(task => task.answer)));
+  const [built, tested] = checkedMission.tasks;
+  assert.equal(built.delivery_id, lostDelivery);
+  const startup = JSON.parse(tested.desktop_startup);
+  assert.deepEqual([startup.outcome, startup.buildId, startup.launcher], ['passed', lostDelivery, player]);
+  const saved = store.projectDetails(project).revisions.find(item => item.id === startup.revisionId);
+  assert.equal(saved.buildEvidence.networkBuild.worker, 'peer');
+  assert.equal(saved.desktopStartupChecks[0].buildId, lostDelivery);
+  assert.equal(await readFile(join(remote, 'calls'), 'utf8'), callsBefore + 'build\nbuild\n');
+  const privatePackage = await send(`${base}/revisions/${saved.id}/package`);
+  assert.equal(privatePackage.status, 200);
+  const bytes = Buffer.from(await privatePackage.arrayBuffer());
+  assert.ok(bytes.includes(Buffer.from('build/' + player)));
+  assert.equal((await send(`${base}/revisions/${saved.id}/publish`, {})).status, 409);
+  assert.equal(store.catalog()[0].id, release.id);
+
+  const substituted = await post(desktop.option, { option: '1' });
+  await post(substituted + '/authorize', { mode: 'yolo', reviewed: missionInfo(substituted).reviewKey });
+  swapLauncher = true;
+  const rejected = await finish(substituted);
+  assert.match(rejected.tasks[0].answer, /launcher differs from its approved build plan/u);
+  assert.equal(rejected.tasks[1].run_state, null);
+  assert.equal(store.catalog()[0].id, release.id);
 });

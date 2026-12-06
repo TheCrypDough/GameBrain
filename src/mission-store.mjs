@@ -148,7 +148,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (playtest && !canRunBrowserQa(current)) throw new StudioError('Allow Test for the Browser Playtest Specialist to use this option.', 409);
     if (startupMarker && !canRunDesktopStartup(current)) throw new StudioError('Allow Test for the Local desktop startup tester to use this option.', 409);
     const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
-    if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the local pipeline recipes.', 409);
+    if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the pipeline recipes.', 409);
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair };
   }
 
@@ -1328,7 +1328,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const specialistGuides = consultations.guideReferences(projectId, role.roleId ?? role.guideRoleId);
           const productionLead = role.id === studioLead.id && recipes;
           const instructions = productionLead
-            ? 'Use the brief and department reports to propose two different milestones using only the listed local build and test assignments. The recommended option will start using the existing pipeline commands.'
+            ? 'Use the brief and department reports to propose two different milestones using only the listed build and test assignments. The recommended option will start using the saved pipeline commands.'
             : role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, specialistGuides,

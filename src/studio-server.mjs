@@ -112,7 +112,6 @@ const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/($
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|desktop-retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
-const roundtableDesktopBuilders = new Set([portableSpecialist.id, unityBuildSpecialist.id, unrealBuildSpecialist.id]);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
@@ -151,10 +150,10 @@ function redirect(response, location) {
   response.end();
 }
 
-function scopedAssignments(runner, agents, scope, localPipeline = false) {
+function scopedAssignments(runner, agents, scope, productionPipeline = false) {
   return reviewAssignments(agents, scope, async task => {
     try {
-      if (localPipeline && !runner.roundtablePipelineAgent?.(task)) return false;
+      if (productionPipeline && !runner.roundtablePipelineAgent?.(task, scope.workspace)) return false;
       if (!await runner.canPrepareProposalTask?.(task, scope.workspace)) runner.validateTask(task);
       return true;
     } catch (error) {
@@ -1729,7 +1728,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             let assignments = await scopedAssignments(runner, agents, scope, automatic);
             if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
-            if (startupMarker) assignments = assignments.filter(({ agentId, actions }) => roundtableDesktopBuilders.has(agentId) && actions.includes('build'))
+            if (startupMarker) assignments = assignments.filter(({ agentId, actions }) => actions.includes('build') &&
+              runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace))
               .map(assignment => ({ ...assignment, actions: ['build'] }));
             let recipes;
             if (automatic) {
@@ -1758,7 +1758,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const missingPipeline = playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
                 : startupMarker ? 'Configure a scoped native desktop build with a launcher for the startup check.'
-                  : 'Configure a scoped local build or test pipeline for the production roundtable.';
+                  : 'Configure a scoped build or test pipeline for the production roundtable.';
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
               assignments = eligible;
             }
@@ -1928,19 +1928,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && scope.agents.some(agentId =>
-                scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }))) ? scope.id : undefined,
+                scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }, scope.workspace))) ? scope.id : undefined,
               canConveneGodotWeb: scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') &&
-                runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }),
+                runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
               canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) &&
                 [browserBuildSpecialist.id, godotSpecialist.id].some(agentId => scope.agents.includes(agentId) && scope.actions.includes('build') &&
-                  runner.roundtablePipelineAgent?.({ agentId, action: 'build' })),
+                  runner.roundtablePipelineAgent?.({ agentId, action: 'build' }, scope.workspace)),
               canConveneBrowserRepair: runner.sourceReviewConfigured && scope?.agents.includes(sourceSpecialist.id),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
               canRunDesktopStartup: canRunDesktopStartup(scope),
               canConveneDesktopStartup: runner.desktopStartupPlatform && canRunDesktopStartup(scope) && scope.actions.includes('build') &&
-                scope.agents.some(agentId => roundtableDesktopBuilders.has(agentId) && runner.roundtablePipelineAgent?.({ agentId, action: 'build' }))
+                scope.agents.some(agentId => runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace))
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
