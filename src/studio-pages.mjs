@@ -1151,7 +1151,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
-  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions }) {
+  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1209,6 +1209,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <label>Desktop revision<select name="revisionId">${options(Object.fromEntries(desktopRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
           <p>Replay the original startup assertion on this saved package.</p>
           <button class="action">Draft desktop retest</button></form>` : ''}
+      ${desktopRebuild ? `<form method="post" action="${path}/desktop-rebuild">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <p>Review the current ${e(desktopBaseline.engine)} source on ${e(desktopRebuild.name)} and replay the original startup check on the rebuilt
+          ${e(desktopBaseline.platform)} ${e(desktopBaseline.architecture)} package.</p>
+        <button class="action">Draft worker rebuild and retest</button></form>` : ''}
       ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
@@ -2701,6 +2706,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
     ${launcher ? `<p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(launcher)}</code></p>` :
       '<p>Check the native launcher from the preceding build.</p>'}
     ${packageSha256 ? `<p>Package SHA-256 <code class="preview-hash">${e(packageSha256)}</code></p>` : ''}
+    ${plan.expectedTarget ? `<p>Original target ${e(plan.expectedTarget.platform)} · ${e(plan.expectedTarget.architecture)} · ${e(plan.expectedTarget.profile)}</p>` : ''}
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
     ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
       ${result.worker ? ` · ${e(result.worker)}` : ''}

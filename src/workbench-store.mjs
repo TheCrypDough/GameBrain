@@ -136,7 +136,8 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     if (!source) return null;
     const plan = JSON.parse(source.plan);
     return { id: source.id, missionId: source.mission_id, taskId: source.task_id, revisionId: source.revision_id,
-      marker: plan.marker, platform: plan.run.evidence.platform, profile: plan.target.profile, architecture: plan.target.architecture };
+      marker: plan.marker, platform: plan.run.evidence.platform, profile: plan.target.profile, architecture: plan.target.architecture,
+      buildId: plan.run.id, engine: plan.run.evidence.engine, worker: JSON.parse(source.report).worker };
   }
 
   function desktopRetestRevisions(projectId, baseline, platform, revisionId) {
@@ -182,6 +183,10 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     if (!source) throw new StudioError('Desktop startup report not found in this mission.', 404);
     const report = JSON.parse(source.report);
     if (report.outcome !== 'failed') throw new StudioError('Choose a failed desktop startup report.', 409);
+    if (report.worker && source.baseline_report) {
+      const original = db.prepare('SELECT finding_id FROM workbench_desktop_finding WHERE report_id = ?').get(source.baseline_report);
+      if (original) return original.finding_id;
+    }
     const saved = db.prepare('SELECT finding_id FROM workbench_desktop_finding WHERE report_id = ?').get(source.id);
     if (saved) return saved.finding_id;
     const observedRevision = revision(projectId, source.revision_id);

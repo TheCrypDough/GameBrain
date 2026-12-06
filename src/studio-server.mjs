@@ -111,7 +111,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
@@ -1093,8 +1093,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ? runner.networkBuildOptions?.(scope.workspace, scope.agents)?.some(worker => worker.id === rebuildSource.agentId)
                 : runner.portableEngineConfigured) && { engine: rebuildSource.engine, platform: rebuildSource.platform };
             const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
+            const mappedRebuild = store.missions.mappedDesktopRebuild(projectId, id, scope);
+            const desktopRebuild = mappedRebuild && runner.networkBuildOptions?.(scope.workspace, scope.agents)
+              ?.find(worker => worker.id === mappedRebuild.source.mapping.agentId);
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured, desktopRevisions }));
+              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured, desktopRevisions, desktopRebuild }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -1137,6 +1140,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const plan = await desktopStartupPlan(store, projectId, revisionId, baseline.marker);
             const draft = store.missions.draftDesktopStartup(projectId, scopeId, plan, { findingId: id, requestId });
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'desktop-rebuild') {
+            const fields = await formData(request);
+            const { existing, current, source } = store.missions.prepareMappedDesktopRebuild(projectId, id, fields);
+            if (existing) return redirect(response, `${base}/missions/${existing}`);
+            const input = await runner.draftNetworkBuild(source.mapping.agentId, current.workspace, source.mapping);
+            const draft = store.missions.draftMappedDesktopRebuild(projectId, id, fields, input,
+              (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'browser-repair') {

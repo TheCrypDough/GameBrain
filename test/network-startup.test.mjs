@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const marker = 'Mapped player ready';
+const repairedMarker = 'Rebuilt player ready';
 
 test('the original mapped worker checks the exact packaged player and keeps private startup evidence',
   { timeout: 60_000, skip: !desktopStartupPlatform }, async t => {
@@ -32,7 +34,9 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     const projectKey = 'startup-player';
     const platform = externalOrigin ? 'linux' : desktopStartupPlatform;
     const launcher = platform === 'windows' ? 'relay.exe' : 'relay';
-    const nativeWindows = process.platform === 'win32' && process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
+    const native = process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
+    const startupLine = join(remote, 'startup.txt');
+    const executable = join(remote, platform === 'windows' ? 'player.exe' : 'player');
     let ran = 0;
     let worker, store, runner, server, missionWorker, browser;
     t.after(async () => {
@@ -46,15 +50,28 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     });
     await Promise.all([local, remote, stateDirectory].map(path => mkdir(path)));
     if (!externalOrigin) {
-      const executable = join(remote, platform === 'windows' ? 'player.exe' : 'player');
-      if (nativeWindows) {
+      await writeFile(startupLine, marker + '\n');
+      if (native && platform === 'windows') {
         const source = join(root, 'Player.cs');
         await writeFile(source, `using System; class Player { static int Main(string[] args) {
           if (args.Length != 1 || args[0] != "--gamebrain-startup-check") return 2;
-          Console.WriteLine("${marker}"); return 0;
+          Console.Write(System.IO.File.ReadAllText("startup.txt")); return 0;
         } }`);
         await promisify(execFile)(join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
           ['/nologo', '/platform:x64', '/out:' + executable, source], { timeout: 20_000, windowsHide: true });
+      } else if (native) {
+        const source = join(root, 'player.c');
+        await writeFile(source, `#include <stdio.h>
+          #include <string.h>
+          int main(int argc, char **argv) {
+            if (argc != 2 || strcmp(argv[1], "--gamebrain-startup-check")) return 2;
+            FILE *input = fopen("startup.txt", "r");
+            char line[256];
+            if (!input || !fgets(line, sizeof line, input)) return 3;
+            fclose(input);
+            return fputs(line, stdout) < 0;
+          }`);
+        await promisify(execFile)('cc', [source, '-o', executable], { timeout: 20_000 });
       } else {
         const bytes = Buffer.alloc(72);
         if (platform === 'windows') {
@@ -76,19 +93,20 @@ test('the original mapped worker checks the exact packaged player and keeps priv
         import { join } from 'node:path';
         const file = join(process.argv[2], '${launcher}');
         await copyFile('${basename(executable)}', file);
+        await copyFile('startup.txt', join(process.argv[2], 'startup.txt'));
         await chmod(file, 0o755);`);
       await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Desktop Relay', version: process.versions.node,
-        inputs: [basename(executable), 'package.mjs'], profiles: { [platform]: { desktopLauncher: launcher,
+        inputs: [basename(executable), 'package.mjs', 'startup.txt'], profiles: { [platform]: { desktopLauncher: launcher,
           probe: { tool: 'node', args: ['--version'], line: process.version },
           build: [{ tool: 'node', args: ['package.mjs', '{output}'] }] } } }));
       worker = await startBuildWorker({ directory: workerDirectory, accessKey: key, tools: new Map([['node', process.execPath]]),
         projects: new Map([[projectKey, { directory: remote, pipeline: 'portable' }]]),
-        ...(!nativeWindows && { async startupExecute(file, args) {
+        ...(!native && { async startupExecute(file, args, { cwd }) {
           assert.equal(basename(file), launcher);
           assert.match(file, /desktop-startup-work/u);
           assert.deepEqual(args, ['--gamebrain-startup-check']);
           ran++;
-          return { code: 0, consoleText: marker };
+          return { code: 0, consoleText: await readFile(join(cwd, 'startup.txt'), 'utf8') };
         } }) });
     }
     const workerOrigin = externalOrigin ?? 'http://127.0.0.1:' + worker.port;
@@ -169,7 +187,7 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     store.missions.saveScope(project, scope);
     assert.equal((await send(route, { expectedLog: marker })).status, 409);
 
-    const failed = await post(route, { ...fields, expectedLog: 'Wrong worker marker' });
+    const failed = await post(route, { ...fields, expectedLog: repairedMarker });
     await authorize(failed);
     await until(() => details(failed).complete);
     const report = JSON.parse(details(failed).tasks[0].desktop_startup);
@@ -206,22 +224,20 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     }
 
     const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-    let passing;
+    let passing, phone;
     if (chrome) {
       const { chromium } = await import('playwright-core');
       browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const [name, value] = cookie.split('=');
-      await page.context().addCookies([{ name, value, url: origin }]);
-      await page.goto(origin + base);
-      await page.getByText('Desktop startup · Failed', { exact: true }).tap();
-      await page.getByLabel('Expected worker startup line').fill(marker);
-      await page.getByRole('button', { name: 'Draft worker startup check' }).tap();
-      await page.waitForURL('**/missions/*');
-      passing = new URL(page.url()).pathname;
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      await browser.close();
-      browser = undefined;
+      await phone.context().addCookies([{ name, value, url: origin }]);
+      await phone.goto(origin + base);
+      await phone.getByText('Desktop startup · Failed', { exact: true }).tap();
+      await phone.getByLabel('Expected worker startup line').fill(marker);
+      await phone.getByRole('button', { name: 'Draft worker startup check' }).tap();
+      await phone.waitForURL('**/missions/*');
+      passing = new URL(phone.url()).pathname;
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
     } else passing = await post(route, fields);
     const before = ran;
     const beforeSubmission = submissions.length;
@@ -230,14 +246,78 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     await until(() => details(passing).complete);
     assert.ok(submissions.length >= beforeSubmission + 2);
     assert.equal(new Set(submissions.slice(beforeSubmission)).size, 1);
-    if (worker && !nativeWindows) assert.equal(ran, before + 1);
+    if (worker && !native) assert.equal(ran, before + 1);
     const result = JSON.parse(details(passing).tasks[0].desktop_startup);
     assert.deepEqual([result.buildId, result.revisionId, result.worker, result.outcome, result.log], [buildId, revision.id, 'target', 'passed', marker]);
     assert.ok((await (await send(base)).text()).includes('Desktop startup · Passed'));
+
+    const rebuildRoute = finding + '/desktop-rebuild';
+    const rebuildFields = () => ({ scopeId: store.missions.scope(project).id, requestId: randomUUID() });
+    const rebuildForm = await (await send(finding)).text();
+    assert.match(rebuildForm, /Draft worker rebuild and retest/u);
+    const staleForm = rebuildFields();
+    store.missions.saveScope(project, { ...scope, actions: ['test'] });
+    assert.equal((await send(rebuildRoute, staleForm)).status, 409);
+    assert.doesNotMatch(await (await send(finding)).text(), /Draft worker rebuild and retest/u);
+    store.missions.saveScope(project, scope);
+    const failingRebuildFields = rebuildFields();
+    const repeatFailure = await post(rebuildRoute, failingRebuildFields);
+    assert.equal(await post(rebuildRoute, failingRebuildFields), repeatFailure);
+    assert.deepEqual(details(repeatFailure).tasks.map(task => [task.action, task.run_state]), [['build', null], ['test', null]]);
+    await authorize(repeatFailure);
+    await until(() => details(repeatFailure).complete);
+    const [rebuilt, rechecked] = details(repeatFailure).tasks;
+    const repeatedReport = JSON.parse(rechecked.desktop_startup);
+    assert.deepEqual([repeatedReport.buildId, repeatedReport.marker, repeatedReport.worker, repeatedReport.outcome],
+      [rebuilt.delivery_id, repairedMarker, 'target', 'failed']);
+    assert.notEqual(repeatedReport.revisionId, revision.id);
+    assert.equal(await post(`${repeatFailure}/tasks/${rechecked.id}/desktop-finding`, {}), finding);
+    assert.match(await (await send(finding)).text(), /Open desktop retest report/u);
+
+    if (worker) {
+      await writeFile(startupLine, repairedMarker + '\n');
+      let repairedBuild;
+      if (phone) {
+        await phone.goto(origin + finding);
+        await phone.getByRole('button', { name: 'Draft worker rebuild and retest' }).tap();
+        await phone.waitForURL('**/missions/*');
+        repairedBuild = new URL(phone.url()).pathname;
+        assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+      } else repairedBuild = await post(rebuildRoute, rebuildFields());
+      await authorize(repairedBuild);
+      await until(() => details(repairedBuild).complete);
+      const [newBuild, check] = details(repairedBuild).tasks;
+      const repairedReport = JSON.parse(check.desktop_startup);
+      assert.deepEqual([repairedReport.buildId, repairedReport.marker, repairedReport.worker, repairedReport.outcome, repairedReport.log],
+        [newBuild.delivery_id, repairedMarker, 'target', 'passed', repairedMarker]);
+      assert.notEqual(repairedReport.packageSha256, repeatedReport.packageSha256);
+      assert.equal(store.revisionBuildEvidence(project, repairedReport.revisionId).jobId, newBuild.delivery_id);
+      const history = store.workbench.details(project, finding.split('/').at(-1));
+      assert.equal(history.desktopBaseline.revisionId, revision.id);
+      assert.deepEqual(history.retests.map(retest => retest.result), ['passed', 'failed']);
+    }
+
+    if (worker && !native) {
+      const originalBytes = await readFile(executable);
+      const otherArchitecture = Buffer.from(originalBytes);
+      if (platform === 'windows') otherArchitecture.writeUInt16LE(0xaa64, 68);
+      else otherArchitecture.writeUInt16LE(0xb7, 18);
+      await writeFile(executable, otherArchitecture);
+      const incompatible = await post(rebuildRoute, rebuildFields());
+      const delivered = submissions.length;
+      await authorize(incompatible);
+      await until(() => details(incompatible).tasks[1].run_state === 'failed');
+      const [packaged, blocked] = details(incompatible).tasks;
+      assert.equal(packaged.run_state, 'completed');
+      assert.match(blocked.last_error, /original platform, CPU architecture, and startup profile/u);
+      assert.equal(submissions.length, delivered);
+      assert.equal(store.projectDetails(project).revisions.length, 3);
+    }
+
     assert.deepEqual(store.catalog(), []);
     await post(revisionPath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'The exact worker package passed startup.' });
     await post(revisionPath + '/publish', {});
     const [release] = store.catalog();
-    assert.doesNotMatch(await (await fetch(origin + '/releases/' + release.id + '/export')).text(), /Mapped player ready|Wrong worker marker/u);
+    assert.doesNotMatch(await (await fetch(origin + '/releases/' + release.id + '/export')).text(), /Mapped player ready|Rebuilt player ready/u);
     assert.equal((await fetch(origin + '/releases/' + release.id + '/download')).status, 200);
   });
