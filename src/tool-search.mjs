@@ -14,6 +14,17 @@ export const toolSearchSchema = `
   PRAGMA user_version = 58;
 `;
 
+export const automaticToolSearchSchema = `
+  CREATE TABLE automatic_tool_search_scope (
+    scope_id TEXT PRIMARY KEY REFERENCES execution_scope(id)
+  ) STRICT;
+  CREATE TABLE brief_tool_search_plan (
+    brief_id TEXT PRIMARY KEY REFERENCES project_brief(id),
+    mission_id TEXT NOT NULL UNIQUE REFERENCES mission(id)
+  ) STRICT;
+  PRAGMA user_version = 59;
+`;
+
 export const toolQueryLimit = 150;
 export const toolQuestionLimit = 900;
 export const toolCandidateLimit = 3;

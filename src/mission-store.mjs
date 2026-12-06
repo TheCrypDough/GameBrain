@@ -145,9 +145,10 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
   marketing, artDirection, gameDesign, storyboards, toolSearch) {
   function scope(projectId) {
-    const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil FROM execution_scope s
-      LEFT JOIN automatic_council_scope r ON r.scope_id = s.id WHERE s.project_id = ? AND s.active = 1`).get(projectId);
-    return row && { ...parseScope(row), automaticCouncil: Boolean(row.automaticCouncil) };
+    const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
+      FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
+      LEFT JOIN automatic_tool_search_scope tools ON tools.scope_id = s.id WHERE s.project_id = ? AND s.active = 1`).get(projectId);
+    return row && { ...parseScope(row), automaticCouncil: Boolean(row.automaticCouncil), automaticToolSearch: Boolean(row.automaticToolSearch) };
   }
 
   function mission(projectId, missionId) {
@@ -946,8 +947,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library });
 
+  function createToolSearchPlan(projectId, briefId, current, plan, validateTask) {
+    const role = findSpecialist(toolResearchRoleId);
+    const input = specialistWork(projectId, briefId, role, current);
+    input.specialistWork.toolSearchPlan = plan;
+    const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+      instructions: 'Identify useful public tool searches for this milestone and explain what each search might help the studio do.' };
+    validateTask?.(task, input);
+    const id = create(projectId, { briefId, title: 'Suggest tool searches',
+      goal: 'Propose public search keywords for relevant tools. Give private reasons for the creator to review.' });
+    insertTask(id, 1, task, input);
+    if (current.mode === 'yolo') startReady(id, current);
+    return id;
+  }
+
   return {
     scope,
+    prepareToolSearchForNewBrief(projectId, briefId) {
+      // This runs inside the brief's write transaction, so a new brief and its mission become visible together.
+      const current = scope(projectId);
+      if (!current?.automaticToolSearch || !canConsultSpecialists(current)) return;
+      const missionId = createToolSearchPlan(projectId, briefId, current, { automaticScopeId: current.id });
+      db.prepare('INSERT INTO brief_tool_search_plan VALUES (?, ?)').run(briefId, missionId);
+    },
     draftToolSearchPlan(projectId, { briefId, scopeId, requestId }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the brief before asking for tool searches.');
       return write(() => {
@@ -962,17 +984,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.brief_id !== brief.id) throw new StudioError('This form was submitted for a different brief.', 409);
           return existing.id;
         }
-        const role = findSpecialist(toolResearchRoleId);
-        const input = specialistWork(projectId, brief.id, role, current);
-        input.specialistWork.toolSearchPlan = { requestId };
-        const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
-          instructions: 'Identify useful public tool searches for this milestone and explain what each search might help the studio do.' };
-        validateTask(task, input);
-        const id = create(projectId, { briefId: brief.id, title: 'Suggest tool searches',
-          goal: 'Propose public search keywords for relevant tools. Give private reasons for the creator to review.' });
-        insertTask(id, 1, task, input);
-        if (current.mode === 'yolo') startReady(id, current);
-        return id;
+        return createToolSearchPlan(projectId, brief.id, current, { requestId }, validateTask);
       });
     },
     toolSearchSuggestion(projectId, missionId, option) {
@@ -1133,7 +1145,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     packageRepairSource,
     editorRepairSource,
     consultations,
-    saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false }) {
+    saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false, automaticToolSearch = false }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
       const agentList = [...new Set(agentIds)].sort();
       const actionList = [...new Set(actions)].sort();
@@ -1147,10 +1159,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (automaticCouncil && !canConveneCouncil({ actions: actionList, agents: agentList })) {
         throw new StudioError('Allow Plan for the local review council to review new revisions automatically.');
       }
+      if (automaticToolSearch && !canConsultSpecialists({ actions: actionList, agents: agentList })) {
+        throw new StudioError('Allow Plan for Local specialist conversations to suggest tools for new briefs.');
+      }
       return write(() => {
         requireProject(projectId);
         const active = scope(projectId);
         if (active?.workspace === workspacePath && active?.mode === mode && active.automaticCouncil === automaticCouncil
+          && active.automaticToolSearch === automaticToolSearch
           && JSON.stringify(active.agents) === JSON.stringify(agentList)
           && JSON.stringify(active.actions) === JSON.stringify(actionList)) return active.id;
         const id = randomUUID();
@@ -1158,6 +1174,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         db.prepare('INSERT INTO execution_scope VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(id, projectId,
           workspacePath, workspaceKey(workspacePath), mode, JSON.stringify(agentList), JSON.stringify(actionList), now());
         if (automaticCouncil) db.prepare('INSERT INTO automatic_council_scope VALUES (?)').run(id);
+        if (automaticToolSearch) db.prepare('INSERT INTO automatic_tool_search_scope VALUES (?)').run(id);
         return id;
       });
     },
@@ -2391,6 +2408,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard,
         storyboardReview: Boolean(firstInput?.storyboardReview),
         toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
+        automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
@@ -2487,6 +2505,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.council?.automaticScopeId && input.council.automaticScopeId !== current.id) {
             throw new StudioError('The scope changed after the automatic review was drafted. Open the revision to draft another review.', 409);
+          }
+          const toolPlanScopeId = input?.specialistWork?.toolSearchPlan?.automaticScopeId;
+          if (toolPlanScopeId && toolPlanScopeId !== current.id) {
+            throw new StudioError('The scope changed after this tool search plan was drafted. Open the brief to start another plan.', 409);
           }
           if (input?.artInspection) {
             const { image, scopeId } = input.artInspection;
