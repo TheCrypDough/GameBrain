@@ -844,6 +844,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE a.revision_id = v.id GROUP BY a.revision_id) AS public_rating,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
+            EXISTS(SELECT 1 FROM revision_characters c WHERE c.revision_id = v.id AND json_extract(c.snapshot, '$.publicDialogue') IS NOT NULL) AS publicDialogue,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
             EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
             EXISTS(SELECT 1 FROM release r WHERE r.revision_id = v.id) AS published,
@@ -997,6 +998,18 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (enabled) publication(projectId, revisionId);
         db.prepare('UPDATE revision SET web_download = ? WHERE project_id = ? AND id = ?')
           .run(Number(enabled), projectId, revisionId);
+      });
+    },
+    setPublicDialogue(projectId, revisionId, enabled) {
+      write(() => {
+        revision(projectId, revisionId);
+        if (enabled) {
+          publication(projectId, revisionId);
+          if (project(projectId).media !== 'game' || !webBuild(revisionId)) {
+            throw new StudioError('Choose an accepted browser game revision for public live dialogue.', 409);
+          }
+        }
+        npcCards.setPublic(revisionId, enabled);
       });
     },
     releaseHistory(projectId, number) {

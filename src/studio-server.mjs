@@ -34,7 +34,7 @@ import { maxMissionTasks } from './mission-store.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
 import { createLmStudioModel } from './lm-studio-model.mjs';
-import { createNpcPreview, npcSelection } from './npc-preview.mjs';
+import { createNpcPreview, createPublicNpcSessions, npcSelection } from './npc-preview.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
@@ -102,7 +102,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
@@ -143,6 +143,8 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
+const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
+const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
@@ -417,7 +419,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
-  githubToolSearch = createGitHubToolSearch(), missionDispatch = true }) {
+  githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -431,6 +433,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const sessions = createStudioSessions();
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
+  const audienceDialogue = publicNpcs && npcPreview && webBuilds ? createPublicNpcSessions(npcPreview, id => {
+    try {
+      const entry = store.release(id);
+      if (entry.current && entry.media === 'game' && entry.hasWebBuild) {
+        const snapshot = store.npcCards.revision(entry.revision_id);
+        if (snapshot) return { ...snapshot, revisionId: entry.revision_id };
+      }
+    } catch (error) {
+      if (!(error instanceof StudioError) || error.status !== 404) throw error;
+    }
+    return null;
+  }) : null;
   function activeScreening(id, origin) {
     const entry = screenings.get(id);
     if (entry?.origin === origin && entry.until > Date.now() && sessions.list().some(session => session.id === entry.sessionId)) return entry;
@@ -452,6 +466,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     screenings.set(id, { build, origin, sessionId: session.id, until: now + minutes * 60 * 1000,
       npc: characters && npcPreview?.start(characters) });
     return { src: `/screen-assets/${id}/`, characters };
+  }
+
+  async function serveDialogue(request, response, origin, character, entry, active, admit) {
+    if (request.headers.origin && request.headers.origin !== 'null' && request.headers.origin !== origin) {
+      return npcJson(response, { error: 'Open live dialogue from the game player.' }, 403);
+    }
+    if (!entry?.npc || !npcPreview) return npcJson(response, { error: 'Live dialogue is unavailable in this play session.' }, 404);
+    if (request.method === 'GET' && !character) return npcJson(response, { characters: npcPreview.list(entry.npc) });
+    if (request.method !== 'POST' || !character) return npcJson(response, { error: 'Choose a character to speak to.' }, 405);
+    const disconnect = new AbortController();
+    const closed = () => { if (!response.writableFinished) disconnect.abort(); };
+    response.once('close', closed);
+    try {
+      admit?.();
+      const input = await formData(request, 4096);
+      const result = await npcPreview.reply(entry.npc, character, input, () => active() === entry, disconnect.signal);
+      if (!response.destroyed) return npcJson(response, result);
+    } catch (error) {
+      if (!response.destroyed) {
+        if (error instanceof StudioError) return npcJson(response, { error: error.message }, error.status);
+        return npcJson(response, { error: 'Live dialogue is unavailable.' }, 503);
+      }
+    } finally {
+      response.off('close', closed);
+    }
   }
   const loadLibraryScript = libraryFiles && libraryReferenceLoader(store.library, libraryFiles);
 
@@ -558,6 +597,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const path = url.pathname;
       const { method } = request;
       const publicAssets = path.match(publicAssetsRoute);
+      const liveAssets = path.match(publicNpcAssetsRoute);
+      if (liveAssets && (!publicPlayer || playerHost)) {
+        const [, id, file] = liveAssets;
+        const active = () => audienceDialogue?.active(id, origin);
+        const entry = active();
+        const dialogue = file.match(characterEndpoint);
+        if (dialogue) return await serveDialogue(request, response, origin, dialogue[1], entry, active, audienceDialogue?.admit);
+        if (!entry) throw new StudioError('Open a fresh player for live dialogue.', 404);
+        if (method !== 'GET' && method !== 'HEAD') throw new StudioError('Method not allowed.', 405);
+        const ancestors = playerHost ? [`http://127.0.0.1:${port}`, `http://localhost:${port}`, trustedAddress?.origin].filter(Boolean) : [origin];
+        return await webBuilds.serve(request, response, entry.build, file, origin, `/live-play/${id}/`, ancestors);
+      }
       if (playerHost) {
         if (!publicAssets) throw new StudioError('Player asset not found.', 404);
         if (method !== 'GET' && method !== 'HEAD') {
@@ -744,31 +795,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return await webBuilds.serve(request, response, build, file, origin, `/play-assets/${id}/`);
       }
       if (npcDialogue) {
-        if (request.headers.origin && request.headers.origin !== 'null' && request.headers.origin !== origin) {
-          return npcJson(response, { error: 'Open live dialogue from Studio.' }, 403);
-        }
         const [, id, character] = npcDialogue;
-        const screening = activeScreening(id, origin);
-        if (!screening?.npc || !npcPreview) return npcJson(response, { error: 'Live dialogue is unavailable in this preview.' }, 404);
-        if (method === 'GET' && !character) return npcJson(response, { characters: npcPreview.list(screening.npc) });
-        if (method !== 'POST' || !character) return npcJson(response, { error: 'Choose a character to speak to.' }, 405);
-        const disconnect = new AbortController();
-        const closed = () => { if (!response.writableFinished) disconnect.abort(); };
-        response.once('close', closed);
-        try {
-          const input = await formData(request, 4096);
-          const result = await npcPreview.reply(screening.npc, character, input,
-            () => activeScreening(id, origin) === screening, disconnect.signal);
-          if (!response.destroyed) return npcJson(response, result);
-        } catch (error) {
-          if (!response.destroyed) {
-            if (error instanceof StudioError) return npcJson(response, { error: error.message }, error.status);
-            return npcJson(response, { error: 'Live dialogue is unavailable.' }, 503);
-          }
-        } finally {
-          response.off('close', closed);
-        }
-        return;
+        const active = () => activeScreening(id, origin);
+        return await serveDialogue(request, response, origin, character, active(), active);
       }
       if (['GET', 'HEAD'].includes(method) && privateAssets && webBuilds) {
         const [, id, file] = privateAssets;
@@ -808,8 +837,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
+          const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
-            src: `${publicPlayer?.origin ?? ''}/play-assets/${id}/`, frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
+            src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
+            liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
             download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
         if ((method === 'GET' || method === 'HEAD') && operation === 'download') {
@@ -2851,6 +2882,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               selectedEditorTest: url.searchParams.get('editorTest'),
               portableResults: store.portableEngines.list(projectId), selectedPortableResult: url.searchParams.get('portableResult'),
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
+              publicDialogueConfigured: Boolean(audienceDialogue) && details.project.media === 'game',
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
@@ -3126,6 +3158,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               store.setWebDownload(projectId, revisionId, visibility === 'public');
               return redirect(response, `${back}#revision-${revisionId}`);
             }
+            else if (operation === 'public-dialogue') {
+              const { visibility } = await formData(request);
+              if (visibility !== 'public' && visibility !== 'private') throw new StudioError('Choose a live dialogue visibility.');
+              if (visibility === 'public') {
+                if (!audienceDialogue) throw new StudioError('Enable public live characters on this Studio host first.', 409);
+                store.publication(projectId, revisionId);
+                const { build } = store.revisionWebBuild(projectId, revisionId);
+                const pinned = store.npcCards.revision(revisionId);
+                const model = await npcPreview.modelRef();
+                if (!pinned || ['provider', 'model', 'digest'].some(field => pinned[field] !== model[field])) {
+                  throw new StudioError('Use a revision that pins the configured local dialogue model.', 409);
+                }
+                await webBuilds.verify(build);
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before enabling live dialogue.', 401);
+              }
+              store.setPublicDialogue(projectId, revisionId, visibility === 'public');
+              if (visibility === 'private') audienceDialogue?.revokeRevision(revisionId);
+              return redirect(response, `${back}#revision-${revisionId}`);
+            }
             else if (operation === 'publish') {
               const publication = store.publication(projectId, revisionId);
               const fields = request.headers['content-type'] ? await formData(request) : {};
@@ -3161,6 +3212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       return page(response, errorPage('GameBrain encountered an unexpected error.', back), 500);
     }
   });
+  if (audienceDialogue) server.once('close', () => audienceDialogue.close());
   return server;
 }
 
@@ -3203,6 +3255,8 @@ async function start() {
     : lmStudioModel ? createLmStudioModel({ model: lmStudioModel, ...lmStudioOptions }) : undefined;
   if (process.env.GAMEBRAIN_LIVE_NPCS === '1' && !modelBackend) throw new Error('Configure a local text model for live characters.');
   const npcPreview = process.env.GAMEBRAIN_LIVE_NPCS === '1' ? createNpcPreview(modelBackend) : undefined;
+  const publicNpcs = process.env.GAMEBRAIN_PUBLIC_NPCS === '1';
+  if (publicNpcs && !npcPreview) throw new Error('Enable GAMEBRAIN_LIVE_NPCS before enabling public live characters.');
   const visionBackend = process.env.GAMEBRAIN_OLLAMA_VISION_MODEL ? createOllamaBackend({ vision: true,
     model: process.env.GAMEBRAIN_OLLAMA_VISION_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const textBackend = modelBackend || visionBackend;
@@ -3298,7 +3352,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())

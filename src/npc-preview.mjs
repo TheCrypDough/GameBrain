@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const npcPreviewSchema = `
@@ -41,6 +42,7 @@ export function npcSelection(fields) {
 
 export function createNpcStore(db, write, project) {
   const find = db.prepare('SELECT id, version, profile FROM project_character WHERE project_id = ? AND id = ?');
+  const findRevision = db.prepare('SELECT snapshot FROM revision_characters WHERE revision_id = ?');
   const parse = row => ({ id: row.id, version: row.version, ...JSON.parse(row.profile) });
   return {
     list(projectId) {
@@ -84,8 +86,17 @@ export function createNpcStore(db, write, project) {
       db.prepare('INSERT INTO revision_characters VALUES (?, ?)').run(revisionId, JSON.stringify({ ...modelRef, characters }));
     },
     revision(revisionId) {
-      const row = db.prepare('SELECT snapshot FROM revision_characters WHERE revision_id = ?').get(revisionId);
+      const row = findRevision.get(revisionId);
       return row ? JSON.parse(row.snapshot) : null;
+    },
+    setPublic(revisionId, enabled) {
+      const row = findRevision.get(revisionId);
+      if (!row) throw new StudioError('Attach reviewed live characters to the browser build first.', 409);
+      const snapshot = JSON.parse(row.snapshot);
+      if (Boolean(snapshot.publicDialogue) === enabled) return;
+      if (enabled) snapshot.publicDialogue = randomUUID();
+      else delete snapshot.publicDialogue;
+      db.prepare('UPDATE revision_characters SET snapshot = ? WHERE revision_id = ?').run(JSON.stringify(snapshot), revisionId);
     }
   };
 }
@@ -114,9 +125,9 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
   }
   return {
     modelRef,
-    start(snapshot) {
+    start(snapshot, turnLimit = previewTurnLimit) {
       const threads = new Map(snapshot.characters.map(card => [card.id, { card, turn: 0, messages: [], latest: null }]));
-      return { snapshot, threads, turns: 0 };
+      return { snapshot, threads, turns: 0, turnLimit };
     },
     list(session) {
       return [...session.threads.values()].map(({ card, turn }) => publicCard(card, turn));
@@ -130,7 +141,7 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
       if (!isActive()) throw new StudioError('Open a fresh preview to continue.', 404);
       if (turn + 1 === thread.turn && message === thread.latest?.message) return thread.latest.result;
       if (turn !== thread.turn) throw new StudioError('This conversation has advanced. Open a fresh preview to start again.', 409);
-      if (session.turns >= previewTurnLimit) throw new StudioError('Open a fresh preview to continue after 80 exchanges.', 409);
+      if (session.turns >= session.turnLimit) throw new StudioError(`Open a fresh play session to continue after ${session.turnLimit} exchanges.`, 409);
       if (busy) throw new StudioError('The local dialogue model is busy. Try again in a moment.', 429);
       busy = true;
       try {
@@ -167,6 +178,48 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
       } finally {
         busy = false;
       }
+    }
+  };
+}
+
+export function createPublicNpcSessions(preview, currentSnapshot, clock = Date.now) {
+  const entries = new Map();
+  const requests = [];
+  const lifetime = 15 * 60_000;
+  function drop(id) {
+    clearTimeout(entries.get(id)?.timer);
+    entries.delete(id);
+  }
+  return {
+    start(releaseId, build, origin) {
+      const snapshot = currentSnapshot(releaseId);
+      if (!snapshot?.publicDialogue) return null;
+      const now = clock();
+      for (const [id, session] of entries) if (session.until <= now) drop(id);
+      if (entries.size >= 128) return null;
+      const id = randomBytes(16).toString('base64url');
+      entries.set(id, { releaseId, build, origin, until: now + lifetime, npc: preview.start(snapshot, 16),
+        timer: setTimeout(() => entries.delete(id), lifetime).unref() });
+      return id;
+    },
+    active(id, origin) {
+      const entry = entries.get(id);
+      if (!entry || entry.origin !== origin) return null;
+      if (entry.until > clock() && currentSnapshot(entry.releaseId)?.publicDialogue === entry.npc.snapshot.publicDialogue) return entry;
+      drop(id);
+      return null;
+    },
+    revokeRevision(revisionId) {
+      for (const [id, entry] of entries) if (entry.npc.snapshot.revisionId === revisionId) drop(id);
+    },
+    close() {
+      for (const id of entries.keys()) drop(id);
+    },
+    admit() {
+      const now = clock();
+      while (requests.length && requests[0] <= now - 60_000) requests.shift();
+      if (requests.length >= 24) throw new StudioError('Live dialogue is busy. Try again in a moment.', 429);
+      requests.push(now);
     }
   };
 }
