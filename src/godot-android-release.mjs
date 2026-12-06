@@ -61,8 +61,10 @@ export async function buildGodotAndroidRelease({ directory, outputDirectory, app
     await execute(zipalign, ['-P', '16', '4', unsigned, aligned], sdkOptions)
       .catch(() => { throw new Error('Android zipalign could not prepare the unsigned release APK.'); });
     await execute(java, ['-Xmx512m', '-jar', apksignerJar, 'sign', '--ks', keyPath, '--ks-key-alias', alias,
-      '--ks-pass', `file:${passPath}`, '--key-pass', `file:${passPath}`, '--out', apk, aligned], sdkOptions)
+      '--ks-pass', `file:${passPath}`, '--out', apk, aligned], sdkOptions)
       .catch(() => { throw new Error('Android apksigner could not sign with the configured keystore and alias.'); });
+    await execute(zipalign, ['-c', '-P', '16', '4', apk], sdkOptions)
+      .catch(() => { throw new Error('The signed APK failed the Android ZIP alignment check.'); });
     const application = await inspectAndroidReleaseApk(apk, { java, aapt2, apksignerJar }, expected);
     const { handle, info } = await regularFile(apk);
     let artifact;
