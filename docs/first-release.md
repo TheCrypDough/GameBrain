@@ -405,6 +405,10 @@ In Scoped YOLO, the owner can ask the roundtable to start one recommendation bas
 
 Phone-width Chrome started the roundtable from Canvas. A local model fixture supplied the proposals, and the native Node-backed portable pipeline ran a test and produced a verified package through the regular mission worker. The checks cover replaying the same submission, reopening the worker before the handoff, blocking changed source, pausing or changing scope, and retaining review before publication. The scoped handoff supports configured Unity and Unreal desktop build recipes as well. Those engine paths and a live model remain to be qualified through this workflow. [Roundtable tests](../test/lead-review.test.mjs)
 
+#### Roundtable dispatch controls
+
+The roundtable mission links its production missions and automatic browser repairs, with their dispatch and task completion states. The creator can hold new work across that group even after the lead conversation finishes. Studio checks the hold when claiming and confirming a task, and continues to collect reports for work already sent. Resuming releases the shared hold while respecting individual mission pauses, separate approvals and the current execution scope. [Roundtable controls verification](../test/lead-review.test.mjs) · [Automatic repair verification](../test/roundtable-web.test.mjs)
+
 #### Browser builds from the roundtable
 
 The roundtable can also hand off to a scoped Vite or Godot Web worker. Studio records the source fingerprint before convening. Vite checks the locked version, launcher hash and Node version. Godot checks the named preset, smoke settings and editor version, then runs the smoke test on the staged project before export. The selected alternative can also be opened as a draft using the same saved recipe.
