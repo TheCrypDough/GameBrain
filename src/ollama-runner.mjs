@@ -22,7 +22,7 @@ export function createOllamaBackend({ model, address = 'http://127.0.0.1:11434',
   }
 
   async function complete({ messages, structured, consultation, specialistWork, hasGuides, format, dialogue, prototype, signal }) {
-    const options = prototype ? { num_ctx: 6144, num_predict: 3600, temperature: 0 }
+    const options = prototype ? { num_ctx: prototype === 'slice' ? 16384 : 6144, num_predict: 3600, temperature: 0 }
       : dialogue ? { num_ctx: 4096, num_predict: 130, temperature: 0.2 }
       : structured ? { num_ctx: 6144, num_predict: 1100, temperature: 0 }
       : { num_ctx: consultation || specialistWork || hasGuides ? 6144 : 4096, num_predict: specialistWork ? 700 : 384, temperature: 0.3 };

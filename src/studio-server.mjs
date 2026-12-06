@@ -2113,14 +2113,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const models = runner.modelTrialOptions ?? [];
             const scope = missions.scope(projectId);
             const permitted = scope?.agents.includes(modelTrialSpecialist.id) && scope.actions.includes('build');
-            const fields = method === 'POST' ? await formData(request) : { briefId: url.searchParams.get('brief') };
-            const brief = store.projectBrief(projectId, fields.briefId ?? '');
-            if (method === 'GET') return page(response, modelTrialPage(project, brief, models, permitted));
+            const fields = method === 'POST' ? await formData(request)
+              : { briefId: url.searchParams.get('brief'), sliceMissionId: url.searchParams.get('slice') };
+            if (fields.briefId && fields.sliceMissionId) throw new StudioError('Choose a Canvas brief or a completed slice plan.');
+            const slice = fields.sliceMissionId ? missions.sliceTrialSource(projectId, fields.sliceMissionId) : null;
+            const brief = slice ? slice.brief : store.projectBrief(projectId, fields.briefId ?? '');
+            if (method === 'GET') return page(response, modelTrialPage(project, { brief, slice, models, permitted }));
+            back = `${index}/model-trial?${slice ? `slice=${slice.missionId}` : `brief=${brief.id}`}`;
             if (!permitted || models.length < 2) {
               throw new StudioError('Configure two local models and allow Build for the local model prototype trial.', 409);
             }
             const refs = await runner.draftModelTrial(fields.baseline, fields.candidate);
-            const id = missions.draftModelTrial(projectId, { scopeId: scope.id, briefId: brief.id, refs });
+            const id = missions.draftModelTrial(projectId, { scopeId: scope.id, briefId: brief?.id, sliceMissionId: slice?.missionId, refs });
             return redirect(response, index + '/' + id);
           }
           if (resource === 'browser-assets') {

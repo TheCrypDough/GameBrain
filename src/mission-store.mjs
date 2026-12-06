@@ -31,7 +31,8 @@ import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { sorceressSpecialist } from './sorceress-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
-import { modelTrialInput, modelTrialProviders, modelTrialSpecialist } from './model-trial.mjs';
+import { gameDesignMarkdown } from './game-design-store.mjs';
+import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
@@ -243,6 +244,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkDraft(projectId, missionId) {
     if (mission(projectId, missionId).state !== 'draft') throw new StudioError('Approved task lists are fixed. Use a new mission for different work.', 409);
+  }
+
+  function sliceTrialSource(projectId, missionId) {
+    const source = mission(projectId, missionId);
+    const [gameplay, playability, extra] = tasks(missionId);
+    const input = gameplay?.input && JSON.parse(gameplay.input);
+    if (!input?.slicePlan || extra || ![gameplay, playability].every(task => task?.run_state === 'completed' && task.answer?.trim())) {
+      throw new StudioError('Choose a first playable slice plan with both specialist handoffs complete.', 409);
+    }
+    const saved = input.specialistWork.gameDesign;
+    return { missionId, designVersion: saved.version, design: gameDesignMarkdown(input.specialistWork.project, saved),
+      brief: source.brief_id ? projectBrief(projectId, source.brief_id) : null, gameplay: gameplay.answer, playability: playability.answer };
   }
 
   function browserQaSnapshot(projectId, revisionId, findingId, profile, film = false) {
@@ -1081,19 +1094,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftModelTrial(projectId, { scopeId, briefId, refs }) {
+    sliceTrialSource,
+    draftModelTrial(projectId, { scopeId, briefId, sliceMissionId, refs }) {
       return write(() => {
         const current = scope(projectId);
         if (!current || current.id !== scopeId || !current.agents.includes(modelTrialSpecialist.id) || !current.actions.includes('build')) {
           throw new StudioError('Allow Build for the local model prototype trial in this project.', 409);
         }
-        const brief = projectBrief(projectId, briefId);
-        const id = create(projectId, { briefId, title: 'Compare two local model prototypes',
-          goal: 'Build two private browser prototypes independently from the same saved brief.' });
+        const slice = sliceMissionId ? sliceTrialSource(projectId, sliceMissionId) : null;
+        const brief = slice ? slice.brief : projectBrief(projectId, briefId);
+        const signature = slice && createHash('sha256').update(JSON.stringify([scopeId, sliceMissionId, refs])).digest('hex');
+        if (signature) {
+          const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            WHERE m.project_id = ? AND m.state = 'draft' AND json_extract(t.input, '$.sliceTrialSignature') = ?`).get(projectId, signature);
+          if (existing) return existing.id;
+        }
+        const id = create(projectId, { briefId: brief?.id, title: slice ? 'Prototype the first playable slice' : 'Compare two local model prototypes',
+          goal: slice ? 'Build two private browser prototypes from the same saved design and specialist handoffs.'
+            : 'Build two private browser prototypes independently from the same saved brief.' });
         for (const [index, ref] of refs.entries()) {
+          const input = slice ? sliceTrialInput(ref, slice) : modelTrialInput(ref, brief.body);
           insertTask(id, index + 1, { specialist: modelTrialProviders[ref.provider] + ' prototype',
-            agentId: modelTrialSpecialist.id, action: 'build', instructions: 'Use the saved brief to construct one playable browser prototype.' },
-          { workspace: current.workspace, modelTrial: modelTrialInput(ref, brief.body) });
+            agentId: modelTrialSpecialist.id, action: 'build', instructions: slice
+              ? 'Use the saved design and specialist handoffs to construct one playable browser prototype.'
+              : 'Use the saved brief to construct one playable browser prototype.' },
+          { workspace: current.workspace, modelTrial: input, ...(signature && index === 0 && { sliceTrialSignature: signature }) });
         }
         return id;
       });
@@ -2211,8 +2236,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
-        gameDesignVersion: firstInput?.gameDesignVersion ?? (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
+        gameDesignVersion: firstInput?.gameDesignVersion ?? firstInput?.modelTrial?.slice?.designVersion ??
+          (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
+        sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),

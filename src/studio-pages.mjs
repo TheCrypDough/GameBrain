@@ -41,7 +41,7 @@ import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, coun
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { gameplayLimits } from './gameplay-footage.mjs';
-import { modelTrialProviders } from './model-trial.mjs';
+import { modelTrialProviders, sliceTrialPrompt } from './model-trial.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -1033,7 +1033,7 @@ function comparisonVariant(base, variant, role) {
     </div>
     <p class="prose">${e(variant.notes)}</p>
     ${variant.build ? `<p class="muted">Web manifest SHA-256 <code class="preview-hash">${webBuildFingerprint(variant.build)}</code></p>` : ''}
-    ${variant.build?.modelTrial ? modelTrialEvidence(variant.build.modelTrial) : ''}
+    ${variant.build?.modelTrial ? modelTrialEvidence(base, variant.build.modelTrial) : ''}
     ${variant.media ? `<p class="muted">Preview SHA-256 <code class="preview-hash">${e(variant.media.sha256)}</code></p>` : ''}
     ${variant.nativeBuild ? `<p class="muted">${e([variant.nativeBuild.engine, variant.nativeBuild.version, variant.nativeBuild.platform]
       .filter(Boolean).join(' · '))}</p>` : ''}
@@ -1044,27 +1044,33 @@ function comparisonVariant(base, variant, role) {
   </section>`;
 }
 
-function modelTrialEvidence(trial) {
+function modelTrialEvidence(base, trial) {
   return `<details><summary>${e(modelTrialProviders[trial.provider])} · ${e(trial.model)} · ${(trial.elapsedMs / 1000).toFixed(2)} s generation</summary>
     <p>Model SHA-256 <code class="preview-hash">${e(trial.digest)}</code></p>
-    <p>Prompt SHA-256 <code class="preview-hash">${e(trial.promptSha256)}</code></p></details>`;
+    <p>Prompt SHA-256 <code class="preview-hash">${e(trial.promptSha256)}</code></p>
+    ${trial.slice ? `<p><a href="${base}/game-design/${e(trial.slice.designVersion)}">Game design · Version ${e(trial.slice.designVersion)}</a>
+      · <a href="${base}/missions/${e(trial.slice.missionId)}">Source slice plan</a></p>` : ''}</details>`;
 }
 
-export function modelTrialPage(project, brief, models, permitted) {
+export function modelTrialPage(project, { brief, slice, models, permitted }) {
   const base = projectPath(project.id);
   const selectModels = options(Object.fromEntries(models.map(model => [model.id, model.label])));
-  return layout('Compare local models', `
-    <div class="hero"><a class="back" href="${base}#brief-${e(brief.id)}">← Project brief</a>
-      <h1>Compare local models</h1><p>${e(project.title)}</p></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>Saved brief</h2><p class="prose">${e(brief.body)}</p></section>
+  const title = slice ? 'Prototype the first playable slice' : 'Compare local models';
+  const back = slice ? `${base}/missions/${e(slice.missionId)}` : `${base}#brief-${e(brief.id)}`;
+  return layout(title, `
+    <div class="hero"><a class="back" href="${back}">← ${slice ? 'Slice plan' : 'Project brief'}</a>
+      <h1>${title}</h1><p>${e(project.title)}</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>${slice ? 'Shared build prompt' : 'Saved brief'}</h2>
+      <p class="prose">${e(slice ? sliceTrialPrompt(slice) : brief.body)}</p></section>
     <section class="panel"><h2>Prototype trial</h2>
       ${models.length < 2 ? '<p>Configure two local trial models on the Studio host.</p>'
         : !permitted ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for Local model prototype trial</a></p>`
         : `<form method="post" action="${base}/missions/model-trial">
-          <input type="hidden" name="briefId" value="${e(brief.id)}">
+          ${slice ? `<input type="hidden" name="sliceMissionId" value="${e(slice.missionId)}">`
+            : `<input type="hidden" name="briefId" value="${e(brief.id)}">`}
           <label>Baseline model<select name="baseline" required><option value="">Choose a local model</option>${selectModels}</select></label>
           <label>Candidate model<select name="candidate" required><option value="">Choose a local model</option>${selectModels}</select></label>
-          <p class="muted">Each model uses the same brief to create a private single-file browser game.</p>
+          <p class="muted">Each model uses the same prompt to create a private single-file browser game.</p>
           <button class="action">Draft prototype trial</button></form>`}
     </section></div>`, 'studio');
 }
@@ -1288,7 +1294,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
-    ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
+    ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
     ${androidStartupPanel(revision, path, target, androidStartup)}
@@ -3234,7 +3240,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           : `<a href="${project}/revisions/${e(source.revisionId)}/preview">Saved revision preview</a>`}<br>
         SHA-256 <code>${e((source.asset ?? source.preview).sha256)}</code></li>`).join('')}</ul>
       <a href="${project}/comparisons/${e(edit.comparisonVideo.id)}">Open comparison</a></div>` : ''}
-    ${task.model_trial_result ? modelTrialEvidence(JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
+    ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
       <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
@@ -3447,6 +3453,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
+      ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
+        <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
+      ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
         : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}

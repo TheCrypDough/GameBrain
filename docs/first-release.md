@@ -623,6 +623,12 @@ Use **Draft first playable slice plan** on the current design to stage two assig
 
 The fixture tests exercise the two specialist handoffs, version history, Markdown download, stale saves, project isolation and roundtable proposals. The browser test covers Canvas and drafting at 390 CSS pixels when Chromium is configured. Native Omarchy verification remains open. [Game design tests](../test/game-design.test.mjs) · [Roundtable tests](../test/lead-review.test.mjs)
 
+#### Playable slice prototype trial
+
+Open **Prototype this slice** on a completed first playable slice plan. Select two configured local models and allow **Build** for the local model prototype trial. Both models receive the exact saved design, the Canvas brief used for the plan when present, and both specialist handoffs. The trial shows that shared prompt before approval. New Canvas posts and design saves leave it tied to the original plan. The models independently generate private single-file browser builds. Use each completed build in a revision, then compare them with one set of browser checks. The model record on each revision links to its source plan and design.
+
+The test drafts from phone-width Chrome, verifies byte-for-byte prompt equality across two fixture models, and replays the same phone checks against both results. One verifies the gate opens after the correct input and one records a failure. Both release candidates stay private until review. The local adapter uses a larger Ollama context for the design and handoffs. With LM Studio or an Omarchy model recipe, load a model with enough context to fit that input and a browser build. Live model generation from this handoff and native Omarchy verification remain open. [Playable slice test](../test/game-design.test.mjs) · [Model trial evidence](#local-model-prototype-trials)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.
