@@ -233,7 +233,7 @@ async function studio(t, specialist) {
     assert.throws(() => store.publish(project, report.revisionId), /Record acceptance/u);
     return report;
   }
-  return { workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
+  return { workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, models,
     runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair };
 }
 
@@ -588,11 +588,13 @@ if (folder === '--test') {
   assert.deepEqual(await readdir(join(state, 'web-builds')), []);
   await configure(true);
   const stale = await draftManual();
+  assert.equal((await app.send(`${base}/missions/${stale.id}/debrief`)).status, 409);
   const source = join(workspace, 'scene.html');
   await writeFile(source, scene + '\n<!-- edited after review -->');
   const refused = await app.build(stale);
   assert.equal(refused.run_state, 'failed');
   assert.match(refused.answer, /changed after review/u);
+  assert.equal(store.missions.debriefSource(project, stale.id).evidence.outcome, 'stopped');
   await writeFile(source, scene);
 
   const standalone = await app.build(await draftManual());
@@ -735,5 +737,61 @@ if (folder === '--test') {
     assert.match(await (await app.send(rebuildPath)).text(), /Open candidate revision/u);
     assert.deepEqual(store.catalog().map(item => item.id), [checkedRelease]);
     assert.equal(store.browserBuildJobs.list(project).length, 1);
+
+    const failedId = failedQa.split('/').at(-1);
+    const debriefPath = failedQa + '/debrief';
+    assert.equal((await app.send(debriefPath, undefined, false)).headers.get('location'), '/studio/sign-in');
+    const unrelated = store.createProject({ title: 'Another project', creator: 'Fixture', media: 'game', description: 'Separate evidence.' });
+    assert.equal((await app.send(`/studio/projects/${unrelated}/missions/${failedId}/debrief`)).status, 404);
+    const initial = store.missions.debriefSource(project, failedId);
+    assert.deepEqual(initial.evidence.tasks.at(-1).checks, [{ name: 'Browser playtest', outcome: 'failed' }]);
+    assert.equal(initial.evidence.tasks.at(-1).state, 'completed');
+    assert.deepEqual(initial.evidence.revisions.map(item => item.id), [original.revisionId]);
+    const reviewPath = `${base}/revisions/${original.revisionId}/review`;
+    await app.post(reviewPath, { decision: 'changes', reviewer: 'Fixture QA', evidence: 'The final pulse assertion failed.' });
+    const question = 'Recommend the next improvement after the failed final-pulse check.';
+    const wrong = { scopeId: app.fields().expectedScopeId, requestId: randomUUID(), reviewed: initial.reviewKey, question };
+    const staleDebrief = await app.send(debriefPath, wrong);
+    assert.equal(staleDebrief.status, 409);
+    assert.match(await staleDebrief.text(), /saved production evidence changed/u);
+
+    await page.goto(app.origin + failedQa);
+    await page.getByRole('link', { name: 'Debrief this work' }).click();
+    await page.getByRole('heading', { name: 'Production debrief', exact: true }).waitFor();
+    await page.getByText('Browser playtest · failed', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Convene debrief' }) });
+    const verified = store.missions.debriefSource(project, failedId);
+    const submitted = { ...wrong, reviewed: verified.reviewKey, requestId: await form.locator('[name="requestId"]').inputValue() };
+    await form.getByLabel('Debrief focus').fill(question);
+    await form.getByRole('button', { name: 'Convene debrief' }).click();
+    await page.waitForURL(url => url.pathname !== debriefPath && url.pathname.startsWith(base + '/missions/'));
+    const reviewMission = new URL(page.url()).pathname;
+    assert.equal(details(reviewMission).state, 'ready');
+    assert.equal(await app.post(debriefPath, submitted), reviewMission);
+    assert.equal((await app.send(debriefPath, { ...submitted, question: 'Different request.' })).status, 409);
+
+    await app.post(base + '/revisions', { label: 'Additional comparison revision', notes: 'Attached after the debrief was convened.',
+      missionId: failedId, destination: 'browser', url: 'https://example.test/relay' });
+    const expectedDebrief = { ...verified.evidence, question };
+    for (let step = 0; step < roundtableTeam.length * 2; step++) await app.tick();
+    const debrief = details(reviewMission);
+    assert.equal(debrief.complete, true);
+    assert.deepEqual(app.models.at(-1).productionDebrief, expectedDebrief);
+    assert.equal(app.models.at(-1).brief, question);
+    const lead = debrief.tasks.at(-1);
+    assert.deepEqual(JSON.parse(lead.proposal_missions), {});
+    assert.equal(await app.worker.tick(), false);
+    const proposed = await app.post(`${reviewMission}/tasks/${lead.id}/proposal`, { option: '0' });
+    assert.equal(details(proposed).state, 'draft');
+    assert.deepEqual(details(proposed).productionDebrief, expectedDebrief);
+    assert.match(await (await app.send(proposed)).text(), /Source production evidence[\s\S]*Browser playtest · failed/u);
+    assert.deepEqual(store.catalog().map(item => item.id), [checkedRelease]);
+    const approvalScope = store.missions.saveScope(project, { ...app.scope, mode: 'mission' });
+    const next = store.missions.debriefSource(project, failedId);
+    assert.equal((await app.send(debriefPath, { ...submitted, reviewed: next.reviewKey })).status, 409);
+    const held = await app.post(debriefPath, { ...submitted, requestId: randomUUID(), scopeId: approvalScope, reviewed: next.reviewKey });
+    assert.equal(details(held).state, 'draft');
+    assert.equal(await app.worker.tick(), false);
   } finally { await browser.close(); }
 });

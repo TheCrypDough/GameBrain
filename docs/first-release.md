@@ -637,6 +637,10 @@ Phone-width Chrome started the roundtable from Canvas. A local model fixture sup
 
 The roundtable mission links its production missions and automatic browser repairs, with their dispatch and task completion states. The creator can hold new work across that group even after the lead conversation finishes. Studio checks the hold when claiming and confirming a task, and continues to collect reports for work already sent. Resuming releases the shared hold while respecting individual mission pauses, separate approvals and the current execution scope. [Roundtable controls verification](../test/lead-review.test.mjs) · [Automatic repair verification](../test/roundtable-web.test.mjs)
 
+### Production debrief
+
+A settled mission can start a new lead roundtable from a reviewed snapshot of its task states, recorded checks, report excerpts and linked revisions. The creator supplies the focus. The snapshot follows the lead reports and the chosen next mission. The debrief uses the current project approval mode, and a chosen follow-up starts as its own draft. Reload the evidence when a source revision review changes before submission. [Browser pipeline and debrief verification](../test/roundtable-web.test.mjs)
+
 #### Browser builds from the roundtable
 
 The roundtable can also hand off to a scoped Vite or Godot Web worker. Studio records the source fingerprint before convening. Vite checks the locked version, launcher hash and Node version. Godot checks the named preset, smoke settings and editor version, then runs the smoke test on the staged project before export. The selected alternative can also be opened as a draft using the same saved recipe.

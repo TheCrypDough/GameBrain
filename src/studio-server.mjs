@@ -63,7 +63,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -139,7 +139,7 @@ const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
@@ -203,6 +203,15 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
       throw error;
     }
   });
+}
+
+async function availableLeads(runner, roundtable) {
+  const agents = await runner.listAgents?.().catch(() => []);
+  if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) ||
+      reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
+    throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
+  }
+  return agents;
 }
 
 async function councilAssignments(runner, scope) {
@@ -2250,6 +2259,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
           }
+          if (missionId && operation === 'debrief' && !taskId) {
+            back += '/debrief';
+            const scope = missions.scope(projectId);
+            if (method === 'GET') return page(response, productionDebriefPage(project, missions.debriefSource(projectId, missionId), scope));
+            if (method === 'POST') {
+              const { requestId, reviewed, question, scopeId } = await formData(request);
+              if (!canConveneLeads(scope, true) || scope.id !== scopeId) {
+                throw new StudioError('Reopen the debrief under the current project scope. ' + leadScopeMessage(true), 409);
+              }
+              const agents = await availableLeads(runner, true);
+              const assignments = await scopedAssignments(runner, agents, scope);
+              const id = missions.draftLeadReview(projectId, { scopeId, assignments, roundtable: true,
+                debrief: { missionId, requestId, reviewed, question } });
+              return redirect(response, `${index}/${id}`);
+            }
+          }
           if (method === 'POST' && !resource) {
             const id = missions.create(projectId, await formData(request));
             return redirect(response, `${index}/${id}`);
@@ -2451,13 +2476,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 startupMarker, desktopPreset, androidCheck, filmCut });
               if (existing) return redirect(response, `${index}/${existing}`);
             }
-            if (typeof runner.validateTask !== 'function') {
-              throw new StudioError('The local lead team is unavailable. Start Studio with a configured local text model.', 409);
-            }
-            const agents = await runner.listAgents().catch(() => []);
-            if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
-              throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
-            }
+            const agents = await availableLeads(runner, roundtable);
             if (playtest && !agents.some(agent => agent.id === browserQaSpecialist.id)) {
               throw new StudioError('The Browser Playtest Specialist is unavailable. Check the configured Chromium executable.', 409);
             }
