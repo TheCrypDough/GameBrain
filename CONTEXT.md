@@ -152,6 +152,10 @@ A player's observations about a specific game or build, with visibility set by t
 
 A private record of a problem observed on a specific saved revision. It records the expected behavior and can link to the original report, follow-up missions and later retests.
 
+### Editor regression
+
+A completed editor check that recorded a failed suite. Workbench links its original report to retests against reviewed source from the project workspace.
+
 ### Browser repair loop
 
 A scoped Workbench mission that uses a failed browser playtest to guide a series of private candidate builds. Each attempt replays the original test, and its result guides the next attempt or ends the loop.

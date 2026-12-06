@@ -232,6 +232,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     } });
   const stagedCompiles = new Set();
   const alteredSuites = new Set();
+  const editorRuns = [];
   const fixture = join(root, 'report.mjs');
   await writeFile(fixture, `
     import { readFile, writeFile } from 'node:fs/promises';
@@ -271,6 +272,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
         }
         const folder = engine === 'unity' ? join(args[args.indexOf('-testResults') + 1], '..')
           : args.find(arg => arg.startsWith('-ReportExportPath=')).slice(18);
+        editorRuns.push(engine);
         return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder,
           alteredSuites.has(engine) ? 'yes' : 'no'], options);
       } })
@@ -372,6 +374,74 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal(failed.editor_outcome, 'failed', failed.answer);
     assert.deepEqual(store.editorTests.list(project), []);
     assert.match(await (await send(baseline)).text(), /Expected 4 pulses/u);
+    assert.equal(store.projectDetails(project).revisions.length, 0);
+    const editorIndex = route + '/workbench/editor-checks';
+    const regression = `${editorIndex}/${failed.delivery_id}`;
+    const retestRoute = regression + '/retest';
+    const retestFields = { scopeId, requestId: randomUUID() };
+    const otherProject = store.createProject({ title: 'Other project', creator: 'Fixture', media: 'game', description: 'No test evidence.' });
+    const anonymous = await send(regression, undefined, false);
+    assert.equal(anonymous.status, 303);
+    assert.equal(anonymous.headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(retestRoute, retestFields, false)).status, 401);
+    assert.equal((await send(regression.replace(project, otherProject))).status, 404);
+    assert.equal((await send(retestRoute, { ...retestFields, scopeId: randomUUID() })).status, 409);
+    assert.match(await (await send(route + '/workbench')).text(), /Editor regressions/u);
+    assert.match(await (await send(baseline)).text(), /Open editor regression/u);
+    let failedRetest;
+    if (engine === 'unity' && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + route + '/workbench');
+        await page.getByRole('link', { name: 'Editor regressions' }).tap();
+        await page.getByRole('link', { name: `Unity · ${suite}` }).tap();
+        await page.getByText('Expected 4 pulses', { exact: true }).waitFor();
+        retestFields.requestId = await page.locator('input[name=requestId]').inputValue();
+        await page.getByRole('button', { name: 'Draft retest on current source' }).tap();
+        await page.getByRole('heading', { name: 'Retest Unity editor failure' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+        failedRetest = new URL(page.url()).pathname;
+      } finally { await browser.close(); }
+    } else failedRetest = await post(retestRoute, retestFields);
+    assert.equal(await post(retestRoute, retestFields), failedRetest);
+    assert.equal(await worker.tick(), false);
+    await approve(failedRetest);
+    await runTask();
+    const original = store.editorTests.failure(project, failed.delivery_id);
+    assert.equal(details(failedRetest).tasks[0].editor_outcome, 'failed');
+    assert.equal(store.editorTests.failures(project).length, 1);
+    assert.match(await (await send(regression)).text(), /Still failing/u);
+    const staleRetest = await post(retestRoute, { ...retestFields, requestId: randomUUID() });
+    const sourcePath = join(workspace, source);
+    const beforeRetest = editorRuns.length;
+    await writeFile(sourcePath, 'int pulses = 4;\n');
+    await approve(staleRetest);
+    await runTask();
+    assert.match(details(staleRetest).tasks[0].answer, /source changed after review/u);
+    assert.equal(editorRuns.length, beforeRetest);
+    await writeFile(sourcePath, 'int pulses = 3;\n');
+
+    const originalFile = join(original.output_directory, original.evidence.reportFile);
+    const originalBytes = await readFile(originalFile);
+    const changedEvidence = await post(retestRoute, { ...retestFields, requestId: randomUUID() });
+    try {
+      await writeFile(originalFile, 'Changed original test report.');
+      assert.equal((await send(retestRoute, { ...retestFields, requestId: randomUUID() })).status, 409);
+      await approve(changedEvidence);
+      await runTask();
+      assert.match(details(changedEvidence).tasks[0].answer, /saved editor test report changed/u);
+      assert.equal(editorRuns.length, beforeRetest);
+    } finally { await writeFile(originalFile, originalBytes); }
+    const settingsPath = join(workspace, `gamebrain-${engine}.json`);
+    const settings = await readFile(settingsPath, 'utf8');
+    try {
+      await writeFile(settingsPath, JSON.stringify({ ...JSON.parse(settings), testSuite: 'Other.Suite' }));
+      assert.equal((await send(retestRoute, { ...retestFields, requestId: randomUUID() })).status, 409);
+    } finally { await writeFile(settingsPath, settings); }
     const repairRoute = `${baseline}/tasks/${failed.id}/editor-repair`;
     const fields = { scopeId, requestId: randomUUID(), file: source, attempts: '2', minutes: '15', question: 'Set pulses to four.' };
     assert.equal((await send(repairRoute, { ...fields, file: engine === 'unity' ? 'Assets/Tests/Relay.cs' : 'Source/RelayTests.cpp' })).status, 400);
@@ -499,5 +569,38 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     const download = await send(`/releases/${release.id}/download`, undefined, false);
     assert.equal(download.status, 200);
     assert.equal(Buffer.from(await download.arrayBuffer()).readUInt32LE(), 0x04034b50);
+    await writeFile(sourcePath, 'int pulses = 4;\n');
+    const activeScopeId = store.missions.scope(project).id;
+    if (engine === 'unreal') {
+      const substituted = await post(retestRoute, { scopeId: activeScopeId, requestId: randomUUID() });
+      await approve(substituted);
+      alteredSuites.add(engine);
+      try { await runTask(); } finally { alteredSuites.delete(engine); }
+      assert.match(details(substituted).tasks[0].answer, /different set of tests/u);
+      assert.equal(details(substituted).tasks[0].editor_check, null);
+    }
+    const fixedRetest = await post(retestRoute, { scopeId: activeScopeId, requestId: randomUUID() });
+    await approve(fixedRetest);
+    await runTask();
+    const [fixed] = details(fixedRetest).tasks;
+    const checked = JSON.parse(fixed.editor_check);
+    assert.equal(checked.outcome, 'passed');
+    assert.equal(checked.testsSha256, original.evidence.testsSha256);
+    assert.notEqual(checked.sourceSha256, original.evidence.sourceSha256);
+    assert.equal(checked.candidateSha256, JSON.parse(fixed.input).editorCheck.sourceSha256);
+    assert.ok(store.editorTests.retests(project, failed.delivery_id).some(retest => retest.mission_id === fixed.mission_id && retest.outcome === 'passed'));
+    assert.match(await (await send(regression)).text(), /Passed/u);
+    assert.match(await (await send(fixedRetest)).text(), /Draft desktop build from tested source/u);
+    const retestedBuild = await post(`${fixedRetest}/tasks/${fixed.id}/editor-build`, {});
+    await approve(retestedBuild);
+    await runTask();
+    const [retained] = details(retestedBuild).tasks;
+    assert.equal(retained.run_state, 'completed', retained.answer);
+    const packaged = store.portableEngines.list(project).find(item => item.id === retained.delivery_id);
+    assert.equal(packaged.evidence.testedEditor.id, fixed.delivery_id);
+    assert.equal(packaged.evidence.testedEditor.reportSha256, checked.sha256);
+    assert.equal(packaged.evidence.inputs.sha256, checked.candidateSha256);
+    assert.equal(await readFile(join(packaged.output_directory, payload), 'utf8'), 'int pulses = 4;\n');
+    assert.equal(await readFile(sourcePath, 'utf8'), 'int pulses = 4;\n');
   }
 });

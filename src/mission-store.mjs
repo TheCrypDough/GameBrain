@@ -1564,17 +1564,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftEditorCheck(projectId, scopeId, plan) {
+    draftEditorCheck(projectId, scopeId, plan, { original, requestId } = {}) {
       return write(() => {
         const current = scope(projectId);
         const specialist = editorSpecialists[plan.engine];
         if (!specialist || current?.id !== scopeId || !current.agents.includes(specialist.id) || !current.actions.includes('test')) {
           throw new StudioError('Allow the editor Test worker in the current project scope.', 409);
         }
-        const id = create(projectId, { title: `Check ${plan.engine === 'unity' ? 'Unity' : 'Unreal'} editor tests`,
-          goal: 'Run the configured test suite on a staged copy of the project.' });
+        let editorRetest;
+        if (original) {
+          if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the editor regression before drafting a retest.');
+          const fields = ['engine', 'descriptor', 'version', 'versionSha256', 'descriptorSha256', 'suite', 'mode', 'settingsSha256', 'additionalFolders'];
+          if (current.workspace !== original.workspace || !plan.sourceSha256 ||
+              fields.some(field => !isDeepStrictEqual(plan[field], original.recipe[field]))) {
+            throw new StudioError('The editor version, project descriptor or test configuration differs from the failed check.', 409);
+          }
+          const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.editorRetest.reportId') AS report_id,
+            json_extract(t.input, '$.editorScopeId') AS scope_id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+            WHERE m.project_id = ? AND json_extract(t.input, '$.editorRetest.requestId') = ?`).get(projectId, requestId);
+          if (existing) {
+            if (existing.scope_id !== scopeId || existing.report_id !== original.id) {
+              throw new StudioError('Reopen the original failed editor check before changing a retest.', 409);
+            }
+            return existing.id;
+          }
+          editorRetest = { reportId: original.id, requestId };
+          const { version, suite, mode, testsSha256, versionSha256, reportFile, sha256 } = original.evidence;
+          plan = { ...plan, baseline: { version, suite, mode, testsSha256, versionSha256, reportFile, sha256, reportId: original.id } };
+        }
+        const name = plan.engine === 'unity' ? 'Unity' : 'Unreal';
+        const id = create(projectId, { title: editorRetest ? `Retest ${name} editor failure` : `Check ${name} editor tests`,
+          goal: editorRetest ? 'Run the original editor suite against the reviewed current source.' : 'Run the configured test suite on a staged copy of the project.' });
         insertTask(id, 1, { specialist: specialist.name, agentId: specialist.id, action: 'test', instructions: 'Run the configured editor test suite.' },
-          { workspace: current.workspace, editorCheck: plan, editorScopeId: current.id });
+          { workspace: current.workspace, editorCheck: plan, editorScopeId: current.id, ...(editorRetest && { editorRetest }) });
         return id;
       });
     },
