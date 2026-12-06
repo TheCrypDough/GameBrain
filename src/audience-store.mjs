@@ -174,7 +174,7 @@ export function createAudienceStore(db, write, project, release) {
         `Release page: /releases/${selected.id}`,
         link ? `Campaign: ${link.label}.` : 'All campaign and direct traffic.',
         `Recorded totals: ${visits ?? 0} ${visits === 1 ? 'visit' : 'visits'} and ${opens ?? 0} release ${opens === 1 ? 'open' : 'opens'}, deduplicated by browser and UTC day.`,
-        'Destination clicks are counted separately. They do not measure installs or purchases.'
+        'Destination clicks are counted separately. Use installation and purchase evidence to assess conversion.'
       ].join('\n');
       const lines = [];
       let length = header.length;
