@@ -1,13 +1,18 @@
 import { createPrivateKey, sign } from 'node:crypto';
-import { isAbsolute } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { extname, isAbsolute, join } from 'node:path';
+import { fingerprintFile } from './private-media.mjs';
 import { providerJson } from './provider-http.mjs';
+import { nativeArtifactLimits } from './staged-workspace.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
-import { regularFile } from './studio-files.mjs';
+import { inside, regularFile } from './studio-files.mjs';
 
 export const iosChannels = { testflight: 'TestFlight', 'app-store': 'App Store' };
 const appleOrigin = 'https://api.appstoreconnect.apple.com';
 const issuerPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const numericVersion = /^\d+(?:\.\d+){0,2}$/u;
+const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
+const sha256Pattern = /^[a-f0-9]{64}$/iu;
 const readyBetaStates = new Set(['READY_FOR_BETA_TESTING', 'IN_BETA_TESTING']);
 const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -60,6 +65,12 @@ function linked(response, resource, relation, type) {
     : [];
 }
 
+function matchesSHA256(hash, digest) {
+  if (typeof hash !== 'string' || !sha256Pattern.test(digest)) return false;
+  const base64 = Buffer.from(digest, 'hex').toString('base64');
+  return hash.toLowerCase() === digest || hash === base64 || hash === base64.slice(0, -1);
+}
+
 function verifyDistribution(response, build, evidence, url, now) {
   if (evidence.channel === 'testflight') {
     const [detail] = linked(response, build, 'buildBetaDetail', 'buildBetaDetails');
@@ -86,9 +97,40 @@ function verifyDistribution(response, build, evidence, url, now) {
   return { distributionId: version.id, state: details.appVersionState || details.appStoreState };
 }
 
-export function createAppleDistribution({ issuerId, keyId, keyFile, request = fetch, clock = Date.now }) {
+export function createAppleDistribution({ issuerId, keyId, keyFile, ipaDirectory, request = fetch, clock = Date.now }) {
   if (!issuerPattern.test(issuerId ?? '') || !/^[A-Z0-9]{6,32}$/u.test(keyId ?? '') || !keyFile || !isAbsolute(keyFile)) {
     throw new Error('Set GAMEBRAIN_APP_STORE_ISSUER_ID, GAMEBRAIN_APP_STORE_KEY_ID and an absolute GAMEBRAIN_APP_STORE_KEY_FILE.');
+  }
+  if (ipaDirectory && !isAbsolute(ipaDirectory)) throw new Error('Set GAMEBRAIN_IOS_IPA_SOURCE_DIR to an absolute path.');
+  let checkingLocalIPA = false;
+
+  async function fingerprintIPA(input) {
+    if (!ipaDirectory) throw new StudioError('IPA verification is unavailable on this host.', 409);
+    const file = required(input, 'Signed IPA file', 1024);
+    const parts = file.split('/');
+    if (extname(file).toLowerCase() !== '.ipa' || /[\\:\x00-\x1f\x7f]/u.test(file) || parts.some(part => !part || part === '.' || part === '..')) {
+      throw new StudioError('Choose an IPA path relative to the configured folder.');
+    }
+    if (checkingLocalIPA) throw new StudioError('Studio is already fingerprinting an IPA. Try again when it finishes.', 429);
+    checkingLocalIPA = true;
+    let source;
+    try {
+      try {
+        const root = await realpath(ipaDirectory);
+        const path = await realpath(join(root, ...parts));
+        if (!inside(root, path)) throw new Error();
+        source = await regularFile(path);
+      } catch {
+        throw new StudioError('Choose a readable IPA inside the configured folder.');
+      }
+      if (source.info.size < 22 || source.info.size > nativeArtifactLimits.bytes) {
+        throw new StudioError('Choose a nonempty IPA within the 8 GiB review limit.');
+      }
+      return await fingerprintFile(source.handle, source.info);
+    } finally {
+      try { await source?.handle.close(); }
+      finally { checkingLocalIPA = false; }
+    }
   }
 
   async function credentials() {
@@ -118,14 +160,16 @@ export function createAppleDistribution({ issuerId, keyId, keyFile, request = fe
     catch { throw new StudioError('App Store Connect did not return a usable response.', 502); }
   }
 
-  async function readBuild(appId, input, token, release = false) {
+  async function readBuild(appId, input, token, { release = false, checkIPA = false } = {}) {
     const relationships = input.channel === 'testflight' ? ',buildBetaDetail,betaGroups' : ',appStoreVersion';
+    const included = 'app,preReleaseVersion' + (checkIPA ? ',buildUpload' : '') + (release ? relationships : '');
     const response = await get('/v1/builds', {
       'filter[app]': appId, 'filter[version]': input.buildNumber,
       'filter[preReleaseVersion.version]': input.version, 'filter[preReleaseVersion.platform]': 'IOS',
-      include: 'app,preReleaseVersion' + (release ? relationships : ''),
-      'fields[builds]': 'version,processingState,expired,expirationDate,buildAudienceType,app,preReleaseVersion' + (release ? relationships : ''),
+      include: included,
+      'fields[builds]': 'version,processingState,expired,expirationDate,buildAudienceType,' + included,
       'fields[apps]': 'bundleId', 'fields[preReleaseVersions]': 'version,platform',
+      ...(checkIPA && { 'fields[buildUploads]': 'state,platform,cfBundleShortVersionString,cfBundleVersion' }),
       ...(release && input.channel === 'testflight' && { 'fields[betaGroups]': 'isInternalGroup,publicLinkEnabled,publicLink',
         'fields[buildBetaDetails]': 'externalBuildState', 'limit[betaGroups]': '50' }),
       ...(release && input.channel === 'app-store' && {
@@ -144,7 +188,34 @@ export function createAppleDistribution({ issuerId, keyId, keyFile, request = fe
     return { build, response };
   }
 
+  async function checkIPAUpload({ build, response }, evidence, fingerprint, token) {
+    const uploads = linked(response, build, 'buildUpload', 'buildUploads');
+    const uploadId = uploads[0]?.id;
+    const message = 'Apple did not confirm a completed IPA upload with the reviewed identity, size and SHA-256.';
+    if (uploads.length !== 1 || !resourceId.test(uploadId ?? '')) throw new StudioError(message, 409);
+    const upload = await get('/v1/buildUploads/' + uploadId, {
+      include: 'assetFile', 'fields[buildUploads]': 'build,assetFile,state,platform,cfBundleShortVersionString,cfBundleVersion',
+      'fields[buildUploadFiles]': 'assetDeliveryState,assetType,fileSize,sourceFileChecksums,uti'
+    }, token);
+    const record = upload.data;
+    const identity = record?.attributes;
+    const originalBuild = record?.relationships?.build?.data;
+    const assets = linked(upload, record ?? {}, 'assetFile', 'buildUploadFiles');
+    const asset = assets[0];
+    const details = asset?.attributes;
+    const checksum = details?.sourceFileChecksums?.file;
+    if (record?.id !== uploadId || record.type !== 'buildUploads' || originalBuild?.id !== build.id || originalBuild.type !== 'builds' ||
+        identity?.state?.state !== 'COMPLETE' || identity.platform !== 'IOS' || identity.cfBundleVersion !== evidence.buildNumber ||
+        identity.cfBundleShortVersionString !== evidence.version || assets.length !== 1 || !resourceId.test(asset?.id ?? '') ||
+        details?.assetType !== 'ASSET' || details.uti !== 'com.apple.ipa' || details.assetDeliveryState?.state !== 'COMPLETE' ||
+        details.fileSize !== fingerprint.size || checksum?.algorithm !== 'SHA_256' || !matchesSHA256(checksum.hash, fingerprint.sha256)) {
+      throw new StudioError(message, 409);
+    }
+    return { uploadId, assetId: asset.id, size: fingerprint.size, sha256: fingerprint.sha256 };
+  }
+
   return {
+    canCheckIPA: Boolean(ipaDirectory),
     async attach(fields) {
       const channel = choice(fields.iosChannel, iosChannels, 'iOS release channel');
       const bundleId = required(fields.iosBundleId, 'iOS bundle ID', 200);
@@ -154,24 +225,33 @@ export function createAppleDistribution({ issuerId, keyId, keyFile, request = fe
           !numericVersion.test(version) || !numericVersion.test(buildNumber)) {
         throw new StudioError('Enter the iOS bundle ID and exact numeric version and build number from App Store Connect.');
       }
+      const localIPA = fields.iosIPAFile?.trim() ? await fingerprintIPA(fields.iosIPAFile) : null;
       const token = await credentials();
       const apps = await get('/v1/apps', { 'filter[bundleId]': bundleId, 'fields[apps]': 'bundleId', limit: '2' }, token);
       const message = 'App Store Connect did not identify a single app for this bundle ID.';
       const app = one(apps, 'apps', message);
       if (!/^\d{1,20}$/u.test(app.id) || app.attributes?.bundleId !== bundleId) throw new StudioError(message, 409);
-      const { build } = await readBuild(app.id, { channel, bundleId, version, buildNumber }, token);
-      return { kind: 'apple-distribution', platform: 'ios', channel, bundleId, version, buildNumber,
-        appId: app.id, buildId: build.id, checkedAt: new Date(clock()).toISOString() };
+      const identity = { channel, bundleId, version, buildNumber };
+      const result = await readBuild(app.id, identity, token, { checkIPA: Boolean(localIPA) });
+      const ipa = localIPA && await checkIPAUpload(result, identity, localIPA, token);
+      return { kind: 'apple-distribution', platform: 'ios', ...identity,
+        appId: app.id, buildId: result.build.id, checkedAt: new Date(clock()).toISOString(), ...(ipa && { ipa }) };
     },
     async checkPublication(evidence, destination) {
       const url = iosDestination(destination, evidence.channel, evidence.appId);
-      const { build, response } = await readBuild(evidence.appId, evidence, await credentials(), true);
+      const token = await credentials();
+      const result = await readBuild(evidence.appId, evidence, token, { release: true, checkIPA: Boolean(evidence.ipa) });
+      const { build, response } = result;
       if (build.id !== evidence.buildId || build.attributes.buildAudienceType === 'INTERNAL_ONLY') {
         throw new StudioError('Apple did not confirm the original build for this public destination.', 409);
       }
+      const ipa = evidence.ipa && await checkIPAUpload(result, evidence, evidence.ipa, token);
+      if (ipa && (ipa.uploadId !== evidence.ipa.uploadId || ipa.assetId !== evidence.ipa.assetId)) {
+        throw new StudioError('Apple did not confirm the original IPA upload for this revision.', 409);
+      }
       const now = clock();
       return { channel: evidence.channel, appId: evidence.appId, buildId: build.id, url, checkedAt: new Date(now).toISOString(),
-        ...verifyDistribution(response, build, evidence, url, now) };
+        ...verifyDistribution(response, build, evidence, url, now), ...(ipa && { ipa }) };
     }
   };
 }

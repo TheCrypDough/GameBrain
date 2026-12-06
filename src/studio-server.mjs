@@ -2710,7 +2710,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,
-              canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
+              canCheckApple: Boolean(appleDistribution), canCheckIPA: appleDistribution?.canCheckIPA, canCheckPlay: Boolean(googlePlay),
               godotBuilds: store.godotJobs.builds(projectId), selectedNativeBuild: url.searchParams.get('nativeBuild'), editorTests: store.editorTests.list(projectId),
               selectedEditorTest: url.searchParams.get('editorTest'),
               portableResults: store.portableEngines.list(projectId), selectedPortableResult: url.searchParams.get('portableResult'),
@@ -2789,7 +2789,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (wantsPlayCheck && fields.url?.trim()) {
                 fields.url = googlePlayDestination(fields.url, fields.androidApplicationId?.trim());
               }
-              const wantsApple = [fields.iosChannel, fields.iosBundleId, fields.iosVersion, fields.iosBuildNumber].some(value => value?.trim());
+              const wantsApple = [fields.iosChannel, fields.iosBundleId, fields.iosVersion, fields.iosBuildNumber,
+                fields.iosIPAFile].some(value => value?.trim());
               if (wantsAndroidApk) {
                 if (!androidApks?.canImport) throw new StudioError('Android release APK import is unavailable on this host.', 409);
                 if (fields.destination !== 'download' || fields.url?.trim() || wantsAndroidBundle || wantsApple ||
@@ -3075,8 +3076,10 @@ async function start() {
   const androidApks = createAndroidApks({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_APK_SOURCE_DIR,
     storageDirectory: join(directory, 'android-apks'), aapt2: process.env.GAMEBRAIN_ANDROID_AAPT2,
     apksignerJar: process.env.GAMEBRAIN_ANDROID_APKSIGNER_JAR, java: process.env.GAMEBRAIN_ANDROID_JAVA });
-  const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId, GAMEBRAIN_APP_STORE_KEY_FILE: appleKey } = process.env;
-  const appleDistribution = issuerId || keyId || appleKey ? createAppleDistribution({ issuerId, keyId, keyFile: appleKey }) : undefined;
+  const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId,
+    GAMEBRAIN_APP_STORE_KEY_FILE: appleKey, GAMEBRAIN_IOS_IPA_SOURCE_DIR: ipaDirectory } = process.env;
+  const appleDistribution = issuerId || keyId || appleKey || ipaDirectory
+    ? createAppleDistribution({ issuerId, keyId, keyFile: appleKey, ipaDirectory }) : undefined;
   const playKey = process.env.GAMEBRAIN_GOOGLE_PLAY_KEY_FILE;
   const googlePlay = playKey ? createGooglePlayDistribution({ keyFile: playKey }) : undefined;
   const steamInstall = process.env.GAMEBRAIN_STEAMAPPS_DIR

@@ -88,7 +88,8 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   }
   if (nativeBuild?.kind === 'apple-distribution') {
     artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
-      buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false });
+      buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false,
+      ...(nativeBuild.ipa && { sha256: nativeBuild.ipa.sha256, bytes: nativeBuild.ipa.size }) });
   } else if (nativeBuild) {
     const iosPackage = nativeBuild.iosSimulator || nativeBuild.iosArchive;
     if (iosPackage || source.desktopTests?.length) await verifyDesktopPackage(nativeBuild);
