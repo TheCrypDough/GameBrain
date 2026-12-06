@@ -103,6 +103,13 @@ function selectedPlan(settings, platform, actions) {
     if (!Array.isArray(steps) || !steps.length || steps.length > 8) throw new StudioError('Configure one to eight ' + action + ' commands.');
     return [action, steps.map((item, index) => step(item, action === 'test' && index === steps.length - 1))];
   }));
+  if (profile.webExport !== undefined && typeof profile.webExport !== 'boolean') {
+    throw new StudioError('Set webExport to true for a browser export profile.');
+  }
+  const webExport = Boolean(commands.build && profile.webExport);
+  if (webExport && profile.desktopLauncher !== undefined) {
+    throw new StudioError('Choose a browser export or a desktop launcher for this build profile.');
+  }
   let desktopLauncher;
   if (commands.build && profile.desktopLauncher !== undefined) {
     if (!['windows', 'linux'].includes(platform)) throw new StudioError('Declare a desktop launcher on a Windows or Linux build profile.');
@@ -112,7 +119,7 @@ function selectedPlan(settings, platform, actions) {
     }
   }
   return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands,
-    ...(desktopLauncher && { desktopLauncher }) };
+    ...(desktopLauncher && { desktopLauncher }), ...(webExport && { webExport }) };
 }
 
 async function fileRecord(path, name, available = artifactLimit) {
@@ -200,7 +207,7 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, studioState, tools = new Map(), unityEditor, unrealEditor,
+export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -223,13 +230,14 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, tool
     return registered;
   }
   async function capture(workspace, plan, configSha256) {
+    if (plan.webExport && !webBuilds) throw new StudioError('Configure Studio browser build storage for this portable web export.', 409);
     const [files, selectedTools] = await Promise.all([collectFiles(workspace, plan.inputs), registeredTools(plan)]);
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)) };
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
       version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
       ...(plan.unrealDesktop && { unrealDesktop: plan.unrealDesktop }),
-      ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }) };
+      ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }), ...(plan.webExport && { webExport: true }) };
   }
   async function draft(workspace, actions) {
     const settings = await readPipeline(workspace);
@@ -338,6 +346,15 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, tool
       const checks = [];
       for (const command of approved.commands[job.action]) checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
       await confirm();
+      if (job.action === 'build' && approved.webExport) {
+        if (await realpath(output) !== output) throw new StudioError('The web export folder must stay inside the build staging directory.', 409);
+        const provenance = { tool: 'portable', engine: approved.engine, version: approved.version, platform, sourceSha256: inputs.sha256,
+          sourceFiles: inputs.count, configSha256: approved.configSha256, probe, checks };
+        const browserBuild = await webBuilds.snapshot(output, build => ({ ...build, provenance }));
+        return { status: 'completed',
+          answer: `Verified ${approved.engine} ${approved.version} and retained ${browserBuild.files.length} browser files for private review.`,
+          data: { browserBuild } };
+      }
       if (approved.unityDesktop) await removeUnityDebugBackups(output);
       const artifacts = job.action === 'build' ? await collectFiles(output) : [];
       if (job.action === 'build' && !artifacts.some(file => file.bytes > 0)) {
@@ -389,6 +406,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, tool
   }
   return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftTestedEditor,
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
+    canBuildWeb: Boolean(webBuilds && tools.size),
     hasPortableTools: tools.size > 0 };
 }
 

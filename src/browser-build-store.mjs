@@ -3,7 +3,7 @@ import { StudioError } from './studio-fields.mjs';
 const buildFields = 'j.id, m.id AS mission_id, m.title, t.position, j.created_at';
 const completedBuild = `FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
-  WHERE m.project_id = ? AND j.provider IN ('vite', 'model-trial', 'godot') AND j.action = 'build' AND j.status = 'completed'
+  WHERE m.project_id = ? AND j.provider IN ('vite', 'model-trial', 'godot', 'portable-engine') AND j.action = 'build' AND j.status = 'completed'
     AND json_extract(j.result, '$.browserBuild.id') IS NOT NULL
 `;
 const finishedMission = ` AND NOT EXISTS (
@@ -23,6 +23,7 @@ export function createBrowserBuildStore(db) {
     list(projectId) {
       return db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild.provenance.version') AS version,
         json_extract(j.result, '$.browserBuild.provenance.tool') AS tool,
+        json_extract(j.result, '$.browserBuild.provenance.engine') AS engine,
         json_extract(j.result, '$.browserBuild.modelTrial.model') AS model
         ${completedBuild} ${finishedMission} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId);
     },
@@ -34,7 +35,7 @@ export function createBrowserBuildStore(db) {
     },
     candidate(projectId, revisionId) {
       const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
-        ${completedBuild} AND j.provider IN ('vite', 'godot') AND (
+        ${completedBuild} AND j.provider IN ('vite', 'godot', 'portable-engine') AND (
           (j.provider = 'vite' AND m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL)
           OR json_extract(t.input, '$.repairBuild.revisionId') = ?
           OR json_extract(t.input, '$.roundtableRevision') = ?

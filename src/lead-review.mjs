@@ -105,12 +105,13 @@ export function leadProposalFormat(assignments, maxTasks = 3) {
   });
 }
 
-export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3) {
+export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   try {
     const result = JSON.parse(answer);
     if (![1, 2].includes(result.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
     const options = result.options.map(option => {
       if (!Array.isArray(option.tasks) || !option.tasks.length || option.tasks.length > maxTasks) throw new Error();
+      if (distinctAssignments && new Set(option.tasks.map(task => task.assignment)).size !== option.tasks.length) throw new Error();
       return {
         title: required(option.title, 'Proposed title', 100), goal: required(option.goal, 'Proposed goal', 380),
         tradeoff: required(option.tradeoff, 'Tradeoff', 300),

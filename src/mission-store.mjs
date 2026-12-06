@@ -214,7 +214,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
-        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal', 'desktop-startup')
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal', 'desktop-startup', 'portable-engine')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
       LEFT JOIN workbench_browser_finding browser_finding ON browser_finding.report_id = j.id
@@ -1425,8 +1425,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             startupMarker, desktopPreset, androidCheck, filmCut });
           if (existing) return existing;
         }
-        if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(recipe => !recipe.input.viteBuild && !recipe.input.godotWeb))) {
-          throw new StudioError('Allow a local Vite or Godot Web build and Test for the Browser Playtest Specialist.', 409);
+        if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(({ actions, input }) =>
+          actions.length !== 1 || actions[0] !== 'build' || !(input.viteBuild || input.godotWeb || input.portable?.webExport)))) {
+          throw new StudioError('Allow a configured browser export and Test for the Browser Playtest Specialist.', 409);
         }
         if (startupMarker && (playtest || !canRunDesktopStartup(current) || !recipes?.length || recipes.some(recipe =>
           recipe.actions.length !== 1 || recipe.actions[0] !== 'build' || !canCheckDesktopRecipe(recipe.input, desktopStartupPlatform)))) {
@@ -1443,7 +1444,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           filmRecipe?.cutId !== filmCut || !filmRecipe.clips?.length)) {
           throw new StudioError('Allow one FFmpeg render from the selected saved cut.', 409);
         }
-        if (roundtableRepair && (!playtest || roundtableRepair.scopeId !== current.id || !recipes?.every(({ agentId }) => canRepairBrowser(current, { id: agentId })))) {
+        if (roundtableRepair && (!playtest || roundtableRepair.scopeId !== current.id || !recipes?.every(({ agentId, input }) =>
+          (input.viteBuild || input.godotWeb) && canRepairBrowser(current, { id: agentId })))) {
           throw new StudioError('Allow Source Review and a browser build and playtest under this scope.', 409);
         }
         if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
@@ -1459,8 +1461,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const specialistGuides = consultations.guideReferences(projectId, role.roleId ?? role.guideRoleId);
           const productionLead = role.id === studioLead.id && recipes;
+          const checkedBuild = productionLead && (playtest || startupMarker || androidCheck);
           const instructions = productionLead && filmRecipe
             ? 'Use the brief and department reports to propose two review approaches for the saved cut. Each option must have one Render task. Explain what the creator should inspect. Both options use identical saved cut settings.'
+            : checkedBuild
+            ? 'Use the brief and department reports to propose two ways to review the build. Include only one Build task for each assignment in an option. Studio runs the saved check after each build. Explain what the creator should review.'
             : productionLead
             ? 'Use the brief and department reports to propose two different milestones using only the listed build and test assignments. The recommended option will start using the saved pipeline commands.'
             : role.instructions;
@@ -1473,6 +1478,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
               ...(role.id === studioLead.id ? { assignments } : {}),
+              ...(checkedBuild && { maxTasks: Math.min(recipes.length, 3), distinctAssignments: true }),
               ...(productionLead && filmRecipe && { maxTasks: 1,
                 savedCut: { title: filmRecipe.title, format: filmRecipe.format, clips: filmRecipe.clips.length } }) } });
         }

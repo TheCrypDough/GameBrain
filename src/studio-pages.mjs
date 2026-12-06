@@ -1517,7 +1517,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
         <p class="muted">For hosted video, choose Watch and leave the destination URL empty.</p>` : ''}
       ${browserBuilds.length ? `<label>Completed browser build<select name="browserBuildId">
         <option value="">Choose a build</option>${options(Object.fromEntries(browserBuilds.map(build => [build.id,
-          `${build.title} · ${build.model ?? (build.tool === 'godot' ? 'Godot ' : 'Vite ') + build.version} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
+          `${build.title} · ${build.model ?? `${build.engine ?? (build.tool === 'godot' ? 'Godot' : 'Vite')} ${build.version}`} · ${formatPostTime.format(build.created_at)}`])), selectedBrowserBuild)}</select></label>
         <p class="muted">Choose Play in browser and leave Destination URL empty.</p>` : ''}
       ${canImportWeb ? `<details><summary>Attach a playable web build</summary>
         <label>Web build folder<input name="webBuildFolder" maxlength="1024" aria-describedby="web-build-help"></label>
@@ -2591,7 +2591,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
-      <p>Target platform ${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
+      <p>${edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
         <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
@@ -2604,7 +2604,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <code>${e(edit.portable.selectedTools[command.tool].path)}</code>
         <pre class="prose">${e(JSON.stringify(command.args))}</pre>
         ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>
-      ${task.action === 'build' && task.run_state === 'completed' && mission.complete && !edit.roundtableDesktopRevision ? `<p><a class="quiet"
+      ${task.action === 'build' && task.run_state === 'completed' && mission.complete && !edit.roundtableDesktopRevision && !edit.portable.webExport ? `<p><a class="quiet"
         href="${project}?portableResult=${e(task.delivery_id)}#revisions">${edit.portable.testedEditor ? 'Use tested build in a revision' : 'Use build in a revision'}</a></p>` : ''}` : ''}
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}

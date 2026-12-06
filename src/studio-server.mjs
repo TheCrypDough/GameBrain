@@ -1765,9 +1765,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Configure FFmpeg and allow Render for the Local FFmpeg worker in this project.', 409);
             }
             const filmRecipe = filmCut ? store.content.recipe(projectId, filmCut) : undefined;
-            const target = filmCut ? 'film' : androidCheck ? 'android' : startupMarker ? 'desktop' : undefined;
+            const target = filmCut ? 'film' : androidCheck ? 'android' : startupMarker ? 'desktop' : playtest ? 'browser' : undefined;
             let assignments = await scopedAssignments(runner, agents, scope, automatic, target, filmRecipe);
-            if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
             if (startupMarker) assignments = assignments.filter(({ agentId, actions }) => actions.includes('build') &&
               runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace))
               .map(assignment => ({ ...assignment, actions: ['build'] }));
@@ -1781,6 +1780,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   throw new StudioError('Configure a native desktop build with a launcher for the startup check.', 409);
                 }
                 if (repairSettings) {
+                  if (recipe.input.portable?.webExport) {
+                    throw new StudioError('Staged source repair requires a Vite or Godot Web recipe. Remove the repair file to playtest this portable export.', 409);
+                  }
                   if (recipe.input.godotWeb) godotRepairFile(repairSettings.file, recipe.input.godotWeb.script);
                   else browserRepairFile(repairSettings.file, { tool: 'vite' });
                 }
@@ -1801,7 +1803,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const missingPipeline = filmCut ? 'Configure a scoped FFmpeg worker for the selected cut.'
                 : androidCheck ? 'Configure a scoped Godot Android build and emulator to run the startup check.'
-                : playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
+                : playtest ? 'Configure a scoped browser export pipeline to run the playtest.'
                 : startupMarker ? 'Configure a scoped native desktop build with a launcher for the startup check.'
                   : 'Configure a scoped build or test pipeline for the production roundtable.';
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
@@ -1982,10 +1984,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               roundtableCuts,
               canConveneGodotWeb: scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') &&
                 runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
-              canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) &&
-                [browserBuildSpecialist.id, godotSpecialist.id].some(agentId => scope.agents.includes(agentId) && scope.actions.includes('build') &&
-                  runner.roundtablePipelineAgent?.({ agentId, action: 'build' }, scope.workspace)),
-              canConveneBrowserRepair: runner.sourceReviewConfigured && scope?.agents.includes(sourceSpecialist.id),
+              canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) && scope.actions.includes('build') &&
+                scope.agents.some(agentId => runner.roundtablePipelineAgent?.({ agentId, action: 'build' }, scope.workspace, 'browser')),
+              canConveneBrowserRepair: runner.sourceReviewConfigured && scope?.agents.includes(sourceSpecialist.id) &&
+                [browserBuildSpecialist.id, godotSpecialist.id].some(agentId => scope.agents.includes(agentId) &&
+                  runner.roundtablePipelineAgent?.({ agentId, action: 'build' }, scope.workspace, 'browser')),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
@@ -2294,7 +2297,7 @@ async function start() {
   const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
   const unrealEditor = process.env.GAMEBRAIN_UNREAL_EDITOR;
   const portableEngine = portableTools || unityEditor || unrealEditor ? createPortableEngineRunner({ jobs: store.portableEngines,
-    outputRoot: join(directory, 'portable-packages'), studioState: directory,
+    outputRoot: join(directory, 'portable-packages'), studioState: directory, webBuilds,
     tools: portableTools ? readPortableTools(portableTools) : undefined, unityEditor,
     unrealEditor }) : undefined;
   const workerConfig = process.env.GAMEBRAIN_BUILD_WORKERS;

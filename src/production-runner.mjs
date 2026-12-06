@@ -77,6 +77,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (target === 'android') return agentId === godotSpecialist.id && action === 'build' && typeof godot?.freezeAndroid === 'function';
     if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
     if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
+    if (target === 'browser') return agentId === portableSpecialist.id && action === 'build' && Boolean(portableEngine?.canBuildWeb);
     return roundtableDesktopPipelineAgent(task, workspace);
   }
 
@@ -228,6 +229,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       else if (agentId === browserBuildSpecialist.id) input = { workspace, viteBuild: await browserBuild.freeze(workspace) };
       else input = { workspace, ...(agentId === portableSpecialist.id ? { portable: await portableEngine.draft(workspace, actions) }
         : await proposalBuild(task, workspace)()) };
+      if (target === 'browser' && agentId === portableSpecialist.id && !input.portable.webExport) {
+        throw new StudioError('Set webExport to true on the portable pipeline’s host build profile.', 409);
+      }
       for (const action of actions) runnerFor(agentId, action, input);
       return { agentId, actions, input };
     },
