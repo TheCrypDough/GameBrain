@@ -32,11 +32,12 @@ export const councilRubric = {
 export const councilBases = { owner: 'Owner observations', qa: 'Recorded QA checks', none: 'Insufficient evidence' };
 export const councilNotesLimit = 2400;
 
-export async function councilPacket(source, observations, { reviewMedia, webBuilds }) {
+export async function councilPacket(source, observations, { reviewMedia, webBuilds, verifyDesktopPackage }) {
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
   let browser = [];
+  let desktopStartup = [];
   if (media) {
     if (!reviewMedia) throw new StudioError('The saved video preview is unavailable for this review.', 409);
     await reviewMedia.verify(media);
@@ -63,10 +64,17 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
       buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false });
   } else if (nativeBuild) {
+    if (source.desktopTests?.length) {
+      await verifyDesktopPackage(nativeBuild);
+      desktopStartup = source.desktopTests.map(({ missionId, taskId, platform, architecture, worker, launcher, profile,
+        marker, observed, exitCode, outcome, reason, packageSha256 }) =>
+        ({ missionId, taskId, platform, architecture, ...(worker && { worker }), launcher, profile, marker, observed, exitCode,
+          outcome, ...(reason && { reason }), packageSha256 }));
+    }
     artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
       engine: nativeBuild.engine, version: nativeBuild.version,
       platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
-      verifiedNow: false });
+      verifiedNow: desktopStartup.length > 0 });
   }
   if (!artifacts.length) artifacts.push({ kind: 'External revision destination', verifiedNow: false });
   return {
@@ -81,6 +89,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.target === 'android-emulator'
         && { androidEmulatorBoot: { api: nativeBuild.boot.api, abi: nativeBuild.boot.abi } }),
       ...(browser.length && { browser }),
+      ...(desktopStartup.length && { desktopStartup }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,
         passed: editorTest.passed, warnings: editorTest.warnings } })
     }

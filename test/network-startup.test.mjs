@@ -11,9 +11,11 @@ import { promisify } from 'node:util';
 import { readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
 import { desktopStartupPlatform } from '../src/desktop-startup.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { councilRubric, councilSpecialist } from '../src/review-council.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -116,6 +118,9 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     let forged = false;
     let loseReceipt = false;
     const submissions = [];
+    const councilCalls = [];
+    const producer = 'gamebrain-ollama-producer';
+    const agentId = 'gamebrain-worker-target';
     const networkBuild = createNetworkBuildRunner({ workers, jobs: store.networkBuildJobs, outputRoot: join(stateDirectory, 'portable-packages'),
       clock: () => at, async request(url, settings) {
         const response = await fetch(url, settings);
@@ -136,7 +141,28 @@ test('the original mapped worker checks the exact packaged player and keeps priv
         }
         return response;
       } });
-    runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild });
+    const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+      provider: 'ollama', model: 'council-fixture', installedDigest: async () => 'a'.repeat(64),
+      async complete(request) {
+        const payload = JSON.parse(request.messages[1].content);
+        councilCalls.push({ payload, format: request.format });
+        const plan = payload.assignments?.find(item => item.agentId === producer).number;
+        const build = payload.assignments?.find(item => item.agentId === agentId).number;
+        const answer = payload.judges ? {
+          recommendation: 1, rationale: 'Confirm the startup discrepancy before repeating the check.',
+          options: [
+            { title: 'Investigate the missing startup line', goal: 'Explain the failed assertion.', tradeoff: 'Gather context first.',
+              tasks: [{ assignment: plan, action: 'plan', instructions: 'Trace when the player emits its startup log.' }] },
+            { title: 'Build the revised player', goal: 'Prepare a new startup candidate.', tradeoff: 'Requires another package.',
+              tasks: [{ assignment: build, action: 'build', instructions: 'Build the reviewed source on the scoped worker.' }] }
+          ]
+        } : Object.fromEntries(Object.keys(councilRubric).map(key => [key,
+          key === 'stability' ? { assessment: 'qa-2', observation: 'One of the two startup assertions failed.' }
+            : { assessment: 'unrated', observation: 'This criterion was not covered by the startup reports.' }]));
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(answer) } };
+      }
+    } });
+    runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText });
     missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
     server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -154,7 +180,6 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
     const project = store.createProject({ title: 'Desktop Relay', media: 'game', creator: 'Fixture', description: 'Verify the mapped player.' });
     const base = `/studio/projects/${project}`;
-    const agentId = 'gamebrain-worker-target';
     const scope = { workspace: local, mode: 'mission', agentIds: [agentId], actions: ['build', 'test'] };
     store.missions.saveScope(project, { ...scope, actions: ['build'] });
     const details = path => store.missions.details(project, path.split('/').at(-1));
@@ -314,6 +339,53 @@ test('the original mapped worker checks the exact packaged player and keeps priv
       assert.equal(store.projectDetails(project).revisions.length, 3);
     }
 
+    assert.deepEqual(store.catalog(), []);
+    store.missions.saveScope(project, { ...scope,
+      agentIds: [agentId, producer, councilSpecialist.id], actions: ['build', 'test', 'plan'] });
+    const councilPath = revisionPath + '/council';
+    const observations = { observations: 'Review the two recorded startup assertions on the original package.' };
+    const councilPage = await (await send(councilPath)).text();
+    assert.match(councilPage, /Recorded desktop startup checks[\s\S]*Passed startup report[\s\S]*Failed startup report/u);
+    const launcherFile = join(packageResult.output_directory, launcher);
+    const originalPackage = await readFile(launcherFile);
+    await writeFile(launcherFile, 'Changed after the startup report');
+    try {
+      assert.equal((await send(councilPath, observations)).status, 409);
+    } finally {
+      await writeFile(launcherFile, originalPackage);
+    }
+    let council;
+    if (phone) {
+      await phone.goto(origin + councilPath);
+      const passedReportLink = phone.getByRole('link', { name: 'Passed startup report' });
+      assert.equal(await passedReportLink.getAttribute('href'), `${passing}#task-${details(passing).tasks[0].id}`);
+      await phone.getByLabel('Playtest or screening observations').fill(observations.observations);
+      await phone.getByRole('button', { name: 'Draft council review' }).tap();
+      await phone.waitForURL('**/missions/*');
+      council = new URL(phone.url()).pathname;
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    } else council = await post(councilPath, observations);
+    assert.match(await (await send(council)).text(), /Recorded portable engine evidence · bytes checked/u);
+    assert.equal(councilCalls.length, 0);
+    await authorize(council);
+    await until(() => details(council).complete);
+    assert.equal(councilCalls.length, 3);
+    const [first, second, improvement] = councilCalls;
+    assert.deepEqual(first.payload, second.payload);
+    assert.deepEqual(first.payload.evidence, improvement.payload.evidence);
+    const { desktopStartup } = first.payload.evidence.qa;
+    assert.deepEqual(desktopStartup.map(check => [check.outcome, check.marker, check.worker, check.platform, check.packageSha256]),
+      [['passed', marker, 'target', platform, result.packageSha256], ['failed', repairedMarker, 'target', platform, result.packageSha256]]);
+    assert.ok(desktopStartup.every(check => !('log' in check)));
+    assert.ok(first.format.properties.stability.properties.assessment.enum.includes('qa-2'));
+    assert.ok(!first.format.properties.engagement.properties.assessment.enum.includes('qa-2'));
+    assert.equal(JSON.parse(details(council).tasks[0].council_judgment).stability.basis, 'qa');
+    const retestCouncil = await post(base + '/revisions/' + repeatedReport.revisionId + '/council', observations);
+    assert.deepEqual(JSON.parse(details(retestCouncil).tasks[0].input).council.packet.qa.desktopStartup
+      .map(check => [check.taskId, check.outcome]), [[rechecked.id, 'failed']]);
+    const signedOut = await fetch(origin + councilPath, { redirect: 'manual' });
+    assert.equal(signedOut.status, 303);
+    assert.equal(signedOut.headers.get('location'), '/studio/sign-in');
     assert.deepEqual(store.catalog(), []);
     await post(revisionPath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'The exact worker package passed startup.' });
     await post(revisionPath + '/publish', {});

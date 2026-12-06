@@ -92,7 +92,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
         '[{"operation":"select","target":2,"value":"easy"},{"operation":"tap","target":3,"value":""},{"operation":"expect text","target":4,"value":"Ready."}]. ' +
         'Include at least one expected result and a brief rationale. This is a proposal for review. Do not claim the test ran.'
       : council
-      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Preserve the creator's final decision. ${judging
+      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${judging
         ? 'Return the five ratings as JSON. Use owner-1 to owner-5 only when the owner directly observed that criterion. Use qa-1 to qa-5 only when recorded QA supports that rating. Use unrated when the criterion was not observed or tested. File integrity is insufficient to score any criterion. Keep each observation to one short sentence.'
         : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
