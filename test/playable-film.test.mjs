@@ -20,6 +20,7 @@ import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { zipWebFiles } from '../src/web-upload.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const runFile = promisify(execFile);
@@ -754,12 +755,16 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(kit.status, 200);
     const zipPath = join(root, 'teaser-press-kit.zip');
     await writeFile(zipPath, Buffer.from(await kit.arrayBuffer()));
-    const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
-    const manifest = JSON.parse((await runFile(tar, ['-xOf', zipPath, 'press-kit.json'])).stdout);
+    const archive = new Map();
+    for await (const file of zipWebFiles(zipPath, 3, parts => parts.length <= 2)) {
+      const chunks = [];
+      for await (const chunk of file.chunks()) chunks.push(chunk);
+      archive.set(file.path, Buffer.concat(chunks));
+    }
+    const manifest = JSON.parse(archive.get('press-kit.json'));
     assert.equal(manifest.destination.url, origin + '/releases/' + release.id + '/play');
     assert.deepEqual(manifest.copy.map(asset => asset.channel), ['social']);
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
-    const extractedClip = await runFile(tar, ['-xOf', zipPath, manifest.media[0].path], { encoding: 'buffer' });
-    assert.deepEqual(extractedClip.stdout, teaserBytes);
+    assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
 });
