@@ -28,7 +28,7 @@ import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debri
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
-import { announcementLimits } from './project-announcement-store.mjs';
+import { announcementCampaignPath, announcementLimits } from './project-announcement-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { steamDepotTargets, steamRevisionArchitecture } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
@@ -2840,7 +2840,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
 }
 
 export function marketingPage({ project, brief, revisions, assets, media, availableMedia, prelaunchRevisions, releases }, source,
-  { scope, launchRevision, campaignLinks = [] } = {}) {
+  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
@@ -2884,6 +2884,9 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         <label for="prelaunch-revision">Prelaunch revision</label>
         <select id="prelaunch-revision" name="revision" required><option value="">Choose a revision</option>${options(Object.fromEntries(prelaunchRevisions.map(revision =>
           [revision.id, revision.label])), launchRevision)}</select>
+        ${announcementCampaigns.length ? `<label for="press-announcement-campaign">Announcement campaign (optional)</label>
+          <select id="press-announcement-campaign" name="campaign"><option value="">Direct announcement link</option>
+          ${options(Object.fromEntries(announcementCampaigns.map(item => [item.id, item.label])))}</select>` : ''}
         <button class="quiet">Download prelaunch press kit ZIP</button></form>`
         : '<p>Approve copy, press assets or cover art on an unreleased revision to prepare its kit.</p>'}
     </section>
@@ -2916,10 +2919,12 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     </section>`, 'studio');
 }
 
-export function announcementPage(item, origin, { viewer, following, showTrailer }) {
+export function announcementPage(item, origin, { viewer, following, showTrailer, campaign }) {
   const path = announcementPath(item.id);
+  const sharedPath = announcementCampaignPath(item.id, campaign);
   return layout(item.title, `
-    <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(item.title)}</h1>
+    <div class="hero"${campaign ? ` data-announcement-activity="${path}/activity" data-campaign="${e(campaign)}"` : ''}>
+      <a class="back" href="/">← Discover</a><h1>${e(item.title)}</h1>
       <p><a href="${creatorPath(item.creator_id)}">${e(item.creator)}</a> · ${e(mediaTypes[item.media])}${!item.has_released ? ' · Coming soon' : ''}</p></div>
     <div class="detail-grid"><section class="panel"><h2>About the project</h2>
       <p class="prose">${e(item.pitch)}</p>
@@ -2929,10 +2934,11 @@ export function announcementPage(item, origin, { viewer, following, showTrailer 
         ${item.trailer.credit ? `<p>Credit · ${e(item.trailer.credit)}</p>` : ''}` : ''}
       ${item.release_id ? `<p><a class="action" href="${releasePath(item.release_id)}">View current release</a></p>` : ''}</section>
     <section class="panel"><h2>Follow this project</h2><p>Find its announcements and releases in your Following feed.</p>
-      ${viewer ? projectFollowForm(item.id, following) :
-        `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo: path }))}">Sign in to follow project</a>`}
-      <label>Announcement link<input readonly value="${e(origin + path)}"></label>
-    </section></div>`, 'discovery');
+      ${viewer ? projectFollowForm(item.id, following, { campaign }) :
+        `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo: sharedPath }))}">Sign in to follow project</a>`}
+      <label>Announcement link<input readonly value="${e(origin + sharedPath)}"></label>
+    </section></div>
+    ${campaign ? '<script src="/release-activity.js" defer></script>' : ''}`, 'discovery');
 }
 
 export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers) {
@@ -2946,7 +2952,8 @@ export function announcementEditPage({ project, version, draft, published, follo
   return layout(`${project.title} announcement`, `
     <div class="hero"><a class="back" href="${marketing}">← Marketing</a><h1>Project announcement</h1>
       <p>${e(project.title)} · ${formatBytes.format(followers)} ${followers === 1 ? 'project follower' : 'project followers'}</p>
-      ${published ? `<a href="${publicPath}">View published announcement</a>` : ''}</div>
+      ${published ? `<a href="${publicPath}">View published announcement</a>
+        <a href="${marketing}/audience#announcement-campaigns">Announcement campaigns</a>` : ''}</div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Edit announcement</h2>
       <form method="post" action="${path}/save">${versionInput}
         ${area('pitch', 'Public pitch', announcementLimits.pitch, draft?.pitch)}
@@ -3031,7 +3038,7 @@ export function launchPlanPage({ project, placements, approvedCopy, releases }, 
         : '<p>No placements planned yet.</p>'}</section>`, 'studio');
 }
 
-export function audiencePage({ project, releases, links }, origin) {
+export function audiencePage({ project, releases, links }, origin, announcement) {
   const base = `${projectPath(project.id)}/marketing`;
   const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
   const available = releases.filter(release => !status(release));
@@ -3048,6 +3055,18 @@ export function audiencePage({ project, releases, links }, origin) {
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Audience activity</h1>
       <p>Release totals count one reported visit and one open per browser each UTC day. Each destination has its own unique click count.</p>
       <a class="quiet" href="${projectPath(project.id)}#audience-feedback">Read audience feedback</a></div>
+    <section class="panel feedback" id="announcement-campaigns"><h2>Announcement campaigns</h2>
+      ${announcement.active ? `<form method="post" action="${base}/audience/announcement">
+        ${input('label', 'Announcement campaign name', 80)}<button class="quiet">Create announcement link</button></form>`
+        : `<p>${announcement.links.length ? 'Prelaunch activity has closed.' :
+          `<a href="${base}/announcement">Publish a prelaunch announcement</a> to start tracking its campaigns.`}</p>`}
+      ${announcement.links.length ? `<p>Visits count the first campaign visit per browser each UTC day. First-time follows are credited to the campaign link used to follow.</p>
+        <ul class="index">${announcement.links.map(link => `<li class="project-row" id="announcement-campaign-${e(link.id)}"><div>
+          <h3>${e(link.label)}</h3><p>${formatBytes.format(link.visits)} ${link.visits === 1 ? 'visit' : 'visits'}
+            · ${formatBytes.format(link.follows)} first-time ${link.follows === 1 ? 'follow' : 'follows'}</p>
+          ${announcement.active ? `<label>Announcement campaign URL<input readonly
+            value="${e(origin + announcementCampaignPath(project.id, link.id))}"></label>` : ''}</div></li>`).join('')}</ul>` : ''}
+    </section>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Releases</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
         <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>

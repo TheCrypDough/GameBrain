@@ -46,7 +46,7 @@ test('a frozen game design and its specialist handoffs produce comparable privat
   seed.postBrief(project, { id: randomUUID(), brief: 'Keep the first build in one room.' });
   seed.close();
   const old = new DatabaseSync(database);
-  try { old.exec('DROP TABLE listing_draft; DROP TABLE project_decision; DROP TABLE brief_tool_search_plan; DROP TABLE automatic_tool_search_scope; DROP TABLE project_tool_search; DROP TABLE specialist_model; DROP TRIGGER automatic_council_after_revision; DROP TABLE automatic_council_intake; DROP TABLE automatic_council_scope; DROP TABLE storyboard_cut; DROP TABLE storyboard_version; DROP TABLE storyboard; DROP TABLE game_design_version; PRAGMA user_version = 53;'); }
+  try { old.exec('DROP TABLE project_follow_origin; DROP TABLE announcement_visit_seen; DROP TABLE announcement_visit_daily; DROP TABLE announcement_campaign; DROP TABLE listing_draft; DROP TABLE project_decision; DROP TABLE brief_tool_search_plan; DROP TABLE automatic_tool_search_scope; DROP TABLE project_tool_search; DROP TABLE specialist_model; DROP TRIGGER automatic_council_after_revision; DROP TABLE automatic_council_intake; DROP TABLE automatic_council_scope; DROP TABLE storyboard_cut; DROP TABLE storyboard_version; DROP TABLE storyboard; DROP TABLE game_design_version; PRAGMA user_version = 53;'); }
   finally { old.close(); }
 
   function send(path, values, { signedIn = true, from = origin } = {}) {
