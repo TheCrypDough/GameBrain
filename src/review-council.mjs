@@ -116,7 +116,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.headless && { packagedHeadlessBootPassed: true }),
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.target === 'android-emulator'
         && { androidEmulatorBoot: { api: nativeBuild.boot.api, abi: nativeBuild.boot.abi } }),
-      ...(nativeBuild?.iosSimulator?.startup.passed && { iosSimulatorStartup: {
+      ...(nativeBuild?.iosSimulator?.startup?.passed && { iosSimulatorStartup: {
         bundleId: nativeBuild.iosSimulator.bundleId, architecture: nativeBuild.iosSimulator.architecture,
         iosVersion: nativeBuild.iosSimulator.runtime.version, device: nativeBuild.iosSimulator.device.name } }),
       ...(browser.length && { browser }),

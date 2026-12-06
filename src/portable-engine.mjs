@@ -201,7 +201,7 @@ function packageLinkParts(target) {
 export function verifyPortableLinks(artifacts, platform) {
   const links = artifacts.filter(file => file.symbolicLink !== undefined);
   if (!links.length) return links;
-  if (!['macos', 'ios'].includes(platform)) throw new StudioError('Symbolic links are supported in Apple app packages.', 409);
+  if (!['macos', 'ios'].includes(platform)) throw new StudioError('Symbolic links are supported in macOS and iOS Simulator app packages.', 409);
   assertPortablePaths(artifacts);
   const directories = new Set(['']);
   const files = new Set();

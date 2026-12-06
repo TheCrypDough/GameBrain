@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inspectIOSSimulatorLauncher } from './macos-launcher.mjs';
 import { fingerprintFile } from './private-media.mjs';
-import { describeWorkspace, sourceFilesDigest, stageWorkspace } from './staged-workspace.mjs';
+import { describeWorkspace, nativeArtifactLimits, sourceFilesDigest, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
@@ -30,7 +30,8 @@ async function run(file, args, { cwd, timeout = 30_000 } = {}) {
     return result.stdout.trim();
   } catch (error) {
     const detail = String(error.stderr || error.stdout || error.message).trim().slice(-1800);
-    throw new Error(`${args[0] ?? 'Command'} failed. ${detail}`, { cause: error });
+    const operation = args[0] === 'simctl' ? 'simctl ' + args[1] : args[0] ?? 'Command';
+    throw new Error(`${operation} failed. ${detail}`, { cause: error });
   }
 }
 
@@ -39,8 +40,10 @@ async function projectSettings(workspace) {
   if (!file) throw new StudioError('Add gamebrain-ios.json to the mapped Xcode checkout.', 409);
   let config;
   try {
-    if (file.info.size > 8192) throw new Error('Settings exceed 8 KiB.');
-    config = JSON.parse((await file.handle.readFile('utf8')).replace(/^\uFEFF/u, ''));
+    const buffer = Buffer.alloc(8193);
+    const { bytesRead } = await file.handle.read(buffer, 0, buffer.length, 0);
+    if (file.info.size > 8192 || bytesRead > 8192) throw new Error('Settings exceed 8 KiB.');
+    config = JSON.parse(buffer.toString('utf8', 0, bytesRead).replace(/^\uFEFF/u, ''));
   } catch {
     throw new StudioError('Use a valid gamebrain-ios.json file of up to 8 KiB.', 409);
   } finally {
@@ -99,7 +102,7 @@ export async function draftIOSSimulator(workspace, studioState) {
     throw new StudioError(`iOS Simulator is unavailable. ${error.message.slice(0, 350)}`, 409);
   }
   const iosSimulator = { ...config, ...toolchain };
-  const inputs = await describeWorkspace(workspace, studioState, omit);
+  const inputs = await describeWorkspace(workspace, studioState, omit, nativeArtifactLimits);
   const command = (...args) => ({ tool: 'xcrun', args });
   return { platform: 'ios', engine: 'Xcode', version: toolchain.version, inputs, inputPaths: ['.'],
     configSha256: createHash('sha256').update(JSON.stringify(iosSimulator)).digest('hex'),
@@ -206,7 +209,7 @@ export async function buildIOSSimulator(workspace, studioState, plan, outputDire
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'xcode-'));
   try {
     const project = join(scratch, 'source');
-    const files = await stageWorkspace(workspace, project, studioState, omit);
+    const files = await stageWorkspace(workspace, project, studioState, omit, nativeArtifactLimits);
     if (sourceFilesDigest(files) !== plan.inputs.sha256) throw new Error('The staged Xcode source changed after review.');
     const products = join(scratch, 'products');
     const config = plan.iosSimulator;

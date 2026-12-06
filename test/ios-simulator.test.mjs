@@ -143,8 +143,10 @@ test('builds, launches and reviews the exact iOS Simulator app through an approv
   assert.deepEqual(await readdir(join(workerState, 'ios-simulator-work')), []);
   const fields = { label: 'Verified Pocket Relay', notes: 'The reviewed app launched in iOS Simulator.', destination: 'download',
     portableResultId: checked.delivery_id };
-  assert.equal((await send(home + '/revisions', { ...fields, hostedPackage: 'yes' })).status, 400);
   await post(home + '/revisions', fields);
+  const refusedHosting = await send(home + '/revisions', { ...fields, hostedPackage: 'yes' });
+  assert.equal(refusedHosting.status, 409);
+  assert.match(await refusedHosting.text(), /only be downloaded from a private revision/u);
   const [revision] = store.projectDetails(project).revisions;
   const { iosSimulator, artifacts } = revision.buildEvidence;
   assert.equal(iosSimulator.startup.passed, true);
@@ -158,7 +160,7 @@ test('builds, launches and reviews the exact iOS Simulator app through an approv
   assert.equal((await send(revisionPath + '/publish', {})).status, 409);
   assert.equal((await send(revisionPath + '/destination', { destination: 'store', url: 'https://apps.apple.com/us/app/id123456' })).status, 409);
   assert.deepEqual(store.catalog(), []);
-  assert.equal((await send(revisionPath + '/package', undefined, false)).status, 303);
+  assert.equal((await send(revisionPath + '/package', undefined, false)).status, 401);
   const download = await send(revisionPath + '/package');
   assert.equal(download.status, 200);
   const archive = join(root, 'ios-simulator.zip');
