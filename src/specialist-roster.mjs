@@ -34,6 +34,7 @@ const roleFocus = new Map([
   ['Storyboard Artist', 'Describe sequential frames, framing, staging and visual transitions.'],
   ['Blender Build Specialist', 'Describe scene structure, assets, scale and export checks for Blender.'],
   ['Blender Camera and Shots Specialist', 'Describe camera placement, movement, lenses and timing for reviewable shots.'],
+  ['Tool Research Specialist', 'Compare a tool’s documented capabilities with the project requirements and describe how to verify suitability.'],
   ['Steam Release Specialist', 'Identify the build, store materials and release checks that require the creator’s Steamworks access.']
 ]);
 

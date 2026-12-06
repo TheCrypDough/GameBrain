@@ -34,6 +34,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
+import { toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -142,7 +143,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil FROM execution_scope s
       LEFT JOIN automatic_council_scope r ON r.scope_id = s.id WHERE s.project_id = ? AND s.active = 1`).get(projectId);
@@ -445,6 +446,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.specialistWork.toolResearch') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft another tool review to change the candidates or review assignments.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
     }
@@ -942,6 +946,37 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftToolReview(projectId, searchId, { candidates, question, availableWorkers, scopeId }, validateTask) {
+      const objective = required(question, 'Tool evaluation question', toolQuestionLimit);
+      return write(() => {
+        const search = toolSearch.select(projectId, searchId, candidates);
+        const current = scope(projectId);
+        if (scopeId !== current?.id || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for local specialist conversations in the project scope.', 409);
+        }
+        const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id;
+        const assignments = [
+          [toolResearchRoleId, 'research', 'Compare the selected repositories for the creator’s question. Give an initial recommendation and a concrete check for each candidate.'],
+          ['independent-evidence-reviewer', 'review', 'Review the tool researcher’s handoff against the saved metadata. Assess every candidate, and identify what must be verified before adopting one.']
+        ];
+        const steps = assignments.map(([roleId, stage, instructions]) => {
+          const role = findSpecialist(roleId);
+          const input = specialistWork(projectId, briefId, role, current);
+          input.specialistWork.toolResearch = { ...search, stage, availableWorkers };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          return { task, input };
+        });
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+          JOIN mission_task second ON second.mission_id = m.id AND second.position = 2
+          WHERE m.project_id = ? AND m.state = 'draft' AND m.goal = ? AND m.brief_id IS ? AND first.input = ? AND second.input = ?
+          ORDER BY m.rowid DESC LIMIT 1`).get(projectId, objective, briefId ?? null, ...steps.map(step => JSON.stringify(step.input)));
+        if (existing) return existing.id;
+        const draft = create(projectId, { briefId, title: 'Evaluate project tools', goal: objective });
+        for (const [index, { task, input }] of steps.entries()) insertTask(draft, index + 1, task, input);
+        return draft;
+      });
+    },
     draftStoryboardReview(projectId, storyboardId, version, validateTask) {
       return write(() => {
         const board = storyboards.get(projectId, storyboardId, version);
@@ -2314,6 +2349,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         slicePlan: Boolean(firstInput?.slicePlan),
         storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard,
         storyboardReview: Boolean(firstInput?.storyboardReview),
+        toolResearch: firstInput?.specialistWork?.toolResearch,
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
