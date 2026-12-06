@@ -164,8 +164,10 @@ test('private character snapshots pin authored versions and isolate dialogue fro
 
 test('Discover dialogue stays on the player origin and binds each session to one opted-in release', async t => {
   const calls = [];
+  let beforeCompletion;
   const backend = { provider: 'fixture', model: 'station/model', installedDigest: async () => 'a'.repeat(64), async complete(request) {
     calls.push(request);
+    await beforeCompletion?.();
     return { complete: true, message: { role: 'assistant', content: 'Acknowledged at the station.' } };
   } };
   const publicPlayerOrigin = 'https://play.gamebrain.test';
@@ -212,7 +214,20 @@ test('Discover dialogue stays on the player origin and binds each session to one
   assert.equal(calls[1].messages.some(entry => entry.content.includes('Starling')), false);
   assert.equal(calls[2].messages.some(entry => entry.content.includes('Starling')), true);
 
-  assert.equal((await post(settings, { visibility: 'private' })).status, 303);
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  beforeCompletion = () => {
+    entered.resolve();
+    return finish.promise;
+  };
+  const inflight = chat(first, 'Are you still there?', 2);
+  await entered.promise;
+  try {
+    assert.equal((await post(settings, { visibility: 'private' })).status, 303);
+  } finally {
+    finish.resolve();
+  }
+  assert.equal((await inflight).status, 404);
   assert.match(await (await send(play)).text(), /\/play-assets\//u);
   assert.equal((await post(settings, enable)).status, 303);
   assert.equal((await send(cards, player)).status, 404);
@@ -224,7 +239,7 @@ test('Discover dialogue stays on the player origin and binds each session to one
   assert.equal((await post(nextPath + '/publish', {})).status, 303);
   assert.equal((await chat(latest, 'Is the old release listening?', 0)).status, 404);
   assert.match(await (await send(play)).text(), /\/play-assets\//u);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 test('public dialogue bounds session lifetimes and local inference requests', () => {
@@ -239,6 +254,9 @@ test('public dialogue bounds session lifetimes and local inference requests', ()
   sessions.admit();
   now = 15 * 60_000;
   assert.equal(sessions.active(id, 'http://localhost'), null);
+  for (let i = 0; i < 128; i++) assert.ok(sessions.start('release', {}, 'http://localhost'));
+  assert.equal(sessions.start('release', {}, 'http://localhost'), null);
+  sessions.close();
 });
 
 const realModel = process.env.GAMEBRAIN_TEST_NPC_MODEL;

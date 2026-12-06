@@ -436,7 +436,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const audienceDialogue = publicNpcs && npcPreview && webBuilds ? createPublicNpcSessions(npcPreview, id => {
     try {
       const entry = store.release(id);
-      if (entry.current && entry.media === 'game' && entry.hasWebBuild) return store.npcCards.revision(entry.revision_id);
+      if (entry.current && entry.media === 'game' && entry.hasWebBuild) {
+        const snapshot = store.npcCards.revision(entry.revision_id);
+        if (snapshot) return { ...snapshot, revisionId: entry.revision_id };
+      }
     } catch (error) {
       if (!(error instanceof StudioError) || error.status !== 404) throw error;
     }
@@ -3171,6 +3174,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before enabling live dialogue.', 401);
               }
               store.setPublicDialogue(projectId, revisionId, visibility === 'public');
+              if (visibility === 'private') audienceDialogue?.revokeRevision(revisionId);
               return redirect(response, `${back}#revision-${revisionId}`);
             }
             else if (operation === 'publish') {
@@ -3208,6 +3212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       return page(response, errorPage('GameBrain encountered an unexpected error.', back), 500);
     }
   });
+  if (audienceDialogue) server.once('close', () => audienceDialogue.close());
   return server;
 }
 

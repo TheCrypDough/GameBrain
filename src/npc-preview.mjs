@@ -185,23 +185,35 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
 export function createPublicNpcSessions(preview, currentSnapshot, clock = Date.now) {
   const entries = new Map();
   const requests = [];
+  const lifetime = 15 * 60_000;
+  function drop(id) {
+    clearTimeout(entries.get(id)?.timer);
+    entries.delete(id);
+  }
   return {
     start(releaseId, build, origin) {
       const snapshot = currentSnapshot(releaseId);
       if (!snapshot?.publicDialogue) return null;
       const now = clock();
-      for (const [id, session] of entries) if (session.until <= now) entries.delete(id);
+      for (const [id, session] of entries) if (session.until <= now) drop(id);
       if (entries.size >= 128) return null;
       const id = randomBytes(16).toString('base64url');
-      entries.set(id, { releaseId, build, origin, until: now + 15 * 60_000, npc: preview.start(snapshot, 16) });
+      entries.set(id, { releaseId, build, origin, until: now + lifetime, npc: preview.start(snapshot, 16),
+        timer: setTimeout(() => entries.delete(id), lifetime).unref() });
       return id;
     },
     active(id, origin) {
       const entry = entries.get(id);
       if (!entry || entry.origin !== origin) return null;
       if (entry.until > clock() && currentSnapshot(entry.releaseId)?.publicDialogue === entry.npc.snapshot.publicDialogue) return entry;
-      entries.delete(id);
+      drop(id);
       return null;
+    },
+    revokeRevision(revisionId) {
+      for (const [id, entry] of entries) if (entry.npc.snapshot.revisionId === revisionId) drop(id);
+    },
+    close() {
+      for (const id of entries.keys()) drop(id);
     },
     admit() {
       const now = clock();
