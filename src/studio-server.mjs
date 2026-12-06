@@ -1348,17 +1348,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             scope.agents.includes(editorSpecialists[check.evidence.engine]?.id) && scope.actions.includes('test');
           const canPackage = engine => scope?.actions.includes('build') && runner.testedBuildEngines?.includes(engine) &&
             scope.agents.includes((engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist).id);
+          const canStartup = Boolean(runner.desktopStartupPlatform && canRunDesktopStartup(scope));
           if (method === 'GET' && !action && !batch) {
             if (original) return page(response, editorRegressionPage(project, { original, retests: store.editorTests.retests(projectId, reportId),
               scopeId: canRetest(original) ? scope.id : undefined }));
             const failures = store.editorTests.failures(projectId).map(check => ({ ...check, canRetest: canRetest(check) }));
-            return page(response, editorRegressionPage(project, { failures, scopeId: scope?.id, packageEngines: ['unity', 'unreal'].filter(canPackage) }));
+            return page(response, editorRegressionPage(project, { failures, scopeId: scope?.id,
+              packageEngines: ['unity', 'unreal'].filter(canPackage), canStartup }));
           }
           if (method === 'POST' && batch) {
             const fields = await formData(request);
             if (fields.packDesktop !== undefined && fields.packDesktop !== 'yes') throw new StudioError('Select a supported retest action.');
             const packageDesktop = fields.packDesktop === 'yes';
-            const limit = packageDesktop ? maxMissionTasks - 1 : maxMissionTasks;
+            const startupLog = fields.startupLog?.trim() ? desktopStartupMarker(fields.startupLog) : undefined;
+            if (startupLog && (!packageDesktop || !canStartup)) {
+              throw new StudioError('Select desktop packaging and allow the desktop startup tester in the current scope.', 409);
+            }
+            const limit = maxMissionTasks - Number(packageDesktop) - Number(Boolean(startupLog));
             const ids = Object.keys(fields).filter(field => field.startsWith('report-') && fields[field] === 'yes').map(field => field.slice(7));
             if (ids.length < 2 || ids.length > limit || ids.some(id => !/^[a-f0-9]{64}$/u.test(id))) {
               throw new StudioError(`Choose 2–${limit} saved editor regressions.`);
@@ -1376,7 +1382,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const portable = packageDesktop
               ? await (engine === 'unity' ? runner.draftUnity(scope.workspace) : runner.draftUnreal(scope.workspace)) : undefined;
             const missionId = store.missions.draftEditorRetestBatch(projectId, scope.id, fields.requestId, plan, originals,
-              { portable, validateTask: (task, input) => runner.validateTask(task, input) });
+              { portable, startupLog, validateTask: (task, input) => runner.validateTask(task, input) });
             return redirect(response, `${base}/missions/${missionId}`);
           }
           if (method === 'POST' && action === 'retest') {

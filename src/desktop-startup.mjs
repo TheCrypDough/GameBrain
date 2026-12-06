@@ -4,6 +4,7 @@ import { chmod, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
+import { verifyEditorReport } from './editor-tests.mjs';
 import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { fileParts, verifyPortableResult } from './portable-engine.mjs';
@@ -181,8 +182,9 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
     const plan = job.input.desktopStartup;
     if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
     if (!plan.run) throw new Error('The preceding desktop build has no verified native launcher for this host.');
-    const { run, revisionId, marker, target, packageSha256 } = plan;
+    const { run, revisionId, marker, target, packageSha256, editorReports = [] } = plan;
     const { evidence } = run;
+    for (const entry of editorReports) await verifyEditorReport(entry.reportDirectory, entry.report);
     await verifyDesktopStartupPackage(run);
     const state = await realpath(studioState);
     const work = join(state, 'desktop-startup-work');
@@ -206,6 +208,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
       const runtime = await execute(player, profileArguments(target.profile, log), {
         cwd, env: isolatedEnvironment(profile), timeoutMs
       });
+      for (const entry of editorReports) await verifyEditorReport(entry.reportDirectory, entry.report);
       const fileOutput = await playerLog(log);
       const text = stripVTControlCharacters([fileOutput.text, runtime.consoleText].filter(Boolean).join('\n'));
       const observed = sawMarker(text, marker, target.profile);
@@ -213,6 +216,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
         target.profile === 'godot' && godotDesktopHasError(text) ? 'Godot reported a runtime error' :
         !observed ? 'expected line was absent' : null);
       const result = { revisionId, buildId: run.id, launcher: target.path, profile: target.profile, packageSha256, marker,
+        ...(editorReports.length && { editorReportSha256s: editorReports.map(entry => entry.report.sha256) }),
         outcome: reason ? 'failed' : 'passed', observed, exitCode: runtime.code, reason, log: text.trim().slice(-2000) };
       return { status: 'completed', answer: reason ? `Desktop startup check failed. ${reason}.`
         : 'The packaged player reported the expected line and exited cleanly.', data: { desktopStartup: result } };
