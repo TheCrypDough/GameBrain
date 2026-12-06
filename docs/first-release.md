@@ -257,6 +257,12 @@ Studio can export approved release copy and press assets with the attributed rel
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels signed in to Community from a release page and added and removed an upvote. The HTTP and database checks exercise separate Studio and Community credentials, salted password hashes, origin-bound sessions, sign-out after restart, duplicate voting, withdrawal, and ranking current listings. An upvote belongs to an account and project, so it carries across revisions. Email verification, account recovery and public deployment remain open. [Community tests](../test/community.test.mjs) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
+### Revision ratings
+
+Players can rate a public game, film or other release from one to five stars using their Community account. Each account may update or remove its own rating. A rating belongs to the saved revision, so publication links for the same revision share an average and a count. Updated builds and separate platform revisions have their own ratings. Discover and Studio show the aggregate without voter identities. Held and withdrawn releases cannot receive ratings while their public links are unavailable.
+
+Windows Chrome at 390 CSS pixels played a browser fixture, submitted a rating and returned to the same campaign link. The HTTP regression exercised the upgrade from schema 49, two accounts, rating changes and removal, duplicate submissions, publication aliases, a separate platform release, new revisions, moderation, and restart. [Rating verification](../test/release-ratings.test.mjs)
+
 ### Creator profiles and following
 
 Windows Chrome at 390 CSS pixels opened a shareable creator profile from a published game, signed in to Community, followed the creator and opened their mixed game and film feed. Studio manages the bio and links. Schema 39 gives each existing exact creator credit a persistent profile ID. The regression verified account isolation, persistence across restart, only current public releases in Following, and removal of a follow after all of that creator’s releases became unavailable. Public deployment and independent creator account ownership remain open. [Creator profile tests](../test/creator-profiles.test.mjs)

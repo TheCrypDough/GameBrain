@@ -9,7 +9,7 @@ import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
-import { communitySchema, createCommunityStore } from './community-store.mjs';
+import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
 import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
@@ -228,7 +228,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 49) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 50) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -281,6 +281,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 46) db.exec(launchPlanSchema);
       if (version <= 47) db.exec(projectAnnouncementSchema);
       if (version <= 48) db.exec(feedbackFollowupSchema);
+      if (version <= 49) db.exec(releaseRatingSchema);
     });
   } catch (error) {
     db.close();
@@ -694,6 +695,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT json_object('total', count(*), 'average', avg(a.score)) FROM release_rating a
+             WHERE a.revision_id = v.id GROUP BY a.revision_id) AS public_rating,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
             (SELECT json_array_length(c.snapshot, '$.characters') FROM revision_characters c WHERE c.revision_id = v.id) AS npcCount,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id AND s.hosted = 1) AS hasHostedVideo,
@@ -704,9 +707,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => {
+        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, public_rating, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
+            ...(public_rating && { rating: JSON.parse(public_rating) }),
             ...(buildEvidence?.kind === 'android-apk' && { androidStartupChecks: listAndroidStartupChecks(db, id, revision.id, buildEvidence) }),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&

@@ -26,6 +26,16 @@ export const communitySchema = `
   PRAGMA user_version = 24;
 `;
 
+export const releaseRatingSchema = `
+  CREATE TABLE release_rating (
+    revision_id TEXT NOT NULL REFERENCES revision(id),
+    account_id TEXT NOT NULL REFERENCES community_account(id),
+    score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 5),
+    PRIMARY KEY(revision_id, account_id)
+  ) WITHOUT ROWID, STRICT;
+  PRAGMA user_version = 50;
+`;
+
 const handlePattern = /^[a-z][a-z0-9_-]{2,31}$/u;
 const derive = promisify(scrypt);
 const parameters = { N: 32768, r: 8, p: 3, maxmem: 40 * 1024 * 1024 };
@@ -139,6 +149,26 @@ export function createCommunityStore(db, write, release) {
         const { project_id: projectId } = release(releaseId);
         if (intent === 'remove') db.prepare('DELETE FROM community_vote WHERE project_id = ? AND account_id = ?').run(projectId, accountId);
         else db.prepare(`INSERT INTO community_vote VALUES (?, ?, ?) ON CONFLICT DO NOTHING`).run(projectId, accountId, new Date().toISOString());
+      });
+    },
+    ratings(revisionId, accountId) {
+      return db.prepare(`SELECT count(*) AS total, avg(score) AS average,
+        max(CASE WHEN account_id = ? THEN score END) AS selected FROM release_rating WHERE revision_id = ?`)
+        .get(accountId ?? '', revisionId);
+    },
+    rate(releaseId, accountId, { intent, score }) {
+      choice(intent, { save: true, remove: true }, 'rating action');
+      if (intent === 'save' && !/^[1-5]$/u.test(score ?? '')) {
+        throw new StudioError('Choose a rating from 1 to 5.');
+      }
+      write(() => {
+        const { revision_id: revisionId } = release(releaseId);
+        if (intent === 'remove') {
+          db.prepare('DELETE FROM release_rating WHERE revision_id = ? AND account_id = ?').run(revisionId, accountId);
+        } else {
+          db.prepare(`INSERT INTO release_rating (revision_id, account_id, score) VALUES (?, ?, ?)
+            ON CONFLICT(revision_id, account_id) DO UPDATE SET score = excluded.score`).run(revisionId, accountId, Number(score));
+        }
       });
     }
   };

@@ -354,14 +354,20 @@ function androidMinimum(target) {
   return target?.minSdk ? `<p class="muted">Minimum Android API ${e(target.minSdk)}${target.abis?.length ? ' · ' + e(target.abis.join(', ')) : ''}</p>` : '';
 }
 
+function ratingSummary(rating) {
+  if (!rating.total) return 'No player ratings yet';
+  return `${rating.average.toFixed(1)} out of 5 · ${formatBytes.format(rating.total)} ${rating.total === 1 ? 'rating' : 'ratings'}`;
+}
+
 export function publicRelease(entry, origin, submitted, campaign,
-  { viewer, vote, reported, target, targets, parent, projectFollowed, recommendations = { creator: [], related: [] } }) {
+  { viewer, vote, rating, reported, target, targets, parent, projectFollowed, recommendations = { creator: [], related: [] } }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
   const storefronts = targets.filter(item => item.kind === 'store');
   const action = releaseAction(entry, target);
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
+  const campaignField = campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : '';
   return layout(entry.title, `
     <div class="hero"><a class="back" href="${parent ? releasePath(parent) : '/'}">← ${parent ? 'Main release' : 'Discover'}</a><h1>${e(entry.title)}</h1>
       <p><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
@@ -397,6 +403,19 @@ export function publicRelease(entry, origin, submitted, campaign,
       <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
         data-destination-key="${e(option.id)}">${e(storefrontAction(option))} ↗</a> ·
       <a href="${releasePath(option.id)}">Feedback for ${e(option.revision)}</a></li>`).join('')}</ul></section>` : ''}
+    <section class="panel feedback" id="ratings" aria-labelledby="ratings-title">
+      <h2 id="ratings-title">Player ratings</h2>
+      <p>${e(ratingSummary(rating))}</p>
+      ${viewer ? `<form action="${path}/rating" method="post">${campaignField}
+        <input type="hidden" name="intent" value="save">
+        <label>Your rating<select name="score" required><option value="">Choose a rating</option>
+          ${options({ 1: '1 star', 2: '2 stars', 3: '3 stars', 4: '4 stars', 5: '5 stars' }, String(rating.selected ?? ''))}
+        </select></label>
+        <button class="quiet">Save rating</button></form>
+        ${rating.selected !== null ? `<form action="${path}/rating" method="post">${campaignField}
+          <input type="hidden" name="intent" value="remove"><button class="quiet">Remove rating</button></form>` : ''}
+        ` : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to rate this release</a>`}
+    </section>
     <section class="panel feedback"><h2>Send feedback</h2>
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
@@ -1071,6 +1090,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
     <p class="prose">${e(revision.notes)}</p>
+    ${revision.rating ? `<p class="muted">Player rating · ${e(ratingSummary(revision.rating))}</p>` : ''}
     ${revision.npcCount ? `<p class="muted">Live characters in private preview · ${e(revision.npcCount)}</p>` : ''}
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>

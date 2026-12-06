@@ -82,7 +82,7 @@ const releaseActivityScript = await readFile(new URL('./release-activity.js', im
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|download|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|rating|report|export|play|download|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
 const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/projects/${uuid}|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
@@ -648,6 +648,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const viewer = store.community.viewer(origin, request.headers.cookie);
           const vote = store.community.votes(entry.project_id, viewer?.id);
+          const rating = store.community.ratings(entry.revision_id, viewer?.id);
           const reported = viewer && store.moderation.hasReport(entry.revision_id, viewer.id);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'`);
           const targets = store.releaseTargets(id);
@@ -655,7 +656,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             releaseTarget({ evidence: store.revisionBuildEvidence(entry.project_id, entry.revision_id), destination: entry.destination, url: entry.url });
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
             url.searchParams.get('feedback') === 'sent', campaign,
-            { viewer, vote, reported, target, targets, parent: store.releaseParent(id),
+            { viewer, vote, rating, reported, target, targets, parent: store.releaseParent(id),
               projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id),
               recommendations: store.releaseRecommendations(entry, target, targets) }));
         }
@@ -712,6 +713,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           store.community.vote(id, viewer.id, intent);
           const source = store.audience.campaign(id, campaign);
           return redirect(response, source ? `${back}?campaign=${source}` : back);
+        }
+        if (method === 'POST' && operation === 'rating') {
+          const viewer = store.community.viewer(origin, request.headers.cookie);
+          if (!viewer) throw new StudioError('Sign in to Community to rate a release.', 401);
+          const fields = await formData(request);
+          store.community.rate(id, viewer.id, fields);
+          const campaign = store.audience.campaign(id, fields.campaign);
+          return redirect(response, (campaign ? `${back}?campaign=${campaign}` : back) + '#ratings');
         }
         if (method === 'POST' && operation === 'report') {
           const viewer = store.community.viewer(origin, request.headers.cookie);
