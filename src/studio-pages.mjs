@@ -94,9 +94,10 @@ function area(name, label, max, value = '') {
 
 function releaseRow(entry) {
   const details = releaseClassification(entry.releaseDetails);
+  const increase = entry.increase > 0 ? ` · +${formatBytes.format(entry.increase)} ${entry.increase === 1 ? 'open' : 'opens'}` : '';
   return `<li class="release-row"><span class="type">${e(mediaTypes[entry.media])}</span>
     <div><h3><a href="${releasePath(entry.id)}">${e(entry.title)}</a></h3>
-    <p class="muted"><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(entry.revision)}${details ? ' · ' + e(details) : ''}</p></div>
+    <p class="muted"><a href="${creatorPath(entry.creator_id)}">${e(entry.creator)}</a> · ${e(entry.revision)}${details ? ' · ' + e(details) : ''}${increase}</p></div>
     <a class="open" href="${releasePath(entry.id)}" aria-label="View ${e(entry.title)}">View release <span aria-hidden="true">↗</span></a></li>`;
 }
 
@@ -174,7 +175,7 @@ export function catalogPage(entries, { filter = '', search = '', genre = '', pla
             ${creatorFollowForm(item.id, true, item.name)}</li>`).join('')}</ul></details>` : ''}`
       : `<h1>Discover</h1><p>Find games to play, films to watch, and new work from independent creators.</p>
         <div class="row"><a class="quiet" href="/spotlight">Community Spotlight</a>
-          <a class="quiet" href="/following">Following</a></div>`}
+          <a class="quiet" href="/following">Following</a><a class="quiet" href="/leaderboard">Creator leaderboard</a></div>`}
     </div>
     ${featured ? `<section class="panel spotlight-feature" aria-label="Featured release">
       <h2>Spotlight winner</h2>${featuredRelease(featured)}</section>` : ''}
@@ -193,16 +194,27 @@ export function catalogPage(entries, { filter = '', search = '', genre = '', pla
         </form></div>
       <nav class="tabs" aria-label="Release order">
         <a href="${e(catalogLink(filter, 'newest'))}"${sort === 'newest' ? ' aria-current="page"' : ''}>Newest</a>
+        <a href="${e(catalogLink(filter, 'trending'))}"${sort === 'trending' ? ' aria-current="page"' : ''}>Trending</a>
         <a href="${e(catalogLink(filter, 'opened'))}"${sort === 'opened' ? ' aria-current="page"' : ''}>Most opened this week</a>
         <a href="${e(catalogLink(filter, 'votes'))}"${sort === 'votes' ? ' aria-current="page"' : ''}>Most upvoted</a>
       </nav>
+      ${sort === 'trending' ? '<p class="muted">Current releases with more opens in the last seven UTC days than in the previous seven.</p>' : ''}
       ${entries.length ? `<ul class="index">${entries.map(releaseRow).join('')}</ul>` : `
-        <div class="empty"><h2>${search || genre || platform ? 'No matching releases' : 'No releases here yet'}</h2>
-        <p>${search || filter || genre || platform ? 'Try a different search or filter.' :
+        <div class="empty"><h2>${sort === 'trending' ? 'No trending releases here' : search || genre || platform ? 'No matching releases' : 'No releases here yet'}</h2>
+        <p>${sort === 'trending' ? `<a href="${e(catalogLink(filter, 'newest'))}">Browse newest releases</a>` : search || filter || genre || platform ? 'Try a different search or filter.' :
           followed?.length ? 'No current releases from creators you follow.' :
           followed ? 'Follow a creator from their Discover profile to see their work here.' :
           'Published games, films and other work appear here.'}</p></div>`}
     </section>`, 'discovery');
+}
+
+export function creatorLeaderboardPage(entries) {
+  return layout('Creator leaderboard', `<div class="hero"><a class="back" href="/">← Discover</a>
+    <h1>Creator leaderboard</h1><p>Up to 50 creators ranked by Community upvotes on their current public projects.</p></div>
+    ${entries.length ? `<ol class="index" role="list" aria-label="Ranked creators">${entries.map(entry => `<li class="device-row" value="${e(entry.rank)}">
+      <span><span class="muted">${formatBytes.format(entry.rank)}.</span> <a href="${creatorPath(entry.id)}">${e(entry.name)}</a></span>
+      <span>${formatBytes.format(entry.upvotes)} ${entry.upvotes === 1 ? 'upvote' : 'upvotes'}</span></li>`).join('')}</ol>`
+      : '<p class="empty">Creators appear here when their public projects receive upvotes.</p>'}`, 'discovery');
 }
 
 const roundStatuses = { scheduled: 'Upcoming', voting: 'Voting open', review: 'Awaiting certification', certified: 'Certified', cancelled: 'Cancelled' };

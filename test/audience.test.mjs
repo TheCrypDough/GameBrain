@@ -105,6 +105,13 @@ test('attributes daily release visits and clicks, keeps reports private and rank
       const [destination] = await Promise.all([context.waitForEvent('page'), tracked(), page.locator('[data-release-activity]').click()]);
       await destination.waitForURL(origin + '/?q=after-click');
       assert.equal(report().links[0].opens, 2);
+      await page.goto(origin + '/');
+      await page.getByRole('link', { name: 'Games', exact: true }).click();
+      await page.getByRole('link', { name: 'Trending', exact: true }).click();
+      assert.equal(new URL(page.url()).search, '?type=game&sort=trending');
+      await page.getByText(/Fixture · Launch 1 · \+2 opens/u).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Newest Screening', exact: true }).count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.goto(origin + reportPath);
       await page.getByLabel('Studio access key').fill(accessKey);
       await page.getByRole('button', { name: 'Open Studio' }).click();
@@ -114,10 +121,34 @@ test('attributes daily release visits and clicks, keeps reports private and rank
     } finally { await app.close(); }
   }
 
+  const risingProject = store.createProject({ title: 'Rising Film', media: 'film', creator: 'Rising', description: 'A second short film.' });
+  const rising = publish(risingProject, 'Rising cut');
+  function recordOpens(releaseId, daysAgo, count) {
+    const day = new Date(Date.now() - daysAgo * 86400 * 1000);
+    for (let index = 0; index < count; index += 1) {
+      store.audience.record(releaseId, { kind: 'open', browser: randomUUID() }, day);
+    }
+  }
+  recordOpens(release, 6, 3);
+  recordOpens(release, 7, 1);
+  recordOpens(next, 1, 8);
+  recordOpens(next, 13, 7);
+  recordOpens(rising, 14, 10);
+  recordOpens(rising, 6, 2);
+  recordOpens(rising, -1, 12);
+  assert.equal(store.catalog({ sort: 'opened' })[0].id, next);
+  assert.deepEqual(store.catalog({ sort: 'trending' }).map(item => item.id), [release, rising]);
+  assert.deepEqual(store.catalog({ sort: 'trending', filter: 'film' }).map(item => [item.id, item.increase]), [[rising, 2]]);
+  assert.ok((await (await send('/?sort=trending&q=Quiet')).text()).includes(`+${testChromium ? 4 : 3} opens`));
+  assert.match(await (await send('/?sort=trending&q=Screening')).text(), /No trending releases here/u);
+
   const later = publish(project, 'Launch 2');
   assert.equal((await send(eventPath, { ...open, browser: randomUUID() })).status, 204);
   assert.equal(report().releases[0].opens ?? 0, 0);
+  assert.deepEqual(store.catalog({ sort: 'trending' }).map(item => item.id), [rising]);
   store.withdraw(project, later);
+  store.withdraw(risingProject, rising);
+  assert.deepEqual(store.catalog({ sort: 'trending' }), []);
   assert.equal((await send(eventPath, open)).status, 404);
   assert.equal((await send(reportPath, offer, signedIn)).status, 404);
   assert.match(await (await send(reportPath, undefined, signedIn)).text(), /Withdrawn/u);

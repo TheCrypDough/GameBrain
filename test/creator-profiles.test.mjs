@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,7 +72,10 @@ test('creator profiles preserve credit, follows and public availability across r
   }
   const first = publish(game, '0.1');
   const screening = publish(film, 'First cut');
-  publish(unrelated, 'Unrelated version');
+  const otherGame = publish(unrelated, 'Unrelated version');
+  const otherCreator = store.creators.byName('Another creator').id;
+  const leaderboard = async () => (await send('/leaderboard')).text();
+  assert.match(await leaderboard(), /Creators appear here when their public projects receive upvotes/u);
   const publicPage = await (await send(profile)).text();
   assert.match(publicPage, /Harbor &lt;Collective&gt;[\s\S]*We make &lt;small&gt; stories/u);
   assert.match(publicPage, /href="https:\/\/harbor\.example\.test\/"/u);
@@ -91,6 +95,13 @@ test('creator profiles preserve credit, follows and public availability across r
   const secondPlayer = cookieFrom(await send('/community/join', {
     fields: { handle: 'second-viewer', password: 'A separate fixture password' }
   }));
+  for (const [releaseId, cookie] of [[first.release, firstPlayer], [first.release, firstPlayer], [first.release, secondPlayer],
+    [screening.release, firstPlayer], [otherGame.release, secondPlayer]]) {
+    assert.equal((await send(`/releases/${releaseId}/vote`, { fields: { intent: 'add' }, cookie })).status, 303);
+  }
+  const ranks = () => store.creatorLeaderboard().map(item => [item.id, item.upvotes, item.rank]);
+  assert.deepEqual(ranks(), [[id, 3, 1], [otherCreator, 1, 2]]);
+  assert.doesNotMatch(await leaderboard(), /fixture-viewer|second-viewer|Private script/u);
   assert.equal((await send(editor, { fields, cookie: firstPlayer })).status, 401);
   assert.equal((await send(follow, { fields: { intent: 'add' }, cookie: firstPlayer, from: 'https://elsewhere.example.test' })).status, 403);
 
@@ -99,7 +110,11 @@ test('creator profiles preserve credit, follows and public availability across r
     const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      await page.goto(origin + releasePage);
+      await page.goto(origin + '/');
+      await page.getByRole('link', { name: 'Creator leaderboard', exact: true }).click();
+      const ranked = page.getByRole('list', { name: 'Ranked creators' });
+      assert.equal(await ranked.getByRole('listitem').first().innerText().then(text => text.replace(/\s+/gu, ' ')), `1. ${creator} 3 upvotes`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       await page.getByRole('link', { name: creator, exact: true }).click();
       await page.getByText('Share creator profile', { exact: true }).click();
       assert.equal(await page.getByLabel('Profile link').inputValue(), origin + profile);
@@ -130,8 +145,11 @@ test('creator profiles preserve credit, follows and public availability across r
   assert.match(await (await send(profile, { cookie: secondPlayer })).text(), />Follow<\/button>/u);
   assert.doesNotMatch(await (await send('/following', { cookie: secondPlayer })).text(), /Harbor Relay/u);
   const updated = publish(game, '0.2');
+  assert.equal((await send(`/releases/${updated.release}/activity`, { fields: { kind: 'open', browser: randomUUID() } })).status, 204);
+  assert.deepEqual(store.catalog({ sort: 'trending' }).map(item => item.id), [updated.release]);
   await stop();
   await start();
+  assert.deepEqual(ranks(), [[id, 3, 1], [otherCreator, 1, 2]]);
   const feed = async () => (await send('/following', { cookie: firstPlayer })).text();
   assert.match(await feed(), /Harbor Relay[\s\S]*0\.2/u);
   assert.doesNotMatch(await feed(), /0\.1|Other Game|Private script/u);
@@ -142,9 +160,15 @@ test('creator profiles preserve credit, follows and public availability across r
   store.moderation.fileReport(updated.release, reporter.id, { category: 'rights', details: 'A fixture report.' });
   const [report] = store.moderation.dashboard().pending.rows;
   store.moderation.decide(report.id, { action: 'hold', note: 'Hold the game while checking.' });
+  assert.deepEqual(ranks(), [[otherCreator, 1, 1], [id, 1, 1]]);
+  assert.deepEqual(store.catalog({ sort: 'trending' }), []);
   assert.doesNotMatch(await feed(), /Harbor Relay/u);
   assert.match(await feed(), /Light on the Water/u);
   store.withdraw(film, screening.release);
+  assert.deepEqual(ranks(), [[otherCreator, 1, 1]]);
+  assert.doesNotMatch(await leaderboard(), /Harbor/u);
+  assert.equal((await send(`/releases/${otherGame.release}/vote`, { fields: { intent: 'remove' }, cookie: secondPlayer })).status, 303);
+  assert.match(await leaderboard(), /Creators appear here when their public projects receive upvotes/u);
   assert.equal((await send(profile)).status, 404);
   assert.doesNotMatch(await feed(), /Harbor Relay|Light on the Water/u);
   assert.match(await feed(), /aria-label="Unfollow Harbor &lt;Collective&gt;"/u);
