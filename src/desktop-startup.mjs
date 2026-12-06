@@ -30,8 +30,18 @@ export function desktopStartupMarker(value) {
 export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
   if (!platform) return false;
   if (godotPackage) return godotPackage.platform === platform && Boolean(godotPackage.expectedVersion && godotPackage.sourceSha256);
-  return Boolean(portable?.platform === platform && portable.commands?.build?.length &&
+  return Boolean(portable?.platform === platform && !portable.webExport && portable.commands?.build?.length &&
     (portable.desktopLauncher || portable.unityDesktop || portable.unrealDesktop));
+}
+
+export function roundtableDesktopAssignment(scope, input, studioPlatform) {
+  const { networkBuild, portable, godotPackage } = input;
+  const agentId = networkBuild?.agentId ?? desktopStartupSpecialist.id;
+  const platform = networkBuild ? portable?.platform : studioPlatform;
+  if (!scope?.agents.includes(agentId) || !scope.actions.includes('test') ||
+      !['linux', 'windows'].includes(platform) || !canCheckDesktopRecipe(input, platform)) return null;
+  const profile = godotPackage ? 'godot' : portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity' : 'portable';
+  return { agentId, target: { platform, profile } };
 }
 
 export function desktopStartupTarget(evidence, platform) {

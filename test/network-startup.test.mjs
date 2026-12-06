@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
 import { desktopStartupPlatform } from '../src/desktop-startup.mjs';
+import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
@@ -145,6 +146,15 @@ test('the original mapped worker checks the exact packaged player and keeps priv
       provider: 'ollama', model: 'council-fixture', installedDigest: async () => 'a'.repeat(64),
       async complete(request) {
         const payload = JSON.parse(request.messages[1].content);
+        if (!payload.evidence) {
+          const handoff = 'Use the approved mapped checkout and report the packaged startup result.';
+          const option = (title, goal) => ({ title, goal, tradeoff: 'Review the exact package.',
+            tasks: [{ assignment: payload.assignments[0].number, action: 'build', instructions: handoff }] });
+          const answer = payload.assignments ? { recommendation: 1, rationale: handoff,
+            options: [option('Build and check the player', 'Verify the expected startup.'), option('Review a second package', 'Repeat the same check.')]
+          } : payload.eligibleSpecialists ? { report: handoff, nominee: '' } : handoff;
+          return { complete: true, message: { role: 'assistant', content: typeof answer === 'string' ? answer : JSON.stringify(answer) } };
+        }
         councilCalls.push({ payload, format: request.format });
         const plan = payload.assignments?.find(item => item.agentId === producer).number;
         const build = payload.assignments?.find(item => item.agentId === agentId).number;
@@ -337,6 +347,7 @@ test('the original mapped worker checks the exact packaged player and keeps priv
       assert.match(blocked.last_error, /original platform, CPU architecture, and startup profile/u);
       assert.equal(submissions.length, delivered);
       assert.equal(store.projectDetails(project).revisions.length, 3);
+      await writeFile(executable, originalBytes);
     }
 
     assert.deepEqual(store.catalog(), []);
@@ -386,6 +397,25 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     const signedOut = await fetch(origin + councilPath, { redirect: 'manual' });
     assert.equal(signedOut.status, 303);
     assert.equal(signedOut.headers.get('location'), '/studio/sign-in');
+
+    const roundtableScope = store.missions.saveScope(project, { ...scope, mode: 'yolo',
+      agentIds: [agentId, ...new Set(roundtableTeam.map(role => role.id))], actions: ['plan', 'build', 'test'] });
+    const briefId = store.postBrief(project, { id: randomUUID(), brief: 'Package the player and check startup on its build host.' });
+    const expected = worker ? repairedMarker : marker;
+    const roundtable = await post(base + '/missions/lead-review', { group: 'production-roundtable', briefId,
+      expectedScopeId: roundtableScope, requestId: randomUUID(), startupLog: expected });
+    await until(() => details(roundtable).complete);
+    const lead = details(roundtable).tasks.at(-1);
+    const recommendation = JSON.parse(lead.proposal_missions ?? '{}')[0];
+    assert.ok(recommendation, lead.last_error ?? lead.answer);
+    const production = base + '/missions/' + recommendation;
+    await until(() => details(production).complete);
+    const [productionBuild, productionTest] = details(production).tasks;
+    const productionReport = JSON.parse(productionTest.desktop_startup);
+    assert.deepEqual(details(production).tasks.map(task => [task.agent_id, task.action]), [[agentId, 'build'], [agentId, 'test']]);
+    assert.deepEqual([productionReport.buildId, productionReport.marker, productionReport.worker, productionReport.outcome],
+      [productionBuild.delivery_id, expected, 'target', 'passed']);
+    assert.equal(store.revisionBuildEvidence(project, productionReport.revisionId).platform, platform);
     assert.deepEqual(store.catalog(), []);
     await post(revisionPath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'The exact worker package passed startup.' });
     await post(revisionPath + '/publish', {});

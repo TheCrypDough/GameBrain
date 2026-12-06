@@ -14,8 +14,8 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
-import { canCheckDesktopRecipe, canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
-  desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
+import { canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
+  desktopStartupTarget, draftDesktopStartup, roundtableDesktopAssignment, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -278,6 +278,13 @@ function mappedStartupWorkers(store, runner, projectId, revisions, scope) {
     const worker = source?.workspace === scope.workspace && workers.find(item => item.id === source.mapping.agentId);
     return worker ? [[id, worker.name]] : [];
   }));
+}
+
+function canConveneDesktopStartup(runner, scope) {
+  if (!scope?.actions.includes('build') || !scope.actions.includes('test')) return false;
+  if (runner.networkBuildOptions?.(scope.workspace, scope.agents)?.length) return true;
+  return Boolean(runner.desktopStartupPlatform && canRunDesktopStartup(scope) && scope.agents.some(agentId =>
+    runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace)));
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
@@ -1882,8 +1889,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (androidCheck && (!runner.canCheckAndroid || !canRunGodotPackagedCheck(scope))) {
               throw new StudioError('Configure the Godot Android emulator and allow Godot Build and Test in this project.', 409);
             }
-            if (startupMarker && (!runner.desktopStartupPlatform || !canRunDesktopStartup(scope))) {
-              throw new StudioError('Allow Test for the Local desktop startup tester on this host.', 409);
+            if (startupMarker && !canConveneDesktopStartup(runner, scope)) {
+              throw new StudioError('Allow Build and Test for a mapped desktop worker or allow a local build and its desktop startup tester.', 409);
             }
             if (playtest && (!runner.browserQaConfigured || !canRunBrowserQa(scope))) {
               throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist to run this playtest.', 409);
@@ -1928,8 +1935,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 const recipe = await runner.freezeRoundtablePipeline(assignment, scope.workspace, {
                   godotPreset, desktopPreset, target, androidCheck, filmRecipe
                 });
-                if (startupMarker && !canCheckDesktopRecipe(recipe.input, runner.desktopStartupPlatform)) {
-                  throw new StudioError('Configure a native desktop build with a launcher for the startup check.', 409);
+                if (startupMarker) {
+                  const startup = roundtableDesktopAssignment(scope, recipe.input, runner.desktopStartupPlatform);
+                  if (!startup) throw new StudioError('Configure a Windows or Linux build with a reviewed startup launcher and Test assignment.', 409);
+                  recipe.input.desktopStartupAssignment = startup;
                 }
                 if (repairSettings) {
                   if (recipe.input.portable?.webExport) {
@@ -2129,8 +2138,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && (canConveneAndroid || roundtableCuts.length || scope.agents.some(agentId =>
-                scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }, scope.workspace) ||
-                  (runner.desktopStartupPlatform && canRunDesktopStartup(scope) && runner.roundtableDesktopPipelineAgent?.({ agentId, action }, scope.workspace)))))
+                scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }, scope.workspace))) ||
+                canConveneDesktopStartup(runner, scope))
                 ? scope.id : undefined,
               canConveneAndroid,
               roundtableCuts,
@@ -2148,8 +2157,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               networkStartupWorkers: mappedStartupWorkers(store, runner, projectId, details.revisions, scope),
               canConveneGodotDesktop: scope?.agents.includes(godotSpecialist.id) &&
                 runner.roundtableDesktopPipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
-              canConveneDesktopStartup: runner.desktopStartupPlatform && canRunDesktopStartup(scope) && scope.actions.includes('build') &&
-                scope.agents.some(agentId => runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace))
+              canConveneDesktopStartup: canConveneDesktopStartup(runner, scope)
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
