@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { reviewWithCodex } from './openbot-source/local-codex-turn.mjs';
-import { applySourceChange, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
+import { applySourceChange, restoreSourceChange, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';
 import { browserWorkspaceDigest } from './staged-workspace.mjs';
@@ -14,6 +14,7 @@ export const sourceSpecialist = { id: 'gamebrain-codex-source-review', name: 'Pr
 const execute = promisify(execFile);
 export async function applyReviewedSource(workspace, input, studioState) {
   const { sourceChange, browserApply } = input;
+  if (input.sourceRestore) return restoreSourceChange(workspace, sourceChange);
   if (browserApply) {
     if (!studioState) throw new Error('The Studio state directory is needed to verify this browser repair before applying it.');
     const { baselineSha256, sourceSha256, tool, assets } = browserApply;

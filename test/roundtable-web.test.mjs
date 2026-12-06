@@ -414,6 +414,45 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     app.store.review(app.project, retest.revisionId, { decision: 'accepted', reviewer: 'Fixture creator', evidence: 'Replayed the original steps.' });
     const published = app.store.publish(app.project, retest.revisionId);
     assert.equal((await app.send(`/releases/${published}`, undefined, false)).status, 200);
+
+    async function authorizeOne(path) {
+      const id = path.split('/').at(-1);
+      const draft = app.store.missions.details(app.project, id);
+      assert.equal(draft.state, 'draft');
+      assert.equal(draft.tasks.length, 1);
+      await app.post(`${path}/authorize`, { mode: 'yolo', reviewed: draft.reviewKey });
+      const finished = await app.finishApply(id, 2);
+      assert.equal(finished.complete, true, finished.tasks[0].answer);
+      return finished.tasks[0];
+    }
+    const appliedMission = `${app.base}/missions/${approved.id}`;
+    const undo = await app.post(`${appliedMission}/tasks/${approved.tasks[0].id}/undo-source`, { reason: 'Reproduce the original local behavior.' });
+    assert.equal(await readFile(repairPath, 'utf8'), originalSource);
+    const restored = await authorizeOne(undo);
+    assert.equal(await readFile(repairPath, 'utf8'), faultySource);
+    const rebuilt = await authorizeOne(await app.post(`${undo}/tasks/${restored.id}/browser-build`, {}));
+    await app.post(`${app.base}/revisions`, { label: 'Rebuilt after undo', notes: 'Original workspace behavior.', destination: 'browser',
+      browserBuildId: rebuilt.delivery_id });
+    const [afterUndo] = app.store.projectDetails(app.project).revisions;
+    assert.equal(afterUndo.label, 'Rebuilt after undo');
+    assert.equal(app.store.catalog()[0].id, published);
+
+    const reopened = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    try {
+      const page = await reopened.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = app.cookie.split('=');
+      await page.context().addCookies([{ name, value, url: app.origin }]);
+      async function play(path, message) {
+        await page.goto(app.origin + path);
+        const game = page.frameLocator('iframe');
+        if (nativeVite) await game.getByLabel('Channel').selectOption('7');
+        for (let pulse = 0; pulse < (nativeVite ? 3 : 1); pulse++) await game.getByRole('button', { name: 'Send a pulse' }).tap();
+        await game.getByText(message, { exact: true }).waitFor();
+      }
+      await play(`${app.base}/revisions/${afterUndo.id}/play`, 'Relay fault.');
+      await page.context().clearCookies();
+      await play(`/releases/${published}/play`, 'Signal restored.');
+    } finally { await reopened.close(); }
   });
 });
 

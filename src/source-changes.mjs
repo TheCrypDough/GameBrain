@@ -129,32 +129,58 @@ function candidateVerifier(extension) {
   };
 }
 
-export async function applySourceChange(workspace, change) {
+function originalBytes(source, change) {
+  if (!Number.isSafeInteger(change.line) || change.line < 1 || change.line > sourceReviewLimits.bytes) {
+    throw new Error('The approved change has no valid source line.');
+  }
+  let start = 0;
+  for (let line = 1; line < change.line; line++) {
+    const newline = source.indexOf('\n', start);
+    if (newline < 0) throw new Error('The original source line is unavailable.');
+    start = newline + 1;
+  }
+  const nextLine = source.indexOf('\n', start);
+  const end = nextLine < 0 ? source.length : nextLine;
+  for (let offset = source.indexOf(change.after, start); offset >= 0 && offset <= end; offset = source.indexOf(change.after, offset + 1)) {
+    const candidate = Buffer.from(source.slice(0, offset) + change.before + source.slice(offset + change.after.length), 'utf8');
+    if (candidate.length === change.file.bytes && sourceDigest(candidate) === change.file.sha256) return candidate;
+    if (offset === end) break;
+  }
+  throw new Error('Studio could not reconstruct the exact original file from the approved change.');
+}
+
+async function writeSourceVersion(workspace, change, restore) {
   validateSourceChange(change);
   const load = async () => (await readSelected(workspace, [change.file.path], true))[0];
   const current = await load();
-  const verifier = candidateVerifier(extname(change.file.path).toLowerCase());
-  if (current.file.sha256 === change.resultHash && current.file.bytes === change.resultBytes) {
+  const result = { sha256: change.resultHash, bytes: change.resultBytes };
+  const expected = restore ? result : change.file;
+  const target = restore ? change.file : result;
+  const verifier = restore ? undefined : candidateVerifier(extname(change.file.path).toLowerCase());
+  const matches = (file, version) => file.sha256 === version.sha256 && file.bytes === version.bytes;
+  if (matches(current.file, target)) {
     const syntax = await verifier?.(current.actual);
-    return { status: 'completed', answer: `${change.file.path} already matches the approved result. SHA-256 ${change.resultHash}.`,
+    return { status: 'completed', answer: `${change.file.path} already matches the ${restore ? 'original file' : 'approved result'}. SHA-256 ${target.sha256}.`,
       data: { sourceApplied: { file: current.file, syntax: syntax ?? null } } };
   }
   function unchanged(candidate) {
-    if (candidate.actual !== current.actual || candidate.file.sha256 !== change.file.sha256 || candidate.file.bytes !== change.file.bytes) {
-      throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
+    if (candidate.actual !== current.actual || !matches(candidate.file, expected)) {
+      throw new Error(restore ? 'The working file differs from the applied edit. Review the current source before undoing it.'
+        : 'The source file changed after the proposal. Draft a new source review from the current version.');
     }
   }
   unchanged(current);
-  const { bytes } = replaceOnce(current.source, change);
-  if (bytes.length !== change.resultBytes || sourceDigest(bytes) !== change.resultHash) {
-    throw new Error('The replacement differs from the approved result.');
-  }
+  const bytes = restore ? originalBytes(current.source, change) : replaceOnce(current.source, change).bytes;
+  if (!matches({ bytes: bytes.length, sha256: sourceDigest(bytes) }, target)) throw new Error('The replacement differs from the approved result.');
   const checks = await replaceProjectFile(current.actual, bytes, current.mode, async () => unchanged(await load()), verifier);
   const saved = await load();
-  if (saved.file.sha256 !== change.resultHash || saved.file.bytes !== change.resultBytes) {
-    throw new Error('The saved file differs from the approved result. Inspect the current workspace version.');
-  }
-  return { status: 'completed', answer: `Applied the approved replacement to ${change.file.path}. ${checks ?? 'Saved bytes verified.'}\n` +
-    `SHA-256 ${saved.file.sha256}.\nSuggested playtest: ${change.check}`,
+  if (!matches(saved.file, target)) throw new Error('The saved file differs from the approved version. Inspect the current workspace version.');
+  const answer = restore ? `Restored the original bytes of ${change.file.path}. SHA-256 ${saved.file.sha256}.`
+    : `Applied the approved replacement to ${change.file.path}. ${checks ?? 'Saved bytes verified.'}\n` +
+      `SHA-256 ${saved.file.sha256}.\nSuggested playtest: ${change.check}`;
+  return { status: 'completed', answer,
     data: { sourceApplied: { file: saved.file, syntax: checks ?? null } } };
 }
+
+export const applySourceChange = (workspace, change) => writeSourceVersion(workspace, change, false);
+export const restoreSourceChange = (workspace, change) => writeSourceVersion(workspace, change, true);
