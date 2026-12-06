@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
@@ -15,7 +16,15 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
-test('Canvas advice becomes a separately approved mission and playable release', async t => {
+test('Canvas advice becomes a separately approved mission and playable release', t => verifyReplyPlan(t));
+
+const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_REPLY_MODEL;
+test('Live Ollama Canvas advice becomes a separately approved mission and playable release',
+  { skip: !liveModel, timeout: 420_000 }, t => verifyReplyPlan(t, createOllamaBackend({
+    model: liveModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN
+  })));
+
+async function verifyReplyPlan(t, live) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
@@ -37,18 +46,24 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       webExport: true, probe: { tool: 'node', args: ['--version'], line: process.version }, build
     } } }));
   const advice = 'Reveal the lantern cue immediately after the player sends a pulse.';
-  const focus = 'Keep the cue readable with audio muted.';
+  const focus = live
+    ? 'Use the exact words of the visible response recommended in the QA reply. Give one option with a single Build task for the registered portable browser export. Give a distinct second option to prepare a playtest with the QA & Playtest Lead. Keep the cue readable with audio muted.'
+    : 'Keep the cue readable with audio muted.';
   const planned = [];
   const backend = {
-    provider: 'ollama', model: 'reply-plan:fixture',
-    async installedDigest() { return 'a'.repeat(64); },
-    async complete({ messages, format }) {
+    provider: 'ollama', model: live?.model ?? 'reply-plan:fixture',
+    installedDigest: live?.installedDigest ?? (async () => 'a'.repeat(64)),
+    async complete(request) {
+      const { messages, format } = request;
       const packet = JSON.parse(messages[1].content);
-      let content = advice;
       if (packet.assignments) {
         planned.push(packet);
         assert.ok(format);
         assert.match(messages[0].content, /Canvas reply as advisory evidence/u);
+      }
+      if (live) return live.complete(request);
+      let content = advice;
+      if (packet.assignments) {
         const portable = packet.assignments.find(item => item.agentId === portableSpecialist.id);
         const qa = packet.assignments.find(item => item.roleId === 'qa-playtest-lead');
         content = JSON.stringify({ recommendation: 1, rationale: 'Use a silent visual cue in the existing playable export.',
@@ -102,13 +117,17 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const scopeId = missions.saveScope(project, scope);
   const brief = 'The player learns the beacon route by sending a pulse.';
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
-  const precedingQuestion = 'What makes the visual signal clear to a first-time player?';
+  const precedingQuestion = live
+    ? 'Recommend the exact visible acknowledgement "Lantern lit." after Send pulse, then describe one way to test it with audio muted. Keep the answer to two short sentences.'
+    : 'What makes the visual signal clear to a first-time player?';
   const requested = await post(base + '/conversation/question/brief/' + briefId,
     { scopeId, requestId: randomUUID(), question: precedingQuestion, 'role-qa-playtest-lead': 'yes' });
   const replyMissionId = requested.get('location').split('/').at(-1);
   await finishTask();
   const [reply] = missions.details(project, replyMissionId).tasks;
-  assert.equal(reply.answer, advice);
+  assert.equal(reply.run_state, 'completed', reply.last_error ?? reply.answer);
+  if (live) assert.match(reply.answer, /lantern lit\./iu);
+  else assert.equal(reply.answer, advice);
   const planRoute = base + '/conversation/plan/' + reply.id;
   assert.equal((await send(planRoute.replace(project, other))).status, 404);
   assert.equal((await send(planRoute, {}, false)).status, 401);
@@ -125,7 +144,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + base);
       await page.getByRole('link', { name: 'Plan from this reply' }).click();
-      await page.getByText(advice, { exact: true }).waitFor();
+      await page.getByText(reply.answer, { exact: true }).waitFor();
       await page.getByLabel('Planning focus').fill(focus);
       fields.requestId = await page.locator('input[name=requestId]').inputValue();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -140,17 +159,32 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal(missions.details(project, planId).state, 'ready');
   assert.deepEqual(store.browserBuildJobs.list(project), []);
   await finishTask();
-  assert.deepEqual(planned[0].canvasReply, { author: 'QA & Playtest Lead', text: advice, focus, precedingQuestion });
+  assert.deepEqual(planned[0]?.canvasReply, { author: 'QA & Playtest Lead', text: reply.answer, focus, precedingQuestion });
   assert.equal(planned[0].brief, brief);
   const [planningTask] = missions.details(project, planId).tasks;
+  assert.equal(planningTask.run_state, 'completed', planningTask.last_error ?? planningTask.answer);
+  const proposal = JSON.parse(planningTask.lead_proposal);
+  const buildIndex = proposal.options.findIndex(candidate => candidate.tasks.length === 1
+    && candidate.tasks[0].agentId === portableSpecialist.id && candidate.tasks[0].action === 'build');
+  assert.ok(buildIndex >= 0, JSON.stringify(proposal.options));
+  if (live) {
+    for (const task of [reply, planningTask]) {
+      assert.equal(task.local_model, live.model);
+      assert.match(task.model_digest, /^[a-f0-9]{64}$/u);
+    }
+    assert.equal(reply.model_digest, planningTask.model_digest);
+    assert.match(JSON.stringify(proposal.options[buildIndex]), /lantern lit\./iu);
+    t.diagnostic(`Ollama ${live.model} at ${reply.model_digest} produced both the QA reply and selected Build option.`);
+  }
   const option = planPath + '/tasks/' + planningTask.id + '/proposal';
+  const selection = { option: String(buildIndex) };
   assert.match(await (await send(base)).text(), /Compare mission options/u);
   missions.saveScope(project, { ...scope, actions: ['plan'] });
-  assert.equal((await send(option, { option: '0' })).status, 409);
+  assert.equal((await send(option, selection)).status, 409);
   missions.saveScope(project, scope);
-  const workPath = (await post(option, { option: '0' })).get('location');
+  const workPath = (await post(option, selection)).get('location');
   const workId = workPath.split('/').at(-1);
-  assert.equal((await post(option, { option: '0' })).get('location'), workPath);
+  assert.equal((await post(option, selection)).get('location'), workPath);
   const work = missions.details(project, workId);
   assert.equal(work.state, 'draft');
   assert.equal(work.proposal.mission_id, planId);
@@ -189,4 +223,4 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
     } finally { await browser.close(); }
   }
-});
+}
