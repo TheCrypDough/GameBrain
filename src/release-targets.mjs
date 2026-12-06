@@ -29,6 +29,23 @@ export const releaseTargetSchema = `
 export const currentRelease = `(l.release_id = r.id OR EXISTS(SELECT 1 FROM release_target t
   WHERE t.release_id = l.release_id AND t.target_release_id = r.id))`;
 
+export const releaseRestoreSchema = `
+  CREATE TABLE release_restore (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    from_release_id TEXT NOT NULL,
+    to_release_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    checks TEXT NOT NULL CHECK (json_valid(checks)),
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (project_id, from_release_id) REFERENCES release(project_id, id),
+    FOREIGN KEY (project_id, to_release_id) REFERENCES release(project_id, id),
+    CHECK (from_release_id <> to_release_id)
+  ) STRICT;
+  CREATE INDEX release_restore_project ON release_restore(project_id);
+  PRAGMA user_version = 46;
+`;
+
 export function releasePackageTarget(evidence) {
   if (!evidence?.hostedPackage || !hasRevisionPackage(evidence) || !['windows', 'linux', 'macos'].includes(evidence.platform)) return null;
   const platform = evidence.platform;

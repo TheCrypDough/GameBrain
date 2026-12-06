@@ -275,7 +275,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       JOIN release r ON r.id = t.target_release_id JOIN revision v ON v.id = r.revision_id WHERE v.destination = 'download';
       DROP TABLE release_target;
       DROP TABLE release_destination_seen;
-      DROP TABLE release_destination_daily;`);
+      DROP TABLE release_destination_daily;
+      DROP TABLE release_restore;`);
   } finally { previous.close(); }
   const migrated = openStudio(legacyPath);
   try {
@@ -286,7 +287,84 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
     assert.equal(oldReport.opens, 1);
     assert.deepEqual(oldReport.destinations, []);
   } finally { migrated.close(); }
-  await post(base + '/withdraw', { releaseId: updated.id });
+  const next = studio.addRevision(project, { label: 'New build', notes: 'A newer build with a regression.', destination: 'external',
+    url: 'https://example.test/regression' });
+  studio.review(project, next, review);
+  const regressed = studio.publish(project, next);
+  const feedbackBeforeRestore = studio.projectDetails(project).feedback;
+  const history = base + '/release-history';
+  const restore = { releaseId: release.id, expectedReleaseId: regressed, expectedRestoreId: '', reason: 'Restore the known-good station.' };
+  const signedOut = await request(history, undefined, false);
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get('location'), '/studio/sign-in');
+  assert.equal((await request(history, restore, false)).status, 401);
+  assert.equal((await request(history, { ...restore, reason: ' ' })).status, 400);
+  assert.equal((await request(history, { ...restore, releaseId: steamId })).status, 404);
+  assert.equal((await request(history, { ...restore, expectedReleaseId: updated.id })).status, 409);
+  const webFile = join(root, 'web', studio.revisionWebBuild(project, main).build.id, 'index.html');
+  await writeFile(webFile, 'Modified browser build');
+  assert.equal((await request(history, restore)).status, 409);
+  await writeFile(webFile, '<title>Relay Crossroads</title>');
+  await writeFile(payload, 'Changed game data');
+  assert.equal((await request(history, restore)).status, 409);
+  await writeFile(payload, 'Reviewed game data for linux');
+  const followUp = await request('/community/join', { handle: 'fixture-platform-followup', password: 'A strong fixture password.' }, false);
+  assert.equal(followUp.status, 303);
+  const followUpReporter = studio.community.viewer(origin, followUp.headers.get('set-cookie').split(';')[0]);
+  studio.moderation.fileReport(heldId, followUpReporter.id, { category: 'rights', details: 'Recheck the Linux rights.' });
+  const [newReport] = studio.moderation.dashboard().pending.rows;
+  studio.moderation.decide(newReport.id, { action: 'hold', note: 'Check Linux again.' });
+  assert.match(await (await request(history)).text(), /Linux build · On moderation hold/u);
+  assert.equal((await request(history, restore)).status, 409);
+  assert.equal(studio.catalog()[0].id, regressed);
+  const [newHold] = studio.moderation.dashboard().holds.rows;
+  studio.moderation.restore(linux.id, { heldBy: newHold.id, note: 'Reconfirmed Linux rights.' });
+
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + base);
+      await page.getByRole('link', { name: 'Release history' }).click();
+      const original = page.locator('#release-' + release.id);
+      await original.getByText('Restore Browser playtest', { exact: true }).click();
+      await original.getByLabel('Restoration reason').fill(restore.reason);
+      const [response] = await Promise.all([
+        page.waitForResponse(reply => new URL(reply.url()).pathname === history && reply.request().method() === 'POST'),
+        original.getByRole('button', { name: 'Restore this release' }).click()
+      ]);
+      assert.equal(response.status(), 303);
+      await original.getByText('Current in Discover').waitFor();
+      await page.getByText(restore.reason, { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  } else {
+    const contenders = await Promise.all([request(history, restore), request(history, restore)]);
+    assert.deepEqual(contenders.map(response => response.status).sort(), [303, 409]);
+  }
+  assert.equal(studio.catalog()[0].id, release.id);
+  assert.deepEqual(await (await request(releasePath + '/export', undefined, false)).json(), delivery);
+  assert.deepEqual(studio.projectDetails(project).feedback, feedbackBeforeRestore);
+  assert.deepEqual(studio.audience.projectReport(project).releases.find(item => item.id === release.id), reportRow);
+  assert.equal(studio.releaseHistory(project).restorations.length, 1);
+  assert.equal((await request(history, restore)).status, 409);
+  const firstRestore = studio.releaseHistory(project).lastRestoreId;
+  const contenders = { releaseId: regressed, expectedReleaseId: release.id, expectedRestoreId: firstRestore, reason: 'Check the newer listing again.' };
+  assert.deepEqual((await Promise.all([request(history, contenders), request(history, contenders)]))
+    .map(response => response.status).sort(), [303, 409]);
+  assert.equal((await request(history, restore)).status, 409);
+  assert.equal((await request(base + '/withdraw', { releaseId: regressed, expectedRestoreId: '' })).status, 409);
+  assert.equal((await request(mainPath + '/publish', { ...selected, expectedReleaseId: regressed, expectedRestoreId: '' })).status, 409);
+  await post(history, { ...restore, expectedRestoreId: studio.releaseHistory(project).lastRestoreId });
+  await post(base + '/withdraw', { releaseId: release.id, expectedRestoreId: studio.releaseHistory(project).lastRestoreId });
+  const replacement = studio.publish(project, next);
+  assert.equal((await request(history, { ...restore, expectedReleaseId: replacement,
+    expectedRestoreId: studio.releaseHistory(project).lastRestoreId })).status, 409);
+  assert.equal(studio.catalog()[0].id, replacement);
+  await post(base + '/withdraw', { releaseId: replacement });
   assert.equal((await request(activityPath, { ...invalid, destination: windowsId }, false)).status, 404);
   for (const item of delivery.downloads) assert.equal((await request(new URL(item.url).pathname, undefined, false)).status, 404);
   assert.deepEqual(studio.catalog(), []);

@@ -878,7 +878,7 @@ function desktopStartupPanel(revision, path, target, platform, canRun) {
     </details>`;
 }
 
-function publishRevisionForm(revision, target, { choices, selected, releaseId }) {
+function publishRevisionForm(revision, target, { choices, selected, releaseId, lastRestoreId }) {
   if (revision.decision !== 'accepted' || revision.held ||
       !(revision.url || revision.hasWebBuild || revision.hasHostedVideo || revision.buildEvidence?.hostedPackage)) return '';
   const primary = releaseTarget({ evidence: revision.buildEvidence, destination: revision.destination, url: revision.url });
@@ -886,8 +886,9 @@ function publishRevisionForm(revision, target, { choices, selected, releaseId })
   const grouping = options.length > 0 || (revision.current && selected.length > 0);
   if (revision.current && !grouping) return '';
   return `<form method="post" action="${target}/publish">
+    <input type="hidden" name="expectedReleaseId" value="${e(releaseId ?? '')}">
+    <input type="hidden" name="expectedRestoreId" value="${e(lastRestoreId)}">
     ${grouping ? `<input type="hidden" name="packageSelection" value="yes">
-      <input type="hidden" name="expectedReleaseId" value="${e(releaseId ?? '')}">
       <details${revision.current ? ' open' : ''}><summary>Additional release destinations</summary>
         ${options.length ? `<fieldset class="scope-actions"><legend>Accepted downloads and storefronts</legend>
           ${options.map(option => `<label><input type="checkbox" name="package-${e(option.id)}" value="yes"
@@ -1364,7 +1365,42 @@ function audienceFeedbackRow(base, item) {
     </div></li>`;
 }
 
-export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
+export function releaseHistoryPage({ project, currentId, lastRestoreId, releases, restorations, number, hasNext }) {
+  const projectUrl = projectPath(project.id);
+  const path = `${projectUrl}/release-history`;
+  return layout('Release history', `<div class="hero"><a class="back" href="${projectUrl}">← ${e(project.title)}</a>
+    <h1>Release history</h1><p>Restore a prior Discover listing with its original links, destinations and feedback.</p>
+    ${currentId ? '' : '<p>Publish a current release to restore a previous one.</p>'}</div>
+    <section class="stack" aria-label="Published releases">
+      ${releases.map(item => {
+        const current = item.id === currentId;
+        const unavailable = item.targets.some(target => target.held || target.withdrawn_at);
+        const status = item.withdrawn_at ? 'Withdrawn' : item.held ? 'On moderation hold' : unavailable ? 'Destination unavailable' : '';
+        return `<article class="revision panel" id="release-${e(item.id)}">
+          <header><h2>${e(item.label)}</h2>${current ? '<span class="type">Current in Discover</span>' : ''}</header>
+          <p>Published ${utcTime(item.created_at)}${status ? ` · ${status}` : ''}</p>
+          ${item.targets.length ? `<ul>${item.targets.map(target => `<li>${e(target.label)}${target.withdrawn_at ? ' · Withdrawn' : target.held ? ' · On moderation hold' : ''}</li>`).join('')}</ul>` : ''}
+          ${currentId && !item.withdrawn_at && !item.held ? `<a href="${releasePath(item.id)}">View original release ↗</a>` : ''}
+          ${currentId && !current && !status ? `<details><summary>Restore ${e(item.label)}</summary>
+            <form method="post" action="${path}">
+              <input type="hidden" name="releaseId" value="${e(item.id)}">
+              <input type="hidden" name="expectedReleaseId" value="${e(currentId)}">
+              <input type="hidden" name="expectedRestoreId" value="${e(lastRestoreId)}">
+              <label>Restoration reason<textarea name="reason" rows="3" maxlength="1000" required></textarea></label>
+              <button class="action">Restore this release</button>
+            </form></details>` : ''}
+        </article>`;
+      }).join('') || '<p>No published releases on this page.</p>'}
+      ${number > 1 || hasNext ? `<nav class="row" aria-label="Release history pages">
+        ${number > 1 ? `<a href="${path}?page=${number - 1}">Previous</a>` : ''}
+        <span>Page ${number}</span>${hasNext ? `<a href="${path}?page=${number + 1}">Next</a>` : ''}</nav>` : ''}
+    </section>
+    ${restorations.length ? `<section class="panel"><h2>Recent restorations</h2><ul class="index">
+      ${restorations.map(item => `<li><strong>${e(item.to_label)}</strong> restored from ${e(item.from_label)} · ${utcTime(item.created_at)}
+        <p>${e(item.reason)}</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
+}
+
+export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
@@ -1379,7 +1415,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     const target = releaseTarget({ evidence: item.buildEvidence, destination: item.destination, url: item.url });
     return target ? [{ id: item.id, revision: item.label, ...target }] : [];
   });
-  const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id };
+  const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
@@ -1388,9 +1424,11 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <a class="quiet" href="${path}/marketing">Marketing</a>
       <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>
       <a class="quiet" href="#audience-feedback">Audience feedback</a>
+      ${revisions.some(revision => revision.published) ? `<a class="quiet" href="${path}/release-history">Release history</a>` : ''}
       ${listing ? `${listing.held ? '<a class="quiet" href="/studio/moderation">Current release on moderation hold</a>'
         : `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>`}
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
+      <input type="hidden" name="expectedRestoreId" value="${e(lastRestoreId)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,

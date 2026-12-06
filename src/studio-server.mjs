@@ -65,7 +65,7 @@ import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, tripoModelsPage } from './studio-pages.mjs';
+import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -84,7 +84,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -330,6 +330,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     }
     if (evidence?.hostedPackage) await verifyRevisionPackage(store, projectId, evidence);
     return { appleCheck, playCheck };
+  }
+
+  async function verifyPublication(projectId, revisionId, publication) {
+    const checks = await verifyDistribution(projectId, publication);
+    const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
+    if (savedWebBuild) {
+      if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
+      await webBuilds.verify(savedWebBuild);
+    }
+    const hosted = store.hostedPreview(projectId, revisionId);
+    if (hosted) {
+      if (!reviewMedia) throw new StudioError('The hosted video is unavailable.', 409);
+      await reviewMedia.verify(hosted.media);
+      if (hosted.captions) verifyCaptions(hosted.captions);
+    }
+    return checks;
   }
 
   const server = createServer(async (request, response) => {
@@ -1864,6 +1880,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
           back = `/studio/projects/${projectId}`;
+          if (resource === 'release-history' && !revisionId) {
+            back += '/release-history';
+            if (method === 'GET') return page(response, releaseHistoryPage(store.releaseHistory(projectId, Number(url.searchParams.get('page')))));
+            if (method === 'POST') {
+              const input = await formData(request);
+              const plan = store.restoreReleasePlan(projectId, input);
+              const checks = new Map();
+              for (const entry of plan.releases) checks.set(entry.id, await verifyPublication(projectId, entry.revisionId, entry));
+              store.restoreRelease(projectId, input, checks);
+              return redirect(response, back);
+            }
+          }
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
@@ -1899,8 +1927,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}#brief-${id}`);
           }
           if (method === 'POST' && resource === 'withdraw' && !revisionId) {
-            const { releaseId = '' } = await formData(request);
-            store.withdraw(projectId, releaseId);
+            const { releaseId = '', expectedRestoreId } = await formData(request);
+            store.withdraw(projectId, releaseId, expectedRestoreId);
             return redirect(response, back);
           }
           if (method === 'POST' && resource === 'assets' && !revisionId) {
@@ -2060,20 +2088,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const targets = store.publicationTargets(projectId, revisionId, publication, targetRevisionIds ?? []);
               const targetChecks = new Map();
               for (const target of targets) targetChecks.set(target.revisionId, await verifyDistribution(projectId, target));
-              const primaryChecks = await verifyDistribution(projectId, publication);
-              const savedWebBuild = store.revisionWebBuild(projectId, revisionId, { optional: true })?.build;
-              if (savedWebBuild) {
-                if (!webBuilds) throw new StudioError('The saved browser build is unavailable on this host.', 409);
-                await webBuilds.verify(savedWebBuild);
-              }
-              const hosted = store.hostedPreview(projectId, revisionId);
-              if (hosted) {
-                if (!reviewMedia) throw new StudioError('The hosted video is unavailable.', 409);
-                await reviewMedia.verify(hosted.media);
-                if (hosted.captions) verifyCaptions(hosted.captions);
-              }
+              const primaryChecks = await verifyPublication(projectId, revisionId, publication);
               store.publish(projectId, revisionId, { ...primaryChecks, targetRevisionIds, targetChecks,
-                expectedReleaseId: targetRevisionIds && (fields.expectedReleaseId ?? '') });
+                expectedReleaseId: fields.expectedReleaseId ?? (targetRevisionIds ? '' : undefined), expectedRestoreId: fields.expectedRestoreId });
             }
             return redirect(response, back);
           }
