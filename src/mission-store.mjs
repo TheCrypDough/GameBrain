@@ -307,6 +307,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return source?.godotPreset && source.networkBuild ? source : null;
   }
 
+  function confirmMappedGodotBuild(mapped, provenance, input) {
+    const { portable, networkBuild, workspace } = input ?? {};
+    if (!portable?.godotWeb || workspace !== mapped.workspace || portable.platform !== mapped.platform || portable.version !== provenance.version ||
+        portable.inputs.sha256 !== provenance.sourceSha256 || !networkBuild ||
+        ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== mapped.networkBuild[key])) {
+      throw new StudioError('The Godot worker’s source, editor or workspace mapping differs from the failed revision. Build and test the current checkout first.', 409);
+    }
+    validateGodotRepairPlan(provenance.godotWeb, portable.godotWeb);
+  }
+
   function browserProposalContext(projectId, missionId, taskId) {
     mission(projectId, missionId);
     const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
@@ -486,7 +496,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets, godotWeb, viteBuild, expectedVersion }) {
+  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets, godotWeb, viteBuild,
+    expectedVersion, mappedBuild }) {
     const position = (repair.attempt - 1) * 3 + 1;
     const revisionId = randomUUID();
     const revisionLabel = `Repair attempt ${repair.attempt} · ${revisionId}`;
@@ -494,12 +505,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       action: 'plan', instructions: 'Propose one exact replacement against the original source and recorded failure.' },
     { workspace, sourceReview, repair });
     insertTask(missionId, position + 1, {
-      specialist: godotWeb ? 'Godot Web build' : browserBuildSpecialist.name,
-      agentId: godotWeb ? godotSpecialist.id : browserBuildSpecialist.id,
+      specialist: mappedBuild ? 'Mapped Godot Web worker' : godotWeb ? 'Godot Web build' : browserBuildSpecialist.name,
+      agentId: mappedBuild?.networkBuild.agentId ?? (godotWeb ? godotSpecialist.id : browserBuildSpecialist.id),
       action: 'build', instructions: 'Check the original source and stage the proposed replacement in a private browser build.' },
     { workspace, repairBuild: { sourceTaskId, revisionId, sourceSha256, earlierHashes: sourceReview.repair.tried.map(change => change.resultHash),
-        ...(expectedVersion && { expectedVersion }) },
-      ...(browserAssets && { browserAssets }), ...(godotWeb && { godotWeb }), ...(viteBuild && { viteBuild }) });
+        ...(expectedVersion && { expectedVersion }), ...(mappedBuild && { reviewedFile: sourceReview.files[0] }) },
+      ...(browserAssets && { browserAssets }), ...(godotWeb && { godotWeb }), ...(viteBuild && { viteBuild }), ...mappedBuild });
     insertTask(missionId, position + 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id,
       action: 'test', instructions: 'Replay the original steps in the saved browser profile and record the candidate and result.' },
     { workspace, repair, browserQa: { ...browserQa, projectId, missionId, candidate: true, revisionId, revisionLabel } });
@@ -596,7 +607,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const [source, build] = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? AND position IN (?, ?) ORDER BY position')
       .all(claim.mission_id, claim.position - (twoStep ? 1 : 2), twoStep ? claim.position : claim.position - 1);
     const { sourceReview } = JSON.parse(source.input);
-    const { repairBuild, browserAssets, godotWeb, viteBuild, desktopRepairBuild, packageRepairBuild, godotDesktop, godotPackage } = JSON.parse(build.input);
+    const { repairBuild, browserAssets, godotWeb, viteBuild, desktopRepairBuild, packageRepairBuild, godotDesktop, godotPackage,
+      portable, networkBuild } = JSON.parse(build.input);
     const change = repairResult(claim.mission_id, source.id, 'codex-source')?.sourceChange;
     if (!change) return;
     const tried = [...sourceReview.repair.tried, {
@@ -617,7 +629,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     addRepairAttempt(claim.project_id, claim.mission_id, {
       ...attempt, browserQa: input.browserQa,
-      sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, viteBuild, expectedVersion: repairBuild.expectedVersion
+      sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, viteBuild, expectedVersion: repairBuild.expectedVersion,
+      ...(networkBuild && { mappedBuild: { portable, networkBuild } })
     });
   }
 
@@ -709,20 +722,28 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     startReady(id, current);
   }
 
-  function createBrowserRepair(projectId, current, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, viteBuild, sourceReport }) {
+  function createBrowserRepair(projectId, current, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, viteBuild, sourceReport, mappedInput }) {
     const replay = browserRegression(projectId, findingId);
+    const baseline = workbench.baseline(projectId, findingId);
+    const mapped = mappedGodotProposalSource(projectId, baseline);
     const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
-    const builder = browserRepairBuilder(provenance);
+    const builder = browserRepairBuilder(provenance, mapped);
     if (!builder) throw new StudioError('Start from a failed test on a saved GameBrain Vite or Godot Web build with source evidence.', 409);
     if (!canRepairBrowser(current, builder) || current.id !== scopeId) {
       throw new StudioError('Allow Source Review, the original build worker and Browser Playtest in the current project scope.', 409);
     }
     if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
     browserRepairFile(review.files[0].path, provenance);
+    let mappedBuild;
+    if (mapped) {
+      if (current.workspace !== mapped.workspace) throw new StudioError('Use the original mapped project workspace for this repair.', 409);
+      confirmMappedGodotBuild(mapped, provenance, mappedInput);
+      mappedBuild = { portable: mappedInput.portable, networkBuild: mappedInput.networkBuild };
+    }
     const godot = provenance.tool === 'godot';
     if (godot) validateGodotRepairPlan(provenance, godotWeb);
     const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes,
-      ...(godot ? [godotWeb] : []), ...(viteBuild ? [viteBuild] : [])])).digest('hex');
+      ...(godot ? [godotWeb] : []), ...(viteBuild ? [viteBuild] : []), ...(mappedBuild ? [mappedBuild] : [])])).digest('hex');
     const existing = repeatedRepair(projectId, requestId, signature, 'Reopen the finding before changing a submitted repair.');
     if (existing) return existing;
     const item = workbench.finding(projectId, findingId);
@@ -730,9 +751,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     addRepairAttempt(projectId, id, {
       workspace: current.workspace, repair: { requestId, signature, scopeId, attempts, minutes, attempt: 1, ...(sourceReport && { sourceReport }) },
       sourceReview: { ...review, finding: { title: item.title, observed: item.observed, expected: item.expected },
-        repair: { baseline: repairFeedback(workbench.baseline(projectId, findingId)), tried: [] } },
+        repair: { baseline: repairFeedback(baseline), tried: [] } },
       browserQa: replay, sourceSha256: provenance.sourceSha256,
-      ...(godot && { godotWeb, expectedVersion: provenance.version }), viteBuild,
+      ...(godot && { godotWeb, expectedVersion: provenance.version }), viteBuild, mappedBuild,
       browserAssets: provenance.libraryAssets?.length ? { projectId, assets: provenance.libraryAssets } : null
     });
     db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
@@ -1334,12 +1355,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserRepair(projectId, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb }) {
+    draftBrowserRepair(projectId, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, mappedInput }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the finding before drafting a browser repair.');
       attempts = Number(choice(attempts, repairAttempts, 'attempt count'));
       minutes = Number(choice(minutes, repairMinutes, 'time limit'));
       return write(() => {
-        return createBrowserRepair(projectId, scope(projectId), { findingId, scopeId, review, attempts, minutes, requestId, godotWeb });
+        return createBrowserRepair(projectId, scope(projectId), { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, mappedInput });
       });
     },
     draftSourceChange(projectId, missionId, taskId, { verifyBrowser = false, validateTask = () => {} } = {}) {
@@ -1613,13 +1634,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (scopeId && current.id !== scopeId) throw new StudioError('The project execution scope changed. Draft the candidate again.', 409);
         const candidate = { missionId, taskId, change };
         if (mapped) {
-          const { portable, networkBuild, workspace } = input ?? {};
-          if (!portable?.godotWeb || workspace !== mapped.workspace || portable.platform !== mapped.platform || portable.version !== provenance.version ||
-              portable.inputs.sha256 !== provenance.sourceSha256 || !networkBuild ||
-              ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== mapped.networkBuild[key])) {
-            throw new StudioError('The Godot worker’s source, editor or workspace mapping differs from the failed revision. Build and test the current checkout first.', 409);
-          }
-          validateGodotRepairPlan(provenance.godotWeb, portable.godotWeb);
+          confirmMappedGodotBuild(mapped, provenance, input);
           candidate.baselineSource = provenance.sourceSha256;
         }
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
@@ -2294,8 +2309,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       }
       if (input?.repairBuild) {
-        const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion } = input.repairBuild;
+        const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion, reviewedFile } = input.repairBuild;
         const result = repairResult(claim.mission_id, sourceTaskId, 'codex-source');
+        if (reviewedFile && (!isDeepStrictEqual(result?.sourceChange?.file, reviewedFile) ||
+          earlierHashes.includes(result.sourceChange.resultHash))) {
+          return { blockedReason: 'Source Review did not return a new replacement for the original reviewed file.' };
+        }
         input.browserCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
           change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes, expectedVersion };
       }

@@ -1094,14 +1094,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench${id ? `/${id}` : ''}`;
           const workbench = store.workbench;
-          const repairBuilder = baseline => {
+          const repairBuilder = (baseline, scope) => {
             if (!baseline || !runner.sourceReviewConfigured || !runner.browserQaConfigured) return null;
             const { build } = store.revisionWebBuild(projectId, baseline.revisionId, { optional: true }) ?? {};
             const provenance = build?.provenance;
-            const builder = browserRepairBuilder(provenance);
+            const source = provenance?.godotWeb && store.browserBuildJobs.portableSource(projectId, baseline.revisionId);
+            const mapped = source?.networkBuild && source.workspace === scope?.workspace &&
+              runner.networkBuildOptions?.(scope.workspace, scope.agents)?.some(worker => worker.id === source.agentId) ? source : null;
+            const builder = browserRepairBuilder(provenance, mapped);
             if (!builder) return null;
-            const available = provenance.tool === 'godot' ? runner.canBuildGodotWeb : runner.browserBuildConfigured;
-            return available ? { ...builder, provenance } : null;
+            const available = mapped || (provenance.tool === 'godot' ? runner.canBuildGodotWeb : runner.browserBuildConfigured);
+            return available ? { ...builder, provenance, mapped } : null;
           };
           if (method === 'GET' && !id) {
             return page(response, workbenchPage(project, workbench.list(projectId, url.searchParams.get('revision') ?? '',
@@ -1113,7 +1116,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item, Boolean(details.baseline.film)) : [];
             const chosenRevision = browserRevisions.find(revision => revision.id === url.searchParams.get('revision'));
             const scope = store.missions.scope(projectId);
-            const builder = repairBuilder(details.baseline);
+            const builder = repairBuilder(details.baseline, scope);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
             const rebuildSource = runner.browserQaConfigured && canRunBrowserQa(scope) && scope.actions.includes('build') &&
               details.baseline?.steps?.length && store.browserBuildJobs.portableSource(projectId, details.baseline.revisionId);
@@ -1196,7 +1199,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const { requestId, scopeId, file, question, attempts, minutes } = await formData(request);
             if (!scope || scope.id !== scopeId) throw new StudioError('Reopen the finding under the current project scope.', 409);
-            const builder = repairBuilder(workbench.baseline(projectId, id));
+            const builder = repairBuilder(workbench.baseline(projectId, id), scope);
             if (!canRepairBrowser(scope, builder)) {
               throw new StudioError('Configure Source Review, the original build worker and Browser Playtest for the current project scope.', 409);
             }
@@ -1210,7 +1213,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               validateGodotRepairPlan(provenance, godotWeb);
             }
             const review = await runner.draftSourceReview(workspace, { paths: source, question, proposeChange: 'yes' });
-            const draft = store.missions.draftBrowserRepair(projectId, { findingId: id, scopeId, review, attempts, minutes, requestId, godotWeb });
+            const mappedInput = builder.mapped ? await runner.draftNetworkBuild(builder.id, workspace, builder.mapped.networkBuild) : undefined;
+            const draft = store.missions.draftBrowserRepair(projectId, { findingId: id, scopeId, review, attempts, minutes, requestId, godotWeb, mappedInput });
             return redirect(response, `${base}/missions/${draft}`);
           }
         }

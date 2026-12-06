@@ -16,11 +16,15 @@ const repairBuilders = {
   godot: { id: godotSpecialist.id, label: 'Godot Web' }
 };
 
-export function browserRepairBuilder(provenance) {
-  if (!provenance || !Object.hasOwn(repairBuilders, provenance.tool) || !/^[a-f0-9]{64}$/u.test(provenance.sourceSha256)) return null;
-  if (provenance.tool === 'godot' && (!provenance.version || !provenance.preset
-      || !/^[a-f0-9]{64}$/u.test(provenance.presetSha256) || !/^res:\/\/.+\.gd$/u.test(provenance.smoke))) return null;
-  return repairBuilders[provenance.tool];
+export function browserRepairBuilder(provenance, mapped) {
+  if (!/^[a-f0-9]{64}$/u.test(provenance?.sourceSha256 ?? '')) return null;
+  const godot = provenance.tool === 'godot' ? provenance : provenance.godotWeb;
+  if (godot && (!provenance.version || !godot.preset || !/^[a-f0-9]{64}$/u.test(godot.presetSha256) ||
+    !/^res:\/\/.+\.gd$/u.test(godot.smoke))) return null;
+  if (godot && mapped?.networkBuild && mapped.godotPreset === godot.preset) {
+    return { id: mapped.agentId, label: 'Mapped Godot Web worker' };
+  }
+  return Object.hasOwn(repairBuilders, provenance.tool) ? repairBuilders[provenance.tool] : null;
 }
 
 export function canRepairBrowser(scope, builder) {
@@ -29,8 +33,8 @@ export function canRepairBrowser(scope, builder) {
 }
 
 export function browserRepairFile(path, provenance) {
-  const godot = provenance.tool === 'godot';
-  if (godot) return godotRepairFile(path, provenance.smoke.slice(6));
+  const godot = provenance.tool === 'godot' ? provenance : provenance.godotWeb;
+  if (godot) return godotRepairFile(path, godot.smoke.slice(6));
   if (typeof path !== 'string' || !/\.(?:html|css|[cm]?js|jsx|ts|tsx)$/iu.test(path) ||
       /(?:^|\/)[^/]*\.config\.[^/]+$|(?:^|\/)node_modules\//iu.test(path)) {
     throw new StudioError('Choose one browser source file, such as index.html or src/game.js.');
