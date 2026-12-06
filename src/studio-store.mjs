@@ -12,6 +12,7 @@ import { audienceSchema, createAudienceStore, destinationActivitySchema } from '
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
 import { createProjectDecisions, projectDecisionSchema } from './project-decisions.mjs';
+import { readStudioOverview } from './studio-overview.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
 import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
@@ -669,6 +670,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return media && { media, captions: captions(revisionId) };
     },
     close: () => db.close(),
+    studioOverview: filters => readStudioOverview(db, filters, { mediaTypes, activeHold }),
     createProject(input) {
       const id = randomUUID();
       const credit = required(input.creator, 'Creator name', 100);

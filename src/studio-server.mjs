@@ -935,7 +935,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           sessions.revoke(id);
           return redirect(response, '/studio/sessions');
         }
-        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.projects(), departments, missionDispatch));
+        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.studioOverview({ query: url.searchParams.get('q') ?? '',
+          format: url.searchParams.get('format') ?? '', view: url.searchParams.get('view') ?? 'overview', page: url.searchParams.get('page') ?? 1 }),
+        departments, missionDispatch));
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {
           const [, creatorId] = editCreator;

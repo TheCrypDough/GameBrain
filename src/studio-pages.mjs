@@ -604,7 +604,47 @@ function organization(groups) {
       `<details><summary>${e(lead)}</summary><p>${e(specialists)}</p></details>`).join('')}</div></section>`;
 }
 
-export function studioHome(projects, groups, missionDispatch = true) {
+const studioWorkLabels = {
+  unconfirmed: 'Delivery unconfirmed', evidence: 'Handoff report missing', requests: 'Specialist requests',
+  retry: 'Delivery needs attention', revision: 'Revision to review', draft: 'Mission draft'
+};
+
+function studioHomeUrl({ query, format }, view = 'overview', page = 1) {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (format) params.set('format', format);
+  if (view !== 'overview') params.set('view', view);
+  if (page > 1) params.set('page', page);
+  return '/studio' + (params.size ? '?' + params : '');
+}
+
+function studioWorkPanel(panel, overview, view, heading, empty) {
+  const full = overview.view === view;
+  if (!full && !panel.rows.length) return '';
+  return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}">${heading}</h2>
+    ${panel.rows.length ? `<ul class="index">${panel.rows.map(item => {
+      const project = projectPath(item.project_id);
+      const href = item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}` :
+        `${project}/missions/${e(item.item_id)}${item.task_id ? '#task-' + e(item.task_id) : ''}`;
+      return `<li class="project-row"><div><h3><a href="${href}">${e(item.title)}</a></h3>
+        <p class="muted">${e(item.project)}${item.specialist ? ' · ' + e(item.specialist) : ''}</p></div>
+        <span class="type">${e(studioWorkLabels[item.kind] ?? runLabels[item.delivery_state])}</span></li>`;
+    }).join('')}</ul>` : `<p>${empty}</p>`}
+    ${full ? studioPageNav(overview, view, panel.hasNext, heading) :
+      panel.hasNext ? `<p><a href="${e(studioHomeUrl(overview, view))}">See all ${view === 'attention' ? 'attention items' : 'active deliveries'}</a></p>` : ''}</section>`;
+}
+
+function studioPageNav(overview, view, hasNext, label) {
+  const page = overview.page;
+  return page > 1 || hasNext ? `<nav class="row" aria-label="${label} pages">
+    ${page > 1 ? `<a href="${e(studioHomeUrl(overview, view, page - 1))}">Previous page</a>` : ''}
+    <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
+}
+
+export function studioHome(overview, groups, missionDispatch = true) {
+  const { query, format, view, projects, attention, active } = overview;
+  const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
+  const activePanel = studioWorkPanel(active, overview, 'active', 'Active deliveries', 'No active deliveries on this page.');
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
@@ -613,12 +653,22 @@ export function studioHome(projects, groups, missionDispatch = true) {
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
+    <form method="get" action="/studio" class="row studio-project-filter" aria-label="Filter Studio projects">
+      ${view === 'overview' ? '' : `<input type="hidden" name="view" value="${e(view)}">`}
+      <div><label for="studio-project-search">Search projects</label>
+        <input id="studio-project-search" type="search" name="q" maxlength="120" value="${e(query)}"></div>
+      <div><label for="studio-project-format">Project format</label>
+        <select id="studio-project-format" name="format"><option value="">All formats</option>${options(mediaTypes, format)}</select></div>
+      <button class="quiet">Filter projects</button>
+      ${query || format ? `<a href="${e(studioHomeUrl({}, view))}">Clear filters</a>` : ''}</form>
+    ${view === 'overview' ? `${attentionPanel || activePanel ? `<div class="studio-work ${attentionPanel && activePanel ? 'detail-grid studio-grid' : 'stack'}">${attentionPanel}${activePanel}</div>` : ''}
     <div class="detail-grid studio-grid">
       <section><h2>Projects</h2>
-      ${projects.length ? `<ul class="index">${projects.map(project => `
+      ${projects.rows.length ? `<ul class="index">${projects.rows.map(project => `
         <li class="project-row"><div><h3><a href="${projectPath(project.id)}">${e(project.title)}</a></h3>
         <p class="muted">${e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
-        '<p class="empty">Create a project to add a build, cut, or other revision.</p>'}
+        `<p class="empty">${query || format || overview.page > 1 ? 'No projects on this page match the filters.' : 'Create a project to add a build, cut, or other revision.'}</p>`}
+        ${studioPageNav(overview, view, projects.hasNext, 'Project')}
       </section>
       <section class="panel"><h2>New project</h2>
         <form action="/studio/projects" method="post">${input('title', 'Title', 120)}
@@ -626,7 +676,7 @@ export function studioHome(projects, groups, missionDispatch = true) {
         ${input('creator', 'Creator name', 100)}${area('description', 'Public description', 1600)}
         <button class="action">Create project</button></form>
       </section></div>
-    ${organization(groups)}`, 'studio');
+    ${organization(groups)}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
 }
 
 export function moderationPage({ pending, holds, history }) {

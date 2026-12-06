@@ -20,6 +20,67 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
+test('Studio filters and pages the private project library and work lists', async t => {
+  const store = openStudio(':memory:');
+  const server = createStudioServer({ store, accessKey: loginKey, runner: {} }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  for (let index = 1; index <= 21; index++) {
+    const id = store.createProject({ title: `Aster cut ${index}`, media: 'film', creator: 'Fixture', description: 'Foley revision.' });
+    store.addRevision(id, { label: `Cut ${index}`, destination: 'watch', url: 'https://example.com/aster', notes: 'Private review copy.' });
+  }
+  const other = store.createProject({ ...project, description: 'A different Foley project.', title: 'Foley game' });
+  store.addRevision(other, { ...first, label: 'Game review copy' });
+  const entry = store.studioOverview({ query: ' Foley ', format: 'film' });
+  assert.equal(entry.projects.rows.length, 20);
+  assert.equal(entry.projects.hasNext, true);
+  assert.equal(entry.attention.rows.length, 6);
+  assert.equal(entry.attention.hasNext, true);
+  assert.ok(entry.attention.rows.every(item => item.kind === 'revision' && item.project.startsWith('Aster cut')));
+  const next = store.studioOverview({ query: 'Foley', format: 'film', view: 'attention', page: 2 });
+  assert.equal(next.attention.rows.length, 1);
+  assert.equal(next.attention.hasNext, false);
+  assert.equal(store.studioOverview({ query: '%_' }).projects.rows.length, 0);
+
+  const get = (path, cookie) => fetch(origin + path, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+  assert.equal((await get('/studio?view=attention')).headers.get('location'), '/studio/sign-in');
+  const login = await fetch(origin + '/studio/sign-in', { method: 'POST', redirect: 'manual', headers: { Origin: origin },
+    body: new URLSearchParams({ key: loginKey }) });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const filteredPath = '/studio?q=Foley&format=film';
+  const filtered = await (await get(filteredPath, cookie)).text();
+  assert.match(filtered, /Needs attention/u);
+  assert.doesNotMatch(filtered, /Foley game|Game review copy/u);
+  assert.match(filtered, /See all attention items/u);
+  const older = await (await get(filteredPath + '&view=attention&page=2', cookie)).text();
+  assert.ok(older.includes(`#revision-${next.attention.rows[0].item_id}`));
+  assert.doesNotMatch(older, /Next page/u);
+  assert.match(older, /Previous page/u);
+  assert.doesNotMatch(await (await get('/')).text(), /Aster cut/u);
+
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + '/studio');
+      await page.getByLabel('Search projects').fill('Foley');
+      await page.getByLabel('Project format', { exact: true }).selectOption('film');
+      await page.getByRole('button', { name: 'Filter projects' }).click();
+      await page.getByRole('link', { name: 'See all attention items' }).click();
+      await page.getByRole('link', { name: 'Next page' }).click();
+      await page.getByRole('link', { name: next.attention.rows[0].title, exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  }
+});
+
 test('upgrading Studio preserves review, release history and version-bound legacy feedback', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'gamebrain-studio-test-'));
   const filename = join(directory, 'studio.sqlite');

@@ -66,6 +66,8 @@ On Omarchy 4.6, install and start a local text model from the Omarchy Agents pan
 
 ### Studio workflows
 
+Open **Studio** to resume work across projects. **Needs attention** links to specialist requests, delivery issues, mission drafts with tasks, and revisions waiting for review. **Active deliveries** links to tasks already being sent, queued, started, or run. Search by project title, creator, or description and choose a format to filter both work lists and the project library. [Studio overview evidence](docs/first-release.md#studio-work-overview)
+
 Create a project and add an identified revision with an external destination or a supported GameBrain-hosted build or render. Open **Preview listing** to see what players will see on Discover. For a release with additional destinations, use **Preview selected destinations** after checking the builds or storefronts. Record the revision’s acceptance, then use **Publish** from the revision or the preview. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.
 
 From **Preview listing**, choose **Cover art** and describe the visible image. Select a pinned PNG, JPEG or WebP up to 4 MiB with a current approval in that project’s Art Direction. Publication locks the cover to that revision. Discover, share-link metadata, the release export and the Studio press kit use that same version. [Release cover evidence](docs/first-release.md#discover-cover-art)
