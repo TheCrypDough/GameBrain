@@ -167,7 +167,7 @@ test('public tool search feeds a project-scoped research and evidence review wit
   const suggest = path + '/suggest';
   const approvalScope = { workspace, agentIds: [specialistConsultant.id], actions: ['plan'], mode: 'mission' };
   const scopeId = missions.saveScope(project, approvalScope);
-  const planFields = { briefId, scopeId, requestId: randomUUID() };
+  const planFields = { briefId, scopeId, toolRequestId: randomUUID() };
   const canvas = await (await send(base)).text();
   assert.match(canvas, /Suggest tool searches/u);
   assert.equal((await send(suggest, { ...planFields, scopeId: randomUUID() })).status, 409);
@@ -193,7 +193,7 @@ test('public tool search feeds a project-scoped research and evidence review wit
   assert.equal((await send(preview.replace('option=1', 'option=-1'))).status, 404);
   assert.equal(completions[2].structured, true);
   assert.equal(completions[2].packet.canvasBrief, brief);
-  assert.ok(!JSON.stringify(completions[2]).includes(planFields.requestId));
+  assert.ok(!JSON.stringify(completions[2]).includes(planFields.toolRequestId));
   assert.match(await (await send(base)).text(), /Give the LANTERN relay a repeatable playtest/u);
   assert.equal(requests.length, 2);
 
@@ -215,6 +215,10 @@ test('public tool search feeds a project-scoped research and evidence review wit
       await page.getByRole('button', { name: 'Find tools' }).tap();
       await page.getByRole('link', { name: fakeRepo.full_name }).waitFor();
       resultsPath = new URL(page.url()).pathname;
+      await page.goto(origin + base);
+      await page.locator(`#brief-${briefId}`).getByRole('button', { name: 'Suggest tool searches' }).tap();
+      await page.getByRole('heading', { name: 'Suggest tool searches' }).waitFor();
+      assert.match(new URL(page.url()).pathname, /\/missions\/[a-f0-9-]+$/u);
     } finally { await browser.close(); }
   } else {
     const previewHtml = await (await send(preview)).text();
@@ -229,7 +233,7 @@ test('public tool search feeds a project-scoped research and evidence review wit
   assert.ok(!JSON.stringify(requests).includes('LANTERN'));
 
   const autoScopeId = missions.saveScope(project, { ...approvalScope, mode: 'yolo' });
-  const autoPlan = await post(suggest, { briefId, scopeId: autoScopeId, requestId: randomUUID() });
+  const autoPlan = await post(suggest, { briefId, scopeId: autoScopeId, toolRequestId: randomUUID() });
   assert.equal(missions.details(project, autoPlan.split('/').at(-1)).state, 'ready');
   assert.equal(await worker.tick(), true);
   await runner.stop();

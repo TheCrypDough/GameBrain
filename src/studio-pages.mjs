@@ -1770,7 +1770,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
               <input type="hidden" name="briefId" value="${e(post.id)}">
               <input type="hidden" name="scopeId" value="${e(toolSuggestionScopeId)}">
-              <input type="hidden" name="requestId" value="${randomUUID()}">
+              <input type="hidden" name="toolRequestId" value="${randomUUID()}">
               <button class="quiet">Suggest tool searches</button></form>` : ''}
             ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review" class="row">
               <input type="hidden" name="briefId" value="${e(post.id)}">

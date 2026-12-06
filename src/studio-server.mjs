@@ -2053,8 +2053,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!canPlan || typeof runner.validateTask !== 'function') {
               throw new StudioError('Configure a local text model and allow Plan for Local specialist conversations.', 409);
             }
-            const fields = await formData(request);
-            const missionId = store.missions.draftToolSearchPlan(projectId, fields, (task, input) => runner.validateTask(task, input));
+            const { briefId, scopeId, toolRequestId } = await formData(request);
+            const missionId = store.missions.draftToolSearchPlan(projectId, { briefId, scopeId, requestId: toolRequestId },
+              (task, input) => runner.validateTask(task, input));
             return redirect(response, `${base}/missions/${missionId}`);
           }
           if (method === 'POST' && !searchId) {
