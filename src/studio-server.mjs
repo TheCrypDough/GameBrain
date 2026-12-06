@@ -2228,6 +2228,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 godotDesktopPlatform: runner.godotDesktopPlatform, canCheckAndroid: runner.canCheckAndroid,
                 stagedEditors: runner.stagedEditors,
                 portableEngineConfigured: runner.portableEngineConfigured, canBuildUnity: runner.canBuildUnity, canBuildUnreal: runner.canBuildUnreal,
+                browserQaConfigured: runner.browserQaConfigured, desktopStartupPlatform: runner.desktopStartupPlatform,
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
           if (method === 'GET' && missionId && !operation) {
@@ -2349,15 +2350,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && resource === 'portable-engine') {
             if (!runner.portableEngineConfigured) throw new StudioError('Register this engine’s native tools on the Studio host.', 409);
-            const { plan } = await formData(request);
+            const { plan, playtestSteps, profile, startupLog } = await formData(request);
             if (!Object.hasOwn(portablePlans, plan ?? '')) throw new StudioError('Choose which pipeline actions to draft.');
             const actions = portablePlans[plan];
             const scope = missions.scope(projectId);
             if (!scope?.agents.includes(portableSpecialist.id) || !actions.every(action => scope.actions.includes(action))) {
               throw new StudioError('Allow the selected actions for the portable engine worker in this project.', 409);
             }
+            const playtest = playtestSteps?.trim() ? browserQaPlan({ plan: playtestSteps, profile }) : undefined;
+            const startupMarker = startupLog?.trim() ? desktopStartupMarker(startupLog) : undefined;
+            if (playtest && startupMarker) throw new StudioError('Choose one package check for this pipeline.');
+            if ((playtest || startupMarker) && !actions.includes('build')) {
+              throw new StudioError('Include Build to check the package from this pipeline.', 409);
+            }
+            if (playtest && (!runner.browserQaConfigured || !canRunBrowserQa(scope))) {
+              throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist.', 409);
+            }
+            if (startupMarker && (!runner.desktopStartupPlatform || !canRunDesktopStartup(scope))) {
+              throw new StudioError('Allow Test for the desktop startup specialist on this Windows or Linux Studio host.', 409);
+            }
             const input = await runner.draftPortableEngine(scope.workspace, actions);
-            const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
+            const id = missions.draftPortableEngine(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata),
+              { playtest, startupMarker, desktopPlatform: runner.desktopStartupPlatform });
             return redirect(response, index + '/' + id);
           }
           if (resource === 'model-trial') {

@@ -836,7 +836,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function finishRoundtablePlaytest(claim, roundtableRepair) {
+  function finishCandidatePlaytest(claim, roundtableRepair) {
     const report = repairResult(claim.mission_id, claim.id, 'browser-qa')?.browserQa;
     if (report?.outcome !== 'failed') return;
     const reportId = claim.run.delivery_id;
@@ -887,16 +887,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const report = repairResult(claim.mission_id, claim.id, input.networkBuild ? 'network-build' : 'desktop-startup')?.desktopStartup;
     if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
         report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome) ||
-        (input.editorBatchStartup && (report.launcher !== plan.target.path || report.profile !== plan.target.profile ||
-          !isDeepStrictEqual(report.editorReportSha256s, plan.editorReports.map(entry => entry.report.sha256))))) {
+        ((input.editorBatchStartup || input.portableCheckScopeId) &&
+          (report.launcher !== plan.target.path || report.profile !== plan.target.profile)) ||
+        (input.editorBatchStartup && !isDeepStrictEqual(report.editorReportSha256s, plan.editorReports.map(entry => entry.report.sha256)))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
         .run('The desktop startup report could not be linked to its exact build.', claim.id);
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.editorBatchStartup ? 'Editor regression desktop build' : input.networkMatrix ? `Release candidate · ${evidence.platform}`
+    const label = input.portableCheckScopeId ? evidence.engine + ' desktop build' : input.editorBatchStartup ? 'Editor regression desktop build'
+      : input.networkMatrix ? `Release candidate · ${evidence.platform}`
       : input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
-    const notes = input.editorBatchStartup ? 'Built from the passing editor retests and checked against the reviewed startup log line.'
+    const notes = input.portableCheckScopeId ? 'Built with the reviewed portable pipeline and checked against the reviewed startup log line.'
+      : input.editorBatchStartup ? 'Built from the passing editor retests and checked against the reviewed startup log line.'
       : input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
       : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
@@ -1445,7 +1448,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           outcome: task.desktop_startup && JSON.parse(task.desktop_startup).outcome };
       }) }));
     },
-    draftPortableEngine(projectId, scopeId, portable, validateTask) {
+    draftPortableEngine(projectId, scopeId, portable, validateTask, { playtest, startupMarker, desktopPlatform } = {}) {
       const actions = Object.keys(portable.commands);
       const desktopWorker = portable.unityDesktop ? unityBuildSpecialist : portable.unrealDesktop ? unrealBuildSpecialist : null;
       const worker = desktopWorker ?? portableSpecialist;
@@ -1458,17 +1461,43 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (portable.testedEditor && portable.testedEditor.workspace !== current.workspace) {
           throw new StudioError('Build the tested source from its original project workspace.', 409);
         }
-        const id = create(projectId, { title: portable.engine + (portable.testedEditor ? ' tested desktop build' : desktopWorker ? ' desktop build' : ' pipeline'),
-          goal: portable.testedEditor ? 'Package the exact source that passed the selected editor check.'
+        if (playtest && (!portable.webExport || !actions.includes('build') || !canRunBrowserQa(current))) {
+          throw new StudioError('Select Build for a pipeline with webExport set to true and allow Browser Playtest.', 409);
+        }
+        const startup = startupMarker && desktopRecipeStartupAssignment(current, { portable }, desktopPlatform);
+        if (startupMarker && !startup) {
+          throw new StudioError('Declare a desktopLauncher for the current Windows or Linux build and allow the desktop startup tester.', 409);
+        }
+        const revisionId = (playtest || startup) && randomUUID();
+        const id = create(projectId, { title: portable.engine + (revisionId ? ' checked pipeline' : portable.testedEditor ? ' tested desktop build'
+          : desktopWorker ? ' desktop build' : ' pipeline'),
+          goal: revisionId ? 'Build the reviewed source, check the exact package, and save a private revision with the result.'
+            : portable.testedEditor ? 'Package the exact source that passed the selected editor check.'
             : desktopWorker ? 'Build the selected project with its recorded editor version and verify the desktop package.'
             : 'Verify the tool version and declared source files, run the approved commands, and keep evidence for revision review.' });
+        let buildTaskId;
         for (const [index, action] of actions.entries()) {
           const task = { specialist: desktopWorker?.name ?? (action === 'test' ? 'Portable engine tests' : 'Portable engine build'),
             agentId: worker.id, action,
             instructions: (action === 'test' ? 'Test ' : 'Build ') + portable.engine + ' ' + portable.version + ' on ' + portable.platform + '.' };
-          const input = { workspace: current.workspace, portable };
+          const input = { workspace: current.workspace, portable, ...(action === 'build' && (playtest
+            ? { roundtableRevision: revisionId } : startup ? { roundtableDesktopRevision: revisionId } : null)) };
           validateTask(task, input);
-          insertTask(id, index + 1, task, input);
+          const taskId = insertTask(id, index + 1, task, input);
+          if (action === 'build') buildTaskId = taskId;
+        }
+        if (playtest) {
+          const task = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+            instructions: 'Run the reviewed playtest on this pipeline’s browser export and keep the result and final frame.' };
+          const input = { workspace: current.workspace, portableCheckScopeId: current.id, browserQa: { ...playtest,
+            projectId, missionId: id, revisionId, revisionLabel: portable.engine + ' browser build · ' + revisionId,
+            candidate: true, source: 'portable-pipeline' } };
+          validateTask(task, input);
+          insertTask(id, actions.length + 1, task, input);
+        }
+        if (startup) {
+          addDesktopStartup(id, actions.length + 1, current, { revisionId, marker: startupMarker, expectedTarget: startup.target },
+            { roundtableDesktop: { buildTaskId }, portableCheckScopeId: current.id });
         }
         return id;
       });
@@ -2646,6 +2675,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
           }
+          if (input?.portableCheckScopeId && input.portableCheckScopeId !== current.id) {
+            throw new StudioError('Draft another checked portable pipeline under the current scope.', 409);
+          }
           if (input?.androidStartupScopeId && input.androidStartupScopeId !== current.id) {
             throw new StudioError('Draft another Android startup check under the current scope.', 409);
           }
@@ -2845,6 +2877,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else if (input.editorBatchStartup) {
           return { blockedReason: 'Desktop startup requires a verified package from the passing editor retests.' };
         }
+        else if (input.portableCheckScopeId) {
+          return { blockedReason: 'Desktop startup requires the verified launcher from this portable build.' };
+        }
         else if (input.networkBuild) {
           const blockedReason = input.desktopStartupBaselineReport
             ? 'The rebuilt package has no verified player for the original platform, CPU architecture, and startup profile.'
@@ -2881,6 +2916,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (candidate) {
           input.browserQa.buildId = candidate.build.id;
           input.browserQa.manifestSha256 = webBuildFingerprint(candidate.build);
+        }
+        else if (input.portableCheckScopeId) {
+          return { blockedReason: 'Browser playtest requires the verified export from this portable build.' };
         }
       }
       if (input?.qaPlanning) {
@@ -2972,7 +3010,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
-          if (input?.browserQa?.source === 'roundtable') finishRoundtablePlaytest(claim, input.roundtableRepair);
+          if (['roundtable', 'portable-pipeline'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;
