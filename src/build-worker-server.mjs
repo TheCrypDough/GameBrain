@@ -8,6 +8,7 @@ import {
   buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, networkPipelineActions, readBuildJson, readBuildProjects, workspaceKeyPattern
 } from './build-network.mjs';
 import { createLocalJobStore, localJobTable } from './local-jobs.mjs';
+import { createDesktopStartupRunner, desktopStartupMarker, prepareDesktopStartup } from './desktop-startup.mjs';
 import { resolveWorkspace } from './mission-worker.mjs';
 import { createPortableEngineRunner, fileParts, readPortableTools } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
@@ -16,6 +17,7 @@ import { readProviderKey } from './studio-files.mjs';
 import { createWebBuilds } from './web-build.mjs';
 
 const buildRoute = /^\/v1\/builds\/([a-f0-9]{64})(?:\/files\/(0|[1-9]\d{0,3}))?$/u;
+const startupRoute = /^\/v1\/startups\/([a-f0-9]{64})$/u;
 const streamFile = createPrivateStreamer();
 const tokenDigest = input => createHash('sha256').update(input).digest();
 
@@ -51,7 +53,8 @@ function openBuildWorkerStore(filename) {
   return { jobs: createLocalJobStore(db, write, 'portable-engine'), close: () => db.close() };
 }
 
-export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, port = 0, clock = Date.now }) {
+export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, port = 0,
+  clock = Date.now, startupExecute }) {
   if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
   const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
   const registeredProjects = new Map(await Promise.all([...projects].map(async ([key, project]) =>
@@ -62,6 +65,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   const { jobs } = engineStore;
   const webDirectory = join(state, 'web-builds');
   const webBuilds = createWebBuilds({ storageDirectory: webDirectory });
+  const startup = createDesktopStartupRunner({ jobs, studioState: state, execute: startupExecute, clock });
   let engine;
   try {
     engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), webBuilds, tools, unityEditor, unrealEditor, clock });
@@ -95,6 +99,45 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     }
   }
 
+  async function startupDelivery(request, response, id) {
+    if (!startup) throw new StudioError('This worker has no supported desktop startup host.', 409);
+    const previous = jobs.status(id, clock());
+    if (previous && !previous.input.desktopStartup) throw new StudioError('This delivery belongs to the build workflow.', 409);
+    if (request.method === 'GET' && previous) {
+      await confirm(previous, previous.input.networkWorkspace);
+      const result = previous.status === 'completed' && JSON.parse(previous.result)?.desktopStartup;
+      return send(response, 200, { ...startup.delivery(id), ...(result && { result }) });
+    }
+    if (request.method !== 'POST') throw new StudioError('Desktop startup delivery not found.', 404);
+    const { taskId, workspace, buildId, revisionId, packageSha256, marker: expectedLog } = await readBuildJson(request, 4096) ?? {};
+    if (typeof taskId !== 'string' || !buildTaskPattern.test(taskId) || typeof revisionId !== 'string' || !buildTaskPattern.test(revisionId) ||
+      typeof buildId !== 'string' || !buildDigestPattern.test(buildId) ||
+      typeof packageSha256 !== 'string' || !buildDigestPattern.test(packageSha256)) {
+      throw new StudioError('Use the approved task, revision, and package fingerprint.');
+    }
+    const marker = desktopStartupMarker(expectedLog);
+    if (previous) {
+      await confirm(previous, workspace);
+      const plan = previous.input.desktopStartup;
+      if (previous.task_id !== taskId || plan.run.id !== buildId || plan.revisionId !== revisionId ||
+          plan.packageSha256 !== packageSha256 || plan.marker !== marker) {
+        throw new StudioError('This startup delivery already belongs to a different approved check.', 409);
+      }
+      return send(response, 200, { id, status: previous.status });
+    }
+    const build = jobs.status(buildId, clock());
+    if (build?.action !== 'build' || build.status !== 'completed') {
+      throw new StudioError('Choose a completed package from this worker.', 404);
+    }
+    await confirm(build, workspace);
+    const evidence = JSON.parse(build.result)?.portableEngine;
+    const plan = prepareDesktopStartup({ run: build, evidence, revisionId, expectedLog: marker });
+    if (plan.packageSha256 !== packageSha256) throw new StudioError('The worker package differs from the reviewed revision.', 409);
+    const receipt = startup.queue({ requestId: id, taskId, workspace: build.workspace, action: 'test',
+      input: { desktopStartup: plan, networkWorkspace: workspace, networkPipeline: build.input.networkPipeline } });
+    return send(response, 200, { id, status: receipt.status });
+  }
+
   const server = createServer(async (request, response) => {
     try {
       if (!timingSafeEqual(expectedAuthorization, tokenDigest(request.headers.authorization ?? ''))) {
@@ -106,10 +149,13 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
         const plan = await draft(await select(workspace), networkPipelineActions(actions), sharedSource);
         return send(response, 200, { plan, fingerprint: buildDigest(plan) });
       }
+      const startupMatch = startupRoute.exec(request.url ?? '');
+      if (startupMatch) return await startupDelivery(request, response, startupMatch[1]);
       const route = buildRoute.exec(request.url ?? '');
       if (!route) throw new StudioError('Build worker route not found.', 404);
       const [, id, index] = route;
       const previous = jobs.status(id, clock());
+      if (previous?.input.desktopStartup) throw new StudioError('This delivery belongs to the startup workflow.', 409);
       if (request.method === 'POST' && index === undefined) {
         const { taskId, workspace: key, fingerprint, actions, action = 'build', sharedSource } = await readBuildJson(request, 4096) ?? {};
         const selected = networkPipelineActions(actions);
@@ -168,7 +214,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     port: server.address().port,
     async close() {
       await new Promise((ready, fail) => server.close(error => error ? fail(error) : ready()));
-      await engine.stop();
+      await Promise.all([engine.stop(), startup?.stop()]);
       engineStore.close();
     }
   };

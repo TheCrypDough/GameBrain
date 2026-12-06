@@ -886,20 +886,27 @@ function releaseDetailsEditor(revision, target) {
   </form></details>`;
 }
 
-function desktopStartupPanel(revision, path, target, platform, canRun) {
+function desktopStartupPanel(revision, path, target, platform, canRun, mappedWorker) {
   const checks = revision.desktopStartupChecks ?? [];
   const eligible = desktopStartupTarget(revision.buildEvidence, platform);
-  if (!checks.length && !eligible) return '';
+  if (!checks.length && !eligible && !mappedWorker) return '';
   return `<details><summary>Desktop startup${checks.length ? ' · ' + (checks[0].outcome === 'passed' ? 'Passed' : 'Failed') : ''}</summary>
     ${checks.length ? `<ul class="artifact-list">${checks.map(check => `<li>
       <a href="${path}/missions/${e(check.missionId)}">${check.outcome === 'passed' ? 'Passed' : 'Failed'} startup check</a>
       · <code class="preview-hash">${e(check.marker)}</code>
+      ${check.worker ? ` · ${e(check.worker)}` : ''}
       ${check.reason ? `<p>${e(check.reason)}</p>` : ''}</li>`).join('')}</ul>` : ''}
     ${eligible && canRun ? `<form method="post" action="${target}/desktop-startup">
       <p>Run a temporary copy on this host. Test mode must log the expected line and exit within 30 seconds.</p>
       ${input('expectedLog', 'Expected startup log line', desktopStartupMarkerLimit)}
       <button class="action">Draft desktop startup check</button>
     </form>` : eligible ? `<a href="${path}/missions">Allow Test for the desktop startup tester in Missions</a>` : ''}
+    ${mappedWorker ? `<form method="post" action="${target}/desktop-startup">
+      <input type="hidden" name="location" value="worker">
+      <p>Run a temporary copy on ${e(mappedWorker)}, which produced this package.</p>
+      ${input('expectedLog', 'Expected worker startup line', desktopStartupMarkerLimit)}
+      <button class="action">Draft worker startup check</button>
+    </form>` : ''}
     </details>`;
 }
 
@@ -923,7 +930,7 @@ function publishRevisionForm(revision, target, { choices, selected, releaseId, l
     <button class="action">${revision.current ? 'Update release destinations' : `Publish ${e(revision.label)}`}</button></form>`;
 }
 
-function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads) {
+function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -954,7 +961,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
-    ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup)}
+    ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
     ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -1460,7 +1467,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
-    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [] } = {}) {
+    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1504,7 +1511,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
-        desktopStartupPlatform, canRunDesktopStartup, downloads)).join('')
+        desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id))).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
@@ -2696,6 +2703,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
     ${packageSha256 ? `<p>Package SHA-256 <code class="preview-hash">${e(packageSha256)}</code></p>` : ''}
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
     ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
+      ${result.worker ? ` · ${e(result.worker)}` : ''}
       ${result.exitCode === null ? '' : ` · Exit code ${e(result.exitCode)}`}</p>
       ${result.log ? `<details><summary>Startup log excerpt</summary><pre class="prose">${e(result.log)}</pre></details>` : ''}
       ${task.desktop_finding_id ? `<a href="${project}/workbench/${e(task.desktop_finding_id)}">Open Workbench finding</a>`

@@ -412,14 +412,18 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
 }
 
 export function createPortableResultStore(db, stateDirectory) {
-  const complete = `SELECT j.id, j.output_directory, j.result, t.action, m.id AS mission_id, m.title AS mission_title
-    FROM local_job j
+  const completedJobs = `FROM local_job j
     JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
     WHERE m.project_id = ? AND j.provider IN ('portable-engine', 'network-build') AND j.status = 'completed'
       AND json_extract(j.result, '$.portableEngine.kind') = 'portable-engine'`;
+  const complete = `SELECT j.id, j.output_directory, j.result, t.action, m.id AS mission_id, m.title AS mission_title
+    ${completedJobs}`;
   const finishedMission = `NOT EXISTS (SELECT 1 FROM mission_task other LEFT JOIN mission_run state ON state.task_id = other.id
         WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed'))`;
+  const reviewable = `(${finishedMission} OR EXISTS (
+        SELECT 1 FROM revision v WHERE v.project_id = m.project_id AND v.mission_id = m.id
+          AND v.id = json_extract(t.input, '$.roundtableDesktopRevision') AND json_extract(v.build_evidence, '$.jobId') = j.id))`;
   const result = ({ result: raw, ...fields }) => ({
     ...managedJobOutput(fields, stateDirectory, 'portable-packages', 'build'), evidence: JSON.parse(raw).portableEngine
   });
@@ -428,11 +432,14 @@ export function createPortableResultStore(db, stateDirectory) {
       return db.prepare(`${complete} AND ${finishedMission} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(result);
     },
     get(projectId, id) {
-      const item = db.prepare(`${complete} AND j.id = ? AND (${finishedMission} OR EXISTS (
-        SELECT 1 FROM revision v WHERE v.project_id = m.project_id AND v.mission_id = m.id
-          AND v.id = json_extract(t.input, '$.roundtableDesktopRevision') AND json_extract(v.build_evidence, '$.jobId') = j.id))`).get(projectId, id);
+      const item = db.prepare(`${complete} AND j.id = ? AND ${reviewable}`).get(projectId, id);
       if (!item) throw new StudioError('Choose a completed portable pipeline result from this project.', 404);
       return result(item);
+    },
+    networkSource(projectId, id) {
+      const row = db.prepare(`SELECT json_extract(j.input, '$.networkBuild') AS worker, j.workspace
+        ${completedJobs} AND j.id = ? AND ${reviewable} AND j.provider = 'network-build' AND j.action = 'build'`).get(projectId, id);
+      return row?.worker ? { workspace: row.workspace, mapping: JSON.parse(row.worker) } : null;
     },
     roundtableBuild(projectId, missionId, taskId, revisionId) {
       const item = db.prepare(`${complete} AND m.id = ? AND t.id = ? AND t.action = 'build'

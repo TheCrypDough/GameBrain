@@ -409,6 +409,12 @@ An approved startup mission verifies the saved revision’s package and launches
 
 Native Windows and Ubuntu WSL test executables cover a matching marker, missing marker, nonzero exit, and timeout. The tests also reject a package altered after approval and verify that the public release excludes the private check. Engine fixtures exercise the Unity headless command and the Unreal Shipping inner executable with its categorized logs. Live Unity and Unreal player runs, interactive gameplay and native Omarchy acceptance remain open. [Startup mission verification](../test/desktop-startup.test.mjs) · [Engine fixture verification](../test/editor-tests.test.mjs)
 
+#### Mapped desktop startup
+
+Studio can ask the original mapped worker to check a Windows or Linux package attached to a revision. The same project workspace and Test authority are required. The worker checks the package fingerprint and launches its verified player in a temporary copy. Studio matches the private report to the revision, expected log line and package fingerprint. A failed assertion can become a Workbench finding.
+
+Phone-width Windows Chrome drafted a startup check for an ELF player packaged by a native Ubuntu WSL worker. The worker launched it and recorded both a passing assertion and a separate failed assertion. The failed report opened from Workbench. After acceptance, the exact package downloaded from local Discover. The Windows regression also runs a native test player and checks changed bytes on either host, a mismatched report, and recovery of the same delivery after receipt loss. Native Omarchy and separate physical hosts remain open. [Mapped player verification](../test/network-startup.test.mjs)
+
 ### Shared desktop startup checks
 
 A saved comparison can draft one mission to assert the same log line on both compatible desktop packages. Studio verifies the exact artifacts on draft and before launch, then runs the baseline and candidate in separate temporary copies. Each side records its own startup outcome and private evidence. A runtime assertion failure on the baseline still allows the candidate to run. Studio’s managed Godot desktop exports use the headless startup arguments from the export smoke check. A logged Godot runtime error fails the assertion even when the player exits with code 0.

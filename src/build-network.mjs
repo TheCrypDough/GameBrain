@@ -102,6 +102,8 @@ export function createBuildClient(config, request = fetch) {
       { workspace, ...(actions.includes('test') && { actions }), ...(sharedSource && { sharedSource }) }),
     queue: (id, input) => call('/v1/builds/' + id, 'POST', input),
     status: id => call('/v1/builds/' + id, 'GET'),
+    queueStartup: (id, input) => call('/v1/startups/' + id, 'POST', input),
+    startupStatus: id => call('/v1/startups/' + id, 'GET'),
     file: (id, index) => call('/v1/builds/' + id + '/files/' + index, 'GET', undefined, true)
   };
 }

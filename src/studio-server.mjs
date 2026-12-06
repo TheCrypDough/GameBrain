@@ -15,7 +15,7 @@ import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
 import { canCheckDesktopRecipe, canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
-  draftDesktopStartup } from './desktop-startup.mjs';
+  desktopStartupTarget, draftDesktopStartup } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -254,13 +254,25 @@ function httpsOrigin(value, setting, example) {
   throw new Error(`Set ${setting} to an HTTPS origin without a path, such as ${example}.`);
 }
 
-function desktopStartupPlan(store, projectId, revisionId, expectedLog) {
+function desktopStartupPlan(store, projectId, revisionId, expectedLog, platform) {
   const evidence = store.revisionBuildEvidence(projectId, revisionId);
   if (!evidence?.jobId) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
   const run = evidence.kind === 'portable-engine' ? store.portableEngines.get(projectId, evidence.jobId)
     : !evidence.kind && evidence.engine === 'godot' ? store.godotJobs.build(projectId, evidence.jobId) : null;
   if (!run) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
-  return draftDesktopStartup({ run, evidence, revisionId, expectedLog });
+  return draftDesktopStartup({ run, evidence, revisionId, expectedLog, platform });
+}
+
+function mappedStartupWorkers(store, runner, projectId, revisions, scope) {
+  if (!scope?.actions.includes('test')) return new Map();
+  const workers = runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [];
+  if (!workers.length) return new Map();
+  return new Map(revisions.flatMap(({ id, buildEvidence }) => {
+    if (!buildEvidence?.networkBuild || !desktopStartupTarget(buildEvidence, buildEvidence.platform)) return [];
+    const source = store.portableEngines.networkSource(projectId, buildEvidence.jobId);
+    const worker = source?.workspace === scope.workspace && workers.find(item => item.id === source.mapping.agentId);
+    return worker ? [[id, worker.name]] : [];
+  }));
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
@@ -2115,6 +2127,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
               canRunDesktopStartup: canRunDesktopStartup(scope),
+              networkStartupWorkers: mappedStartupWorkers(store, runner, projectId, details.revisions, scope),
               canConveneGodotDesktop: scope?.agents.includes(godotSpecialist.id) &&
                 runner.roundtableDesktopPipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
               canConveneDesktopStartup: runner.desktopStartupPlatform && canRunDesktopStartup(scope) && scope.actions.includes('build') &&
@@ -2252,10 +2265,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             else if (operation === 'desktop-startup') {
               back += `#revision-${revisionId}`;
               const scope = store.missions.scope(projectId);
+              const { expectedLog, location } = await formData(request);
+              if (location === 'worker') {
+                const evidence = store.revisionBuildEvidence(projectId, revisionId);
+                const source = evidence?.networkBuild && store.portableEngines.networkSource(projectId, evidence.jobId);
+                if (!source || source.workspace !== scope?.workspace || !scope.agents.includes(source.mapping.agentId) ||
+                    !scope.actions.includes('test') || !runner.validateTask) {
+                  throw new StudioError('Allow Test for the original mapped worker in this project workspace.', 409);
+                }
+                const plan = await desktopStartupPlan(store, projectId, revisionId, expectedLog, evidence.platform);
+                runner.validateTask({ agentId: source.mapping.agentId, action: 'test' },
+                  { workspace: scope.workspace, desktopStartup: plan, networkBuild: source.mapping });
+                const mission = store.missions.draftDesktopStartup(projectId, scope.id, plan, undefined, source.mapping);
+                return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+              }
               if (!runner.desktopStartupPlatform || !scope?.agents.includes(desktopStartupSpecialist.id) || !scope.actions.includes('test')) {
                 throw new StudioError('Allow Test for the local desktop startup tester in this project.', 409);
               }
-              const { expectedLog } = await formData(request);
               const plan = await desktopStartupPlan(store, projectId, revisionId, expectedLog);
               const mission = store.missions.draftDesktopStartup(projectId, scope.id, plan);
               return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
