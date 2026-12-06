@@ -29,6 +29,7 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
+import { sorceressSpecialist } from './sorceress-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
@@ -39,6 +40,8 @@ const requiresMusicCredits = steps => steps.some(task => task.agent_id === music
   JSON.parse(task.input).musicCue);
 const requiresTripoCredits = steps => steps.some(task => task.agent_id === tripoSpecialist.id && task.input &&
   JSON.parse(task.input).tripoModel);
+const requiresSorceressCredits = steps => steps.some(task => task.agent_id === sorceressSpecialist.id && task.input &&
+  JSON.parse(task.input).sorceressImage);
 const hasHiggsfieldShot = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id);
 const requiresHiggsfieldCredits = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id && task.input &&
   JSON.parse(task.input).higgsfieldShot?.model);
@@ -219,6 +222,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.browserQaInventory.frame.image.id') AS browser_qa_frame,
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
         json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
+        json_extract(j.result, '$.sorceressJob.id') AS sorceress_job,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
         CASE WHEN json_extract(t.input, '$.specialistWork.launch.channel') IS NOT NULL THEN
@@ -227,7 +231,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
-        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal',
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'sorceress', 'model-trial', 'godot', 'unity', 'unreal',
           'desktop-startup', 'android-startup', 'portable-engine', 'network-build')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
@@ -474,6 +478,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, tripoSpecialist.id)) {
       throw new StudioError('Draft a new Tripo mission to change the prompt or face count.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, sorceressSpecialist.id)) {
+      throw new StudioError('Draft a new art generation to change its prompt, aspect ratio or quote.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, higgsfieldSpecialist.id)) {
       throw new StudioError('Draft a new Higgsfield mission to change the shot or request ID.', 409);
@@ -2077,6 +2084,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftSorceressImage(projectId, sorceressImage) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(sorceressSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Sorceress specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Generate ${sorceressImage.title}`, goal: 'Generate one image for private Art Direction review.' });
+        insertTask(draft, 1, { specialist: sorceressSpecialist.name, agentId: sorceressSpecialist.id, action: 'build',
+          instructions: 'Send one approved prompt to Sorceress and verify the resulting image.' }, { workspace: current.workspace, sorceressImage });
+        return draft;
+      });
+    },
     draftHiggsfieldShot(projectId, higgsfieldShot) {
       return write(() => {
         const current = scope(projectId);
@@ -2171,6 +2190,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
         tripoCredits: requiresTripoCredits(steps),
+        sorceressCredits: requiresSorceressCredits(steps),
         higgsfieldShot: hasHiggsfieldShot(steps),
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
@@ -2302,7 +2322,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (higgsfieldCredits && providerCredits !== 'higgsfield') {
           throw new StudioError('Approve the Higgsfield charge and prompt transfer for this shot.', 409);
         }
-        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits || higgsfieldCredits);
+        const sorceressCredits = requiresSorceressCredits(steps);
+        if (sorceressCredits && providerCredits !== 'sorceress') {
+          throw new StudioError('Approve the quoted Sorceress credits and prompt transfer for this image.', 409);
+        }
+        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits || higgsfieldCredits || sorceressCredits);
       });
     },
     setPaused(projectId, missionId, paused) {

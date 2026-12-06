@@ -63,6 +63,7 @@ import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } 
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
+import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -70,7 +71,7 @@ import { createAndroidApks } from './android-apk.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { announcementEditPage, announcementPage, artDirectionPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
+import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
@@ -98,6 +99,7 @@ const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,1
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
+const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
@@ -480,6 +482,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
+      const generation = path.match(artGenerationRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
@@ -491,7 +494,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
+        || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
       const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
@@ -939,6 +942,35 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { projectId = '' } = await formData(request);
             store.library.pin(projectId, assetId, versionId);
             return redirect(response, `${back}#version-${versionId}`);
+          }
+        }
+        if (generation) {
+          const [, projectId, jobId, action] = generation;
+          const project = store.project(projectId);
+          const projectUrl = `/studio/projects/${projectId}`;
+          back = projectUrl + '/art-direction/generate';
+          if (method === 'GET' && !action) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, artGenerationPage(project, libraryFiles && await runner.sorceressReady?.(),
+              store.content.generatedArt(projectId), store.missions.scope(projectId)));
+          }
+          if (!libraryFiles) throw new StudioError('Generated image storage is unavailable on this host.', 409);
+          if (method === 'POST' && !action) {
+            if (!runner.draftSorceress) throw new StudioError('Sorceress generation is unavailable on this host.', 409);
+            const draft = await runner.draftSorceress(await formData(request));
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving this draft.', 401);
+            return redirect(response, `${projectUrl}/missions/${store.missions.draftSorceressImage(projectId, draft)}`);
+          }
+          if (action === 'preview' && (method === 'GET' || method === 'HEAD')) {
+            return await libraryFiles.serve(request, response, store.content.generatedImage(projectId, jobId).snapshot, true);
+          }
+          if (action === 'library' && method === 'POST') {
+            const image = store.content.generatedImage(projectId, jobId);
+            await libraryFiles.verify(image.snapshot);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before pinning the image.', 401);
+            const saved = store.library.saveRender(projectId, image.id, image.snapshot,
+              { title: image.title, label: 'Generated artwork', tool: 'Sorceress · ' + image.model }, image.snapshot);
+            return redirect(response, `${projectUrl}/art-direction/${saved.versionId}`);
           }
         }
         const artTarget = path.match(artDirectionRoute);
@@ -2747,6 +2779,8 @@ async function start() {
     reviewMedia, keyFile: process.env.GAMEBRAIN_LYRIA_KEY_FILE }) : undefined;
   const tripo = process.env.GAMEBRAIN_TRIPO_KEY_FILE ? createTripoRunner({ jobs: store.tripoJobs, scratchRoot: join(directory, 'render-work'),
     libraryFiles, keyFile: process.env.GAMEBRAIN_TRIPO_KEY_FILE }) : undefined;
+  const sorceress = process.env.GAMEBRAIN_SORCERESS_KEY_FILE ? createSorceressRunner({ jobs: store.sorceressJobs, libraryFiles,
+    keyFile: process.env.GAMEBRAIN_SORCERESS_KEY_FILE, mediaOrigin: process.env.GAMEBRAIN_SORCERESS_MEDIA_ORIGIN }) : undefined;
   const higgsfield = process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE ? createHiggsfieldRunner({ jobs: store.higgsfieldJobs,
     scratchRoot: join(directory, 'render-work'), reviewMedia, keyFile: process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE,
     mediaOrigin: process.env.GAMEBRAIN_HIGGSFIELD_MEDIA_ORIGIN }) : undefined;
@@ -2773,7 +2807,7 @@ async function start() {
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
-    voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
+    voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,

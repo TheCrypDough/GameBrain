@@ -16,6 +16,7 @@ import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarg
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { coverAltLimit } from './release-cover-store.mjs';
+import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -724,7 +725,8 @@ export function artDirectionPage(project, history) {
   const path = `${projectUrl}/art-direction`;
   return layout('Art Direction', `
     <div class="hero"><a class="back" href="${projectUrl}">← ${e(project.title)}</a>
-      <h1>Art Direction</h1><p>Review concept art, textures, storyboards and other pinned images.</p></div>
+      <h1>Art Direction</h1><p>Review concept art, textures, storyboards and other pinned images.</p>
+      <a class="quiet" href="${path}/generate">Generate artwork</a></div>
     <section class="panel"><h2>Image versions</h2>
       ${history.rows.length ? `<ul class="index">${history.rows.map(asset => `<li class="device-row"><div>
         <a href="${path}/${e(asset.id)}">${e(asset.title)} · ${e(asset.label)}</a><p class="muted">${e(asset.filename)}</p>
@@ -733,6 +735,32 @@ export function artDirectionPage(project, history) {
       ${artHistoryNavigation(path, history)}
       <p><a href="/studio/library?kind=image">Browse Library images</a></p>
     </section>`, 'studio');
+}
+
+export function artGenerationPage(project, configured, images, scope) {
+  const projectUrl = projectPath(project.id);
+  const base = projectUrl + '/art-direction';
+  const path = base + '/generate';
+  const allowed = scope?.agents.includes(sorceressSpecialist.id) && scope.actions.includes('build');
+  return layout('Generate artwork', `
+    <div class="hero"><a class="back" href="${base}">← Art Direction</a>
+      <h1>Generate artwork</h1><p>Draft one still image with Sorceress Z-Image.</p></div>
+    <section class="panel"><h2>Image brief</h2>
+      ${configured && allowed ? `<form method="post" action="${path}">
+        ${input('title', 'Image title', 100)}${area('prompt', 'Image prompt', sorceressPromptLimit)}
+        <label>Aspect ratio<select name="ratio">${options(sorceressRatios, '1:1')}</select></label>
+        <p>Review the provider quote and prompt in the mission before sending the request.</p>
+        <button class="action">Draft art generation</button>
+      </form>` : configured ? `<p><a href="${projectUrl}/missions">Allow Build for the Sorceress specialist</a> to draft artwork.</p>`
+        : '<p>Configure a Sorceress API key on the Studio host to draft artwork.</p>'}
+    </section>
+    ${images.length ? `<section class="panel"><h2>Generated images</h2>
+      <ul class="index">${images.map(image => `<li class="revision panel">
+        <h3>${e(image.title)}</h3><img class="library-preview" alt="${e(image.title)}"
+          src="${path}/${e(image.id)}/preview" loading="lazy" decoding="async">
+        <div class="row"><a href="${projectUrl}/missions/${e(image.mission_id)}">Source mission</a>
+          <form method="post" action="${path}/${e(image.id)}/library"><button class="quiet">Pin and review in Art Direction</button></form></div>
+      </li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
 export function artReviewPage(project, { asset, history, original, replacements }, { canInspect, canDraft, visionConfigured, inspections }) {
@@ -839,7 +867,8 @@ function assetVersion(asset, version, projects, pins) {
     ${version.art_project_id ? `<p><a href="${projectPath(version.art_project_id)}/art-direction/${e(version.id)}">Open Art Direction comparison</a></p>` : ''}
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
-        'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission' })[version.source_kind]
+        'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
+        sorceress: 'Source Sorceress mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
@@ -3292,6 +3321,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${task.tripo_task ? `<p>Task ID <code>${e(task.tripo_task)}</code>
         ${task.tripo_credits != null ? ` · ${e(task.tripo_credits)} credits used` : ''}</p>` : ''}
       <a href="${project}/content/tripo">${task.run_state === 'completed' ? 'Download and pin to Library' : 'Open Tripo models'}</a></div>` : ''}
+    ${edit?.sorceressImage ? `<div class="review"><h4>Sorceress image generation</h4>
+      <p>Z-Image · ${e(edit.sorceressImage.ratio)} · Quoted ${e(edit.sorceressImage.credits)} credits</p>
+      <p class="prose">${e(edit.sorceressImage.prompt)}</p>
+      ${task.sorceress_job ? `<p>Provider job <code>${e(task.sorceress_job)}</code></p>` : ''}
+      <a href="${project}/art-direction/generate">${task.run_state === 'completed' ? 'Inspect the result and pin for review' : 'Open art generation'}</a></div>` : ''}
     ${edit?.higgsfieldShot ? `<div class="review"><h4>${edit.higgsfieldShot.existingId ? 'Import Higgsfield shot' : 'Generate Higgsfield shot'}</h4>
       ${edit.higgsfieldShot.existingId ? `<p>Existing request <code>${e(edit.higgsfieldShot.existingId)}</code></p>` : `
         <p><code>${e(edit.higgsfieldShot.model)}</code> · ${e(edit.higgsfieldShot.duration)} s · ${e(edit.higgsfieldShot.resolution)}
@@ -3334,7 +3368,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3389,7 +3423,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -3426,6 +3460,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.higgsfieldCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="higgsfield" required>
               Send this prompt to Higgsfield and authorize credits for one shot generation.</label></fieldset>` : ''}
+          ${mission.sorceressCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="sorceress" required>
+              Send this prompt to Sorceress and approve the quoted credits for one image.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}
