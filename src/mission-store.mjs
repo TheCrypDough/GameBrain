@@ -16,7 +16,7 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
 import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
   portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
-import { androidStartupSpecialist, canRunAndroidStartup } from './android-startup.mjs';
+import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
@@ -1394,18 +1394,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const selected = db.prepare('SELECT label, build_evidence FROM revision WHERE id = ? AND project_id = ?').get(plan.revisionId, projectId);
         const evidence = selected && JSON.parse(selected.build_evidence);
-        if (evidence?.kind !== 'android-apk' || !isDeepStrictEqual(evidence.apk, plan.target.apk) ||
-            evidence.applicationId !== plan.target.applicationId || evidence.certificateSha256 !== plan.target.certificateSha256) {
-          throw new StudioError('The reviewed APK revision changed.', 409);
+        if (!isDeepStrictEqual(androidStartupTarget(evidence), plan.target)) {
+          throw new StudioError('The reviewed Android revision changed.', 409);
         }
+        const packageLabel = plan.target.bundle ? 'App Bundle' : 'APK';
         let androidRetest;
         if (retest) {
           const baseline = workbench.androidBaseline(projectId, retest.findingId);
           if (!workbench.androidRetestRevisions(projectId, baseline, plan.revisionId).length) {
-            throw new StudioError('Choose a later compatible APK with the original app ID and signing certificate.', 409);
+            throw new StudioError(`Choose a later compatible ${packageLabel} with the original app ID and signing certificate.`, 409);
           }
           if (!isDeepStrictEqual(baseline.device, plan.device)) {
             throw new StudioError('Use the same emulator and system image as the original Android startup check.', 409);
+          }
+          if (!isDeepStrictEqual(baseline.bundleSpec, plan.bundleSpec)) {
+            throw new StudioError('Use the same bundletool version and emulator specification as the original check.', 409);
           }
           const signature = createHash('sha256').update(JSON.stringify([retest.findingId, baseline.id, scopeId, plan])).digest('hex');
           const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.androidRetest.signature') AS signature
@@ -1418,9 +1421,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           androidRetest = { baselineId: baseline.id, requestId: retest.requestId, signature };
         }
         const id = create(projectId, { title: retest ? 'Retest Android startup' : 'Android startup check',
-          goal: `Start the signed APK from ${selected.label} on the reviewed emulator.` });
+          goal: `Check startup for the signed ${packageLabel} from ${selected.label} on the reviewed emulator.` });
         insertTask(id, 1, { specialist: androidStartupSpecialist.name, agentId: androidStartupSpecialist.id, action: 'test',
-          instructions: 'Start the exact APK on the dedicated emulator, check the app process and remove the test installation.' },
+          instructions: plan.target.bundle
+            ? 'Generate and install emulator-specific APK splits from the exact App Bundle. Check the app process and remove the test installation.'
+            : 'Start the exact APK on the dedicated emulator, check the app process and remove the test installation.' },
         { workspace: current.workspace, androidStartup: plan, androidStartupScopeId: current.id, ...(androidRetest && { androidRetest }) });
         if (retest) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, retest.findingId);
         return id;
@@ -3092,7 +3097,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else if (desktop?.roundtableDesktop) saveCheckedDesktopRevision(claim, desktop);
         else if (apkCheck) {
           const report = repairResult(claim.mission_id, claim.id, 'android-startup')?.androidStartup;
-          if (report?.outcome === 'failed' && report.revisionId === apkCheck.revisionId && report.apkSha256 === apkCheck.target.apk.sha256 &&
+          const matchesArtifact = apkCheck.target.bundle
+            ? report?.bundleSha256 === apkCheck.target.bundle.sha256 && isDeepStrictEqual(report.bundleSpec, apkCheck.bundleSpec)
+            : report?.apkSha256 === apkCheck.target.apk.sha256;
+          if (matchesArtifact && report?.outcome === 'failed' && report.revisionId === apkCheck.revisionId &&
               report.applicationId === apkCheck.target.applicationId) workbench.recordAndroidStartupFinding(claim.project_id, claim.mission_id, report);
         }
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);

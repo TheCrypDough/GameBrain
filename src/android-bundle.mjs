@@ -130,6 +130,10 @@ export function createAndroidBundles({ sourceDirectory, storageDirectory, bundle
       }
     },
     verify(evidence) { return stream.verify(storedBundle(evidence)); },
+    stage: (evidence, destination) => stream.withVerified(storedBundle(evidence), async (handle, info) => {
+      const snapshot = await saveSnapshot(handle, info, destination);
+      if (snapshot.sha256 !== evidence.bundle.sha256) throw new StudioError('The App Bundle changed while it was staged.', 409);
+    }),
     serve(request, response, evidence) {
       return stream(request, response, { ...storedBundle(evidence),
         type: 'application/octet-stream', disposition: 'attachment; filename="gamebrain-upload.aab"' });
