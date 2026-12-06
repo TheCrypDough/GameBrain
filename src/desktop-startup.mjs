@@ -150,8 +150,8 @@ function sawMarker(text, marker, profile) {
   });
 }
 
-export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog }) {
-  const target = desktopStartupTarget(evidence, desktopStartupPlatform);
+export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog, platform = desktopStartupPlatform }) {
+  const target = desktopStartupTarget(evidence, platform);
   if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a native player for this host.', 409);
   const marker = desktopStartupMarker(expectedLog);
   return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence ?? evidence,
@@ -165,9 +165,9 @@ export async function draftDesktopStartup(options) {
   return plan;
 }
 
-export function createDesktopStartupRunner({ jobs, studioState, execute = launchPlayer, timeoutMs = timeout } = {}) {
+export function createDesktopStartupRunner({ jobs, studioState, execute = launchPlayer, timeoutMs = timeout, clock } = {}) {
   if (!desktopStartupPlatform) return undefined;
-  return { ...createLocalWorker({ jobs, async perform(job) {
+  return { ...createLocalWorker({ jobs, clock, async perform(job) {
     const plan = job.input.desktopStartup;
     if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
     if (!plan.run) throw new Error('The preceding desktop build has no verified native launcher for this host.');
@@ -216,7 +216,7 @@ export function listDesktopStartupChecks(db, projectId, revisionId) {
   return db.prepare(`SELECT m.id AS mission_id, json_extract(j.result, '$.desktopStartup') AS result
     FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
-    WHERE m.project_id = ? AND j.provider = 'desktop-startup' AND j.status = 'completed'
+    WHERE m.project_id = ? AND j.provider IN ('desktop-startup', 'network-build') AND j.status = 'completed'
       AND json_extract(j.result, '$.desktopStartup.revisionId') = ?
     ORDER BY j.created_at DESC, j.rowid DESC LIMIT 5`).all(projectId, revisionId)
     .map(row => ({ missionId: row.mission_id, ...JSON.parse(row.result) }));

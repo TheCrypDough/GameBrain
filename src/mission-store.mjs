@@ -256,7 +256,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function addDesktopStartup(missionId, position, current, desktopStartup, extra) {
-    insertTask(missionId, position, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id,
+    const remote = extra?.networkBuild;
+    insertTask(missionId, position, { specialist: remote ? 'Mapped desktop startup tester' : desktopStartupSpecialist.name,
+      agentId: remote?.agentId ?? desktopStartupSpecialist.id,
       action: 'test', instructions: 'Launch a temporary verified copy of the native player.' },
     { workspace: current.workspace, desktopStartup, desktopStartupScopeId: current.id, ...extra });
   }
@@ -840,11 +842,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftDesktopStartup(projectId, scopeId, plan, retest) {
+    draftDesktopStartup(projectId, scopeId, plan, retest, networkBuild) {
       if (retest && !batchIdPattern.test(retest.requestId ?? '')) throw new StudioError('Refresh the desktop retest form before submitting.');
       return write(() => {
         const current = scope(projectId);
-        if (!current || current.id !== scopeId || !current.agents.includes(desktopStartupSpecialist.id) || !current.actions.includes('test')) {
+        if (!current || current.id !== scopeId || !current.agents.includes(networkBuild?.agentId ?? desktopStartupSpecialist.id) ||
+            !current.actions.includes('test')) {
           throw new StudioError('Allow Test for the desktop startup tester in this project.', 409);
         }
         let extra;
@@ -866,7 +869,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const missionId = create(projectId, { title: retest ? 'Retest desktop startup' : `${plan.run.evidence.engine} packaged startup check`,
           goal: 'Observe the expected startup line and a clean exit from the checked desktop package.' });
-        addDesktopStartup(missionId, 1, current, plan, extra);
+        addDesktopStartup(missionId, 1, current, plan, { ...extra, ...(networkBuild && { networkBuild }) });
         if (retest) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, retest.findingId);
         return missionId;
       });

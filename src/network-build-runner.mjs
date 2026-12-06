@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { buildDigest, buildDigestPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions } from './build-network.mjs';
+import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions } from './build-network.mjs';
+import { desktopStartupMarker, desktopStartupTarget } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -83,6 +84,20 @@ function checkTestEvidence(evidence, plan) {
   return { kind, action, engine, version, platform, configSha256, inputs, probe, checks, artifacts: [] };
 }
 
+function checkStartupResult(result, plan, worker) {
+  if (result?.revisionId !== plan.revisionId || result.buildId !== plan.run.id || result.launcher !== plan.target.path ||
+      result.profile !== plan.target.profile || result.packageSha256 !== plan.packageSha256 || result.marker !== plan.marker ||
+      !['passed', 'failed'].includes(result.outcome) || typeof result.observed !== 'boolean' ||
+      (result.exitCode !== null && !Number.isInteger(result.exitCode)) || typeof result.log !== 'string' ||
+      (result.outcome === 'passed' ? (!result.observed || result.exitCode !== 0 || result.reason !== null)
+        : typeof result.reason !== 'string' || !result.reason)) {
+    throw new StudioError('The worker startup report differs from the approved check.', 409);
+  }
+  const { revisionId, buildId, launcher, profile, packageSha256, marker, outcome, observed, exitCode, reason, log } = result;
+  return { revisionId, buildId, launcher, profile, packageSha256, marker, outcome, observed, exitCode,
+    reason: reason?.slice(0, 200) ?? null, log: log.slice(-2000), worker };
+}
+
 function deliveryStatus(value, id) {
   if (value?.id !== id || !states.has(value.status)) throw new BuildNetworkUnavailable('The build worker did not confirm the delivery.');
   return value;
@@ -119,14 +134,27 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
 
   function validate(agentId, action, input) {
     const approved = input?.networkBuild;
-    const actions = networkPipelineActions(approved?.actions);
-    if (!approved || approved.agentId !== agentId || !actions.includes(action)) {
+    if (!approved || approved.agentId !== agentId) {
       throw new StudioError('Draft the approved test or build from the network worker form.');
     }
     const configured = target(agentId, input.workspace);
     if (configured.origin !== approved.origin || configured.key !== approved.key) {
       throw new StudioError('The build worker mapping changed after review. Draft a new mission.', 409);
     }
+    if (input.desktopStartup) {
+      const plan = input.desktopStartup;
+      const evidence = plan.run?.evidence;
+      const launcher = evidence && ['linux', 'windows'].includes(evidence.platform) && desktopStartupTarget(evidence, evidence.platform);
+      if (action !== 'test' || !launcher || !isDeepStrictEqual(launcher, plan.target) ||
+          evidence.networkBuild?.worker !== workers.get(agentId).id || !buildDigestPattern.test(plan.run.id ?? '') ||
+          !buildTaskPattern.test(plan.revisionId ?? '') || plan.packageSha256 !== buildDigest(evidence.artifacts) ||
+          desktopStartupMarker(plan.marker) !== plan.marker) {
+        throw new StudioError('Draft the startup check from a verified package produced by this mapped worker.', 409);
+      }
+      return clients.get(agentId);
+    }
+    const actions = networkPipelineActions(approved.actions);
+    if (!actions.includes(action)) throw new StudioError('Draft the approved test or build from the network worker form.');
     checkPlan(input.portable, actions, approved.fingerprint);
     if (approved.sharedSource && (actions.length !== 2 || input.portable.webExport ||
         !buildDigestPattern.test(input.portable.inputs.contentSha256 ?? ''))) {
@@ -138,16 +166,26 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     return clients.get(agentId);
   }
 
+  function workerStatus(client, job) {
+    return job.input.desktopStartup ? client.startupStatus(job.id) : client.status(job.id);
+  }
+
   const transfer = createLocalWorker({ jobs, clock, async perform(job) {
     const client = validate(job.input.networkBuild.agentId, job.action, job.input);
     let staging;
     try {
-      const remote = deliveryStatus(await client.status(job.id), job.id);
+      const remote = deliveryStatus(await workerStatus(client, job), job.id);
       if (['failed', 'interrupted'].includes(remote.status)) {
         return { status: remote.status, answer: (remote.answer ?? 'The remote operation did not complete.').slice(0, 8000) };
       }
       if (remote.status !== 'completed') throw new BuildNetworkUnavailable('The remote result is not ready to retrieve.');
       const worker = workers.get(job.input.networkBuild.agentId).id;
+      if (job.input.desktopStartup) {
+        const result = checkStartupResult(remote.result, job.input.desktopStartup, worker);
+        return { status: 'completed', data: { desktopStartup: result },
+          answer: result.reason ? `Packaged startup failed on ${worker}. ${result.reason}.`
+            : `The packaged player reported the expected line and exited cleanly on ${worker}.` };
+      }
       if (job.action === 'test') {
         const receipt = checkTestEvidence(remote.evidence, job.input.portable);
         return { status: 'completed', data: { portableEngine: { ...receipt, networkBuild: { worker } } },
@@ -222,10 +260,15 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     async queue({ agentId, requestId, taskId, workspace, action, input }) {
       const client = validate(agentId, action, input);
       const { key, fingerprint, actions, sharedSource } = input.networkBuild;
+      const startup = input.desktopStartup;
       jobs.enqueue({ id: requestId, taskId, workspace, action, input }, clock());
       try {
-        deliveryStatus(await client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }),
-          ...(sharedSource && { sharedSource }) }), requestId);
+        if (startup) await verifyPortableResult(startup.run);
+        const submission = startup ? client.queueStartup(requestId, { taskId, workspace: key, buildId: startup.run.id,
+          revisionId: startup.revisionId, packageSha256: startup.packageSha256, marker: startup.marker })
+          : client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }),
+            ...(sharedSource && { sharedSource }) });
+        deliveryStatus(await submission, requestId);
       } catch (error) {
         if (error instanceof BuildNetworkUnavailable || !(error instanceof StudioError)) throw error;
         const claim = jobs.claim(requestId, clock());
@@ -239,7 +282,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       if (!job) throw new StudioError('The approved build worker delivery is unavailable.', 409);
       if (job.status !== 'queued') return { id, status: job.status, answer: job.answer };
       const client = validate(job.input.networkBuild.agentId, job.action, job.input);
-      const remote = deliveryStatus(await client.status(id), id);
+      const remote = deliveryStatus(await workerStatus(client, job), id);
       if (remote.status !== 'completed' && remote.status !== 'failed' && remote.status !== 'interrupted') {
         return { id, status: remote.status, answer: remote.answer };
       }

@@ -74,7 +74,7 @@ const desktopReceipts = `
   JOIN mission_run r ON r.task_id = j.task_id AND r.delivery_id = j.id AND r.state = 'completed'
   JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN revision v ON v.id = json_extract(t.input, '$.desktopStartup.revisionId') AND v.project_id = m.project_id
-  WHERE j.provider = 'desktop-startup' AND j.status = 'completed'
+  WHERE j.provider IN ('desktop-startup', 'network-build') AND j.status = 'completed'
     AND json_extract(j.result, '$.desktopStartup.revisionId') = v.id
     AND json_extract(j.result, '$.desktopStartup.buildId') = json_extract(j.input, '$.desktopStartup.run.id')
     AND json_extract(j.result, '$.desktopStartup.packageSha256') = json_extract(j.input, '$.desktopStartup.packageSha256')
