@@ -656,7 +656,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
             url.searchParams.get('feedback') === 'sent', campaign,
             { viewer, vote, reported, target, targets, parent: store.releaseParent(id),
-              projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id) }));
+              projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id),
+              recommendations: store.releaseRecommendations(entry, target, targets) }));
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);

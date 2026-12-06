@@ -80,6 +80,8 @@ Visitors can create a **Community** account with a handle and password. Each acc
 
 Choose **Trending** in Discover to see releases whose opens increased in the last seven UTC days, including today, compared with the previous seven. Search and filters still apply. The **Creator leaderboard** ranks up to 50 creators by Community upvotes on their current public projects and links to their profiles. [Discover ranking evidence](docs/first-release.md#discover-rankings)
 
+From a release page, browse more current releases by the same creator or related releases from other creators. Genre and platform help order related work within the same format.
+
 Open **Creator profile** from a Studio project to add a public bio, website and social link. Projects with the same exact creator credit share a profile. Players can open or share it from a release and use their Community account to follow the creator. **Discover → Following** shows current public releases from the creators they follow and lets them manage those follows. Held and withdrawn releases are excluded. [Creator profile evidence](docs/first-release.md#creator-profiles-and-following)
 
 On a Studio revision, open **Release details** to enter the genre, supported platforms, controls or viewing instructions, accessibility, AI use, credits and usage rights. Save the details before publishing. Discover can filter current releases by genre and platform, and the release page, hosted player and JSON export carry the saved details for that revision. Platform selections describe creator-reported support. To change published details, publish a new revision. [Release details evidence](docs/first-release.md#release-details-and-discover-filters)

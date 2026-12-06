@@ -354,7 +354,8 @@ function androidMinimum(target) {
   return target?.minSdk ? `<p class="muted">Minimum Android API ${e(target.minSdk)}${target.abis?.length ? ' · ' + e(target.abis.join(', ')) : ''}</p>` : '';
 }
 
-export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, target, targets, parent, projectFollowed }) {
+export function publicRelease(entry, origin, submitted, campaign,
+  { viewer, vote, reported, target, targets, parent, projectFollowed, recommendations = { creator: [], related: [] } }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
@@ -419,7 +420,14 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
           ${area('details', 'Report details', reportLimit)}<button class="quiet">Send private report</button></form>`
           : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to report</a>`}
       </details>`}
-    </section><script src="/release-activity.js" defer></script>`, 'discovery');
+    </section>
+    ${recommendations.creator.length ? `<section class="panel" aria-labelledby="creator-releases">
+      <h2 id="creator-releases">More from ${e(entry.creator)}</h2>
+      <ul class="index">${recommendations.creator.map(releaseRow).join('')}</ul></section>` : ''}
+    ${recommendations.related.length ? `<section class="panel" aria-labelledby="related-releases">
+      <h2 id="related-releases">Related releases</h2>
+      <ul class="index">${recommendations.related.map(releaseRow).join('')}</ul></section>` : ''}
+    <script src="/release-activity.js" defer></script>`, 'discovery');
 }
 
 export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,

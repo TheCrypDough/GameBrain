@@ -960,6 +960,31 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           r.created_at DESC, r.rowid DESC LIMIT 100
       `).all(...params, sort).map(withReleaseDetails);
     },
+    releaseRecommendations(entry, primaryTarget, additionalTargets) {
+      const platforms = new Set(entry.releaseDetails?.platforms ?? []);
+      if (entry.hasWebBuild) platforms.add('web');
+      if (primaryTarget) platforms.add(primaryTarget.platform);
+      for (const target of additionalTargets) platforms.add(target.platform);
+      const creator = db.prepare(`${catalogReleases} AND p.id <> ? AND cp.id = ?
+        ORDER BY r.created_at DESC, r.rowid DESC LIMIT 3`).all(entry.project_id, entry.creator_id).map(withReleaseDetails);
+      const related = db.prepare(`${catalogReleases} AND p.id <> ? AND cp.id <> ? AND p.media = ?
+        ORDER BY coalesce(json_extract(v.release_details, '$.genre') = ?, 0) DESC,
+          EXISTS (
+            SELECT 1 FROM json_each(?) source WHERE
+              EXISTS (SELECT 1 FROM json_each(v.release_details, '$.platforms') declared WHERE declared.value = source.value)
+              OR (source.value = 'web' AND EXISTS (SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id))
+              OR (json_extract(v.build_evidence, '$.hostedPackage') = 1 AND json_extract(v.build_evidence, '$.platform') = source.value)
+              OR (source.value = 'ios' AND EXISTS (SELECT 1 FROM release_apple_check a WHERE a.release_id = r.id))
+              OR (source.value = 'android' AND EXISTS (SELECT 1 FROM release_play_check a WHERE a.release_id = r.id))
+              OR (source.value = 'steam' AND v.destination = 'store' AND v.url LIKE 'https://store.steampowered.com/app/%')
+              OR EXISTS (SELECT 1 FROM release_target d JOIN release child ON child.id = d.target_release_id
+                WHERE d.release_id = r.id AND d.platform = source.value AND child.withdrawn_at IS NULL
+                  AND ${activeHold('child.revision_id')} IS NULL)
+          ) DESC,
+          r.created_at DESC, r.rowid DESC LIMIT 4`).all(entry.project_id, entry.creator_id, entry.media,
+        entry.releaseDetails?.genre ?? null, JSON.stringify([...platforms])).map(withReleaseDetails);
+      return { creator, related };
+    },
     creatorLeaderboard() {
       return db.prepare(`
         SELECT entry.creator_id AS id, entry.creator AS name, count(*) AS upvotes,
