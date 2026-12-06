@@ -78,6 +78,8 @@ Under **Marketing → Share kits**, choose **Export with a campaign link** and s
 
 Visitors can create a **Community** account with a handle and password. Each account can add or remove one upvote per published project. The vote carries across release updates, and Discover ranks current listings under **Most upvoted**. Community accounts have their own sign-in, separate from the Studio operator. [Community upvote evidence](docs/first-release.md#community-accounts-and-upvotes)
 
+On a release page, a signed-in player can save, change or remove a one-to-five-star rating for that revision. The page shows the average and total count, and Studio shows the same summary beside the revision. A new revision starts with its own ratings. [Rating evidence](docs/first-release.md#revision-ratings)
+
 Choose **Trending** in Discover to see releases whose opens increased in the last seven UTC days, including today, compared with the previous seven. Search and filters still apply. The **Creator leaderboard** ranks up to 50 creators by Community upvotes on their current public projects and links to their profiles. [Discover ranking evidence](docs/first-release.md#discover-rankings)
 
 From a release page, browse more current releases by the same creator or related releases from other creators. Genre and platform help order related work within the same format.
