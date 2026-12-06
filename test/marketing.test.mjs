@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,10 +8,15 @@ import { Writable } from 'node:stream';
 import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { launchTeam, marketingChannels } from '../src/marketing-store.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { downloadPressKit } from '../src/press-kit.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
 import { createSteamInstallCheck } from '../src/steam-install.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -467,4 +472,156 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(zip)).status, 404);
   store.withdraw(projectId, newRelease);
   assert.equal((await send(newZip)).status, 404);
+});
+
+test('the launch team turns a frozen brief and revision into independently approved channel copy', { timeout: 150_000 }, async t => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-launch-team-')));
+  const store = openStudio(join(directory, 'studio.sqlite'));
+  const packets = [];
+  let invalidChannel;
+  let at = Date.now();
+  const positioning = 'Make one promise about restoring the relay with timing. Keep the package in preview.';
+  const liveModel = process.env.GAMEBRAIN_TEST_LAUNCH_LM_STUDIO;
+  const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-launch-team',
+    async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      packets.push(packet);
+      if (packet.channel) {
+        assert.equal(request.format.additionalProperties, false);
+        assert.deepEqual(request.format.required, ['title', 'copy']);
+      }
+      if (live && !invalidChannel) return live.complete(request);
+      const content = packet.channel
+        ? JSON.stringify(packet.channel === invalidChannel ? { title: 'Missing copy' }
+          : { title: packet.channel + ' · Quiet Beacon', copy: 'Try the timing challenge in the Quiet Beacon preview.' })
+        : positioning;
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText });
+  const accessKey = 'launch-team-fixture-key';
+  const server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(directory, { recursive: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie;
+  function send(path, fields, authenticated = true) {
+    return fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: authenticated ? cookie ?? '' : '' } });
+  }
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  async function advance(steps) {
+    for (let index = 0; index < steps; index++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      at += 4000;
+    }
+  }
+
+  const { headers } = await send('/studio/sign-in', { key: accessKey });
+  cookie = headers.get('set-cookie').split(';')[0];
+  const projectFields = { title: 'Quiet Beacon', media: 'game', creator: 'Fixture Studio', description: 'Restore a signal by timing three pulses.' };
+  const project = store.createProject(projectFields);
+  const other = store.createProject({ ...projectFields, title: 'Private unrelated game' });
+  const base = `/studio/projects/${project}`;
+  const marketing = base + '/marketing';
+  const revisionFields = { destination: 'browser', url: 'https://example.test/preview', notes: 'Timing and restart checked privately.' };
+  const checked = store.addRevision(project, { ...revisionFields, label: 'Timing preview' });
+  const newer = store.addRevision(project, { ...revisionFields, label: 'Do not use for this launch' });
+  const foreign = store.addRevision(other, { ...revisionFields, label: 'Unrelated build' });
+  const brief = { audience: 'Arcade puzzle fans', positioning: 'A small timing game at a relay station', goal: 'Recruit preview players', version: '0' };
+  await post(marketing + '/brief', brief);
+  const route = marketing + '/mission';
+  const fields = { intent: 'launch-team', requestId: randomUUID(), revisionId: checked, version: '1' };
+  assert.equal((await send(route, fields, false)).status, 401);
+  assert.equal((await send(route, fields)).status, 409);
+  const scope = { workspace: directory, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  fields.scopeId = store.missions.saveScope(project, scope);
+  assert.equal((await send(route, { ...fields, revisionId: foreign })).status, 404);
+  assert.equal((await send(route, { ...fields, version: '0' })).status, 409);
+
+  let mission;
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + base);
+      await page.locator('#revision-' + checked).getByRole('link', { name: 'Launch copy' }).click();
+      const launch = page.locator('#launch-team');
+      assert.equal(await launch.getByLabel('Launch revision').inputValue(), checked);
+      fields.requestId = await launch.locator('[name="requestId"]').inputValue();
+      await launch.getByRole('button', { name: 'Draft launch team mission' }).click();
+      await page.waitForURL('**/missions/*');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      mission = new URL(page.url()).pathname;
+    } finally { await browser.close(); }
+  } else {
+    mission = await post(route, fields);
+  }
+  const id = mission.split('/').at(-1);
+  const draft = store.missions.details(project, id);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.tasks.map(task => task.specialist), launchTeam.map(member => member.role));
+  assert.equal(await worker.tick(), false);
+  assert.equal((await send(`${mission}/tasks/${draft.tasks[0].id}/remove`, {})).status, 409);
+  await post(marketing + '/brief', { ...brief, positioning: 'New campaign after the mission was created', version: '1' });
+  assert.equal(await post(route, fields), mission);
+  assert.equal((await send(route, { ...fields, revisionId: newer })).status, 409);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+  await advance(10);
+  const generated = store.marketing.details(project).assets;
+  const finished = store.missions.details(project, id);
+  assert.equal(finished.complete, true);
+  if (live) assert.ok(finished.tasks.every(task => task.local_model === liveModel && task.model_provider === 'LM Studio'));
+  assert.deepEqual(generated.map(asset => asset.channel).sort(), Object.keys(marketingChannels).sort());
+  assert.ok(generated.every(asset => asset.revision_id === checked && asset.mission_id === id && asset.approved_at === null));
+  assert.ok(packets.every(packet => packet.releaseEvidence.label === 'Timing preview' && !packet.releaseEvidence.publiclyAvailable &&
+    packet.campaignBrief.positioning === brief.positioning));
+  const leadReport = finished.tasks[0].answer.slice(0, 1500);
+  assert.ok(leadReport);
+  if (!live) assert.equal(leadReport, positioning);
+  assert.deepEqual(packets.slice(1).map(packet => packet.priorHandoff), Array(4).fill(leadReport));
+  assert.doesNotMatch(JSON.stringify(packets), /example\.test|Do not use|Unrelated build|checked privately/u);
+  const social = generated.find(asset => asset.channel === 'social');
+  const share = await (await send(mission)).text();
+  assert.match(share, new RegExp(`#asset-${social.id}">Review Social post`, 'u'));
+  assert.deepEqual(store.marketing.approvedCopy(project, checked), []);
+  assert.deepEqual(store.catalog(), []);
+  await post(marketing + '/assets/' + social.id + '/approve', { version: '1' });
+  assert.equal((await send(base + '/revisions/' + checked + '/publish', {})).status, 409);
+  await post(base + '/revisions/' + checked + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Timing and restart passed.' });
+  await post(base + '/revisions/' + checked + '/publish', {});
+  const release = store.catalog()[0].id;
+  const kit = await (await send(marketing + '/releases/' + release + '/export?format=json')).json();
+  assert.deepEqual(kit.copy, [{ channel: 'social', title: social.title, copy: social.copy }]);
+
+  invalidChannel = marketingChannels.social;
+  const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const failed = await post(route, { ...fields, scopeId: yolo, requestId: randomUUID(), revisionId: newer, version: '2' });
+  assert.equal(store.missions.details(project, failed.split('/').at(-1)).state, 'ready');
+  await advance(4);
+  assert.equal(await worker.tick(), false);
+  const [, rejected, nextWriter] = store.missions.details(project, failed.split('/').at(-1)).tasks;
+  assert.equal(rejected.run_state, 'failed');
+  assert.match(rejected.answer, /did not return usable launch copy/u);
+  assert.equal(nextWriter.run_state, null);
+  assert.equal(store.marketing.details(project).assets.length, 4);
 });

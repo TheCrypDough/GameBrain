@@ -29,6 +29,7 @@ import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist } from './model-trial.mjs';
+import { launchTeam } from './marketing-store.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -131,7 +132,7 @@ const heldByRoundtable = `EXISTS (SELECT 1 FROM mission parent
   WHERE parent.id = ${roundtableParent} AND parent.project_id = m.project_id AND parent.state = 'paused')`;
 const productionRoundtableTask = task => task.agent_id === studioLead.id && task.input && Array.isArray(JSON.parse(task.input).roundtableRecipes);
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds, marketing) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -207,6 +208,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
+        CASE WHEN json_extract(t.input, '$.specialistWork.launch.channel') IS NOT NULL THEN
+          (SELECT id FROM marketing_asset WHERE source_task_id = t.id AND revision_id = json_extract(t.input, '$.specialistWork.launch.revision.id')
+            AND project_id = (SELECT project_id FROM mission WHERE id = t.mission_id)) END AS launch_copy_id,
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
@@ -282,6 +286,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.launchRequest') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start a new launch campaign to change its revision, brief or specialist assignments.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, sourceSpecialist.id)) {
       throw new StudioError('Draft a new source review to change the selected files or question.', 409);
@@ -691,6 +698,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftLaunchCampaign(projectId, { revisionId, version, scopeId, requestId }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the campaign before convening the launch team.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
+        }
+        const signature = JSON.stringify([revisionId, version, scopeId]);
+        const existing = db.prepare(`
+          SELECT m.id, json_extract(t.input, '$.launchRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.launchRequest.id') = ?
+        `).get(projectId, requestId);
+        if (existing) {
+          if (signature !== existing.signature) throw new StudioError('Reopen the campaign before changing the submitted launch mission.', 409);
+          return existing.id;
+        }
+        const snapshot = marketing.launchSnapshot(projectId, revisionId ?? '', version);
+        const id = create(projectId, { title: `Launch team · ${snapshot.revision.label}`,
+          goal: 'Prepare social, store, press and newsletter copy for this saved revision and campaign brief. Save each draft for creator review.' });
+        for (const [index, member] of launchTeam.entries()) {
+          const role = specialistNamed(member.role);
+          const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: member.instructions };
+          const input = specialistWork(projectId, undefined, role, current);
+          input.specialistWork.launch = { campaign: snapshot.campaign, revision: snapshot.revision, ...(member.channel && { channel: member.channel }) };
+          if (index === 0) input.launchRequest = { id: requestId, signature };
+          validateTask(assignment, input);
+          insertTask(id, index + 1, assignment, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftAudienceAnalysis(projectId, draft, scopeId, validateTask = () => {}) {
       return write(() => {
         const id = create(projectId, draft);
@@ -1635,6 +1675,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
+        launch: firstInput?.specialistWork?.launch,
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
         browserRepair: repair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
@@ -1895,6 +1936,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
       }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
+      const launchWriter = Boolean(input?.specialistWork?.launch?.channel);
       const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
@@ -1903,8 +1945,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         FROM mission_task t JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed'
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
+          AND (NOT ? OR t.position = 1)
         ORDER BY t.position DESC LIMIT ?
-      `).all(claim.mission_id, claim.position, priorLimit);
+      `).all(claim.mission_id, claim.position, launchWriter ? 1 : 0, priorLimit);
       if (input?.leadReview?.roundtable && input.leadReview.assignments && !input.roundtableRecipes) {
         const nominees = prior.toReversed().filter(report => departmentNominees(report.department).some(role => role.id === report.nominee));
         input.leadReview.assignments = nominatedAssignments(input.leadReview.assignments, nominees.map(report => report.nominee));
@@ -1944,7 +1987,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const desktop = claim.agent_id === desktopStartupSpecialist.id && JSON.parse(claim.input);
       const android = claim.agent_id === godotSpecialist.id && claim.input && JSON.parse(claim.input);
       const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
-      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !film?.roundtableFilmRevision &&
+      const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
+      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !film?.roundtableFilmRevision && !launch?.channel &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
@@ -1954,6 +1998,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else if (desktop?.roundtableDesktop) finishRoundtableDesktop(claim, desktop);
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) finishRoundtableFilm(claim, film);
+        else if (launch?.channel) {
+          const copy = repairResult(claim.mission_id, claim.id, 'ollama')?.launchCopy;
+          if (copy) marketing.recordLaunchCopy(claim.project_id, launch.revision.id, claim.id, { ...copy, channel: launch.channel });
+          else db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+            .run('The launch copy could not be linked to its completed local model receipt.', claim.id);
+        }
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.browserQa?.source === 'roundtable') finishRoundtablePlaytest(claim, input.roundtableRepair);
