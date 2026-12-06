@@ -19,6 +19,19 @@ export const desktopStartupPlatform = { win32: 'windows', linux: 'linux' }[proce
 export const desktopStartupSpecialist = { id: 'gamebrain-desktop-qa', name: 'Local desktop startup tester', actions: ['test'] };
 export const desktopStartupMarkerLimit = 240;
 
+export const canRunDesktopStartup = scope => scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test');
+
+export function desktopStartupMarker(value) {
+  const marker = required(value, 'Expected startup log line', desktopStartupMarkerLimit);
+  if (/[\u0000-\u001f\u007f]/u.test(marker)) throw new StudioError('Enter one expected startup log line.');
+  return marker;
+}
+
+export function canCheckDesktopRecipe(recipe, platform) {
+  return Boolean(platform && recipe?.platform === platform && recipe.commands?.build?.length &&
+    (recipe.desktopLauncher || recipe.unityDesktop || recipe.unrealDesktop));
+}
+
 export function desktopStartupTarget(evidence, platform) {
   if (!platform || evidence?.platform !== platform) return null;
   if (isManagedGodotDesktop(evidence)) {
@@ -135,15 +148,19 @@ function sawMarker(text, marker, profile) {
   });
 }
 
-export async function draftDesktopStartup({ run, evidence, revisionId, expectedLog }) {
+export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog }) {
   const target = desktopStartupTarget(evidence, desktopStartupPlatform);
   if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a native player for this host.', 409);
-  const marker = required(expectedLog, 'Expected startup log line', desktopStartupMarkerLimit);
-  if (/[\u0000-\u001f\u007f]/u.test(marker)) throw new StudioError('Enter one expected startup log line.');
-  await verifyStartupPackage(run, evidence);
+  const marker = desktopStartupMarker(expectedLog);
   return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence ?? evidence,
     ...(run.manifest_hash && { manifest_hash: run.manifest_hash }) }, revisionId, marker, target,
     packageSha256: createHash('sha256').update(JSON.stringify(evidence.artifacts)).digest('hex') };
+}
+
+export async function draftDesktopStartup(options) {
+  const plan = prepareDesktopStartup(options);
+  await verifyStartupPackage(options.run, options.evidence);
+  return plan;
 }
 
 export function createDesktopStartupRunner({ jobs, studioState, execute = launchPlayer, timeoutMs = timeout } = {}) {
@@ -151,6 +168,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
   return { ...createLocalWorker({ jobs, async perform(job) {
     const plan = job.input.desktopStartup;
     if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
+    if (!plan.run) throw new Error('The preceding desktop build has no verified native launcher for this host.');
     const { run, revisionId, marker, target, packageSha256 } = plan;
     const { evidence } = run;
     await verifyStartupPackage(run);

@@ -68,7 +68,7 @@ const fromFinding = `
 
 const desktopReceipts = `
   SELECT j.id, m.project_id, m.id AS mission_id, t.id AS task_id, v.id AS revision_id,
-    j.result -> '$.desktopStartup' AS report, t.input -> '$.desktopStartup' AS plan,
+    j.result -> '$.desktopStartup' AS report, j.input -> '$.desktopStartup' AS plan,
     json_extract(t.input, '$.desktopStartupBaselineReport') AS baseline_report, r.updated_at, r.rowid AS recent
   FROM local_job j
   JOIN mission_run r ON r.task_id = j.task_id AND r.delivery_id = j.id AND r.state = 'completed'
@@ -76,8 +76,8 @@ const desktopReceipts = `
   JOIN revision v ON v.id = json_extract(t.input, '$.desktopStartup.revisionId') AND v.project_id = m.project_id
   WHERE j.provider = 'desktop-startup' AND j.status = 'completed'
     AND json_extract(j.result, '$.desktopStartup.revisionId') = v.id
-    AND json_extract(j.result, '$.desktopStartup.buildId') = json_extract(t.input, '$.desktopStartup.run.id')
-    AND json_extract(j.result, '$.desktopStartup.packageSha256') = json_extract(t.input, '$.desktopStartup.packageSha256')
+    AND json_extract(j.result, '$.desktopStartup.buildId') = json_extract(j.input, '$.desktopStartup.run.id')
+    AND json_extract(j.result, '$.desktopStartup.packageSha256') = json_extract(j.input, '$.desktopStartup.packageSha256')
     AND json_extract(j.result, '$.desktopStartup.marker') = json_extract(t.input, '$.desktopStartup.marker')
     AND json_extract(j.result, '$.desktopStartup.outcome') IN ('passed', 'failed')
 `;
@@ -172,6 +172,27 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     return id;
   }
 
+  function recordDesktopFinding(projectId, missionId, taskId) {
+    const source = db.prepare(`SELECT * FROM (${desktopReceipts})
+      WHERE project_id = ? AND mission_id = ? AND task_id = ?`).get(projectId, missionId, taskId);
+    if (!source) throw new StudioError('Desktop startup report not found in this mission.', 404);
+    const report = JSON.parse(source.report);
+    if (report.outcome !== 'failed') throw new StudioError('Choose a failed desktop startup report.', 409);
+    const saved = db.prepare('SELECT finding_id FROM workbench_desktop_finding WHERE report_id = ?').get(source.id);
+    if (saved) return saved.finding_id;
+    const observedRevision = revision(projectId, source.revision_id);
+    const { target, run } = JSON.parse(source.plan);
+    const title = ('Desktop startup · ' + observedRevision.label).slice(0, findingLimits.title);
+    const observed = [`${run.evidence.platform} · ${target.architecture} · ${target.profile}`,
+      report.reason, report.exitCode === null ? null : `Exit code ${report.exitCode}`, report.log].filter(Boolean).join('\n');
+    const expected = `Report the exact startup line “${report.marker}” and exit cleanly.`;
+    const id = randomUUID();
+    db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
+      .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed), expected, now());
+    db.prepare('INSERT INTO workbench_desktop_finding (finding_id, report_id) VALUES (?, ?)').run(id, source.id);
+    return id;
+  }
+
   return {
     finding,
     baseline,
@@ -213,27 +234,9 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     },
     recordBrowserFinding,
     addDesktopFinding(projectId, missionId, taskId) {
-      return write(() => {
-        const source = db.prepare(`SELECT * FROM (${desktopReceipts})
-          WHERE project_id = ? AND mission_id = ? AND task_id = ?`).get(projectId, missionId, taskId);
-        if (!source) throw new StudioError('Desktop startup report not found in this mission.', 404);
-        const report = JSON.parse(source.report);
-        if (report.outcome !== 'failed') throw new StudioError('Choose a failed desktop startup report.', 409);
-        const saved = db.prepare('SELECT finding_id FROM workbench_desktop_finding WHERE report_id = ?').get(source.id);
-        if (saved) return saved.finding_id;
-        const observedRevision = revision(projectId, source.revision_id);
-        const { target, run } = JSON.parse(source.plan);
-        const title = ('Desktop startup · ' + observedRevision.label).slice(0, findingLimits.title);
-        const observed = [`${run.evidence.platform} · ${target.architecture} · ${target.profile}`,
-          report.reason, report.exitCode === null ? null : `Exit code ${report.exitCode}`, report.log].filter(Boolean).join('\n');
-        const expected = `Report the exact startup line “${report.marker}” and exit cleanly.`;
-        const id = randomUUID();
-        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
-          .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed), expected, now());
-        db.prepare('INSERT INTO workbench_desktop_finding (finding_id, report_id) VALUES (?, ?)').run(id, source.id);
-        return id;
-      });
+      return write(() => recordDesktopFinding(projectId, missionId, taskId));
     },
+    recordDesktopFinding,
     add(projectId, revisionId, input, image) {
       if (!findingId.test(input.id ?? '')) throw new StudioError('Refresh the finding form before saving.');
       const title = required(input.title, 'Finding title', findingLimits.title);

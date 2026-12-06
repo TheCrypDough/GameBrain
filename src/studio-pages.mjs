@@ -1277,7 +1277,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
 }
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair }) {
+  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1323,6 +1323,10 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
                   <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
                   <label>Time to start another attempt<select name="minutes">${options(repairMinutes, '15')}</select></label>
                 </details>` : ''}</details>` : ''}
+              ${canConveneDesktopStartup ? `<details><summary>Check the desktop build</summary>
+                <p class="muted">Enter a startup log line to build for this host and run the packaged player. Use one test type per roundtable.</p>
+                <label>Expected desktop startup line<input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
+              </details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
@@ -1404,7 +1408,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
-    canConveneBrowserRepair } = {}) {
+    canConveneBrowserRepair, canConveneDesktopStartup } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1432,7 +1436,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair })}
+      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2473,9 +2477,12 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
 
 function desktopStartupCard(task, plan, project, missionPath) {
   const result = task.desktop_startup && JSON.parse(task.desktop_startup);
+  const launcher = plan.target?.path ?? result?.launcher;
+  const packageSha256 = plan.packageSha256 ?? result?.packageSha256;
   return `<div class="review"><h4>Desktop startup check</h4>
-    <p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(plan.target.path)}</code></p>
-    <p>Package SHA-256 <code class="preview-hash">${e(plan.packageSha256)}</code></p>
+    ${launcher ? `<p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(launcher)}</code></p>` :
+      '<p>Check the native launcher from the preceding build.</p>'}
+    ${packageSha256 ? `<p>Package SHA-256 <code class="preview-hash">${e(packageSha256)}</code></p>` : ''}
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
     ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
       ${result.exitCode === null ? '' : ` · Exit code ${e(result.exitCode)}`}</p>

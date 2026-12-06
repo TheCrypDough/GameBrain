@@ -423,6 +423,12 @@ An authorized **Apply and retest browser repair** mission applies the exact pass
 
 Windows rehearsals used native Vite, Godot 4.7.2 and phone-width Chrome. An unrelated source change prevented applying the repair. A change made after the edit stopped the rebuild. Once the workspace matched again, the same approved edit could be verified and retested. The rebuilt Godot revision passed 14 checks, and the rebuilt Vite revision appeared in the local Discover catalog after separate acceptance and publication. Model proposals used fixtures. Native Omarchy and public deployment remain open. [Apply and retest checks](../test/roundtable-web.test.mjs)
 
+#### Roundtable desktop startup
+
+The owner can enter an exact startup log line in the Production roundtable on a Windows or Linux Studio host. Studio offers eligible local portable, Unity or Unreal desktop builds. The chosen mission checks the exact package from each completed build using its verified native launcher and a temporary copy. It creates a private revision with the startup report. A failed player assertion also creates a Workbench finding. A package that changed before testing fails verification before launch. The alternate proposal preserves the saved check in its draft. Publication requires separate creator acceptance and action.
+
+The Windows rehearsal compiled and launched a native fixture player. Phone-width Chrome submitted the roundtable, and the rehearsal verified a saved failure with a Workbench finding, rejection of changed package bytes, and a public download that matched its privately reviewed ZIP. Ubuntu WSL passed the same focused flow with a simulated player after its compiler timed out. The roundtable used model fixtures. Native Linux player startup, Unity, Unreal and Omarchy runs through this workflow remain open. [Roundtable desktop verification](../test/desktop-startup.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.
