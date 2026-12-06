@@ -73,6 +73,7 @@ import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
+import { createAndroidBundleTestTools } from './android-bundle-splits.mjs';
 import { createAndroidApks } from './android-apk.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
@@ -1477,7 +1478,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ? runner.networkBuildOptions?.(scope.workspace, scope.agents)?.some(worker => worker.id === rebuildSource.agentId)
                 : runner.portableEngineConfigured) && { engine: rebuildSource.engine, platform: rebuildSource.platform };
             const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
-            const androidRetestAvailable = Boolean(runner.draftAndroidStartup && canRunAndroidStartup(scope));
+            const androidRetestAvailable = Boolean(runner.draftAndroidStartup && canRunAndroidStartup(scope) &&
+              (!details.androidBaseline?.target.bundle || runner.androidBundleStartupAvailable));
             const androidRevisions = androidRetestAvailable ? workbench.androidRetestRevisions(projectId, details.androidBaseline) : [];
             const mappedRebuild = store.missions.mappedDesktopRebuild(projectId, id, scope);
             const available = scope ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
@@ -1540,7 +1542,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const baseline = workbench.androidBaseline(projectId, id);
             if (!revisionId || !workbench.androidRetestRevisions(projectId, baseline, revisionId).length) {
-              throw new StudioError('Choose a later compatible APK with the original app ID and signing certificate.', 409);
+              const format = baseline?.target.bundle ? 'App Bundle' : 'APK';
+              throw new StudioError(`Choose a later compatible ${format} with the original app ID and signing certificate.`, 409);
             }
             const plan = await runner.draftAndroidStartup(revisionId, store.revisionBuildEvidence(projectId, revisionId));
             const draft = store.missions.draftAndroidStartup(projectId, scopeId, plan, { findingId: id, requestId });
@@ -2824,6 +2827,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               desktopStartupPlatform: runner.desktopStartupPlatform,
               canRunDesktopStartup: canRunDesktopStartup(scope),
               androidStartupConfigured: Boolean(runner.draftAndroidStartup),
+              androidBundleStartupAvailable: runner.androidBundleStartupAvailable,
               canRunAndroidStartup: canRunAndroidStartup(scope),
               networkStartupWorkers: mappedStartupWorkers(store, runner, projectId, details.revisions, scope),
               canConveneGodotDesktop: scope?.agents.includes(godotSpecialist.id) &&
@@ -3228,8 +3232,11 @@ async function start() {
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
     outputRoot: join(directory, 'portable-packages'), webBuilds }) : undefined;
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory, tools: portableTools || undefined });
+  const androidEmulator = { adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR };
+  const bundleTest = createAndroidBundleTestTools({ ...androidEmulator, bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
+    java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
-    adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR });
+    bundles: androidBundles, bundleTest, ...androidEmulator });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,

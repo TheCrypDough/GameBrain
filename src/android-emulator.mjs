@@ -8,7 +8,8 @@ export const androidLauncher = /^(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Z
 
 export function androidEmulatorCommands({ adb, serial }) {
   return async (...args) => (await run(adb, ['-s', serial, ...args], {
-    timeout: args[0] === 'install' ? 60_000 : 12_000, maxBuffer: 1024 * 1024, windowsHide: true
+    timeout: args[0] === 'install-multiple' ? 120_000 : args[0] === 'install' ? 60_000 : 12_000,
+    maxBuffer: 1024 * 1024, windowsHide: true
   })).stdout.trim();
 }
 

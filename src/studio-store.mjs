@@ -815,7 +815,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             ...(public_rating && { rating: JSON.parse(public_rating) }),
-            ...(buildEvidence?.kind === 'android-apk' && { androidStartupChecks: listAndroidStartupChecks(db, id, revision.id, buildEvidence) }),
+            ...((buildEvidence?.kind === 'android-apk' || buildEvidence?.kind === 'android-bundle') &&
+              { androidStartupChecks: listAndroidStartupChecks(db, id, revision.id, buildEvidence) }),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),

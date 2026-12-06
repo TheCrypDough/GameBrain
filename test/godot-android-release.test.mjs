@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createAndroidApks, hasAndroidLauncherAlias } from '../src/android-apk.mjs';
 import { createAndroidBundles } from '../src/android-bundle.mjs';
+import { createAndroidBundleTestTools } from '../src/android-bundle-splits.mjs';
 import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
 import { androidBundleReceiptName, androidReleaseReceiptName } from '../src/godot-android-receipt.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -221,9 +222,10 @@ test('exports a real signed Godot App Bundle and retains the exact private Play 
   const out = join(root, 'export');
   const storage = join(root, 'managed-bundles');
   const bundletool = process.env.GAMEBRAIN_BUNDLETOOL_JAR;
-  let store, server;
+  let store, server, runner;
   t.after(async () => {
     if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await runner?.stop();
     store?.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -258,8 +260,14 @@ test('exports a real signed Godot App Bundle and retains the exact private Play 
 
   store = openStudio(join(root, 'studio.sqlite'));
   const androidBundles = createAndroidBundles({ sourceDirectory: root, storageDirectory: storage, bundletool, java });
+  const emulator = { adbPath: process.env.GAMEBRAIN_TEST_ANDROID_ADB, serial: process.env.GAMEBRAIN_TEST_ANDROID_EMULATOR };
+  const bundleTest = createAndroidBundleTestTools({ ...emulator, java, bundletool });
+  const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: root,
+    bundles: androidBundles, bundleTest, ...emulator });
+  runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, androidStartup });
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const accessKey = 'godot-aab-studio-fixture';
-  server = createStudioServer({ store, accessKey, androidBundles }).listen(0, '127.0.0.1');
+  server = createStudioServer({ store, accessKey, androidBundles, runner }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
   let cookie = '';
@@ -268,6 +276,7 @@ test('exports a real signed Godot App Bundle and retains the exact private Play 
   async function post(path, fields) {
     const response = await request(path, fields);
     assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
   }
   cookie = (await request('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
   const id = store.createProject({ title: 'Weather Signal', media: 'game', creator: 'Fixture studio', description: 'Restore the signal.' });
@@ -321,6 +330,31 @@ test('exports a real signed Godot App Bundle and retains the exact private Play 
     smoke: receipt.smoke, receiptSha256: digest(receiptBytes)
   });
   const revision = `${base}/${saved.id}`;
+  if (androidStartup) {
+    store.missions.saveScope(id, { workspace: project, mode: 'mission', agentIds: [androidStartupSpecialist.id], actions: ['test'] });
+    const projectPage = await (await request(`/studio/projects/${id}`)).text();
+    assert.match(projectPage, /Generate APK splits from this exact App Bundle/u);
+    const missionPath = await post(revision + '/android-startup', {});
+    const mission = missionPath.split('/').at(-1);
+    assert.equal(await worker.tick(), false);
+    await post(missionPath + '/authorize', { mode: 'mission', reviewed: store.missions.details(id, mission).reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+    const [task] = store.missions.details(id, mission).tasks;
+    assert.equal(task.run_state, 'completed', task.answer);
+    const checked = JSON.parse(task.android_startup);
+    assert.equal(checked.outcome, 'passed', checked.reason);
+    assert.equal(checked.bundleSha256, receipt.bundle.sha256);
+    assert.equal(checked.bundleSpec.version, receipt.application.bundletoolVersion);
+    assert.match(checked.bundleSpec.sha256, /^[a-f0-9]{64}$/u);
+    assert.match(checked.apkSetSha256, /^[a-f0-9]{64}$/u);
+    assert.ok(checked.splitCount > 1);
+    assert.equal(checked.launcher, applicationId + '/com.godot.game.GodotAppLauncher');
+    assert.equal(store.projectDetails(id).revisions[0].androidStartupChecks[0].missionId, mission);
+    assert.deepEqual(await readdir(join(root, 'android-startup-work')), []);
+    t.diagnostic(`Launched ${checked.splitCount} APK splits derived from the exact reviewed Godot bundle on Android API ${checked.device.api} (${checked.device.abi}) and confirmed uninstall.`);
+  }
   const download = await request(revision + '/android-bundle');
   assert.equal(download.status, 200);
   const downloaded = join(root, 'studio-download.aab');

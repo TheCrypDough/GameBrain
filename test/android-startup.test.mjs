@@ -6,30 +6,48 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createAndroidApks } from '../src/android-apk.mjs';
+import { createAndroidBundles } from '../src/android-bundle.mjs';
 import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
-test('checks exact Android revisions in approved missions and links startup failures to Workbench', async t => {
+for (const format of ['apk', 'bundle']) test(`checks exact Android ${format} revisions in approved missions and links startup failures to Workbench`, async t => {
+  const bundle = format === 'bundle';
+  const ext = bundle ? 'aab' : 'apk';
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-android-startup-'));
-  const storageDirectory = join(root, 'android-apks');
+  const storageDirectory = join(root, 'managed');
   const store = openStudio(join(root, 'studio.sqlite'));
   const apks = createAndroidApks({ storageDirectory });
-  const apk = Buffer.from('Exact reviewed package for the ADB protocol fixture');
+  const bundles = createAndroidBundles({ storageDirectory });
+  const artifact = Buffer.from('Exact reviewed package for the ADB protocol fixture');
   const id = randomUUID();
-  const apkPath = join(storageDirectory, id + '.apk');
-  const sha256 = createHash('sha256').update(apk).digest('hex');
-  const evidence = { kind: 'android-apk', platform: 'android', hostedPackage: true, applicationId: 'com.gamebrain.relay',
-    certificateSha256: '1'.repeat(64), minSdk: 24, targetSdk: 35, versionCode: '9', abis: [],
-    apk: { id, size: apk.length, sha256 } };
+  const artifactPath = join(storageDirectory, id + '.' + ext);
+  const sha256 = createHash('sha256').update(artifact).digest('hex');
+  const evidence = { kind: bundle ? 'android-bundle' : 'android-apk', platform: 'android', applicationId: 'com.gamebrain.relay',
+    certificateSha256: '1'.repeat(64), minSdk: 24, targetSdk: 35,
+    ...(bundle ? { versionCode: 9 } : { hostedPackage: true, versionCode: '9', abis: [] }),
+    [format]: { id, size: artifact.length, sha256 } };
   let present = false;
   let exits = false;
   let installations = 0;
   let removals = 0;
-  let expectedBytes = apk;
+  let expectedBytes = artifact;
   let fingerprint = 'gamebrain/test/image:30/test/build:userdebug/dev-keys';
+  let spec = '2'.repeat(64);
+  let changeBeforeInstall = false;
+  const bundleTest = bundle ? {
+    async deviceSpec() { return { version: '1.18.3', sha256: spec }; },
+    async prepare(directory, path) {
+      assert.notEqual(path, artifactPath);
+      assert.deepEqual(await readFile(path), expectedBytes);
+      const paths = [join(directory, 'base-master.apk'), join(directory, 'base-x86_64.apk')];
+      await Promise.all(paths.map(file => writeFile(file, expectedBytes)));
+      if (changeBeforeInstall) spec = '3'.repeat(64);
+      return { paths, apkSetSha256: '4'.repeat(64), splitCount: paths.length };
+    }
+  } : undefined;
   const adb = async (...args) => {
     const key = args.slice(0, 3).join(' ');
     if (key === 'shell getprop ro.build.fingerprint') return fingerprint;
@@ -37,10 +55,13 @@ test('checks exact Android revisions in approved missions and links startup fail
       return { 'ro.kernel.qemu': '1', 'sys.boot_completed': '1', 'ro.build.version.sdk': '30', 'ro.product.cpu.abi': 'x86_64' }[args[2]];
     }
     if (key === 'shell pm list') return present ? 'package:com.gamebrain.relay' : '';
-    if (args[0] === 'install') {
+    if (args[0] === (bundle ? 'install-multiple' : 'install')) {
       assert.equal(present, false);
-      assert.notEqual(args[2], apkPath);
-      assert.deepEqual(await readFile(args[2]), expectedBytes);
+      assert.equal(args.length, bundle ? 4 : 3);
+      for (const path of args.slice(2)) {
+        assert.notEqual(path, artifactPath);
+        assert.deepEqual(await readFile(path), expectedBytes);
+      }
       present = true;
       installations++;
       return 'Performing Push Install\nSuccess';
@@ -57,11 +78,11 @@ test('checks exact Android revisions in approved missions and links startup fail
     assert.fail(args.join(' '));
   };
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: root,
-    apks, adbPath: join(root, 'adb'), serial: 'emulator-5554', command: adb, settle: async () => {} });
+    apks, bundles, bundleTest, adbPath: join(root, 'adb'), serial: 'emulator-5554', command: adb, settle: async () => {} });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, androidStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'studio-android-startup-fixture-secret';
-  const server = createStudioServer({ store, runner, androidApks: apks, accessKey: key }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, runner, androidApks: apks, androidBundles: bundles, accessKey: key }).listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
     await runner.stop();
@@ -70,7 +91,7 @@ test('checks exact Android revisions in approved missions and links startup fail
   });
   await once(server, 'listening');
   await mkdir(storageDirectory);
-  await writeFile(apkPath, apk);
+  await writeFile(artifactPath, artifact);
   const origin = 'http://127.0.0.1:' + server.address().port;
   const cookie = (await fetch(origin + '/studio/sign-in', { method: 'POST', redirect: 'manual',
     headers: { Origin: origin }, body: new URLSearchParams({ key }) })).headers.get('set-cookie').split(';')[0];
@@ -80,7 +101,7 @@ test('checks exact Android revisions in approved missions and links startup fail
   const projectFields = { title: 'Android Relay', media: 'game', creator: 'Studio', description: 'Check a native launcher.' };
   const project = store.createProject(projectFields);
   const other = store.createProject({ ...projectFields, title: 'Other project' });
-  const revisionFields = { label: 'APK release', notes: 'Reviewed game.', destination: 'download' };
+  const revisionFields = { label: 'Android release', notes: 'Reviewed game.', destination: bundle ? 'store' : 'download' };
   const revision = store.addRevision(project, revisionFields, evidence);
   const base = '/studio/projects/' + project;
   const action = base + '/revisions/' + revision + '/android-startup';
@@ -128,7 +149,14 @@ test('checks exact Android revisions in approved missions and links startup fail
     return store.missions.details(project, missionId).tasks[0];
   }
   const passed = await runCheck(path);
-  assert.equal(JSON.parse(passed.android_startup).outcome, 'passed');
+  const report = JSON.parse(passed.android_startup);
+  assert.equal(report.outcome, 'passed');
+  assert.equal(report[bundle ? 'bundleSha256' : 'apkSha256'], sha256);
+  if (bundle) {
+    assert.equal(report.bundleSpec.sha256, spec);
+    assert.equal(report.splitCount, 2);
+    assert.equal(report.apkSetSha256, '4'.repeat(64));
+  }
   assert.equal(passed.android_startup_finding, null);
   exits = true;
   const failed = await runCheck(await draft());
@@ -143,41 +171,59 @@ test('checks exact Android revisions in approved missions and links startup fail
   fingerprint += '.changed';
   assert.equal((await runCheck(stale)).run_state, 'failed');
   fingerprint = fingerprint.replace(/\.changed$/u, '');
+  if (bundle) {
+    const staleSpec = await draft();
+    const originalSpec = spec;
+    spec = '3'.repeat(64);
+    assert.match((await runCheck(staleSpec)).answer, /specification changed/u);
+    spec = originalSpec;
+    const changesBeforeInstall = await draft();
+    changeBeforeInstall = true;
+    assert.match((await runCheck(changesBeforeInstall)).answer, /specification changed/u);
+    changeBeforeInstall = false;
+    spec = originalSpec;
+  }
   present = true;
   assert.equal((await runCheck(await draft())).run_state, 'failed');
   assert.deepEqual([installations, removals, present], [2, 2, true]);
   present = false;
   path = await draft();
-  await writeFile(apkPath, Buffer.alloc(apk.length));
+  await writeFile(artifactPath, Buffer.alloc(artifact.length));
   assert.equal((await runCheck(path)).run_state, 'failed');
   assert.equal(installations, 2);
   assert.equal(store.projectDetails(project).revisions.find(x => x.id === revision).androidStartupChecks.length, 2);
 
   async function candidate(label, bytes, overrides = {}, owner = project) {
     const id = randomUUID();
-    await writeFile(join(storageDirectory, id + '.apk'), bytes);
+    await writeFile(join(storageDirectory, id + '.' + ext), bytes);
     return store.addRevision(owner, { ...revisionFields, label }, { ...evidence,
-      apk: { id, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, ...overrides });
+      [format]: { id, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, ...overrides });
   }
   const stillBrokenBytes = Buffer.from('Signed APK with the launch issue still present');
   const fixedBytes = Buffer.from('Signed APK with the launch issue fixed');
   const stillBroken = await candidate('First fix', stillBrokenBytes);
   const fixed = await candidate('Second fix', fixedBytes);
   const wrongSigner = await candidate('Different signer', fixedBytes, { certificateSha256: '2'.repeat(64) });
-  const duplicate = await candidate('Same bytes', apk);
-  const wrongAbi = await candidate('Different architecture', fixedBytes, { abis: ['arm64-v8a'] });
+  const duplicate = await candidate('Same bytes', artifact);
+  const incompatible = await candidate('Incompatible emulator', fixedBytes, bundle ? { minSdk: 31 } : { abis: ['arm64-v8a'] });
   const foreign = await candidate('Other project APK', fixedBytes, {}, other);
   const findingPath = base + '/workbench/' + failed.android_startup_finding;
   const retest = findingPath + '/android-retest';
   const requestId = randomUUID();
   const scopeId = store.missions.scope(project).id;
   const fields = { requestId, scopeId };
-  for (const revisionId of [revision, legacy, wrongSigner, duplicate, wrongAbi, foreign]) {
+  for (const revisionId of [revision, legacy, wrongSigner, duplicate, incompatible, foreign]) {
     assert.equal((await send(retest, { ...fields, revisionId })).status, 409);
   }
   fingerprint += '.changed';
   assert.equal((await send(retest, { ...fields, revisionId: stillBroken })).status, 409);
   fingerprint = fingerprint.replace(/\.changed$/u, '');
+  if (bundle) {
+    const originalSpec = spec;
+    spec = '3'.repeat(64);
+    assert.equal((await send(retest, { ...fields, revisionId: stillBroken })).status, 409);
+    spec = originalSpec;
+  }
   const first = await send(retest, { ...fields, revisionId: stillBroken });
   assert.equal(first.status, 303, await first.text());
   const firstPath = first.headers.get('location');

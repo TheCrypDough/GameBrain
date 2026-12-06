@@ -1336,8 +1336,10 @@ function publishRevisionForm(revision, target, { choices, selected, releaseId, l
     </form>`;
 }
 
-function androidStartupPanel(revision, path, target, { configured, allowed }) {
-  if (revision.buildEvidence?.kind !== 'android-apk') return '';
+function androidStartupPanel(revision, path, target, { configured, bundleConfigured, allowed }) {
+  const bundle = revision.buildEvidence?.kind === 'android-bundle';
+  if (!bundle && revision.buildEvidence?.kind !== 'android-apk') return '';
+  if (bundle) configured = bundleConfigured;
   const checks = revision.androidStartupChecks ?? [];
   if (!configured && !checks.length) return '';
   return `<details><summary>Android startup${checks.length ? ` · ${checks[0].outcome === 'passed' ? 'Passed' : 'Failed'}` : ''}</summary>
@@ -1346,7 +1348,9 @@ function androidStartupPanel(revision, path, target, { configured, allowed }) {
       · Android API ${e(check.device.api)} · ${e(check.device.abi)}
       ${check.findingId ? `<a href="${path}/workbench/${e(check.findingId)}">Open Workbench finding</a>` : ''}</li>`).join('')}</ul>` : ''}
     ${configured && allowed ? `<form method="post" action="${target}/android-startup">
-      <p>Install and start this exact APK on the dedicated test emulator. Studio removes the test installation afterward.</p>
+      <p>${bundle
+        ? 'Generate APK splits from this exact App Bundle, sign them with a temporary test key, and launch the app on the dedicated emulator. Studio removes the test installation afterward.'
+        : 'Install and start this exact APK on the dedicated test emulator. Studio removes the test installation afterward.'}</p>
       <button class="action">Draft Android startup check</button></form>`
       : configured ? `<a href="${path}/missions">Allow Test for the Android Startup Specialist in Missions</a>` : ''}
   </details>`;
@@ -1722,7 +1726,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
         <label>Android revision<select name="revisionId">${options(Object.fromEntries(androidRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
         <p>Replay startup on ${e(androidBaseline.device.serial)} · Android API ${e(androidBaseline.device.api)} · ${e(androidBaseline.device.abi)}.</p>
         <button class="action">Draft Android retest</button></form>`
-        : androidBaseline && androidRetestAvailable ? `<p><a href="${base}#revisions">Attach a later signed APK</a> with the same
+        : androidBaseline && androidRetestAvailable ? `<p><a href="${base}#revisions">Attach a later signed ${androidBaseline.target.bundle ? 'App Bundle' : 'APK'}</a> with the same
           app ID and signing certificate and support for the original emulator.</p>` : ''}
       ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
@@ -2068,7 +2072,8 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, canRunAndroidStartup,
+    modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
+    androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
   const path = projectPath(project.id);
@@ -2116,7 +2121,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
         desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id),
-        { configured: androidStartupConfigured, allowed: canRunAndroidStartup })).join('')
+        { configured: androidStartupConfigured, bundleConfigured: androidBundleStartupAvailable, allowed: canRunAndroidStartup })).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
@@ -3610,8 +3615,11 @@ function androidStartupCard(task, plan, project) {
     <p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(target.applicationId)}</code></p>
     <p>${e(device.serial)} · Android API ${e(device.api)} · ${e(device.abi)}</p>
     <p>System image <code class="preview-hash">${e(device.fingerprint)}</code></p>
-    <p>APK SHA-256 <code class="preview-hash">${e(target.apk.sha256)}</code></p>
+    <p>${target.bundle ? 'App Bundle' : 'APK'} SHA-256 <code class="preview-hash">${e((target.bundle ?? target.apk).sha256)}</code></p>
+    ${plan.bundleSpec ? `<p>Bundletool ${e(plan.bundleSpec.version)} · Temporary test signing</p>
+      <p>Emulator specification SHA-256 <code class="preview-hash">${e(plan.bundleSpec.sha256)}</code></p>` : ''}
     ${report ? `<p>${report.outcome === 'passed' ? 'Passed · App process stayed alive' : `Failed · ${e(report.reason)}`}</p>
+      ${report.apkSetSha256 ? `<p>${e(report.splitCount)} APK splits · Derived APK set SHA-256 <code class="preview-hash">${e(report.apkSetSha256)}</code></p>` : ''}
       ${report.launcher ? `<p>Launcher <code>${e(report.launcher)}</code></p>` : ''}` : ''}
     ${task.android_startup_finding ? `<a href="${project}/workbench/${e(task.android_startup_finding)}">Open Workbench finding</a>` : ''}
   </div>`;

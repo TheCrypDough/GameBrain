@@ -14,14 +14,14 @@ const packageId = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const launcherCategories = ['android.intent.category.LAUNCHER', 'android.intent.category.LEANBACK_LAUNCHER'];
 
 export const supportsAndroidEmulator = (apk, device) =>
-  device.api >= apk.minSdk && (!apk.abis.length || apk.abis.includes(device.abi));
+  device.api >= apk.minSdk && (!apk.abis?.length || apk.abis.includes(device.abi));
 
-function apkTarget(evidence) {
-  if (evidence?.kind !== 'android-apk' || !packageId.test(evidence.applicationId ?? '')) {
-    throw new StudioError('Choose a saved Android release APK.', 409);
-  }
-  return { apk: evidence.apk, applicationId: evidence.applicationId, certificateSha256: evidence.certificateSha256,
-    minSdk: evidence.minSdk, abis: evidence.abis };
+export function androidStartupTarget(evidence) {
+  if (!packageId.test(evidence?.applicationId ?? '')) return null;
+  const { applicationId, certificateSha256, minSdk } = evidence;
+  if (evidence.kind === 'android-apk' && evidence.apk) return { apk: evidence.apk, applicationId, certificateSha256, minSdk, abis: evidence.abis };
+  if (evidence.kind === 'android-bundle' && evidence.bundle) return { bundle: evidence.bundle, applicationId, certificateSha256, minSdk };
+  return null;
 }
 
 async function readDevice(adb, serial) {
@@ -58,17 +58,18 @@ async function runningProcess(adb, applicationId) {
   });
 }
 
-async function tryStartup(adb, apk, applicationId, settle) {
+async function tryStartup(adb, installation, applicationId, settle) {
+  const format = installation[0] === 'install-multiple' ? 'APK splits' : 'APK';
   let installed;
   try {
-    installed = await adb('install', '--no-streaming', apk);
+    installed = await adb(...installation);
   } catch (error) {
-    if (!/INSTALL_FAILED_[A-Z0-9_]+/u.test(error.stderr ?? '')) throw error;
-    return { reason: 'Android declined the APK installation.' };
+    if (!/INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+/u.test(error.stderr ?? '')) throw error;
+    return { reason: `Android declined the installation of the ${format}.` };
   }
-  if (!/^Success\r?$/mu.test(installed)) return { reason: 'Android declined the APK installation.' };
+  if (!/^Success\r?$/mu.test(installed)) return { reason: `Android declined the installation of the ${format}.` };
   const launcher = await resolveLauncher(adb, applicationId);
-  if (!launcher) return { reason: 'Android could not resolve a launcher activity for the APK.' };
+  if (!launcher) return { reason: `Android could not resolve a launcher activity for the ${format}.` };
   const started = await adb('shell', 'am', 'start', '-W', '-n', launcher);
   if (!/^Status: ok\r?$/mu.test(started)) return { launcher, reason: 'Android did not confirm launcher startup.' };
   const initial = await runningProcess(adb, applicationId);
@@ -80,40 +81,78 @@ async function tryStartup(adb, apk, applicationId, settle) {
   return { launcher, reason: 'The app process did not stay alive after startup.' };
 }
 
-export function createAndroidStartupRunner({ jobs, studioState, apks, adbPath, serial, command, settle = () => delay(2000) }) {
+export function createAndroidStartupRunner({ jobs, studioState, apks, bundles, bundleTest, adbPath, serial, command, settle = () => delay(2000) }) {
   if (!adbPath || !serial) return undefined;
   if ((adbPath !== 'adb' && !isAbsolute(adbPath)) || !androidEmulatorSerial.test(serial)) {
     throw new Error('Configure ADB and an emulator serial such as emulator-5554.');
   }
   const adb = command ?? androidEmulatorCommands({ adb: adbPath, serial });
+  const canCheckBundles = Boolean(bundles && bundleTest);
+  const work = async prefix => {
+    const root = join(await realpath(studioState), 'android-startup-work');
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    return mkdtemp(join(root, prefix));
+  };
 
   return {
+    canCheckBundles,
     async draft(revisionId, evidence) {
-      const target = apkTarget(evidence);
-      await apks.verify(evidence);
+      const target = androidStartupTarget(evidence);
+      if (!target) throw new StudioError('Choose a saved Android release APK or App Bundle.', 409);
+      if (target.bundle && !canCheckBundles) throw new StudioError('Configure bundletool to check Android App Bundles.', 409);
+      await (target.bundle ? bundles : apks).verify(evidence);
       const device = await readDevice(adb, serial).catch(error => { throw new StudioError(
         error instanceof StudioError ? error.message : 'Start the configured Android test emulator and wait for it to finish booting.', 409);
       });
       if (!supportsAndroidEmulator(target, device)) {
-        throw new StudioError('The reviewed APK does not target this emulator’s Android API and native ABI.', 409);
+        throw new StudioError('The reviewed Android package does not target this emulator’s Android API and native ABI.', 409);
       }
-      return { revisionId, target, device };
+      const plan = { revisionId, target, device };
+      if (!target.bundle) return plan;
+      const scratch = await work('device-');
+      try {
+        const bundleSpec = await bundleTest.deviceSpec(join(scratch, 'device.json'));
+        return { ...plan, bundleSpec };
+      } catch (error) {
+        throw new StudioError(error.message, 409);
+      } finally {
+        await rm(scratch, { recursive: true, force: true });
+      }
     },
     ...createLocalWorker({ jobs, async perform(job) {
       const plan = job.input.androidStartup;
       if (job.action !== 'test' || !plan) throw new Error('Run an approved Android startup check.');
       const { device, target, revisionId } = plan;
       if (!isDeepStrictEqual(device, await readDevice(adb, serial))) throw new Error('The configured Android emulator changed after approval.');
-      const root = join(await realpath(studioState), 'android-startup-work');
-      await mkdir(root, { recursive: true, mode: 0o700 });
-      const scratch = await mkdtemp(join(root, 'startup-'));
+      const scratch = await work('startup-');
       try {
-        const path = join(scratch, 'reviewed.apk');
-        await apks.stage({ kind: 'android-apk', apk: target.apk }, path);
-        if (await packages(adb, target.applicationId)) throw new Error('The APK is already installed on the test emulator. Existing app data was preserved.');
+        let installation, bundleEvidence;
+        if (target.bundle) {
+          if (!canCheckBundles) throw new Error('Configure bundletool to check Android App Bundles.');
+          if (await packages(adb, target.applicationId)) throw new Error('The app is already installed on the test emulator. Existing app data was preserved.');
+          const path = join(scratch, 'reviewed.aab');
+          await bundles.stage({ kind: 'android-bundle', bundle: target.bundle }, path);
+          const specPath = join(scratch, 'device.json');
+          async function verifySpec(path) {
+            if (!isDeepStrictEqual(plan.bundleSpec, await bundleTest.deviceSpec(path))) {
+              throw new Error('The bundletool version or emulator specification changed after approval.');
+            }
+          }
+          await verifySpec(specPath);
+          const { paths, apkSetSha256, splitCount } = await bundleTest.prepare(scratch, path, specPath);
+          await verifySpec(join(scratch, 'install-device.json'));
+          installation = ['install-multiple', '--no-streaming', ...paths];
+          bundleEvidence = { bundleSha256: target.bundle.sha256, bundleSpec: plan.bundleSpec, apkSetSha256, splitCount };
+        } else {
+          const path = join(scratch, 'reviewed.apk');
+          await apks.stage({ kind: 'android-apk', apk: target.apk }, path);
+          installation = ['install', '--no-streaming', path];
+        }
+        if (!isDeepStrictEqual(device, await readDevice(adb, serial))) throw new Error('The configured Android emulator changed before installation.');
+        if (await packages(adb, target.applicationId)) throw new Error('The app is already installed on the test emulator. Existing app data was preserved.');
         let check;
         try {
-          check = await tryStartup(adb, path, target.applicationId, settle);
+          check = await tryStartup(adb, installation, target.applicationId, settle);
         } finally {
           if (!isDeepStrictEqual(device, await readDevice(adb, serial))) {
             throw new Error('The test emulator changed during the check. GameBrain could not confirm cleanup.');
@@ -126,8 +165,10 @@ export function createAndroidStartupRunner({ jobs, studioState, apks, adbPath, s
         }
         const outcome = check.reason ? 'failed' : 'passed';
         return {
-          status: 'completed', answer: check.reason ?? 'Android launched the reviewed APK and the app process stayed alive during the startup check.',
-          data: { androidStartup: { revisionId, apkSha256: target.apk.sha256, applicationId: target.applicationId,
+          status: 'completed', answer: check.reason ?? (bundleEvidence
+            ? 'Android launched APK splits from the reviewed App Bundle and the app process stayed alive during the startup check.'
+            : 'Android launched the reviewed APK and the app process stayed alive during the startup check.'),
+          data: { androidStartup: { revisionId, ...(bundleEvidence ?? { apkSha256: target.apk.sha256 }), applicationId: target.applicationId,
             device, outcome, ...check } }
         };
       } finally {
@@ -147,14 +188,18 @@ export const androidStartupReceipts = `
     LEFT JOIN workbench_mission f ON f.mission_id = m.id
     WHERE j.provider = 'android-startup' AND j.status = 'completed'
       AND json_extract(j.result, '$.androidStartup.revisionId') = v.id
-      AND json_extract(j.result, '$.androidStartup.apkSha256') = json_extract(v.build_evidence, '$.apk.sha256')
+      AND ((json_extract(v.build_evidence, '$.kind') = 'android-apk'
+        AND json_extract(j.result, '$.androidStartup.apkSha256') = json_extract(v.build_evidence, '$.apk.sha256'))
+        OR (json_extract(v.build_evidence, '$.kind') = 'android-bundle'
+        AND json_extract(j.result, '$.androidStartup.bundleSha256') = json_extract(v.build_evidence, '$.bundle.sha256')
+        AND j.result -> '$.androidStartup.bundleSpec' = t.input -> '$.androidStartup.bundleSpec'))
       AND json_extract(j.result, '$.androidStartup.applicationId') = json_extract(v.build_evidence, '$.applicationId')
       AND json_extract(j.result, '$.androidStartup.outcome') IN ('passed', 'failed')
       AND j.result -> '$.androidStartup.device' = t.input -> '$.androidStartup.device'
 `;
 
 export function listAndroidStartupChecks(db, projectId, revisionId, evidence) {
-  if (evidence?.kind !== 'android-apk') return [];
+  if (!androidStartupTarget(evidence)) return [];
   return db.prepare(`SELECT * FROM (${androidStartupReceipts}) WHERE project_id = ? AND revision_id = ?
     ORDER BY updated_at DESC, recent DESC LIMIT 5`).all(projectId, revisionId)
     .map(({ mission_id, task_id, finding_id, result }) => ({ ...JSON.parse(result), missionId: mission_id, taskId: task_id, findingId: finding_id }));

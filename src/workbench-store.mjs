@@ -120,6 +120,7 @@ const retestHistory = `
   FROM (${androidStartupReceipts}) c JOIN (${androidStartupReceipts}) original
     ON original.id = c.baseline_id AND original.project_id = c.project_id AND original.finding_id = c.finding_id
     AND original.plan -> '$.device' = c.plan -> '$.device'
+    AND original.plan -> '$.bundleSpec' IS c.plan -> '$.bundleSpec'
   JOIN workbench_finding f ON f.id = original.finding_id AND f.revision_id = original.revision_id
   WHERE original.baseline_id IS NULL AND json_extract(original.result, '$.outcome') = 'failed'
 `;
@@ -174,21 +175,23 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       WHERE project_id = ? AND finding_id = ? AND revision_id = ? AND baseline_id IS NULL
         AND json_extract(result, '$.outcome') = 'failed'`).get(projectId, id, item.revision_id);
     if (!source) return null;
-    const { device, target } = JSON.parse(source.plan);
-    return { id: source.id, missionId: source.mission_id, taskId: source.task_id, revisionId: source.revision_id, device, target };
+    const { device, target, bundleSpec } = JSON.parse(source.plan);
+    return { id: source.id, missionId: source.mission_id, taskId: source.task_id, revisionId: source.revision_id, device, target, bundleSpec };
   }
 
   function androidRetestRevisions(projectId, baseline, revisionId) {
     if (!baseline) return [];
     const { target, device } = baseline;
+    const kind = target.bundle ? 'android-bundle' : 'android-apk';
+    const key = target.bundle ? 'bundle' : 'apk';
     return db.prepare(`SELECT id, label, build_evidence FROM revision WHERE project_id = ?
       AND rowid > (SELECT rowid FROM revision WHERE id = ?) AND (? IS NULL OR id = ?)
-      AND json_extract(build_evidence, '$.kind') = 'android-apk'
+      AND json_extract(build_evidence, '$.kind') = ?
       AND json_extract(build_evidence, '$.applicationId') = ?
       AND json_extract(build_evidence, '$.certificateSha256') = ?
-      AND json_extract(build_evidence, '$.apk.sha256') <> ? ORDER BY rowid DESC`)
+      AND json_extract(build_evidence, ?) <> ? ORDER BY rowid DESC`)
       .all(projectId, baseline.revisionId, revisionId ?? null, revisionId ?? null,
-        target.applicationId, target.certificateSha256, target.apk.sha256)
+        kind, target.applicationId, target.certificateSha256, `$.${key}.sha256`, target[key].sha256)
       .filter(row => supportsAndroidEmulator(JSON.parse(row.build_evidence), device))
       .map(({ id, label }) => ({ id, label }));
   }
@@ -301,7 +304,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       const id = randomUUID();
       const title = ('Android startup · ' + selected.label).slice(0, findingLimits.title);
       const observed = [report.reason, report.applicationId, `Android API ${report.device.api} · ${report.device.abi}`,
-        'APK SHA-256 ' + report.apkSha256].join('\n');
+        report.bundleSha256 ? 'App Bundle SHA-256 ' + report.bundleSha256 : 'APK SHA-256 ' + report.apkSha256].join('\n');
       db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
         .run(id, selected.id, title, observed, 'Start the launcher and keep the app process running during the startup check.', now());
       db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, id);
