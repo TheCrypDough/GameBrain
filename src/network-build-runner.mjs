@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions,
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
+import { checkGodotIOSReceipt } from './godot-ios.mjs';
 import { checkIOSArchiveReceipt, checkIOSSimulatorReceipt, iosBundleId, isIOSArchivePlan, verifyIOSArchivePackage,
   validIOSSimulatorTests, verifyIOSSimulatorPackage } from './ios-simulator.mjs';
 import { createLocalWorker } from './local-worker.mjs';
@@ -25,6 +26,7 @@ function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
   const godot = plan?.godotWeb;
   const desktop = plan?.godotDesktop;
+  const godotIOS = plan?.godotIOS;
   const simulator = plan?.iosSimulator;
   const archive = plan?.iosArchive;
   const ios = simulator ?? archive;
@@ -51,8 +53,10 @@ function checkPlan(plan, actions, fingerprint) {
       (desktop.headlessXrOff !== undefined && desktop.headlessXrOff !== true) ||
       desktop.sourceSha256 !== plan.inputs.sha256 || desktop.sourceFiles !== plan.inputs.count || desktop.expectedVersion !== plan.version ||
       (plan.inputs.contentSha256 !== undefined && plan.inputs.contentSha256 !== plan.inputs.sha256))) ||
-    (ios && (plan.platform !== 'ios' || plan.engine !== 'Xcode' || actions.join() !== 'build' || godot || desktop || runtime || plan.webExport ||
-      plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop || ios.version !== plan.version ||
+    (godotIOS && (!archive || plan.probe?.line !== plan.version || typeof godotIOS.preset !== 'string' || typeof godotIOS.script !== 'string' ||
+      !buildDigestPattern.test(godotIOS.presetHash ?? '') || !buildDigestPattern.test(godotIOS.template?.sha256 ?? ''))) ||
+    (ios && (plan.platform !== 'ios' || plan.engine !== (godotIOS ? 'godot' : 'Xcode') || actions.join() !== 'build' || godot || desktop || runtime || plan.webExport ||
+      plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop || (!godotIOS && ios.version !== plan.version) ||
       !iosBundleId.test(ios.bundleId ?? '') || typeof ios.app !== 'string' || typeof ios.sdk !== 'string' ||
       (archive && (simulator || !isIOSArchivePlan(archive))) || (simulator && (!['arm64', 'x64'].includes(simulator.architecture) ||
         typeof simulator.runtime?.id !== 'string' || typeof simulator.device?.id !== 'string' ||
@@ -139,7 +143,10 @@ function checkEvidence(evidence, plan) {
   assertPortablePaths(evidence.artifacts);
   verifyPortableLinks(evidence.artifacts, plan.platform);
   if (plan.iosSimulator) checkIOSSimulatorReceipt(evidence, plan.iosSimulator);
-  if (plan.iosArchive) checkIOSArchiveReceipt(evidence, plan.iosArchive);
+  if (plan.iosArchive) {
+    checkIOSArchiveReceipt(evidence, plan.iosArchive);
+    checkGodotIOSReceipt(evidence, plan);
+  }
 }
 
 function checkTestEvidence(evidence, plan) {

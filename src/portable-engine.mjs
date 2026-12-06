@@ -9,6 +9,7 @@ import { inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { buildIOSBuild, checkIOSArchiveReceipt, checkIOSSimulatorReceipt, draftIOSBuild } from './ios-simulator.mjs';
+import { buildGodotIOS, checkGodotIOSReceipt, draftGodotIOS } from './godot-ios.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
@@ -346,7 +347,7 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor,
+export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor, godotIOSTemplate,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -357,7 +358,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const registered = {};
     for (const name of names) {
       const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
-        : plan.godotWeb || plan.godotDesktop ? godotEditor : tools.get(name);
+        : plan.godotWeb || plan.godotDesktop || plan.godotIOS ? godotEditor : tools.get(name);
       const path = await registeredToolPath(configured, name, plan.unrealDesktop ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
@@ -474,24 +475,38 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const staging = await mkdtemp(join(root, 'pending-ios-'));
     try {
       const output = join(staging, 'build');
-      const receipt = await buildIOSBuild(job.workspace, studioState, approved, output);
+      const receipt = approved.godotIOS ? await buildGodotIOS(job.workspace, studioState, approved, output,
+        await draftMappedGodotIOS(job.workspace, approved.godotIOS.preset)) : await buildIOSBuild(job.workspace, studioState, approved, output);
       const artifacts = await collectFiles(output, undefined, true);
       const { engine, version, platform, configSha256, inputs } = approved;
       const simulator = Boolean(approved.iosSimulator);
       const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts,
         [simulator ? 'iosSimulator' : 'iosArchive']: receipt };
       if (simulator) checkIOSSimulatorReceipt(evidence, approved.iosSimulator);
-      else checkIOSArchiveReceipt(evidence, approved.iosArchive);
+      else {
+        checkIOSArchiveReceipt(evidence, approved.iosArchive);
+        checkGodotIOSReceipt(evidence, approved);
+      }
       await stagePortableLinkPayloads(output, artifacts, platform);
       const final = join(root, job.id);
       await rename(staging, final);
       return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
         answer: simulator ? `Xcode ${version} built ${receipt.bundleId} and verified startup on ${receipt.device.name}, iOS ${receipt.runtime.version}.${receipt.playtest ?
           ` Passed ${receipt.playtest.tests.length} reviewed XCTest ${receipt.playtest.tests.length === 1 ? 'method' : 'methods'}.` : ''}` :
-          `Xcode ${version} prepared the unsigned arm64 device archive for ${receipt.bundleId} ${receipt.version} (${receipt.buildNumber}).` };
+          receipt.godot ? `Godot ${version} passed ${receipt.godot.smoke} and Xcode ${receipt.godot.xcode} archived the same game pack for ${receipt.bundleId}.` :
+            `Xcode ${version} prepared the unsigned arm64 device archive for ${receipt.bundleId} ${receipt.version} (${receipt.buildNumber}).` };
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
+  }
+
+  async function draftMappedGodotIOS(workspace, preset) {
+    if (!godotEditor || process.platform !== 'darwin' || !studioState) {
+      throw new StudioError('Configure Godot and Xcode on the Mac build worker for iOS.', 409);
+    }
+    const probe = { tool: 'godot', args: ['--version'] };
+    const { godot } = await registeredTools({ godotIOS: true, probe, commands: {} });
+    return draftGodotIOS(workspace, studioState, preset, godot, godotIOSTemplate);
   }
 
   async function confirmTestedEditor(workspace, approved, tested) {
@@ -684,7 +699,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftTestedEditor,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftMappedGodotIOS, draftTestedEditor,
     draftMappedIOSBuild: (workspace, simulator) => draftIOSBuild(workspace, studioState, simulator),
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     canBuildWeb: Boolean(webBuilds && tools.size),

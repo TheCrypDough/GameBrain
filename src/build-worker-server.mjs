@@ -54,7 +54,7 @@ function openBuildWorkerStore(filename) {
   return { jobs: createLocalJobStore(db, write, 'portable-engine'), close: () => db.close() };
 }
 
-export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, port = 0,
+export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, port = 0,
   clock = Date.now, startupExecute }) {
   if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
   const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
@@ -70,7 +70,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   let engine;
   try {
     engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), studioState: state,
-      webBuilds, tools, unityEditor, unrealEditor, godotEditor, clock });
+      webBuilds, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, clock });
   } catch (error) {
     engineStore.close();
     throw error;
@@ -94,6 +94,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
     if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
+    if (pipeline === 'godot-ios') return engine.draftMappedGodotIOS(workspace, preset);
     if (pipeline === 'ios-simulator' || pipeline === 'ios-device-archive') return engine.draftMappedIOSBuild(workspace, pipeline === 'ios-simulator');
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
@@ -244,7 +245,8 @@ export async function buildWorkerMain(env = process.env) {
   const worker = await startBuildWorker({ directory: resolve(env.GAMEBRAIN_BUILD_WORKER_DATA_DIR ?? '.gamebrain/build-worker'),
     projects: readBuildProjects(settings), accessKey: await readProviderKey(resolve(keyPath), 'build worker', buildKeyPattern), port,
     tools: env.GAMEBRAIN_PORTABLE_TOOLS ? readPortableTools(env.GAMEBRAIN_PORTABLE_TOOLS) : undefined,
-    unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR, godotEditor: env.GAMEBRAIN_GODOT });
+    unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR, godotEditor: env.GAMEBRAIN_GODOT,
+    godotIOSTemplate: env.GAMEBRAIN_GODOT_IOS_TEMPLATE });
   console.log('GameBrain build worker listening on http://127.0.0.1:' + worker.port);
   async function stop() {
     process.off('SIGTERM', stop);
