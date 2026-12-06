@@ -481,6 +481,12 @@ One approved mission replays the selected Unity or Unreal regressions in their o
 
 In the subprocess fixtures, two different suites first produced one pass and one failure in each engine. Another run substituted a test name and still completed the other check. After the creator fixed both cases, the batch produced a build tied to both reports. Changing the second report blocked packaging and later blocked revision attachment until the exact bytes were restored. Phone-width Chrome selected the two Unity suites from Workbench. Licensed-editor execution and native Omarchy verification remain open. [Batch editor retest verification](../test/editor-tests.test.mjs)
 
+### Retest and package in one mission
+
+With Test and Build allowed for the same editor and workspace, a Workbench draft can include the desktop build after the saved retests. The draft shows the build commands and the reviewed editor source fingerprint. Studio uses the current mission scope to authorize all steps, checks that every retest passed on the reviewed source, and verifies every report before packaging. The package carries all report references and is available for private revision review.
+
+The Unity and Unreal subprocess fixtures packaged the reviewed source under one mission authorization in Mission approval and Scoped YOLO. A failed test, an unverifiable result or a changed secondary report stopped the build. Pausing held the pending build until resume. Revoking the original scope held an undispatched build. At 390 pixels, Chrome selected the Unity packaging option and opened the pipeline plan. Licensed-editor execution and native Omarchy verification remain open. [Editor and packaging tests](../test/editor-tests.test.mjs)
+
 ### Unity and Unreal builds from tested source
 
 Studio can draft an authorized desktop build from a passing staged editor check. It reconstructs the tested source in a clean copy, applies the exact recorded replacement when there is one, checks the tested fingerprint and verifies the saved report. The private package carries that source fingerprint and can enter revision review with the matching report automatically attached.

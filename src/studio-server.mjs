@@ -1346,26 +1346,37 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const canRetest = check => scope?.workspace === check.workspace && runner.stagedEditors?.includes(check.evidence.engine) &&
             scope.agents.includes(editorSpecialists[check.evidence.engine]?.id) && scope.actions.includes('test');
+          const canPackage = engine => scope?.actions.includes('build') && runner.testedBuildEngines?.includes(engine) &&
+            scope.agents.includes((engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist).id);
           if (method === 'GET' && !action && !batch) {
             if (original) return page(response, editorRegressionPage(project, { original, retests: store.editorTests.retests(projectId, reportId),
               scopeId: canRetest(original) ? scope.id : undefined }));
             const failures = store.editorTests.failures(projectId).map(check => ({ ...check, canRetest: canRetest(check) }));
-            return page(response, editorRegressionPage(project, { failures, scopeId: scope?.id }));
+            return page(response, editorRegressionPage(project, { failures, scopeId: scope?.id, packageEngines: ['unity', 'unreal'].filter(canPackage) }));
           }
           if (method === 'POST' && batch) {
             const fields = await formData(request);
+            if (fields.packDesktop !== undefined && fields.packDesktop !== 'yes') throw new StudioError('Select a supported retest action.');
+            const packageDesktop = fields.packDesktop === 'yes';
+            const limit = packageDesktop ? maxMissionTasks - 1 : maxMissionTasks;
             const ids = Object.keys(fields).filter(field => field.startsWith('report-') && fields[field] === 'yes').map(field => field.slice(7));
-            if (ids.length < 2 || ids.length > maxMissionTasks || ids.some(id => !/^[a-f0-9]{64}$/u.test(id))) {
-              throw new StudioError(`Choose 2–${maxMissionTasks} saved editor regressions.`);
+            if (ids.length < 2 || ids.length > limit || ids.some(id => !/^[a-f0-9]{64}$/u.test(id))) {
+              throw new StudioError(`Choose 2–${limit} saved editor regressions.`);
             }
             const originals = ids.map(id => store.editorTests.failure(projectId, id));
             const engine = originals[0].evidence.engine;
             if (scope?.id !== fields.scopeId || !originals.every(check => check.evidence.engine === engine && canRetest(check))) {
               throw new StudioError('Choose regressions from one editor allowed in the current project workspace.', 409);
             }
+            if (packageDesktop && !canPackage(engine)) {
+              throw new StudioError('Allow the matching desktop Build worker in the current project scope.', 409);
+            }
             for (const check of originals) await verifyEditorReport(check.output_directory, check.evidence);
             const plan = await runner.draftEditorCheck(engine, scope.workspace, { freezeSource: true });
-            const missionId = store.missions.draftEditorRetestBatch(projectId, scope.id, fields.requestId, plan, originals);
+            const portable = packageDesktop
+              ? await (engine === 'unity' ? runner.draftUnity(scope.workspace) : runner.draftUnreal(scope.workspace)) : undefined;
+            const missionId = store.missions.draftEditorRetestBatch(projectId, scope.id, fields.requestId, plan, originals,
+              { portable, validateTask: (task, input) => runner.validateTask(task, input) });
             return redirect(response, `${base}/missions/${missionId}`);
           }
           if (method === 'POST' && action === 'retest') {
