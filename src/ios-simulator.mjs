@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
@@ -25,12 +25,20 @@ const iosVersion = /^\d+(?:\.\d+){0,2}$/u;
 const archiveConfiguration = 'Release';
 const archiveName = config => config.app.slice(0, -4) + '.xcarchive';
 const archivedApp = config => `Products/Applications/${config.app}`;
+const simulatorReport = 'ios-simulator-tests.json';
+const reportLimit = 4 * 1024 * 1024;
+
+export function validIOSSimulatorTests(tests) {
+  return Array.isArray(tests) && tests.length > 0 && tests.length <= 20 && new Set(tests).size === tests.length &&
+    tests.every(test => typeof test === 'string' && test.length <= 220 &&
+      /^[A-Za-z_][\w.-]*\/[A-Za-z_]\w*\/test\w+$/u.test(test));
+}
 
 async function run(file, args, { cwd, timeout = 30_000 } = {}) {
   const env = Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'DEVELOPER_DIR']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
   try {
-    const result = await runFile(file, args, { cwd, timeout, env, maxBuffer: 4 * 1024 * 1024 });
+    const result = await runFile(file, args, { cwd, timeout, env, maxBuffer: reportLimit });
     return result.stdout.trim();
   } catch (error) {
     const detail = String(error.stderr || error.stdout || error.message).trim().slice(-1800);
@@ -55,7 +63,7 @@ async function projectSettings(workspace, simulator) {
   }
   const container = required(config?.container, 'Xcode project or workspace', 300);
   const scheme = required(config?.scheme, 'Shared Xcode scheme', 120);
-  const { app, bundleId, runtime, device } = config;
+  const { app, bundleId, runtime, device, simulatorTests } = config;
   if (!container.split('/').every(part => /^[A-Za-z0-9_][A-Za-z0-9_. -]*$/u.test(part)) ||
       !/\.(?:xcodeproj|xcworkspace)$/u.test(container) || !/^[a-zA-Z0-9][a-zA-Z0-9_. -]*$/u.test(scheme) ||
       typeof app !== 'string' || !appName.test(app) || typeof bundleId !== 'string' || bundleId.length > 255 || !iosBundleId.test(bundleId)) {
@@ -64,11 +72,14 @@ async function projectSettings(workspace, simulator) {
   if (simulator && (typeof runtime !== 'string' || !runtimeType.test(runtime) || typeof device !== 'string' || !deviceType.test(device))) {
     throw new StudioError('Choose an installed iOS Simulator runtime and device type.', 409);
   }
+  if (simulator && simulatorTests !== undefined && !validIOSSimulatorTests(simulatorTests)) {
+    throw new StudioError('List up to 20 distinct XCTest methods as target/class/testMethod in simulatorTests.', 409);
+  }
   const path = join(workspace, ...container.split('/'));
   if (await realpath(path).catch(() => null) !== path || !(await lstat(path)).isDirectory()) {
     throw new StudioError('The selected Xcode project or workspace must be inside the mapped checkout.', 409);
   }
-  return { container, scheme, app, bundleId, ...(simulator && { runtime, device }) };
+  return { container, scheme, app, bundleId, ...(simulator && { runtime, device, ...(simulatorTests && { simulatorTests }) }) };
 }
 
 async function nativeToolchain(config, simulator) {
@@ -98,7 +109,17 @@ function xcodeArgs(config, products, derivedData, simulator) {
     '-scheme', config.scheme, '-configuration', simulator ? 'Debug' : archiveConfiguration,
     '-sdk', simulator ? 'iphonesimulator' : 'iphoneos', '-destination', simulator ? 'generic/platform=iOS Simulator' : 'generic/platform=iOS',
     '-derivedDataPath', derivedData, '-onlyUsePackageVersionsFromResolvedFile', 'CODE_SIGNING_ALLOWED=NO', `ARCHS=${arch}`,
-    ...(simulator ? [`CONFIGURATION_BUILD_DIR=${products}`, 'build'] : ['-archivePath', products, 'archive'])];
+    ...(config.simulatorTests ? ['build-for-testing'] : simulator ? [`CONFIGURATION_BUILD_DIR=${products}`, 'build'] : ['-archivePath', products, 'archive'])];
+}
+
+function playtestArgs(config, testRun, simulator, result) {
+  return ['xcodebuild', '-quiet', '-xctestrun', testRun, '-destination', 'platform=iOS Simulator,id=' + simulator,
+    '-resultBundlePath', result, '-parallel-testing-enabled', 'NO',
+    ...config.simulatorTests.map(test => '-only-testing:' + test), 'test-without-building'];
+}
+
+function playtestReportArgs(result) {
+  return ['xcresulttool', 'get', 'test-results', 'tests', '--path', result];
 }
 
 export async function draftIOSBuild(workspace, studioState, simulator) {
@@ -116,14 +137,16 @@ export async function draftIOSBuild(workspace, studioState, simulator) {
   const reviewed = { ...config, ...toolchain };
   const inputs = await describeWorkspace(workspace, studioState, omit, nativeArtifactLimits);
   const command = (...args) => ({ tool: 'xcrun', args });
+  const simulatorSteps = simulator ? [command('simctl', 'create', '{temporarySimulator}', config.device, config.runtime),
+    command('simctl', 'bootstatus', '{simulator}', '-b'),
+    ...(config.simulatorTests ? [command(...playtestArgs(reviewed, '{xctestrun}', '{simulator}', '{xcresult}')),
+      command(...playtestReportArgs('{xcresult}'))] : [command('simctl', 'install', '{simulator}', '{products}/' + config.app)]),
+    command('simctl', 'launch', ...(config.simulatorTests ? ['--terminate-running-process'] : []), '{simulator}', config.bundleId)] : [];
   return { platform: 'ios', engine: 'Xcode', version: toolchain.version, inputs, inputPaths: ['.'],
     configSha256: createHash('sha256').update(JSON.stringify(reviewed)).digest('hex'),
     selectedTools: { xcrun: { path: xcrunPath } }, [simulator ? 'iosSimulator' : 'iosArchive']: reviewed, commands: { build: [
       command(...xcodeArgs(reviewed, simulator ? '{products}' : '{products}/' + archiveName(config), '{derivedData}', simulator)),
-      ...(simulator ? [command('simctl', 'create', '{temporarySimulator}', config.device, config.runtime),
-      command('simctl', 'bootstatus', '{simulator}', '-b'),
-      command('simctl', 'install', '{simulator}', '{products}/' + config.app),
-      command('simctl', 'launch', '{simulator}', config.bundleId)] : [])
+      ...simulatorSteps
     ] } };
 }
 
@@ -166,13 +189,61 @@ async function inspectApp(directory, config, simulator) {
     architecture, executable, executableSha256: file.sha256 };
 }
 
-async function checkSimulator(app, identity, config) {
+export function checkIOSPlaytestReport(report, tests) {
+  const observed = [];
+  const nodes = [...(Array.isArray(report?.testNodes) ? report.testNodes : [])];
+  while (nodes.length) {
+    const node = nodes.pop();
+    if (Array.isArray(node?.children)) nodes.push(...node.children);
+    if (node?.nodeType !== 'Test Case') continue;
+    const parts = typeof node.nodeIdentifierURL === 'string' ? node.nodeIdentifierURL.split('/') : [];
+    const selector = parts.slice(-3).join('/').replace(/\(\)$/u, '');
+    if (node.result !== 'Passed') throw new Error(`XCTest did not pass ${selector || 'a selected test'}.`);
+    observed.push(selector);
+  }
+  if (!isDeepStrictEqual(observed.sort(), [...tests].sort())) throw new Error('XCTest results did not contain exactly the approved test methods.');
+}
+
+async function simulatorTestRun(derivedData, app, tests) {
+  const products = join(derivedData, 'Build', 'Products');
+  const manifests = (await readdir(products)).filter(name => name.endsWith('.xctestrun'));
+  if (manifests.length !== 1) throw new Error('Xcode must build one test run manifest for the shared scheme.');
+  const path = join(products, manifests[0]);
+  const manifest = await readPlist(path);
+  const configurations = manifest.TestConfigurations ?? [];
+  const targets = configurations.flatMap(config => config.TestTargets ?? []);
+  for (const target of new Set(tests.map(test => test.split('/')[0]))) {
+    const matches = targets.filter(item => item.BlueprintName === target && item.IsUITestBundle === true);
+    const targetApp = matches[0]?.UITargetAppPath;
+    if (matches.length !== 1 || typeof targetApp !== 'string' ||
+        await realpath(targetApp.replace(/^__TESTROOT__(?=\/)/u, products)).catch(() => null) !== app) {
+      throw new Error(`XCTest target ${target} must test the reviewed app in one configuration.`);
+    }
+  }
+  return path;
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+async function checkSimulator(app, identity, config, project, derivedData, scratch) {
+  const tests = config.simulatorTests;
+  const testRun = tests && await simulatorTestRun(derivedData, app, tests);
   const id = await run(xcrunPath, ['simctl', 'create', 'GameBrain iOS ' + randomUUID(), config.device.id, config.runtime.id]);
   if (!simulatorId.test(id)) throw new Error('CoreSimulator did not return a temporary device ID.');
+  let report;
   try {
     await run(xcrunPath, ['simctl', 'bootstatus', id, '-b'], { timeout: 180_000 });
-    await run(xcrunPath, ['simctl', 'install', id, app], { timeout: 120_000 });
-    const result = await run(xcrunPath, ['simctl', 'launch', id, identity.bundleId], { timeout: 90_000 });
+    if (testRun) {
+      const result = join(scratch, 'Playtest.xcresult');
+      await run(xcrunPath, playtestArgs(config, testRun, id, result), { cwd: project, timeout: 5 * 60_000 });
+      report = await run(xcrunPath, playtestReportArgs(result));
+      checkIOSPlaytestReport(JSON.parse(report), tests);
+    } else {
+      await run(xcrunPath, ['simctl', 'install', id, app], { timeout: 120_000 });
+    }
+    const result = await run(xcrunPath, ['simctl', 'launch', ...(testRun ? ['--terminate-running-process'] : []), id, identity.bundleId], { timeout: 90_000 });
     const [bundle, pid] = result.split(': ');
     if (bundle !== identity.bundleId || !/^[1-9]\d{0,9}$/u.test(pid ?? '')) {
       throw new Error('CoreSimulator did not confirm launch of the reviewed app.');
@@ -190,20 +261,26 @@ async function checkSimulator(app, identity, config) {
     await run(xcrunPath, ['simctl', 'shutdown', id]).catch(() => {});
     await run(xcrunPath, ['simctl', 'delete', id]);
   }
-  return { passed: true, settleMs };
+  return report;
 }
 
 export function checkIOSSimulatorReceipt(evidence, config) {
   const receipt = evidence.iosSimulator;
+  const report = evidence.artifacts.find(file => file?.path === simulatorReport);
+  const playtest = receipt?.playtest;
+  const tests = config.simulatorTests;
+  const validPlaytest = tests ? isDeepStrictEqual(playtest?.tests, tests) && report?.bytes > 0 && report.bytes <= reportLimit &&
+    !report.executable && report.symbolicLink === undefined && /^[a-f0-9]{64}$/u.test(playtest.reportSha256 ?? '') &&
+    report.sha256 === playtest.reportSha256 : report === undefined && playtest === undefined;
   if (!receipt || receipt.bundleId !== config.bundleId || receipt.app !== config.app || receipt.sdk !== config.sdk ||
       !isDeepStrictEqual(receipt.device, config.device) || !isDeepStrictEqual(receipt.runtime, config.runtime) ||
       !executableName.test(receipt.executable ?? '') || !(receipt.architecture === config.architecture || receipt.architecture === 'universal') ||
       !/^[\d.]{1,40}$/u.test(receipt.version ?? '') || !/^[\d.]{1,40}$/u.test(receipt.buildNumber ?? '') ||
-      receipt.startup?.passed !== true || receipt.startup.settleMs !== settleMs ||
+      receipt.startup?.passed !== true || receipt.startup.settleMs !== settleMs || !validPlaytest ||
       !evidence.artifacts.some(file => file?.path === receipt.app + '/Info.plist' && file.bytes && file.symbolicLink === undefined) ||
       !evidence.artifacts.some(file => file?.path === receipt.app + '/' + receipt.executable && file.executable === true &&
         file.bytes && file.sha256 === receipt.executableSha256 && file.symbolicLink === undefined) ||
-      evidence.artifacts.some(file => typeof file?.path !== 'string' || !file.path.startsWith(receipt.app + '/'))) {
+      evidence.artifacts.some(file => typeof file?.path !== 'string' || (file.path !== simulatorReport && !file.path.startsWith(receipt.app + '/')))) {
     throw new StudioError('The iOS Simulator package differs from the reviewed build and startup plan.', 409);
   }
 }
@@ -212,6 +289,17 @@ export async function verifyIOSSimulatorPackage(directory, receipt) {
   const executable = join(directory, receipt.app, receipt.executable);
   if (await inspectIOSSimulatorLauncher(executable) !== receipt.architecture) {
     throw new StudioError('The transferred iOS Simulator executable architecture differs from the startup evidence.', 409);
+  }
+  if (receipt.playtest) {
+    const { handle, info } = await regularFile(join(directory, simulatorReport));
+    try {
+      if (!info.size || info.size > reportLimit) throw new Error('The XCTest report size is outside the supported range.');
+      const report = await handle.readFile();
+      if (sha256(report) !== receipt.playtest.reportSha256) throw new Error('The transferred XCTest report differs from the reviewed result.');
+      checkIOSPlaytestReport(JSON.parse(report), receipt.playtest.tests);
+    } finally {
+      await handle.close();
+    }
   }
 }
 
@@ -272,19 +360,26 @@ export async function buildIOSBuild(workspace, studioState, plan, outputDirector
     if (sourceFilesDigest(files) !== plan.inputs.sha256) throw new Error('The staged Xcode source changed after review.');
     const config = plan.iosSimulator ?? plan.iosArchive;
     const name = simulator ? config.app : archiveName(config);
-    const products = simulator ? join(scratch, 'products') : join(scratch, name);
-    await run(xcrunPath, xcodeArgs(config, products, join(scratch, 'DerivedData'), simulator), { cwd: project, timeout: 15 * 60_000 });
+    const derivedData = join(scratch, 'DerivedData');
+    const products = config.simulatorTests ? join(derivedData, 'Build', 'Products', 'Debug-iphonesimulator') :
+      simulator ? join(scratch, 'products') : join(scratch, name);
+    await run(xcrunPath, xcodeArgs(config, products, derivedData, simulator), { cwd: project, timeout: 15 * 60_000 });
     const built = simulator ? join(products, name) : products;
-    let receipt;
+    let receipt, report;
     if (simulator) {
       const identity = await inspectApp(built, config, true);
-      const startup = await checkSimulator(built, identity, config);
-      receipt = { ...identity, sdk: config.sdk, runtime: config.runtime, device: config.device, startup };
+      report = await checkSimulator(built, identity, config, project, derivedData, scratch);
+      if ((await exactExecutable(join(built, identity.executable))).sha256 !== identity.executableSha256) {
+        throw new Error('The built Simulator executable changed during verification.');
+      }
+      receipt = { ...identity, sdk: config.sdk, runtime: config.runtime, device: config.device, startup: { passed: true, settleMs },
+        ...(report && { playtest: { tests: config.simulatorTests, reportSha256: sha256(report) } }) };
     } else {
       receipt = await inspectArchive(built, config);
     }
     await mkdir(outputDirectory, { mode: 0o700 });
     await rename(built, join(outputDirectory, name));
+    if (report) await writeFile(join(outputDirectory, simulatorReport), report, { mode: 0o600 });
     return receipt;
   } finally {
     await rm(scratch, { recursive: true, force: true });
