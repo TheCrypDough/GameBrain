@@ -131,6 +131,7 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   const pipeline = {
     engine: 'Relay fixture', version: '1.0', inputs: ['mode.txt'],
     profiles: { [desktopStartupPlatform]: { probe: { tool: 'fixture', args: ['version'], line: 'Relay 1.0' },
+      test: [{ tool: 'fixture', args: ['test'], line: 'Source check passed' }],
       build: [{ tool: 'fixture', args: ['{output}'] }], desktopLauncher: player } }
   };
   const modeFile = join(workspace, 'mode.txt');
@@ -139,6 +140,7 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot,
     tools: new Map([['fixture', process.execPath]]), async execute(file, args) {
       if (args[0] === 'version') return { stdout: 'Relay 1.0', stderr: '' };
+      if (args[0] === 'test') return { stdout: 'Source check passed', stderr: '' };
       await writeFile(join(args[0], player), binary);
       await chmod(join(args[0], player), 0o755);
       await writeFile(join(args[0], 'mode.txt'), await readFile(modeFile));
@@ -585,4 +587,32 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.equal(autoGodotPackage.status, 200);
   await autoGodotPackage.arrayBuffer();
   assert.equal(store.catalog()[0].id, desktopRelease.id);
+
+  store.missions.saveScope(project, { ...scope, actions: ['test', 'build'], agentIds: [portableSpecialist.id, desktopStartupSpecialist.id] });
+  const portableRoute = home + '/missions/portable-engine';
+  assert.match(await (await send(home + '/missions')).text(), /Check the finished package[\s\S]*Expected desktop startup line/u);
+  assert.equal((await send(portableRoute, { plan: 'test', startupLog: marker })).status, 409);
+  for (const startupLog of [marker, marker + ' extra']) {
+    const draft = await post(portableRoute, { plan: 'test-build', startupLog });
+    const mission = details(draft);
+    assert.deepEqual(mission.tasks.map(task => task.action), ['test', 'build', 'test']);
+    assert.equal(await worker.tick(), false);
+    assert.equal((await send(`${draft}/tasks/${mission.tasks[0].id}/remove`, {})).status, 409);
+    await post(draft + '/authorize', { mode: 'mission', reviewed: mission.reviewKey });
+    await ticks(4);
+    const [, build, check] = details(draft).tasks;
+    const { revisionId } = JSON.parse(check.input).desktopStartup;
+    assert.equal(store.projectDetails(project).revisions.some(item => item.id === revisionId), false);
+    await ticks(2);
+    const qa = details(draft).tasks[2];
+    const report = JSON.parse(qa.desktop_startup);
+    assert.equal(report.buildId, build.delivery_id);
+    const revision = store.projectDetails(project).revisions.find(item => item.id === revisionId);
+    assert.equal(revision.buildEvidence.jobId, report.buildId);
+    assert.equal(revision.desktopStartupChecks[0].packageSha256, report.packageSha256);
+    assert.equal(report.outcome, startupLog === marker ? 'passed' : 'failed');
+    assert.equal(Boolean(qa.desktop_finding_id), report.outcome === 'failed');
+    assert.equal((await send(`${home}/revisions/${revisionId}/publish`, {})).status, 409);
+  }
+  assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
 });

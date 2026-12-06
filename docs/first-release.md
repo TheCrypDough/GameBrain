@@ -225,6 +225,10 @@ A host profile can declare `webExport` when its approved Build command produces 
 
 The portable rehearsal used the registered Node executable and a small custom browser export, *Beacon Signals*. It rejected missing HTML and changed source, completed the standalone browser build and kept only the browser snapshot. Windows Chrome submitted the roundtable at 390 CSS pixels. The installed Qwen3 4B Instruct 2507 model in LM Studio completed all 16 lead roles. Its recommendation ran one approved build and passed the four saved checks. Altered export bytes blocked publication. The accepted export matched the original bytes and restored the beacon in local Discover. Ubuntu WSL verified the standalone browser build. Native Omarchy remains open. [Portable and browser roundtable tests](../test/roundtable-web.test.mjs)
 
+#### Checked portable pipelines
+
+The portable pipeline can include its source tests, Build, and one package check in a single reviewed mission. Browser exports run the creator’s steps and browser profile against the exact saved export. Windows and Linux desktop packages run their declared launcher against an expected startup line. A failed source test stops packaging. A completed package check keeps the exact build and private report together. Failed package checks create a Workbench finding that preserves the original evidence. Creator acceptance and publication remain separate steps. [Browser pipeline regression](../test/roundtable-web.test.mjs) · [Desktop pipeline regression](../test/desktop-startup.test.mjs)
+
 #### Workbench rebuild and retest
 
 Portable browser findings can draft a new Build and Test mission for the original local or mapped worker. The draft captures current source and commands. The replay uses the original steps and browser profile, records the exact new export, and links the private result to the original failure. Studio checks the workspace mapping before contacting the worker. If the source changes after review, the build fails before the replay starts.

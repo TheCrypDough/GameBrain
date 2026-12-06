@@ -12,7 +12,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
-import { desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
+import { canRunDesktopStartup, desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { coverAltLimit } from './release-cover-store.mjs';
@@ -1644,9 +1644,9 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-function browserQaStepFields({ optional = false } = {}) {
+function browserQaStepFields({ optional = false, stepsField = 'plan' } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
-    ${optional ? `<label>Playtest steps<textarea name="plan" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area('plan', 'Playtest steps', browserQaPlanLimit)}
+    ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
       Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.</p>
     <details><summary>More steps</summary>
@@ -2948,11 +2948,13 @@ function missionProgress(mission) {
 
 export function missionIndex(project, missions, scope, discovered = null, brief = null,
   { canBuildAndroid, canBuildGodotWeb, godotConfigured, godotDesktopPlatform, canCheckAndroid, portableEngineConfigured, canBuildUnity, canBuildUnreal,
-    stagedEditors = [], networkBuildOptions = [] } = {}) {
+    stagedEditors = [], networkBuildOptions = [], browserQaConfigured, desktopStartupPlatform } = {}) {
   const path = `${projectPath(project.id)}/missions`;
   const pipelineChoices = Object.fromEntries(Object.entries(portablePlans).filter(([, actions]) => actions.every(action => scope?.actions.includes(action)))
     .map(([key]) => [key, { 'test-build': 'Test then build', test: 'Test', build: 'Build' }[key]]));
   const portableChoices = portableEngineConfigured && scope?.agents.includes(portableSpecialist.id) ? pipelineChoices : {};
+  const portableBrowserCheck = portableChoices.build && browserQaConfigured && canRunBrowserQa(scope);
+  const portableDesktopCheck = portableChoices.build && desktopStartupPlatform && canRunDesktopStartup(scope);
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
@@ -3050,6 +3052,11 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
     ${Object.keys(portableChoices).length ? `<section class="panel feedback"><h2>Portable engine pipeline</h2>
       <form method="post" action="${path}/portable-engine">
         <label>Pipeline actions<select name="plan">${options(portableChoices)}</select></label>
+        ${portableBrowserCheck || portableDesktopCheck ? `<details><summary>Check the finished package</summary>
+          <p class="muted">Include Build and choose one check to save the tested package as a private revision.</p>
+          ${portableBrowserCheck ? browserQaStepFields({ optional: true, stepsField: 'playtestSteps' }) : ''}
+          ${portableDesktopCheck ? `<label>Expected desktop startup line<input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>` : ''}
+        </details>` : ''}
         <button class="action">Draft portable pipeline</button>
       </form></section>` : ''}
     <section class="panel feedback" id="scope"><h2>Execution scope</h2>
@@ -3599,7 +3606,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
-        ${edit.repair || ['roundtable', 'portable-retest'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+        ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}

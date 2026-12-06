@@ -557,11 +557,18 @@ test('a registered portable browser export enters Studio review and the producti
   await writeFile(join(workspace, 'export.mjs'), `import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const [folder, entry] = process.argv.slice(2);
-await writeFile(join(folder, entry), await readFile('scene.html'));`);
+const scene = await readFile('scene.html', 'utf8');
+if (folder === '--test') {
+  if (!scene.includes('Send pulse')) throw new Error('Missing pulse control.');
+  console.log('Pulse control present.');
+} else {
+  await writeFile(join(folder, entry), scene);
+}`);
   function configure(webExport, entry = 'index.html') {
     return writeFile(config, JSON.stringify({ engine: 'Beacon Browser Toolkit', version: process.versions.node,
       inputs: ['export.mjs', 'scene.html'], profiles: {
         [platform]: { webExport, probe: { tool: 'node', args: ['--version'], line: process.version },
+          test: [{ tool: 'node', args: ['export.mjs', '--test'], line: 'Pulse control present.' }],
           build: [{ tool: 'node', args: ['export.mjs', '{output}', entry] }] }
       } }));
   }
@@ -658,16 +665,61 @@ await writeFile(join(folder, entry), await readFile('scene.html'));`);
     await game.getByRole('button', { name: 'Send pulse' }).tap();
     await game.getByText('Beacon restored.', { exact: true }).waitFor();
 
-    const standaloneRevision = store.projectDetails(project).revisions.find(item => item.label === 'Automatic browser export');
-    const qaPath = await app.post(base + '/workbench/browser-qa', { revisionId: standaloneRevision.id, profile: 'phone',
-      plan: playtest.plan.replace('Beacon restored.', 'Beacon restored on reserve power.') });
-    const qaId = qaPath.split('/').at(-1);
-    await app.post(qaPath + '/authorize', { mode: 'yolo', reviewed: store.missions.details(project, qaId).reviewKey });
-    await app.tick();
-    await app.tick();
-    const original = store.browserQaJobs.get(project, store.missions.details(project, qaId).tasks[0].delivery_id);
+    const checkedFields = { plan: 'test-build', profile: 'phone', playtestSteps: playtest.plan };
+    assert.equal((await app.send(manualRoute, { ...checkedFields, plan: 'test' })).status, 409);
+    assert.equal((await app.send(manualRoute, { ...checkedFields, startupLog: 'Ambiguous check' })).status, 400);
+    await configure(false);
+    assert.equal((await app.send(manualRoute, checkedFields)).status, 409);
+    await configure(true);
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    async function authorize(path) {
+      const mission = details(path);
+      assert.equal(mission.state, 'draft');
+      assert.deepEqual(mission.tasks.map(task => task.action), ['test', 'build', 'test']);
+      assert.equal(await app.worker.tick(), false);
+      await app.post(path + '/authorize', { mode: 'yolo', reviewed: mission.reviewKey });
+      return mission;
+    }
+    async function runCheckedPipeline(path) {
+      const mission = await authorize(path);
+      assert.equal((await app.build(mission)).run_state, 'completed');
+      await app.tick();
+      await app.tick();
+      assert.equal(details(path).tasks[1].run_state, 'completed');
+      return app.runBrowserCheck(mission);
+    }
+    await writeFile(source, scene.replace('Send pulse', 'Missing'));
+    const failedSource = await app.post(manualRoute, checkedFields);
+    assert.equal((await app.build(await authorize(failedSource))).run_state, 'failed');
+    assert.equal(await app.worker.tick(), false);
+    assert.equal(details(failedSource).tasks[1].delivery_id, null);
+    await writeFile(source, scene);
+
+    await page.goto(app.origin + base + '/missions');
+    const pipeline = page.locator('form[action$="/portable-engine"]');
+    await pipeline.getByLabel('Pipeline actions').selectOption('test-build');
+    await pipeline.getByText('Check the finished package', { exact: true }).click();
+    await pipeline.getByLabel('Browser profile').selectOption('phone');
+    await pipeline.getByLabel('Playtest steps').fill(playtest.plan);
+    await pipeline.getByRole('button', { name: 'Draft portable pipeline' }).click();
+    await page.waitForURL('**/missions/*');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const checkedPath = new URL(page.url()).pathname;
+    const checked = await runCheckedPipeline(checkedPath);
+    assert.deepEqual([checked.outcome, checked.passed], ['passed', 4]);
+    assert.match(await (await app.send(checkedPath)).text(), /Open candidate revision/u);
+    const checkedRevision = `${base}/revisions/${checked.revisionId}`;
+    await app.post(checkedRevision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Passed the phone playtest.' });
+    await app.post(checkedRevision + '/publish', {});
+    const checkedRelease = store.catalog().find(item => item.revision_id === checked.revisionId).id;
+    assert.equal(await (await app.send('/play-assets/' + checkedRelease + '/index.html', undefined, false)).text(), scene);
+
+    const failedQa = await app.post(manualRoute, { ...checkedFields,
+      playtestSteps: playtest.plan.replace('Beacon restored.', 'Beacon restored on reserve power.') });
+    const original = await runCheckedPipeline(failedQa);
     assert.equal(original.outcome, 'failed');
-    const finding = await app.post(`${base}/workbench/browser-qa/${original.id}/finding`, {});
+    assert.ok(original.finding_id);
+    const finding = `${base}/workbench/${original.finding_id}`;
     await writeFile(source, scene.replace('Beacon restored.', 'Beacon restored on reserve power.'));
     await page.goto(app.origin + finding);
     await page.getByRole('button', { name: 'Draft rebuild and retest' }).click();
@@ -681,7 +733,7 @@ await writeFile(join(folder, entry), await readFile('scene.html'));`);
     const replay = await app.runBrowserCheck(rebuild);
     assert.deepEqual([replay.outcome, replay.passed, replay.finding_id, replay.steps], ['passed', 4, finding.split('/').at(-1), original.steps]);
     assert.match(await (await app.send(rebuildPath)).text(), /Open candidate revision/u);
-    assert.deepEqual(store.catalog().map(item => item.id), [release]);
+    assert.deepEqual(store.catalog().map(item => item.id), [checkedRelease]);
     assert.equal(store.browserBuildJobs.list(project).length, 1);
   } finally { await browser.close(); }
 });
