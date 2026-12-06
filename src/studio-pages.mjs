@@ -1356,6 +1356,24 @@ function androidStartupPanel(revision, path, target, { configured, bundleConfigu
   </details>`;
 }
 
+function googlePlayTestingPanel(revision, target, canCheck) {
+  if (revision.buildEvidence?.kind !== 'android-bundle' || (!canCheck && !revision.googlePlayTests?.length)) return '';
+  const checks = revision.googlePlayTests ?? [];
+  return `<details><summary>Google Play testing</summary>
+    ${checks.length ? `<ul class="index">${checks.map(check => `<li>
+      <p><code>${e(check.track)}</code> · Version code ${e(check.version_code)} · Last verified
+        ${sessionTime(check.checked_at)}</p>
+      <p>Matched bundle SHA-256 <code class="preview-hash">${e(check.upload_sha256)}</code></p>
+      ${check.opt_in_url ? `<a href="${e(check.opt_in_url)}" target="_blank" rel="noreferrer">Open tester opt-in link ↗</a>` : ''}</li>`).join('')}</ul>` : ''}
+    ${canCheck ? `<form method="post" action="${target}/google-play-test">
+      <label>Testing track identifier<input name="track" value="qa" maxlength="86" required autocapitalize="off" spellcheck="false"></label>
+      <label>Tester opt-in link <span class="muted">optional</span><input name="optInUrl" type="url" maxlength="2048"></label>
+      <p>Use <code>qa</code> for internal testing or the testing track identifier from Play Console. The check matches the published version and its uploaded bundle.</p>
+      <button class="action">Verify Google Play testing</button>
+    </form>` : ''}
+  </details>`;
+}
+
 function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker, androidStartup) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
@@ -1399,6 +1417,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
     ${androidStartupPanel(revision, path, target, androidStartup)}
+    ${googlePlayTestingPanel(revision, target, androidStartup.canCheckPlayTesting)}
     ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -2070,7 +2089,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 }
 
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
-  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
     androidBundleStartupAvailable, canRunAndroidStartup,
@@ -2121,7 +2140,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
         desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id),
-        { configured: androidStartupConfigured, bundleConfigured: androidBundleStartupAvailable, allowed: canRunAndroidStartup })).join('')
+        { configured: androidStartupConfigured, bundleConfigured: androidBundleStartupAvailable, allowed: canRunAndroidStartup,
+          canCheckPlayTesting })).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>

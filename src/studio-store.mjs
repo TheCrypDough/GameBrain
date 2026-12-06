@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { iosDestination } from './apple-distribution.mjs';
-import { googlePlayDestination } from './google-play-distribution.mjs';
+import { googlePlayDestination, googlePlayOptInUrl, googlePlayTestingTrack, isGooglePlayOptInUrl } from './google-play-distribution.mjs';
 import { audioCueSchema, captionDeliverySchema, contentSchema, createContentStore, narrationSchema } from './content-store.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
@@ -163,9 +163,25 @@ const playPublicationSchema = `
   PRAGMA user_version = 34;
 `;
 
+const playTestingSchema = `
+  CREATE TABLE revision_play_test (
+    revision_id TEXT NOT NULL REFERENCES revision(id),
+    track TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    version_code INTEGER NOT NULL CHECK (version_code > 0),
+    upload_sha256 TEXT NOT NULL CHECK (length(upload_sha256) = 64),
+    opt_in_url TEXT,
+    PRIMARY KEY (revision_id, track)
+  ) STRICT;
+  PRAGMA user_version = 63;
+`;
+
 function checkedDestination(url, evidence) {
   if (evidence?.kind === 'apple-distribution') return iosDestination(url, evidence.channel, evidence.appId);
-  if (evidence?.kind === 'android-bundle' && evidence.googlePlay) return googlePlayDestination(url, evidence.applicationId);
+  if (evidence?.kind === 'android-bundle') {
+    if (isGooglePlayOptInUrl(url)) throw new StudioError('Save Google Play opt-in links in the private testing panel.');
+    if (evidence.googlePlay) return googlePlayDestination(url, evidence.applicationId);
+  }
   return destinationUrl(url);
 }
 
@@ -247,7 +263,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 62) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 63) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -313,6 +329,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 59) db.exec(projectDecisionSchema);
       if (version <= 60) db.exec(listingDraftSchema);
       if (version <= 61) db.exec(announcementCampaignSchema);
+      if (version <= 62) db.exec(playTestingSchema);
     });
   } catch (error) {
     db.close();
@@ -382,6 +399,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     }
     const evidence = saved.build_evidence && JSON.parse(saved.build_evidence);
     if (isPrivateIOSPackage(evidence)) throw new StudioError('Add a separate App Store Connect revision for distribution.', 409);
+    if (evidence?.kind === 'android-bundle' && saved.url) checkedDestination(saved.url, evidence);
     if (!saved.url && !webBuild(revisionId) && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
       throw new StudioError('Add a release destination before publishing.', 409);
     }
@@ -685,6 +703,23 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       const { build_evidence: evidence } = revision(projectId, revisionId);
       return evidence && JSON.parse(evidence);
     },
+    recordGooglePlayTest(projectId, revisionId, check) {
+      write(() => {
+        const evidence = JSON.parse(revision(projectId, revisionId).build_evidence);
+        if (evidence?.kind !== 'android-bundle' || check.applicationId !== evidence.applicationId ||
+            check.versionCode !== evidence.versionCode || check.sha256 !== evidence.bundle.sha256 ||
+            !Number.isFinite(Date.parse(check.checkedAt))) {
+          throw new StudioError('Verify this exact Android App Bundle on Google Play before recording a testing check.', 409);
+        }
+        const track = googlePlayTestingTrack(check.track);
+        const optInUrl = googlePlayOptInUrl(check.optInUrl, check.applicationId);
+        db.prepare(`INSERT INTO revision_play_test VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(revision_id, track) DO UPDATE SET checked_at = excluded.checked_at,
+            opt_in_url = coalesce(excluded.opt_in_url, revision_play_test.opt_in_url)
+          WHERE excluded.checked_at >= revision_play_test.checked_at`)
+          .run(revisionId, track, check.checkedAt, check.versionCode, check.sha256, optInUrl);
+      });
+    },
     steamRevisions(projectId) {
       project(projectId);
       return db.prepare(`SELECT v.id, v.label, v.build_evidence,
@@ -815,6 +850,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             ...(public_rating && { rating: JSON.parse(public_rating) }),
+            ...(buildEvidence?.kind === 'android-bundle' && { googlePlayTests: db.prepare(`SELECT track, checked_at, version_code, upload_sha256, opt_in_url
+              FROM revision_play_test WHERE revision_id = ? AND version_code = ? AND upload_sha256 = ?
+              ORDER BY checked_at DESC, track`).all(revision.id, buildEvidence.versionCode, buildEvidence.bundle.sha256) }),
             ...((buildEvidence?.kind === 'android-apk' || buildEvidence?.kind === 'android-bundle') &&
               { androidStartupChecks: listAndroidStartupChecks(db, id, revision.id, buildEvidence) }),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),

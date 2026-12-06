@@ -535,6 +535,12 @@ With an IPA source folder configured, Studio can read the exact signed IPA, matc
 
 A phone-width Chrome session submitted the iOS review form with a synthetic IPA and an App Store Connect fixture. The test verified the signed ES256 requests, rejected a mismatched fingerprint and a replacement upload, and exercised TestFlight and App Store listings and release restoration. A real account, a signed export, live upload and iPhone playtesting remain open. [Workflow test](../test/apple-distribution.test.mjs)
 
+### Google Play testing evidence
+
+An attached signed App Bundle can be checked against Google Play’s internal test track or another testing track identified in Play Console. Studio verifies that the exact version appears as published, the track rollout is complete, and Google’s upload fingerprint matches the managed bundle. The latest successful check per track and any opt-in link supplied by the creator stay on that private revision. Tester eligibility is set separately in Play Console. [Track identifiers](https://developers.google.com/android-publisher/tracks) · [Play Console testing](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+Phone-width Chrome exercised private checks for the internal track and the API fixture accepted a named closed Wear OS track. Tests rejected an unpublished version, a halted rollout, a mismatched bundle, a production track in the testing form, and an opt-in link for a different Android package. They also checked persistence and kept testing evidence out of public release exports. [Google Play verification test](../test/google-play-distribution.test.mjs)
+
 ### Google Play production evidence
 
 An Android revision can require Google Play verification before it appears in Discover. Studio binds the storefront URL to the signed bundle’s package, checks that Google Play lists the version as published and its production rollout completed, and compares the uploaded bundle’s SHA-256 with the private revision. The release records when the check passed. [Google Play releases](https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases) · [Uploaded bundle digests](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.bundles)

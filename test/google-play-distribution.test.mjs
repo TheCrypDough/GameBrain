@@ -13,6 +13,7 @@ import { openStudio } from '../src/studio-store.mjs';
 const clock = Date.UTC(2026, 11, 5, 12);
 const packageName = 'com.gamebrain.relay';
 const playUrl = 'https://play.google.com/store/apps/details?id=' + packageName;
+const optInUrl = 'https://play.google.com/apps/testing/' + packageName;
 const identity = 'gamebrain-verifier@example.iam.gserviceaccount.com';
 const tokenUrl = 'https://oauth2.googleapis.com/token';
 const token = 'fixture-access-token-123456';
@@ -20,7 +21,7 @@ const versionCode = 42;
 const bytes = Buffer.from('Reviewed Android bundle fixture');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
 
-test('Google Play confirms the exact bundle and completed production release before Discover publication', {
+test('Google Play confirms the exact bundle for private testing and production publication', {
   timeout: 90_000
 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-google-play-'));
@@ -34,6 +35,9 @@ test('Google Play confirms the exact bundle and completed production release bef
   let editOpen = false;
   let lifecycle = 'IN_REVIEW';
   let trackStatus = 'completed';
+  let testingLifecycle = 'IN_REVIEW';
+  let testingStatus = 'completed';
+  let testingVersion = versionCode;
   let uploadHash = sha256.toUpperCase();
   let cleanupFails = false;
   let pause;
@@ -67,6 +71,10 @@ test('Google Play confirms the exact bundle and completed production release bef
         }
         return Response.json({ releases: [{ track: 'production', releaseName: 'Fixture release',
           releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_' + lifecycle, activeArtifacts: [{ versionCode }] }] });
+      case 'GET /tracks/qa/releases':
+      case 'GET /tracks/wear%3Aclosed-relay/releases':
+        return Response.json({ releases: [{ track: decodeURIComponent(endpoint.pathname.split('/').at(-2)),
+          releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_' + testingLifecycle, activeArtifacts: [{ versionCode: testingVersion }] }] });
       case 'POST /edits':
         assert.equal(body, '{}');
         assert.equal(headers['Content-Type'], 'application/json');
@@ -76,6 +84,11 @@ test('Google Play confirms the exact bundle and completed production release bef
       case 'GET /edits/41761/tracks/production':
         assert.equal(editOpen, true);
         return Response.json({ track: 'production', releases: [{ status: trackStatus, versionCodes: [String(versionCode)] }] });
+      case 'GET /edits/41761/tracks/qa':
+      case 'GET /edits/41761/tracks/wear%3Aclosed-relay':
+        assert.equal(editOpen, true);
+        return Response.json({ track: decodeURIComponent(endpoint.pathname.split('/').at(-1)),
+          releases: [{ status: testingStatus, versionCodes: [String(testingVersion)] }] });
       case 'GET /edits/41761/bundles':
         assert.equal(editOpen, true);
         return Response.json({ bundles: [{ versionCode, sha256: uploadHash }, { versionCode: 41, sha256: 'b'.repeat(64) }] });
@@ -92,7 +105,8 @@ test('Google Play confirms the exact bundle and completed production release bef
   const androidBundles = {
     canImport: true,
     attach(fields, save) {
-      assert.equal(fields.androidApplicationId, packageName);
+      if (fields.androidBundleReceiptFile) assert.equal(fields.androidApplicationId, '');
+      else assert.equal(fields.androidApplicationId, packageName);
       return save({ kind: 'android-bundle', platform: 'android', applicationId: packageName, versionCode, minSdk: 24,
         targetSdk: 36, checkedAt: new Date(clock).toISOString(), bundletoolVersion: 'fixture', certificateSha256: 'c'.repeat(64),
         bundle: { id: '9ac8a688-90d1-42a4-9f42-e8a03adebac2', size: bytes.length, sha256 } });
@@ -172,6 +186,66 @@ test('Google Play confirms the exact bundle and completed production release bef
   changed = false;
   assert.equal((await send(publish, {})).status, 409);
   assert.equal(calls.length, 2);
+
+  const testPath = route + '/google-play-test';
+  const testing = { track: 'qa', optInUrl: optInUrl + '?utm_source=console' };
+  assert.equal((await send(testPath, testing, false)).status, 401);
+  const other = store.createProject({ title: 'Other game', media: 'game', creator: 'GameBrain', description: 'Different project.' });
+  assert.equal((await send(testPath.replace(project, other), testing)).status, 404);
+  for (const invalid of [{ track: 'production' }, { track: 'wear:production' }, { track: '../production' },
+    { optInUrl: optInUrl + '.wrong' }, { optInUrl: optInUrl.replace('play.google.com', 'other.example.test') }]) {
+    assert.equal((await send(testPath, { ...testing, ...invalid })).status, 400);
+  }
+  assert.equal(calls.length, 2);
+  changed = true;
+  assert.equal((await send(testPath, testing)).status, 409);
+  assert.equal(calls.length, 2);
+  changed = false;
+  assert.equal((await send(testPath, testing)).status, 409);
+  testingLifecycle = 'PUBLISHED';
+  testingVersion = versionCode - 1;
+  assert.equal((await send(testPath, testing)).status, 409);
+  testingVersion = versionCode;
+  testingStatus = 'halted';
+  assert.equal((await send(testPath, testing)).status, 409);
+  assert.equal(editOpen, false);
+  testingStatus = 'completed';
+  uploadHash = 'b'.repeat(64);
+  assert.match(await (await send(testPath, testing)).text(), /SHA-256 differs/u);
+  assert.equal(editOpen, false);
+  assert.deepEqual(store.projectDetails(project).revisions[0].googlePlayTests, []);
+  uploadHash = sha256.toUpperCase();
+  if (browser) {
+    const [page] = browser.contexts()[0].pages();
+    await page.getByText('Google Play testing', { exact: true }).click();
+    await page.getByLabel('Testing track identifier').fill(testing.track);
+    await page.getByLabel('Tester opt-in link').fill(testing.optInUrl);
+    const [submitted] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === testPath && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Verify Google Play testing' }).click()
+    ]);
+    assert.equal(submitted.status(), 303);
+    await page.getByText('Google Play testing', { exact: true }).click();
+    assert.equal(await page.getByRole('link', { name: 'Open tester opt-in link ↗' }).getAttribute('href'), optInUrl);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  } else await post(testPath, testing);
+  await post(testPath, { track: 'qa' });
+  await post(testPath, { track: 'wear:closed-relay' });
+  assert.deepEqual(store.projectDetails(project).revisions[0].googlePlayTests.map(row =>
+    [row.track, row.opt_in_url, row.upload_sha256]), [['qa', optInUrl, sha256], ['wear:closed-relay', null, sha256]]);
+  assert.deepEqual(store.catalog(), []);
+  assert.equal((await send(publish, {})).status, 409);
+
+  const withReceipt = { ...fields, label: 'Built with receipt', androidBundleFile: '',
+    androidBundleReceiptFile: 'relay/godot-android-bundle.json', androidApplicationId: '', url: playUrl + '&hl=en' };
+  await post(base + '/revisions', withReceipt);
+  const receiptRevision = store.projectDetails(project).revisions.find(item => item.label === withReceipt.label);
+  assert.equal(receiptRevision.url, playUrl);
+  assert.equal(receiptRevision.buildEvidence.googlePlay, true);
+  assert.deepEqual(receiptRevision.googlePlayTests, []);
+  assert.equal((await send(base + '/revisions', { ...withReceipt, label: 'Wrong package', url: playUrl.replace(packageName, 'com.other.relay') })).status, 400);
+  assert.equal((await send(base + '/revisions', { ...withReceipt, label: 'Test URL', verifyGooglePlay: '', url: optInUrl })).status, 400);
+
   lifecycle = 'PUBLISHED';
   trackStatus = 'inProgress';
   const staged = await send(publish, {});
@@ -195,6 +269,7 @@ test('Google Play confirms the exact bundle and completed production release bef
   const publishing = send(publish, {});
   await Promise.race([pause.started.promise, publishing.then(response => assert.fail('Unexpected status ' + response.status))]);
   assert.equal((await send(publish, {})).status, 429);
+  assert.equal((await send(testPath, testing)).status, 429);
   pause.finish.resolve();
   assert.equal((await publishing).status, 303);
   assert.equal(editOpen, false);
@@ -203,11 +278,12 @@ test('Google Play confirms the exact bundle and completed production release bef
   assert.deepEqual(exported.destination, { type: 'store', url: playUrl,
     platform: 'android', channel: 'production', checkedAt: new Date(clock).toISOString() });
   assert.match(await (await send('/releases/' + release.id, undefined, false)).text(), /View on Google Play/u);
-  assert.doesNotMatch(JSON.stringify(exported), /android-bundle|fixture-access-token|sha256/u);
+  assert.doesNotMatch(JSON.stringify(exported), /android-bundle|fixture-access-token|sha256|apps\/testing|closed-relay/u);
   assert.match(await (await send(base)).text(), /Google Play production confirmed at publication/u);
   const reopened = openStudio(filename);
   try {
     assert.equal(reopened.catalog()[0].play_checked_at, new Date(clock).toISOString());
+    assert.equal(reopened.projectDetails(project).revisions.find(item => item.id === revision.id).googlePlayTests[0].opt_in_url, optInUrl);
   } finally { reopened.close(); }
 
   const steamUrl = 'https://store.steampowered.com/app/123456/Relay/';

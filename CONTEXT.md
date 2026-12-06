@@ -116,6 +116,10 @@ A project mode in which ready missions can run automatically under a scope a cre
 
 A specific state of a project's creative output that can be tested or reviewed.
 
+### Google Play testing check
+
+A private record that Google Play published a revision’s version on a named testing track and that the uploaded App Bundle matched the reviewed file. It can include the creator’s tester opt-in link.
+
 ### Revision comparison
 
 A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.

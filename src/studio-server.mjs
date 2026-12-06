@@ -77,7 +77,7 @@ import { createAndroidBundleTestTools } from './android-bundle-splits.mjs';
 import { createAndroidApks } from './android-apk.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
-import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
+import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
@@ -102,7 +102,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
@@ -2800,6 +2800,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckIPA: appleDistribution?.canCheckIPA, canCheckPlay: Boolean(googlePlay),
+              canCheckPlayTesting: Boolean(googlePlay?.checkTesting && androidBundles),
               godotBuilds: store.godotJobs.builds(projectId), selectedNativeBuild: url.searchParams.get('nativeBuild'), editorTests: store.editorTests.list(projectId),
               selectedEditorTest: url.searchParams.get('editorTest'),
               portableResults: store.portableEngines.list(projectId), selectedPortableResult: url.searchParams.get('portableResult'),
@@ -2875,9 +2876,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               if (wantsPlayCheck && !googlePlay) {
                 throw new StudioError('Google Play checks are unavailable on this host.', 409);
-              }
-              if (wantsPlayCheck && fields.url?.trim()) {
-                fields.url = googlePlayDestination(fields.url, fields.androidApplicationId?.trim());
               }
               const wantsApple = [fields.iosChannel, fields.iosBundleId, fields.iosVersion, fields.iosBuildNumber,
                 fields.iosIPAFile].some(value => value?.trim());
@@ -2986,6 +2984,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
                 await webBuilds.attach(fields.webBuildFolder, attachRevision);
               } else await attachRevision(null);
+            }
+            else if (operation === 'google-play-test') {
+              back += `#revision-${revisionId}`;
+              if (!googlePlay?.checkTesting || !androidBundles) throw new StudioError('Google Play testing checks are unavailable on this host.', 409);
+              const evidence = store.revisionBuildEvidence(projectId, revisionId);
+              if (evidence?.kind !== 'android-bundle') throw new StudioError('Attach a signed Android App Bundle to check Google Play testing.', 409);
+              const fields = await formData(request);
+              await androidBundles.verify(evidence);
+              const check = await googlePlay.checkTesting(evidence, fields);
+              await androidBundles.verify(evidence);
+              store.recordGooglePlayTest(projectId, revisionId, check);
+              return redirect(response, back);
             }
             else if (operation === 'android-startup') {
               back += `#revision-${revisionId}`;
