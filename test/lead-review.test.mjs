@@ -487,6 +487,10 @@ test('model output cannot add tasks outside its numbered assignment and action p
       options: [option('A', { assignment: 1, action: 'test' }), option('B', task)] };
     assert.throws(() => leadProposal(assignments, JSON.stringify(answer)), /eligible assignments/u);
   }
+  const valid = { assignment: 1, action: 'test', instructions: 'Run the saved check.' };
+  const duplicate = { recommendation: 1, rationale: 'The check covers the required behavior.',
+    options: [option('Single check', valid), { ...option('Duplicate check', valid), tasks: [valid, { ...valid, instructions: 'Repeat it.' }] }] };
+  assert.throws(() => leadProposal(assignments, JSON.stringify(duplicate), 'Main Studio Agent', 2, true), /eligible assignments/u);
   assert.throws(() => departmentAdvice('game-systems-lead', JSON.stringify({ report: 'Write dialogue.', nominee: 'npc-writer' })),
     /eligible nomination/u);
 });

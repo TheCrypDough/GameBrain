@@ -14,7 +14,7 @@ const roles = [
   { id: creativeDirector.id, name: creativeDirector.name, actions: ['plan'],
     guidance: 'Set artistic priorities, defend continuity with the owner brief and expose creative tradeoffs.' },
   { id: studioLead.id, name: studioLead.name, actions: ['plan'], coordinates: true,
-    guidance: 'Synthesize the lead reports. Return two distinct options, a recommendation numbered 1 or 2, a brief rationale, and each option’s tradeoff, goal and one to three ordered tasks. Use only assignment numbers and the associated actions in your input.' },
+    guidance: 'Synthesize the lead reports. Return two distinct options, a recommendation numbered 1 or 2, a brief rationale, and each option’s tradeoff, goal and ordered tasks. Use only assignment numbers and the associated actions in your input.' },
   { id: 'gamebrain-ollama-tuning', name: 'Local Godot Tuning Specialist', actions: ['plan'], tuning: true,
     guidance: 'Propose concrete integer values for the declared Godot tuning settings. Preserve every setting outside the requested change and briefly explain the proposal.' },
   { id: 'gamebrain-ollama-marketing', name: 'Local Marketing Specialist', actions: ['prepare-marketing'],
@@ -131,7 +131,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     if (qa) return browserQaProposal(qa, answer);
     if (judging) return judgment(council.packet, answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);
-    if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks);
+    if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks, review?.distinctAssignments);
     if (launch?.channel) {
       const copy = readLaunchCopy(answer);
       return { status: 'completed', answer: `Saved ${marketingChannels[launch.channel]} for creator review.\n\n${copy.title}\n${copy.copy}`, data: { launchCopy: copy } };

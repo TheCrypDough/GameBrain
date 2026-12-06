@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { exec } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,9 +12,11 @@ import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { sourceChangeProposal, validateSourceChange } from '../src/source-changes.mjs';
 import { readSelected } from '../src/source-files.mjs';
@@ -39,15 +41,22 @@ async function studio(t, specialist) {
   const workbenchFiles = createWorkbenchFiles(join(state, 'workbench'));
   const models = [];
   const version = { studioState: state, scratchRoot: join(state, 'scratch'), webBuilds };
+  const isPortable = specialist.id === portableSpecialist.id;
+  const liveModel = isPortable && process.env.GAMEBRAIN_TEST_PORTABLE_WEB_LM_STUDIO;
+  const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined });
   let at = Date.now() - 60 * 60_000;
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
-    provider: 'ollama', model: 'browser-roundtable-fixture', async installedDigest() { return 'c'.repeat(64); },
+    provider: live?.provider ?? 'ollama', model: live?.model ?? 'browser-roundtable-fixture',
+    async installedDigest() { return live ? live.installedDigest() : 'c'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.assignments) models.push(packet);
+      if (live) return live.complete(request);
       let content = 'Keep the relay playable and review the browser build.';
       if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
       if (packet.assignments) {
-        models.push(packet);
         const assignment = packet.assignments.find(entry => entry.agentId === specialist.id);
         const option = (title, goal, instructions) => ({ title, goal, tradeoff: 'Review the saved browser output in Studio.',
           tasks: [{ assignment: assignment.number, action: 'build', instructions }] });
@@ -64,6 +73,8 @@ async function studio(t, specialist) {
     executable: godotExecutable ?? process.execPath, web: version, clock: () => at });
   const browserQa = chrome ? createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chrome,
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate }) : undefined;
+  const portableEngine = isPortable ? createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
+    outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]), clock: () => at }) : undefined;
   const sourceReview = {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
@@ -82,7 +93,7 @@ async function studio(t, specialist) {
       return { question: input.question, files: [selected.file], model: 'fixture-source-review', digest: 'b'.repeat(64), proposeChange: true };
     }
   };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa, sourceReview });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa, sourceReview, portableEngine });
   const accessKey = 'gamebrain-web-roundtable-fixture';
   const app = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
   t.after(async () => {
@@ -113,7 +124,8 @@ async function studio(t, specialist) {
   }
   const { missions } = store;
   const scope = { workspace, mode: 'yolo', actions: ['plan', 'build', 'improve', 'test'],
-    agentIds: [...roundtableTeam.map(role => role.id), browserBuildSpecialist.id, godotSpecialist.id, browserQaSpecialist.id, sourceSpecialist.id] };
+    agentIds: [...roundtableTeam.map(role => role.id), ...(isPortable ? [portableSpecialist.id] : [browserBuildSpecialist.id, godotSpecialist.id]),
+      browserQaSpecialist.id, sourceSpecialist.id] };
   const scopeId = missions.saveScope(project, scope);
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   async function tick() {
@@ -124,15 +136,26 @@ async function studio(t, specialist) {
   const fields = () => ({ group: 'production-roundtable', briefId, expectedScopeId: scopeId, requestId: randomUUID() });
   const route = `${base}/missions/lead-review`;
   async function handoff(parent) {
-    for (let step = 0; step < roundtableTeam.length * 2; step++) await tick();
-    const lead = missions.details(project, parent.split('/').at(-1)).tasks.at(-1);
+    const id = parent.split('/').at(-1);
+    for (let step = 0; step < roundtableTeam.length * 2; step++) {
+      try { await tick(); } catch (error) {
+        const blocked = missions.details(project, id).tasks.find(task => task.run_state !== 'completed');
+        if (blocked?.answer) assert.fail(`${blocked.specialist}: ${blocked.answer}`);
+        throw error;
+      }
+    }
+    const roundtable = missions.details(project, id);
+    assert.equal(roundtable.complete, true);
+    if (live) assert.ok(roundtable.tasks.every(task => task.local_model === liveModel && task.model_provider === 'LM Studio'));
+    const lead = roundtable.tasks.at(-1);
     const linked = JSON.parse(lead.proposal_missions);
-    assert.deepEqual(Object.keys(linked), ['1']);
-    const child = missions.details(project, linked[1]);
+    const recommendation = JSON.parse(lead.lead_proposal).recommendation - 1;
+    assert.deepEqual(Object.keys(linked), [String(recommendation)]);
+    const child = missions.details(project, linked[recommendation]);
     assert.equal(child.state, 'ready');
     assert.deepEqual(models.at(-1).assignments.map(entry => [entry.agentId, entry.actions]), [[specialist.id, ['build']]]);
     assert.doesNotMatch(JSON.stringify(models.at(-1)), /sourceSha256|cliSha256|presetHash|roundtablePlaytest|fixture-source-review|QA-owner-sentinel/u);
-    return { child, alternative: `${parent}/tasks/${lead.id}/proposal` };
+    return { child, alternative: `${parent}/tasks/${lead.id}/proposal`, alternateOption: String(1 - recommendation) };
   }
   async function build(child) {
     await tick();
@@ -210,7 +233,7 @@ async function studio(t, specialist) {
     assert.throws(() => store.publish(project, report.revisionId), /Record acceptance/u);
     return report;
   }
-  return { workspace, store, worker, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
+  return { workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
     runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair };
 }
 
@@ -518,4 +541,121 @@ test('production roundtable checks the selected preset and builds a frozen Godot
   assert.equal(build.provenance.sourceSha256, input.sourceSha256);
   assert.equal(build.provenance.preset, 'Browser QA');
   assert.equal(build.provenance.smoke, 'res://smoke.gd');
+});
+
+test('a registered portable browser export enters Studio review and the production roundtable', { timeout: 150_000 }, async t => {
+  const app = await studio(t, portableSpecialist);
+  const { workspace, state, base, store, project } = app;
+  const platform = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
+  const config = join(workspace, 'gamebrain-pipeline.json');
+  const scene = `<!doctype html><html lang="en"><title>Beacon Signals</title><main>
+    <h1>Beacon Signals</h1><button id="pulse">Send pulse</button><output id="status">Waiting</output>
+    <script>let pulse = 0; document.getElementById('pulse').addEventListener('click', () => {
+      document.getElementById('status').value = ++pulse === 2 ? 'Beacon restored.' : 'One pulse received.';
+    });</script></main></html>`;
+  await writeFile(join(workspace, 'scene.html'), scene);
+  await writeFile(join(workspace, 'export.mjs'), `import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+const [folder, entry] = process.argv.slice(2);
+await writeFile(join(folder, entry), await readFile('scene.html'));`);
+  function configure(webExport, entry = 'index.html') {
+    return writeFile(config, JSON.stringify({ engine: 'Beacon Browser Toolkit', version: process.versions.node,
+      inputs: ['export.mjs', 'scene.html'], profiles: {
+        [platform]: { webExport, probe: { tool: 'node', args: ['--version'], line: process.version },
+          build: [{ tool: 'node', args: ['export.mjs', '{output}', entry] }] }
+      } }));
+  }
+  const manualRoute = base + '/missions/portable-engine';
+  async function draftManual() {
+    const path = await app.post(manualRoute, { plan: 'build' });
+    const mission = store.missions.details(project, path.split('/').at(-1));
+    assert.equal(mission.state, 'draft');
+    assert.match(await (await app.send(path)).text(), /Browser export/u);
+    await app.post(path + '/authorize', { mode: 'yolo', reviewed: mission.reviewKey });
+    return mission;
+  }
+  await configure(true, 'readme.txt');
+  const invalid = await app.build(await draftManual());
+  assert.equal(invalid.run_state, 'failed');
+  assert.match(invalid.answer, /Include an index\.html/u);
+  assert.deepEqual(await readdir(join(state, 'web-builds')), []);
+  await configure(true);
+  const stale = await draftManual();
+  const source = join(workspace, 'scene.html');
+  await writeFile(source, scene + '\n<!-- edited after review -->');
+  const refused = await app.build(stale);
+  assert.equal(refused.run_state, 'failed');
+  assert.match(refused.answer, /changed after review/u);
+  await writeFile(source, scene);
+
+  const standalone = await app.build(await draftManual());
+  const { build } = await app.attach(standalone);
+  assert.equal(build.provenance.engine, 'Beacon Browser Toolkit');
+  assert.equal(build.provenance.tool, 'portable');
+  assert.equal(build.provenance.sourceSha256, JSON.parse(standalone.input).portable.inputs.sha256);
+  assert.deepEqual(await readdir(join(state, 'portable-packages')), []);
+  assert.equal(store.portableEngines.list(project).length, 0);
+  assert.match(await (await app.send(base + '/missions/' + standalone.mission_id)).text(), /\?browserBuild=.*Use build in a revision/u);
+  if (!chrome) return;
+
+  const brief = app.postPlaytestBrief();
+  const playtest = { profile: 'phone', plan: 'tap #pulse\nexpect text #status | One pulse received.\ntap #pulse\nexpect text #status | Beacon restored.' };
+  await configure(false);
+  const missingFlag = await app.send(app.route, { ...app.fields(), ...playtest });
+  assert.equal(missingFlag.status, 409);
+  assert.match(await missingFlag.text(), /Set webExport to true/u);
+  await configure(true);
+  const unavailableRepair = await app.send(app.route, { ...app.fields(), ...playtest, repairFile: 'scene.html', attempts: '1', minutes: '5' });
+  assert.equal(unavailableRepair.status, 409);
+  assert.match(await unavailableRepair.text(), /Staged source repair requires a Vite or Godot Web recipe/u);
+
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const [name, value] = app.cookie.split('=');
+    await page.context().addCookies([{ name, value, url: app.origin }]);
+    await page.goto(app.origin + base);
+    const card = page.locator('#brief-' + brief);
+    await card.getByText('Production roundtable', { exact: true }).click();
+    await card.getByText('Playtest the browser build', { exact: true }).click();
+    assert.equal(await card.getByText('Try a staged repair on failure', { exact: true }).count(), 0);
+    await card.getByLabel('Browser profile').selectOption('phone');
+    await card.getByLabel('Playtest steps').fill(playtest.plan);
+    await card.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+    await page.waitForURL('**/missions/*');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const roundtablePath = new URL(page.url()).pathname;
+    const { child, alternative, alternateOption } = await app.handoff(roundtablePath);
+    const alternate = await app.post(alternative, { option: alternateOption });
+    assert.equal(store.missions.details(project, alternate.split('/').at(-1)).state, 'draft');
+    assert.deepEqual(store.missions.details(project, alternate.split('/').at(-1)).tasks.map(task => task.action), ['build', 'test']);
+    const completedBuild = await app.build(child);
+    assert.equal(completedBuild.run_state, 'completed', completedBuild.answer);
+    const report = await app.runBrowserCheck(child);
+    assert.equal(report.outcome, 'passed', JSON.stringify(report.firstFailed));
+    assert.equal(report.passed, 4);
+    const portable = store.revisionWebBuild(project, report.revisionId).build;
+    assert.equal(portable.provenance.sourceSha256, build.provenance.sourceSha256);
+    assert.equal(portable.provenance.tool, 'portable');
+    assert.equal(store.browserBuildJobs.list(project).length, 1);
+    assert.deepEqual(await readdir(join(state, 'portable-packages')), []);
+
+    const revision = `${base}/revisions/${report.revisionId}`;
+    await app.post(revision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The two pulses restored the beacon.' });
+    const builtPath = join(state, 'web-builds', portable.id, 'index.html');
+    await writeFile(builtPath, scene + '<!-- changed export -->');
+    assert.equal((await app.send(revision + '/publish', {})).status, 409);
+    await writeFile(builtPath, scene);
+    await app.post(revision + '/publish', {});
+    const release = store.catalog()[0].id;
+    const publicBytes = await app.send('/play-assets/' + release + '/index.html', undefined, false);
+    assert.equal(publicBytes.status, 200);
+    assert.equal(await publicBytes.text(), scene);
+    await page.goto(`${app.origin}/releases/${release}/play`);
+    const game = page.frameLocator('iframe');
+    await game.getByRole('button', { name: 'Send pulse' }).tap();
+    await game.getByRole('button', { name: 'Send pulse' }).tap();
+    await game.getByText('Beacon restored.', { exact: true }).waitFor();
+  } finally { await browser.close(); }
 });
