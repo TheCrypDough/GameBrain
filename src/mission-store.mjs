@@ -327,7 +327,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { ...rebuild, current };
   }
 
-  function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker }) {
+  function desktopCandidateRebuild(projectId, findingId, current, baseline = workbench.desktopBaseline(projectId, findingId)) {
+    if (!baseline?.worker || !current || !['test', 'build'].every(action => current.actions.includes(action))) return null;
+    const steps = tasks(baseline.missionId).map(task => ({ task, input: JSON.parse(task.input) }));
+    const failedCheck = steps.find(({ task }) => task.id === baseline.taskId);
+    const matrix = failedCheck?.input.networkMatrix;
+    if (matrix?.startupMarker !== baseline.marker || !matrix.workers.every(agentId => current.agents.includes(agentId))) return null;
+    const targets = [];
+    for (const agentId of matrix.workers) {
+      const check = steps.find(({ task, input }) => task.agent_id === agentId && input?.desktopStartup);
+      const original = check?.input;
+      if (!original?.roundtableDesktop || original.workspace !== current.workspace) return null;
+      const run = portableResults.roundtableBuild(projectId, baseline.missionId, original.roundtableDesktop.buildTaskId,
+        original.desktopStartup.revisionId);
+      const target = run && desktopStartupTarget(run.evidence, original.desktopStartup.expectedTarget?.platform);
+      if (!target || !run.evidence.networkBuild?.worker || original.networkBuild?.agentId !== agentId) return null;
+      targets.push({ mapping: original.networkBuild, engine: run.evidence.engine, worker: run.evidence.networkBuild.worker,
+        expectedTarget: { platform: run.evidence.platform, profile: target.profile, architecture: target.architecture },
+        baselineReport: original.desktopStartupBaselineReport ?? (check.task.desktop_finding_id ? check.task.delivery_id : null) });
+    }
+    return { targets, workers: matrix.workers, startupMarker: matrix.startupMarker };
+  }
+
+  function requireDesktopCandidateRebuild(projectId, findingId, current) {
+    const rebuild = desktopCandidateRebuild(projectId, findingId, current);
+    if (!rebuild) throw new StudioError('Reopen the finding with Build and Test allowed for every original candidate worker in its original workspace.', 409);
+    return rebuild;
+  }
+
+  function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker, findingId }) {
     if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 3 ||
         new Set(workers).size !== workers.length) {
       throw new StudioError('Choose two or three mapped workers from the current release candidate form.', 409);
@@ -342,7 +370,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       WHERE m.project_id = ? AND json_extract(t.input, '$.networkMatrix.requestId') = ?`).get(projectId, requestId);
     if (previous) {
       const saved = JSON.parse(previous.request);
-      if (saved.scopeId !== scopeId || JSON.stringify(saved.workers) !== JSON.stringify(workers) || saved.startupMarker !== startupMarker) {
+      if (saved.scopeId !== scopeId || JSON.stringify(saved.workers) !== JSON.stringify(workers) ||
+          saved.startupMarker !== startupMarker || saved.findingId !== findingId) {
         throw new StudioError('Reopen Missions to change a release candidate’s workers or startup check.', 409);
       }
     }
@@ -720,8 +749,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.desktopStartupBaselineReport ? 'Mapped desktop retest'
-      : input.networkMatrix ? `Release candidate · ${evidence.platform}` : 'Roundtable desktop build';
+    const label = input.networkMatrix ? `Release candidate · ${evidence.platform}`
+      : input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
     const notes = input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
       : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
@@ -1031,6 +1060,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     networkMatrixRequest,
+    desktopCandidateRebuild,
+    prepareDesktopCandidateRebuild(projectId, findingId, { requestId, scopeId }) {
+      const current = scope(projectId);
+      const rebuild = requireDesktopCandidateRebuild(projectId, findingId, current?.id === scopeId ? current : null);
+      const { targets, workers, startupMarker } = rebuild;
+      const fields = { requestId, scopeId, workers, startupMarker, findingId };
+      return { current, fields, targets, existing: networkMatrixRequest(projectId, fields).id };
+    },
     draftNetworkMatrix(projectId, fields, plans, validateTask) {
       return write(() => {
         const { current, id: existing } = networkMatrixRequest(projectId, fields);
@@ -1046,12 +1083,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (new Set(plans.map(input => input.portable.platform)).size !== plans.length) {
           throw new StudioError('Choose workers for different package platforms.', 409);
         }
-        const { startupMarker } = fields;
+        const { startupMarker, findingId } = fields;
         const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
         if (startupAssignments.some(assignment => !assignment)) {
           throw new StudioError('A packaged startup check needs a Windows or Linux launcher on every selected worker.', 409);
         }
-        const id = create(projectId, { title: 'Multiplatform release candidate',
+        const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
+        if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
+            original.targets.some(({ mapping, engine, expectedTarget }, index) => {
+              const { portable, networkBuild } = plans[index];
+              const { target } = startupAssignments[index];
+              return portable.engine !== engine || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
+                ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]);
+            }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
+        const id = create(projectId, { title: original ? 'Rebuild and retest release candidate' : 'Multiplatform release candidate',
           goal: startupMarker ? 'Test the shared source on every target, then build and check each exact desktop package.'
             : 'Test the shared source on each target before building packages for revision review.' });
         let position = 0;
@@ -1067,13 +1112,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             const revisionId = startup && randomUUID();
             const taskId = insertTask(id, ++position, task, { ...input, networkMatrix: fields,
               ...(revisionId && { roundtableDesktopRevision: revisionId }) });
-            if (startup) checkedBuilds.push({ revisionId, buildTaskId: taskId, target: startup.target, networkBuild: input.networkBuild });
+            if (startup) checkedBuilds.push({ revisionId, buildTaskId: taskId, target: startup.target, networkBuild: input.networkBuild,
+              baseline: original?.targets[index] });
           }
         }
-        for (const { revisionId, buildTaskId, target, networkBuild } of checkedBuilds) {
-          addDesktopStartup(id, ++position, current, { revisionId, marker: startupMarker, expectedTarget: target },
-            { roundtableDesktop: { buildTaskId }, networkBuild, networkMatrix: fields });
+        for (const { revisionId, buildTaskId, target, networkBuild, baseline: checked } of checkedBuilds) {
+          addDesktopStartup(id, ++position, current, { revisionId, marker: startupMarker, expectedTarget: checked?.expectedTarget ?? target },
+            { roundtableDesktop: { buildTaskId, ...(checked && { worker: checked.worker }) }, networkBuild, networkMatrix: fields,
+              ...(checked?.baselineReport && { desktopStartupBaselineReport: checked.baselineReport }) });
         }
+        if (original) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
         return id;
       });
     },

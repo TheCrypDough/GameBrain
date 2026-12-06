@@ -49,8 +49,10 @@ test('a mapped release candidate tests every target against shared source before
     await cp(fixture, project, { recursive: true });
     const worker = await startBuildWorker({ directory: join(root, name + '-state'), accessKey: key,
       projects: new Map([[projectKey, { directory: project, pipeline: 'portable' }]]), tools: new Map([['node', process.execPath]]),
-      ...(!nativeFixture && { async startupExecute() {
-        return { code: 0, consoleText: name === 'first' ? 'Different startup line' : startupMarker };
+      ...(!nativeFixture && { async startupExecute(_executable, _args, { cwd }) {
+        const mode = (await readFile(join(cwd, 'startup-mode.txt'), 'utf8')).trim();
+        const failure = mode === 'both-fail' || (mode === 'initial' && name === 'first');
+        return { code: 0, consoleText: failure ? 'Different startup line' : startupMarker };
       } }) });
     workers.push(worker);
     return { origin: 'http://127.0.0.1:' + worker.port, project };
@@ -252,7 +254,9 @@ test('a mapped release candidate tests every target against shared source before
       const configPath = join(project, 'gamebrain-pipeline.json');
       const pipeline = JSON.parse(await readFile(configPath, 'utf8'));
       pipeline.profiles[localPlatform].desktopLauncher = 'relay.exe';
+      pipeline.inputs.push('startup-mode.txt');
       await writeFile(configPath, JSON.stringify(pipeline));
+      await writeFile(join(project, 'startup-mode.txt'), 'initial\n');
       const sourcePath = join(project, 'pipeline.mjs');
       const source = await readFile(sourcePath, 'utf8');
       await writeFile(sourcePath, source + `
@@ -266,6 +270,7 @@ if (action === 'build') {
   }
   const launcher = join(output, 'relay.exe');
   await writeFile(launcher, binary); await chmod(launcher, 0o755);
+  await copyFile('startup-mode.txt', join(output, 'startup-mode.txt'));
 }
 `);
     }
@@ -297,8 +302,83 @@ if (action === 'build') {
     assert.equal(store.councilSource(project, report.revisionId).desktopTests[0].outcome, report.outcome);
     assert.equal((await send(base + '/revisions/' + report.revisionId + '/publish', {})).status, 409);
   }
-  const finding = store.workbench.details(project, checked[4].desktop_finding_id);
+  const findingId = checked[4].desktop_finding_id;
+  const finding = store.workbench.details(project, findingId);
   assert.equal(finding.desktopBaseline.revisionId, failed.revisionId);
   assert.match(await (await send(checkedCandidate)).text(), /2 of 2 packaged startup reports ·\s*1 passed · 1 failed/u);
   assert.equal(store.catalog()[0].id, publicRelease.id);
+
+  const externalMode = process.env.GAMEBRAIN_TEST_MATRIX_REMOTE_MODE_FILE;
+  if (externalOrigin && !externalMode) return;
+  const modes = [join(first.project, 'startup-mode.txt'), externalMode ?? join(second.project, 'startup-mode.txt')];
+  const findingPath = base + '/workbench/' + findingId;
+  let activeFindingPath = findingPath;
+  let rebuildRoute = findingPath + '/desktop-candidate-rebuild';
+  const rebuildFields = () => ({ scopeId: store.missions.scope(project).id, requestId: randomUUID() });
+  const staleForm = rebuildFields();
+  store.missions.saveScope(project, { ...scope, agentIds: scope.agentIds.slice(0, 1) });
+  assert.doesNotMatch(await (await send(findingPath)).text(), /Draft candidate rebuild and retest/u);
+  assert.equal((await send(rebuildRoute, staleForm)).status, 409);
+  store.missions.saveScope(project, scope);
+  assert.match(await (await send(findingPath)).text(), /Draft candidate rebuild and retest/u);
+  let secondFindingId;
+  if (!nativeFixture) {
+    await Promise.all(modes.map(path => writeFile(path, 'both-fail\n')));
+    const repeats = await post(rebuildRoute, rebuildFields());
+    await authorize(repeats);
+    await until(() => details(repeats).complete);
+    const [repeat, newFailure] = details(repeats).tasks.slice(4);
+    assert.equal(repeat.desktop_finding_id, findingId);
+    secondFindingId = newFailure.desktop_finding_id;
+    assert.ok(secondFindingId && secondFindingId !== findingId);
+    activeFindingPath = base + '/workbench/' + secondFindingId;
+    rebuildRoute = activeFindingPath + '/desktop-candidate-rebuild';
+  }
+  await writeFile(modes[0], 'repaired\n');
+  const unequal = await send(rebuildRoute, rebuildFields());
+  assert.equal(unequal.status, 409);
+  assert.match(await unequal.text(), /same declared source files/u);
+  await writeFile(modes[1], 'repaired\n');
+  const rebuildRequest = rebuildFields();
+  let repaired;
+  if (phone) {
+    await phone.goto(origin + activeFindingPath);
+    const form = phone.locator('form[action$="/desktop-candidate-rebuild"]');
+    rebuildRequest.requestId = await form.locator('[name="requestId"]').inputValue();
+    await form.getByRole('button', { name: 'Draft candidate rebuild and retest' }).tap();
+    await phone.waitForURL('**/missions/*');
+    repaired = new URL(phone.url()).pathname;
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  } else repaired = await post(rebuildRoute, rebuildRequest);
+  assert.equal(await post(rebuildRoute, rebuildRequest), repaired);
+  const cutoffRetest = dispatched.length;
+  await authorize(repaired);
+  await until(() => details(repaired).complete);
+  assert.deepEqual(dispatched.slice(cutoffRetest), scheduled);
+  const retestTasks = details(repaired).tasks;
+  const retestReports = retestTasks.slice(4).map(task => JSON.parse(task.desktop_startup));
+  assert.deepEqual(retestReports.map(report => [report.outcome, report.marker]), [['passed', startupMarker], ['passed', startupMarker]]);
+  const rebuiltEvidence = retestReports.map(report => store.revisionBuildEvidence(project, report.revisionId));
+  assert.equal(rebuiltEvidence[0].inputs.contentSha256, rebuiltEvidence[1].inputs.contentSha256);
+  assert.notEqual(rebuiltEvidence[0].inputs.contentSha256, inputs[0].contentSha256);
+  const history = store.workbench.details(project, findingId);
+  assert.deepEqual(history.retests.map(item => item.result), secondFindingId ? ['passed', 'failed'] : ['passed']);
+  assert.equal(history.retests[0].revision_id, retestReports[0].revisionId);
+  if (secondFindingId) {
+    const secondHistory = store.workbench.details(project, secondFindingId);
+    assert.deepEqual(secondHistory.retests.map(item => [item.revision_id, item.result]), [[retestReports[1].revisionId, 'passed']]);
+    assert.ok(history.missions.some(mission => mission.id === secondHistory.missions[0].id));
+  }
+  assert.equal(store.workbench.details(project, findingId).desktopBaseline.revisionId, failed.revisionId);
+  assert.equal(store.revisionBuildEvidence(project, passed.revisionId).jobId, passed.buildId);
+
+  for (const { revisionId } of retestReports) {
+    await post(base + '/revisions/' + revisionId + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Checked the revised candidate.' });
+  }
+  await post(base + '/revisions/' + retestReports[0].revisionId + '/publish', {
+    packageSelection: 'yes', expectedReleaseId: publicRelease.id, ['package-' + retestReports[1].revisionId]: 'yes'
+  });
+  const [repairedRelease] = store.catalog();
+  assert.notEqual(repairedRelease.id, publicRelease.id);
+  assert.equal(store.releaseDownloads(repairedRelease.id)[0].platform, secondPlatform);
 });

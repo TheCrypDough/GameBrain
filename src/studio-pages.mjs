@@ -1152,7 +1152,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
-  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild }) {
+  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild, desktopCandidateRebuild }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1210,6 +1210,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <label>Desktop revision<select name="revisionId">${options(Object.fromEntries(desktopRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
           <p>Replay the original startup assertion on this saved package.</p>
           <button class="action">Draft desktop retest</button></form>` : ''}
+      ${desktopCandidateRebuild ? `<form method="post" action="${path}/desktop-candidate-rebuild">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <p>Test the revised source across ${e(desktopCandidateRebuild.map(platform => releasePlatforms[platform]).join(' and '))}.
+          Rebuild every candidate package and replay the original startup assertion.</p>
+        <button class="action">Draft candidate rebuild and retest</button></form>` : ''}
       ${desktopRebuild ? `<form method="post" action="${path}/desktop-rebuild">
         <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
         <p>Review the current ${e(desktopBaseline.engine)} source on ${e(desktopRebuild.name)} and replay the original startup check on the rebuilt

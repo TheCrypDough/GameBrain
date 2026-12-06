@@ -200,6 +200,8 @@ For a mapped portable worker with a configured test profile, allow **Test** for 
 
 Use **Missions → Multiplatform release candidate** to test and package one project on mapped workers for different desktop platforms. Give each worker Test and Build in the project scope. Studio compares the declared source paths and bytes across workers and keeps each worker's commands and local file checks in the draft. Every source test must pass before packaging starts. For Windows and Linux workers with native launchers, enter an optional **Expected packaged startup line** to check every exact package on its original worker and save the results as private revisions. Review and accept the packages you want on the Discover listing, then publish them together. [Multiplatform candidate verification](docs/first-release.md#multiplatform-release-candidates)
 
+After a candidate startup failure, open its Workbench finding and choose **Draft candidate rebuild and retest** once the revised source is available on every original worker. The new mission retests the shared source, rebuilds each target and replays the original startup line. Prior revisions and their evidence remain available on the finding.
+
 ```text
 GAMEBRAIN_BUILD_WORKER_PROJECTS='{"relay":{"directory":"C:/Projects/Relay","pipeline":"unreal"}}'
 GAMEBRAIN_BUILD_WORKER_KEY_FILE=C:/GameBrainSecrets/worker.key
