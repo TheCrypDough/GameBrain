@@ -1276,7 +1276,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
 }
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-  canConveneGodotWeb, canConveneBrowserPlaytest }) {
+  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1315,7 +1315,13 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               ${canConveneGodotWeb ? '<label>Godot Web preset<input name="godotPreset" value="Web" maxlength="100"></label>' : ''}
               ${canConveneBrowserPlaytest ? `<details><summary>Playtest the browser build</summary>
                 <p class="muted">Add steps to run against the finished Vite or Godot Web export. Studio saves the outcome and a private revision. Leave the steps empty to start a build without a playtest.</p>
-                ${browserQaStepFields({ optional: true })}</details>` : ''}
+                ${browserQaStepFields({ optional: true })}
+                ${canConveneBrowserRepair ? `<details><summary>Try a staged repair on failure</summary>
+                  <p class="muted">Choose one project source file. A failed playtest can start the staged repair and replay your exact steps.</p>
+                  <label>Repair source file<input name="repairFile" maxlength="300" placeholder="src/game.js"></label>
+                  <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
+                  <label>Time to start another attempt<select name="minutes">${options(repairMinutes, '15')}</select></label>
+                </details>` : ''}</details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
@@ -1361,7 +1367,8 @@ function audienceFeedbackRow(base, item) {
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest } = {}) {
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
+    canConveneBrowserRepair } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1387,7 +1394,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-      canConveneGodotWeb, canConveneBrowserPlaytest })}
+      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2554,7 +2561,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
+      ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
+        ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
+        ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.repair || edit.browserQa.source === 'roundtable' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>

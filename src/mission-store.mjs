@@ -145,7 +145,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (playtest && !canRunBrowserQa(current)) throw new StudioError('Allow Test for the Browser Playtest Specialist to use this option.', 409);
     const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
     if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the local pipeline recipes.', 409);
-    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest };
+    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, roundtableRepair: sourceInput?.roundtableRepair };
   }
 
   function tasks(missionId) {
@@ -165,6 +165,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        browser_finding.finding_id AS browser_finding_id,
+        (SELECT w.mission_id FROM workbench_mission w JOIN mission_task first ON first.mission_id = w.mission_id AND first.position = 1
+          WHERE w.finding_id = browser_finding.finding_id AND json_extract(first.input, '$.repair.sourceReport') = j.id) AS roundtable_repair_id,
         COALESCE(json_extract(j.result, '$.godotPackage.outcome'), json_extract(j.result, '$.godotDesktop.outcome')) AS desktop_outcome,
         COALESCE(json_extract(j.result, '$.godotPackage'), json_extract(j.result, '$.godotDesktop')) AS desktop_check,
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
@@ -184,6 +187,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal', 'desktop-startup')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
+      LEFT JOIN workbench_browser_finding browser_finding ON browser_finding.report_id = j.id
       WHERE t.mission_id = ? ORDER BY t.position
     `).all(missionId);
   }
@@ -308,7 +312,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets, godotWeb, expectedVersion }) {
+  function addRepairAttempt(projectId, missionId, { workspace, sourceReview, repair, browserQa, sourceSha256, browserAssets, godotWeb, viteBuild, expectedVersion }) {
     const position = (repair.attempt - 1) * 3 + 1;
     const revisionId = randomUUID();
     const revisionLabel = `Repair attempt ${repair.attempt} · ${revisionId}`;
@@ -321,7 +325,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       action: 'build', instructions: 'Check the original source and stage the proposed replacement in a private browser build.' },
     { workspace, repairBuild: { sourceTaskId, revisionId, sourceSha256, earlierHashes: sourceReview.repair.tried.map(change => change.resultHash),
         ...(expectedVersion && { expectedVersion }) },
-      ...(browserAssets && { browserAssets }), ...(godotWeb && { godotWeb }) });
+      ...(browserAssets && { browserAssets }), ...(godotWeb && { godotWeb }), ...(viteBuild && { viteBuild }) });
     insertTask(missionId, position + 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id,
       action: 'test', instructions: 'Replay the original steps in the saved browser profile and record the candidate and result.' },
     { workspace, repair, browserQa: { ...browserQa, projectId, missionId, candidate: true, revisionId, revisionLabel } });
@@ -422,7 +426,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const [source, build] = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? AND position IN (?, ?) ORDER BY position')
       .all(claim.mission_id, claim.position - (twoStep ? 1 : 2), twoStep ? claim.position : claim.position - 1);
     const { sourceReview } = JSON.parse(source.input);
-    const { repairBuild, browserAssets, godotWeb, desktopRepairBuild, packageRepairBuild, godotDesktop, godotPackage } = JSON.parse(build.input);
+    const { repairBuild, browserAssets, godotWeb, viteBuild, desktopRepairBuild, packageRepairBuild, godotDesktop, godotPackage } = JSON.parse(build.input);
     const change = repairResult(claim.mission_id, source.id, 'codex-source')?.sourceChange;
     if (!change) return;
     const tried = [...sourceReview.repair.tried, {
@@ -443,7 +447,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     addRepairAttempt(claim.project_id, claim.mission_id, {
       ...attempt, browserQa: input.browserQa,
-      sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, expectedVersion: repairBuild.expectedVersion
+      sourceSha256: repairBuild.sourceSha256, browserAssets, godotWeb, viteBuild, expectedVersion: repairBuild.expectedVersion
     });
   }
 
@@ -452,7 +456,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest) {
+  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair) {
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
@@ -466,18 +470,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       insertTask(id, position++, task, { ...input, roundtableRevision: revisionId });
       insertTask(id, position++, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Run the owner’s saved playtest against the export from the preceding build task and record the result and final frame.' },
-      { workspace: input.workspace, browserQa: { ...playtest, projectId, revisionId, revisionLabel, missionId: id, candidate: true, source: 'roundtable' } });
+      { workspace: input.workspace, browserQa: { ...playtest, projectId, revisionId, revisionLabel, missionId: id, candidate: true, source: 'roundtable' },
+        ...(roundtableRepair && { roundtableRepair: { ...roundtableRepair, godotWeb: input.godotWeb, viteBuild: input.viteBuild } }) });
     }
     db.prepare('INSERT INTO mission_proposal_draft VALUES (?, ?, ?)').run(taskId, index, id);
     return id;
   }
 
-  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest }) {
+  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings }) {
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the brief to start a production roundtable.', 409);
-    const existing = db.prepare(`SELECT m.id, m.brief_id, m.scope_id, json_extract(t.input, '$.roundtablePlaytest') AS playtest
+    const existing = db.prepare(`SELECT m.id, m.brief_id, m.scope_id, json_extract(t.input, '$.roundtablePlaytest') AS playtest,
+        json_extract(t.input, '$.roundtableRepair.settings') AS repair_settings
       FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND json_extract(t.input, '$.roundtableRequestId') = ?`).get(projectId, requestId);
-    if (existing && (existing.brief_id !== briefId || existing.scope_id !== scopeId || existing.playtest !== (playtest ? JSON.stringify(playtest) : null))) {
+    if (existing && (existing.brief_id !== briefId || existing.scope_id !== scopeId ||
+      existing.playtest !== (playtest ? JSON.stringify(playtest) : null) || existing.repair_settings !== (repairSettings ? JSON.stringify(repairSettings) : null))) {
       throw new StudioError('Reopen the brief to start another production roundtable.', 409);
     }
     return existing?.id;
@@ -487,7 +494,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return tasks.map(task => recipes.find(recipe => recipe.agentId === task.agentId && recipe.actions.includes(task.action))?.input);
   }
 
-  function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest }) {
+  function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest, roundtableRepair }) {
     const proposal = repairResult(claim.mission_id, claim.id, 'ollama')?.leadProposal;
     if (!proposal) return;
     const hold = reason => db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run(reason, claim.id);
@@ -500,8 +507,56 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const selected = proposal.options[index];
     const inputs = roundtableInputs(selected.tasks, recipes);
     if (inputs.some(input => !input)) return hold('Automatic handoff held because the recommendation needs a different pipeline. Review the options to continue.');
-    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest);
+    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair);
     startReady(id, current);
+  }
+
+  function createBrowserRepair(projectId, current, { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, viteBuild, sourceReport }) {
+    const replay = browserRegression(projectId, findingId);
+    const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
+    const builder = browserRepairBuilder(provenance);
+    if (!builder) throw new StudioError('Start from a failed test on a saved GameBrain Vite or Godot Web build with source evidence.', 409);
+    if (!canRepairBrowser(current, builder) || current.id !== scopeId) {
+      throw new StudioError('Allow Source Review, the original build worker and Browser Playtest in the current project scope.', 409);
+    }
+    if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
+    browserRepairFile(review.files[0].path, provenance);
+    const godot = provenance.tool === 'godot';
+    if (godot) validateGodotRepairPlan(provenance, godotWeb);
+    const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes,
+      ...(godot ? [godotWeb] : []), ...(viteBuild ? [viteBuild] : [])])).digest('hex');
+    const existing = repeatedRepair(projectId, requestId, signature, 'Reopen the finding before changing a submitted repair.');
+    if (existing) return existing;
+    const item = workbench.finding(projectId, findingId);
+    const id = create(projectId, { title: 'Browser repair loop', goal: review.question });
+    addRepairAttempt(projectId, id, {
+      workspace: current.workspace, repair: { requestId, signature, scopeId, attempts, minutes, attempt: 1, ...(sourceReport && { sourceReport }) },
+      sourceReview: { ...review, finding: { title: item.title, observed: item.observed, expected: item.expected },
+        repair: { baseline: repairFeedback(workbench.baseline(projectId, findingId)), tried: [] } },
+      browserQa: replay, sourceSha256: provenance.sourceSha256,
+      ...(godot && { godotWeb, expectedVersion: provenance.version }), viteBuild,
+      browserAssets: provenance.libraryAssets?.length ? { projectId, assets: provenance.libraryAssets } : null
+    });
+    db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+    if (current.mode === 'yolo') startReady(id, current);
+    return id;
+  }
+
+  function finishRoundtablePlaytest(claim, roundtableRepair) {
+    const report = repairResult(claim.mission_id, claim.id, 'browser-qa')?.browserQa;
+    if (report?.outcome !== 'failed') return;
+    const reportId = claim.run.delivery_id;
+    const findingId = workbench.recordBrowserFinding(claim.project_id, reportId);
+    if (!roundtableRepair) return;
+    const current = scope(claim.project_id);
+    const source = mission(claim.project_id, claim.mission_id);
+    if (source.state !== 'ready' || current?.id !== roundtableRepair.scopeId || source.scope_id !== current.id || current.mode !== 'yolo') {
+      db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run('Automatic repair held because this mission was paused or its scope changed.', claim.id);
+      return;
+    }
+    const { settings, review, godotWeb, viteBuild } = roundtableRepair;
+    createBrowserRepair(claim.project_id, current, { ...settings, findingId, scopeId: current.id, review,
+      requestId: claim.id, godotWeb, viteBuild, sourceReport: reportId });
   }
 
   function specialistWork(projectId, briefId, role, current, referenceId) {
@@ -859,34 +914,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       attempts = Number(choice(attempts, repairAttempts, 'attempt count'));
       minutes = Number(choice(minutes, repairMinutes, 'time limit'));
       return write(() => {
-        const current = scope(projectId);
-        const replay = browserRegression(projectId, findingId);
-        const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
-        const builder = browserRepairBuilder(provenance);
-        if (!builder) throw new StudioError('Start from a failed test on a saved GameBrain Vite or Godot Web build with source evidence.', 409);
-        if (!canRepairBrowser(current, builder) || current.id !== scopeId) {
-          throw new StudioError('Allow Source Review, the original build worker and Browser Playtest in the current project scope.', 409);
-        }
-        if (!review?.proposeChange || review.files?.length !== 1) throw new StudioError('Select one source file for a browser repair.');
-        browserRepairFile(review.files[0].path, provenance);
-        const godot = provenance.tool === 'godot';
-        if (godot) validateGodotRepairPlan(provenance, godotWeb);
-        const signature = createHash('sha256').update(JSON.stringify([findingId, scopeId, review, attempts, minutes, ...(godot ? [godotWeb] : [])])).digest('hex');
-        const existing = repeatedRepair(projectId, requestId, signature, 'Reopen the finding before changing a submitted repair.');
-        if (existing) return existing;
-        const item = workbench.finding(projectId, findingId);
-        const id = create(projectId, { title: 'Browser repair loop', goal: review.question });
-        addRepairAttempt(projectId, id, {
-          workspace: current.workspace, repair: { requestId, signature, scopeId, attempts, minutes, attempt: 1 },
-          sourceReview: { ...review, finding: { title: item.title, observed: item.observed, expected: item.expected },
-            repair: { baseline: repairFeedback(workbench.baseline(projectId, findingId)), tried: [] } },
-          browserQa: replay, sourceSha256: provenance.sourceSha256,
-          ...(godot && { godotWeb, expectedVersion: provenance.version }),
-          browserAssets: provenance.libraryAssets?.length ? { projectId, assets: provenance.libraryAssets } : null
-        });
-        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
-        if (current.mode === 'yolo') startReady(id, current);
-        return id;
+        return createBrowserRepair(projectId, scope(projectId), { findingId, scopeId, review, attempts, minutes, requestId, godotWeb });
       });
     },
     draftSourceChange(projectId, missionId, taskId) {
@@ -1145,7 +1173,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     productionRoundtable,
-    draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest }) {
+    draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
@@ -1155,11 +1183,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (!roundtable || current.mode !== 'yolo') {
             throw new StudioError('Open the brief under the current Scoped YOLO settings to start a production roundtable.', 409);
           }
-          const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest });
+          const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings: roundtableRepair?.settings });
           if (existing) return existing;
         }
         if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(recipe => !recipe.input.viteBuild && !recipe.input.godotWeb))) {
           throw new StudioError('Allow a local Vite or Godot Web build and Test for the Browser Playtest Specialist.', 409);
+        }
+        if (roundtableRepair && (!playtest || roundtableRepair.scopeId !== current.id || !recipes?.every(({ agentId }) => canRepairBrowser(current, { id: agentId })))) {
+          throw new StudioError('Allow Source Review and a browser build and playtest under this scope.', 409);
         }
         if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
         const brief = projectBrief(projectId, briefId);
@@ -1179,7 +1210,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, specialistGuides,
-              ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest }),
+              ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair }),
               leadReview: { project: { title, media, description }, brief: brief.body,
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
@@ -1193,7 +1224,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest } = proposalSelection(projectId, missionId, taskId, option);
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, roundtableRepair } = proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
           prepared.inputs.some(input => input.workspace !== current.workspace))) {
@@ -1206,7 +1237,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(task, metadata);
           return metadata;
         });
-        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest);
+        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair);
       });
     },
     draftRender(projectId, recipe) {
@@ -1647,6 +1678,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         delete input.roundtableRequestId;
         delete input.roundtablePlaytest;
       }
+      if (input?.roundtableRepair) delete input.roundtableRepair;
       return {
         project: { id: claim.project_id, workspace: claim.workspace, executionMode: claim.mode,
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
@@ -1673,8 +1705,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
         const saved = save();
-        if (saved && roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
-        else if (saved) advanceRepair(claim, at);
+        if (!saved) return false;
+        if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
+        else {
+          const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
+          if (input?.browserQa?.source === 'roundtable') finishRoundtablePlaytest(claim, input.roundtableRepair);
+          else advanceRepair(claim, at);
+        }
         return saved;
       });
     }

@@ -149,6 +149,29 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       }).map(({ id, label }) => ({ id, label }));
   }
 
+  function recordBrowserFinding(projectId, reportId) {
+    const report = browserQa.get(projectId, reportId);
+    if (report.outcome !== 'failed' || !report.image || !report.steps.length) {
+      throw new StudioError('Choose a failed browser report with saved steps and a final frame.', 409);
+    }
+    if (report.finding_id) return report.finding_id;
+    const observedRevision = revision(projectId, report.revisionId);
+    const failedStep = report.firstFailed && browserQaStep(report.firstFailed);
+    const title = ('Browser QA · ' + (report.firstFailed?.selector ?? observedRevision.label)).slice(0, findingLimits.title);
+    const observed = [
+      `The playtest completed ${report.passed} of ${report.total} steps on Chromium ${report.browserVersion}.`,
+      failedStep && 'First unfinished step: ' + failedStep + '.',
+      report.errors?.[0] && 'Browser error: ' + report.errors[0]
+    ].filter(Boolean).join('\n');
+    const id = randomUUID();
+    db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, ?, ?)')
+      .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed),
+        failedStep ? 'Complete this step: ' + failedStep : 'Complete every saved step without browser errors.',
+        JSON.stringify(report.image), now());
+    db.prepare('INSERT INTO workbench_browser_finding (finding_id, report_id) VALUES (?, ?)').run(id, report.id);
+    return id;
+  }
+
   return {
     finding,
     baseline,
@@ -186,29 +209,9 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       });
     },
     addBrowserFinding(projectId, reportId) {
-      return write(() => {
-        const report = browserQa.get(projectId, reportId);
-        if (report.outcome !== 'failed' || !report.image || !report.steps.length) {
-          throw new StudioError('Choose a failed browser report with saved steps and a final frame.', 409);
-        }
-        if (report.finding_id) return report.finding_id;
-        const observedRevision = revision(projectId, report.revisionId);
-        const failedStep = report.firstFailed && browserQaStep(report.firstFailed);
-        const title = ('Browser QA · ' + (report.firstFailed?.selector ?? observedRevision.label)).slice(0, findingLimits.title);
-        const observed = [
-          `The playtest completed ${report.passed} of ${report.total} steps on Chromium ${report.browserVersion}.`,
-          failedStep && 'First unfinished step: ' + failedStep + '.',
-          report.errors?.[0] && 'Browser error: ' + report.errors[0]
-        ].filter(Boolean).join('\n');
-        const id = randomUUID();
-        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, ?, ?)')
-          .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed),
-            failedStep ? 'Complete this step: ' + failedStep : 'Complete every saved step without browser errors.',
-            JSON.stringify(report.image), now());
-        db.prepare('INSERT INTO workbench_browser_finding (finding_id, report_id) VALUES (?, ?)').run(id, report.id);
-        return id;
-      });
+      return write(() => recordBrowserFinding(projectId, reportId));
     },
+    recordBrowserFinding,
     addDesktopFinding(projectId, missionId, taskId) {
       return write(() => {
         const source = db.prepare(`SELECT * FROM (${desktopReceipts})

@@ -51,9 +51,9 @@ import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs'
 import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
-import { required } from './studio-fields.mjs';
+import { choice, required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
-import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, validateGodotRepairPlan } from './browser-repair.mjs';
+import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
@@ -1663,7 +1663,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile } = await formData(request);
+            const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes } = await formData(request);
             if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
@@ -1679,8 +1679,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (playtest && (!runner.browserQaConfigured || !canRunBrowserQa(scope))) {
               throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist to run this playtest.', 409);
             }
+            const repairSettings = automatic && repairFile?.trim() ? {
+              file: required(repairFile, 'Browser repair source file', 300),
+              attempts: Number(choice(attempts, repairAttempts, 'attempt count')), minutes: Number(choice(minutes, repairMinutes, 'time limit'))
+            } : undefined;
+            if (repairSettings && (!playtest || !runner.sourceReviewConfigured || !scope.agents.includes(sourceSpecialist.id))) {
+              throw new StudioError('Save a browser playtest and allow Plan for the Project Source Review Specialist to start a staged repair.', 409);
+            }
             if (automatic) {
-              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest });
+              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest, repairSettings });
               if (existing) return redirect(response, `${index}/${existing}`);
             }
             if (typeof runner.validateTask !== 'function') {
@@ -1693,12 +1700,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (playtest && !agents.some(agent => agent.id === browserQaSpecialist.id)) {
               throw new StudioError('The Browser Playtest Specialist is unavailable. Check the configured Chromium executable.', 409);
             }
+            if (repairSettings && !agents.some(agent => agent.id === sourceSpecialist.id)) {
+              throw new StudioError('The Project Source Review Specialist is unavailable. Check the configured local runner.', 409);
+            }
             let assignments = await scopedAssignments(runner, agents, scope, automatic);
             if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
             let recipes;
             if (automatic) {
-              const candidates = await Promise.allSettled(assignments.map(assignment =>
-                runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset })));
+              const candidates = await Promise.allSettled(assignments.map(async assignment => {
+                const recipe = await runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset });
+                if (repairSettings) {
+                  if (recipe.input.godotWeb) godotRepairFile(repairSettings.file, recipe.input.godotWeb.script);
+                  else browserRepairFile(repairSettings.file, { tool: 'vite' });
+                }
+                return recipe;
+              }));
               recipes = [];
               const eligible = [];
               const unavailable = [];
@@ -1716,7 +1732,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
               assignments = eligible;
             }
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest });
+            let roundtableRepair;
+            if (repairSettings) {
+              const review = await runner.draftSourceReview(scope.workspace, { paths: repairSettings.file, proposeChange: 'yes',
+                question: 'Fix the recorded playtest failure while preserving the rest of the experience.' });
+              roundtableRepair = { settings: repairSettings, scopeId: scope.id, review };
+            }
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest, roundtableRepair });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -1858,6 +1880,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) &&
                 [browserBuildSpecialist.id, godotSpecialist.id].some(agentId => scope.agents.includes(agentId) && scope.actions.includes('build') &&
                   runner.roundtablePipelineAgent?.({ agentId, action: 'build' })),
+              canConveneBrowserRepair: runner.sourceReviewConfigured && scope?.agents.includes(sourceSpecialist.id),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
