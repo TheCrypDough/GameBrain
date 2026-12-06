@@ -11,10 +11,12 @@ import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -48,7 +50,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const webBuilds = createWebBuilds({ storageDirectory: webStore });
   const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
   const renderer = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'render-work'),
-    libraryFiles, reviewMedia, executable: ffmpeg, probe: ffprobe });
+    libraryFiles, reviewMedia, webBuilds, getWebRevision: store.revisionWebBuild, executable: ffmpeg, probe: ffprobe });
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
   const legacyFilmReports = new Set();
   const browserJobs = { ...store.browserQaJobs, get(projectId, id) {
@@ -66,7 +68,19 @@ test('renders, reviews, exports and publishes one captioned film with two playab
       }) : files;
       return webBuilds.assemble(selected, save);
     } } });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, filmAssembly, browserQa });
+  const launchPackets = [];
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      launchPackets.push(packet);
+      const content = packet.channel ? JSON.stringify({ title: 'Watch the opening teaser',
+        copy: 'Two lights, one chance. Watch the opening teaser, then play The Last Relay.' })
+        : 'Use the opening excerpt to invite viewers to make the first choice.';
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, filmAssembly, browserQa, localText });
   const key = 'local-playable-film-fixture';
   const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles, workbenchFiles });
   let browser;
@@ -635,5 +649,117 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     await film.getByRole('button', { name: 'Restore the beacon' }).tap();
     await film.getByRole('heading', { name: 'The echo carries' }).waitFor();
     await visitor.close();
+  });
+
+  await t.test('renders the exact published opening and carries the approved teaser into launch and press', { skip: !chrome }, async () => {
+    const [release] = store.catalog({ filter: 'film' });
+    const correctedId = release.revision_id;
+    const { build: correctedBuild } = store.revisionWebBuild(project, correctedId);
+    const teaserPath = base + '/revisions/' + correctedId + '/teaser';
+    const marketing = base + '/marketing';
+    const kitPath = marketing + '/releases/' + release.id + '/export?format=zip';
+    const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
+      agentIds: [ffmpegSpecialist.id, specialistConsultant.id], actions: ['render', 'plan'] });
+    await post(marketing + '/brief', { version: '0', audience: 'Interactive film viewers',
+      positioning: 'A choice at a relay station', goal: 'Invite people to play the film' });
+    assert.equal((await send(teaserPath, undefined, { auth: false })).headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(kitPath)).status, 404);
+
+    await page.goto(origin + base);
+    await page.locator('#revision-' + correctedId).getByRole('link', { name: 'Opening-scene teaser' }).click();
+    const source = await page.locator('[name=source]').inputValue();
+    const fields = { scopeId, source, requestId: randomUUID(), title: 'Changed opening', format: 'portrait', start: '0.15', end: '0.85' };
+    assert.equal((await send(teaserPath, { ...fields, end: '45' })).status, 400);
+    assert.equal((await send(teaserPath, { ...fields, source: 'changed' })).status, 409);
+    assert.equal((await send(teaserPath.replace(project, other), fields)).status, 404);
+    const failedPath = await post(teaserPath, fields);
+    const failedId = failedPath.split('/').at(-1);
+    await post(failedPath + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, failedId).reviewKey });
+    const opening = correctedBuild.files.find(file => file.path === 'media/' + renders[0].preview.id + '.mp4');
+    const clipPath = join(webStore, correctedBuild.id, opening.path);
+    const openingBytes = await readFile(clipPath);
+    await writeFile(clipPath, Buffer.alloc(opening.bytes));
+    async function advance(steps) {
+      for (let step = 0; step < steps; step++) {
+        assert.equal(await worker.tick(), true);
+        await runner.stop();
+        clock += 4000;
+      }
+    }
+    await advance(2);
+    assert.equal(store.missions.details(project, failedId).tasks[0].run_state, 'failed');
+    assert.deepEqual(store.content.playableTeasers(project, correctedId), []);
+    await writeFile(clipPath, openingBytes);
+
+    await page.getByLabel('Teaser title').fill('The signal splits · opening teaser');
+    await page.getByLabel('Start in seconds').fill(fields.start);
+    await page.getByLabel('End in seconds').fill(fields.end);
+    const requestId = await page.locator('[name=requestId]').inputValue();
+    await page.getByRole('button', { name: 'Draft teaser mission' }).click();
+    await page.waitForURL('**/missions/*');
+    const path = new URL(page.url()).pathname;
+    assert.equal(await post(teaserPath, { ...fields, requestId, title: 'The signal splits · opening teaser' }), path);
+    const mission = store.missions.details(project, path.split('/').at(-1));
+    assert.match(await page.locator('main').innerText(), /Opening-scene excerpt/u);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await post(path + '/authorize', { mode: 'mission', reviewed: mission.reviewKey });
+    await advance(2);
+    const [render] = store.content.playableTeasers(project, correctedId);
+    assert.deepEqual([render.width, render.height], [720, 1280]);
+    assert.equal(render.playableTeaser.source.file.sha256, opening.sha256);
+    assert.ok(Math.abs(render.durationSeconds - 0.7) < 0.08);
+    await page.reload();
+    await page.getByRole('link', { name: 'Review rendered teaser' }).click();
+    const previewPath = base + '/content/renders/' + render.id + '/preview';
+    const preview = await send(previewPath);
+    const teaserBytes = Buffer.from(await preview.arrayBuffer());
+    assert.equal(preview.status, 200);
+    assert.equal(createHash('sha256').update(teaserBytes).digest('hex'), render.preview.sha256);
+    assert.equal((await send(previewPath, undefined, { auth: false })).status, 401);
+    const mediaPath = join(mediaStore, render.preview.id);
+    const probe = await runFile(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', mediaPath]);
+    assert.match(probe.stdout, /h264\s+aac/u);
+    async function centerColor(input) {
+      const { stdout } = await runFile(ffmpeg, ['-v', 'error', '-i', input, '-frames:v', '1', '-vf', 'crop=80:80,scale=1:1,format=rgb24',
+        '-f', 'rawvideo', 'pipe:1'], { encoding: 'buffer' });
+      return [...stdout];
+    }
+    const [color, sourceColor] = await Promise.all([centerColor(mediaPath), centerColor(clipPath)]);
+    assert.equal(color.length, 3);
+    assert.ok(color.every((channel, index) => Math.abs(channel - sourceColor[index]) <= 5));
+
+    assert.equal((await send(base + '/revisions/' + revision.id + '/teaser/' + render.id + '/press', {})).status, 404);
+    await page.getByRole('button', { name: 'Draft press asset from teaser' }).click();
+    await page.waitForURL('**/marketing?revision=*#media-*');
+    const mediaId = new URL(page.url()).hash.slice('#media-'.length);
+    assert.equal((await send(kitPath)).status, 404);
+    assert.equal(store.marketing.launchSnapshot(project, correctedId, '1').revision.openingTeasers, undefined);
+    assert.ok((await post(teaserPath + '/' + render.id + '/press', {})).endsWith('#media-' + mediaId));
+    await page.locator('#media-' + mediaId).getByRole('button', { name: 'Approve press asset' }).click();
+    await page.waitForURL('**/marketing#media-*');
+    assert.equal(store.marketing.launchSnapshot(project, revision.id, '1').revision.openingTeasers, undefined);
+
+    const launch = await post(marketing + '/mission', { intent: 'launch-team', scopeId, requestId: randomUUID(),
+      revisionId: correctedId, version: '1' });
+    const launchId = launch.split('/').at(-1);
+    await post(launch + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, launchId).reviewKey });
+    await advance(10);
+    assert.equal(launchPackets.length, 5);
+    assert.ok(launchPackets.every(packet => packet.releaseEvidence.id === correctedId &&
+      packet.releaseEvidence.openingTeasers[0].format === 'portrait' && packet.releaseEvidence.publiclyAvailable));
+    assert.doesNotMatch(JSON.stringify(launchPackets), /The echo carries|Keep the beacon lit/u);
+    const social = store.marketing.details(project).assets.find(asset => asset.mission_id === launchId && asset.channel === 'social');
+    await post(marketing + '/assets/' + social.id + '/approve', { version: '1' });
+    const kit = await send(kitPath);
+    assert.equal(kit.status, 200);
+    const zipPath = join(root, 'teaser-press-kit.zip');
+    await writeFile(zipPath, Buffer.from(await kit.arrayBuffer()));
+    const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+    const manifest = JSON.parse((await runFile(tar, ['-xOf', zipPath, 'press-kit.json'])).stdout);
+    assert.equal(manifest.destination.url, origin + '/releases/' + release.id + '/play');
+    assert.deepEqual(manifest.copy.map(asset => asset.channel), ['social']);
+    assert.equal(manifest.media[0].sha256, render.preview.sha256);
+    const extractedClip = await runFile(tar, ['-xOf', zipPath, manifest.media[0].path], { encoding: 'buffer' });
+    assert.deepEqual(extractedClip.stdout, teaserBytes);
   });
 });

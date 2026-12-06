@@ -109,8 +109,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
-      !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length))) {
-      throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');
+      !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length) ||
+        (ffmpeg.canRenderPlayableTeaser && input?.playableTeaser?.source?.file))) {
+      throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');
     }
     if (agentId === filmAssemblySpecialist.id && action === 'build' && !input?.filmScreening?.graph?.scenes?.length) {
       throw new StudioError('Draft Film Assembly from a saved playable film.');
@@ -217,6 +218,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     testedBuildEngines: portableEngine?.canBuildTestedEditor
       ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
     filmRenderConfigured: Boolean(ffmpeg),
+    playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },

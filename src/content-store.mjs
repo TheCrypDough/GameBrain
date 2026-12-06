@@ -454,6 +454,10 @@ export function createContentStore(db, write, project, storyboards) {
       return db.prepare(`${completedRender} AND json_extract(j.input, '$.comparisonVideo.id') = ?
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, comparisonId).map(renderRecord);
     },
+    playableTeasers(projectId, revisionId) {
+      return db.prepare(`${completedRender} AND json_extract(j.result, '$.playableTeaser.revisionId') = ?
+        ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, revisionId).map(renderRecord);
+    },
     render(projectId, jobId) {
       const row = db.prepare(`${completedRender} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Finished render not found in this project.', 404);

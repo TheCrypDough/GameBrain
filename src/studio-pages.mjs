@@ -36,6 +36,8 @@ import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity } from './playable-film.mjs';
+import { canRenderCut } from './film-runner.mjs';
+import { teaserFormats } from './playable-film-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
@@ -1395,6 +1397,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
+    ${revision.hasPlayableFilm ? `<a class="quiet" href="${target}/teaser">Opening-scene teaser</a>` : ''}
     ${revision.buildEvidence?.platform === 'android' && (revision.buildEvidence.jobId || revision.buildEvidence.kind === 'android-apk') ?
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.buildEvidence?.kind === 'android-bundle' ?
@@ -2523,6 +2526,41 @@ export function filmRehearsalPage(projectId, film) {
     <div class="hero"><a class="back" href="${projectPath(projectId)}/content/playable-film">← Back to film draft</a>
       <h1>${e(film.title)}</h1><p>Private rehearsal of the saved draft.</p></div>
     ${filmPlayerBody(film, '/playable-film-player.js')}`, 'studio');
+}
+
+export function playableTeaserPage(project, revisionId, label, source, renders, scope, configured, canPin) {
+  const projectUrl = projectPath(project.id);
+  const revisionUrl = `${projectUrl}/revisions/${revisionId}`;
+  const path = revisionUrl + '/teaser';
+  return layout('Opening-scene teaser', `
+    <div class="hero"><a class="back" href="${projectUrl}#revision-${e(revisionId)}">← Revision review</a>
+      <h1>Opening-scene teaser</h1><p>${e(label)} · ${e(source.scene)}</p>
+      <a href="${revisionUrl}/play">Play the source revision</a></div>
+    <section class="panel"><h2>Choose an excerpt</h2>
+      ${!configured ? '<p>Enable the local FFmpeg worker to render an excerpt.</p>'
+        : !canRenderCut(scope) ? `<p><a href="${projectUrl}/missions?agents=1#scope">Allow Render for the local FFmpeg worker</a>.</p>`
+        : `<form method="post" action="${path}">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="source" value="${e(source.manifestSha256)}">
+          ${input('title', 'Teaser title', 100)}
+          <label>Format<select name="format">${options(teaserFormats, 'portrait')}</select></label>
+          <div class="detail-grid">
+            <label>Start in seconds<input type="number" name="start" min="0" step="0.001" value="0" required></label>
+            <label>End in seconds<input type="number" name="end" min="0.1" step="0.001" required></label>
+          </div>
+          <button class="action">${scope.mode === 'yolo' ? 'Render teaser' : 'Draft teaser mission'}</button>
+        </form>`}
+    </section>
+    ${renders.length ? `<section class="feedback"><h2>Rendered teasers</h2>${renders.map(render => `
+      <article class="panel" id="teaser-${e(render.id)}">
+        <h3>${e(render.title)}</h3>
+        <p>${e(render.width)} × ${e(render.height)} · ${e(render.durationSeconds.toFixed(2))} seconds</p>
+        <video class="review-video" controls playsinline preload="metadata" src="${projectUrl}/content/renders/${e(render.id)}/preview"></video>
+        <div class="row"><a href="${projectUrl}/missions/${e(render.mission_id)}">Render evidence</a>
+          ${canPin ? `<form method="post" action="${path}/${e(render.id)}/press">
+            <button class="action">Draft press asset from teaser</button></form>` : ''}</div>
+      </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
 function voiceLabels(voices) {
@@ -3990,6 +4028,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+    ${edit?.playableTeaser ? `<div class="review"><h4>Opening-scene excerpt</h4>
+      <p>${e(edit.playableTeaser.source.scene)} · ${clipSeconds(edit.playableTeaser.startMs)}–${clipSeconds(edit.playableTeaser.endMs)} seconds · ${e(teaserFormats[edit.format])}</p>
+      <p>Source clip SHA-256 <code class="preview-hash">${e(edit.playableTeaser.source.file.sha256)}</code></p>
+      <a href="${project}/revisions/${e(edit.playableTeaser.revisionId)}/teaser${task.run_state === 'completed' ? '#teaser-' + e(task.delivery_id) : ''}">
+        ${task.run_state === 'completed' ? 'Review rendered teaser' : 'Open teaser source'}</a></div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
@@ -4069,7 +4112,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4225,6 +4268,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           · ${e(mission.launch.revision.review)} · Campaign brief v${e(mission.launch.campaign.version)}</p>
         <dl><dt>Audience</dt><dd>${e(mission.launch.campaign.audience)}</dd>
           <dt>Positioning</dt><dd>${e(mission.launch.campaign.positioning)}</dd><dt>Goal</dt><dd>${e(mission.launch.campaign.goal)}</dd></dl>
+        ${mission.launch.revision.openingTeasers?.length ? `<p>Approved opening-scene teasers</p>
+          <ul>${mission.launch.revision.openingTeasers.map(teaser =>
+            `<li>${e(teaserFormats[teaser.format])} · ${e(teaser.durationSeconds.toFixed(2))} seconds</li>`).join('')}</ul>` : ''}
         <a href="${projectPath(project.id)}/marketing#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
@@ -4234,7 +4280,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

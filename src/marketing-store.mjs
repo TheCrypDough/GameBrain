@@ -123,6 +123,20 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
     if (!media) throw new StudioError('Choose a press asset still pinned to this project.', 404);
     return media;
   }
+
+  function linkPinnedMedia(projectId, { revisionId, versionId }) {
+    revision(projectId, revisionId ?? '');
+    if (!db.prepare(`${availableMedia} AND v.id = ?`).get(projectId, versionId ?? '')) {
+      throw new StudioError('Choose a media or document version pinned to this project.', 404);
+    }
+    const existing = db.prepare(`SELECT id FROM release_marketing_media
+      WHERE project_id = ? AND revision_id = ? AND version_id = ? AND retired_at IS NULL`).get(projectId, revisionId, versionId);
+    if (existing) return existing.id;
+    const id = randomUUID();
+    db.prepare(`INSERT INTO release_marketing_media (id, project_id, revision_id, version_id, created_at)
+      VALUES (?, ?, ?, ?, ?)`).run(id, projectId, revisionId, versionId, now());
+    return id;
+  }
   function insertCopy(projectId, revisionId, taskId, fields) {
     const id = randomUUID();
     db.prepare(`
@@ -234,13 +248,22 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
       const destinations = launchDestinations(projectId, revisionId);
       const browserChecks = browserQa.list(projectId, revisionId).slice(0, 3).map(({ profile, outcome, passed, total }) =>
         ({ profile, outcome, passed, total }));
+      const openingTeasers = playable ? db.prepare(`
+        SELECT json_extract(j.result, '$.format') AS format, json_extract(j.result, '$.durationSeconds') AS durationSeconds
+        FROM (SELECT m.version_id ${kitMedia} AND m.project_id = ? AND m.revision_id = ?) media
+        JOIN library_render lr ON lr.version_id = media.version_id JOIN library_version v ON v.id = media.version_id
+        JOIN local_job j ON j.id = lr.render_id AND j.provider = 'ffmpeg' AND j.status = 'completed'
+        WHERE json_extract(j.result, '$.playableTeaser.revisionId') = ?
+          AND json_extract(j.result, '$.preview.sha256') = v.sha256
+        ORDER BY j.rowid DESC LIMIT 6`).all(projectId, revisionId, revisionId) : [];
       return {
         project: { title, creator, media, description }, campaign,
         revision: { id: saved.id, label: saved.label, destination: saved.destination,
           review: decision ?? 'pending', publiclyAvailable: Boolean(available),
           ...(Object.keys(destinations).length && { additionalDestinations: destinations }),
           ...(native?.platform && { nativePlatform: native.platform }), ...(captions && { captionLanguage: captions }),
-          ...(playable && { playableFilmScenes: playable }), ...(browserChecks.length && { browserChecks }) }
+          ...(playable && { playableFilmScenes: playable }), ...(browserChecks.length && { browserChecks }),
+          ...(openingTeasers.length && { openingTeasers }) }
       };
     },
     addCopy(projectId, input) {
@@ -274,21 +297,8 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         UPDATE marketing_asset SET retired_at = COALESCE(retired_at, ?) WHERE project_id = ? AND id = ? AND approved_at IS NOT NULL
       `).run(now(), projectId, id).changes) throw new StudioError('Select approved copy from this project.', 404);
     },
-    draftMedia(projectId, { revisionId, versionId }) {
-      return write(() => {
-        revision(projectId, revisionId ?? '');
-        if (!db.prepare(`${availableMedia} AND v.id = ?`).get(projectId, versionId ?? '')) {
-          throw new StudioError('Choose a media or document version pinned to this project.', 404);
-        }
-        const existing = db.prepare(`SELECT id FROM release_marketing_media
-          WHERE project_id = ? AND revision_id = ? AND version_id = ? AND retired_at IS NULL`).get(projectId, revisionId, versionId);
-        if (existing) return existing.id;
-        const id = randomUUID();
-        db.prepare(`INSERT INTO release_marketing_media (id, project_id, revision_id, version_id, created_at)
-          VALUES (?, ?, ?, ?, ?)`).run(id, projectId, revisionId, versionId, now());
-        return id;
-      });
-    },
+    linkPinnedMedia,
+    draftMedia(projectId, fields) { return write(() => linkPinnedMedia(projectId, fields)); },
     approveMedia(projectId, id) {
       write(() => {
         mediaForApproval(projectId, id);

@@ -7,6 +7,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { saveSnapshot } from './private-media.mjs';
 import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
+import { stagePlayableTeaser } from './playable-film-teaser.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -17,7 +18,7 @@ const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
-export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
+export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, webBuilds, getWebRevision,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   const run = (binary, args, deadline, options) => execute(binary, args, {
     timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true, ...options
@@ -84,7 +85,9 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     if (job.input.comparisonVideo) {
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
     }
-    const { title, format, clips, narration, generatedNarration, audioCues = [], captions } = job.input;
+    const { title, format, playableTeaser, narration, generatedNarration, audioCues = [], captions } = job.input;
+    const clips = playableTeaser ? [{ filename: 'Opening scene.mp4', version_id: playableTeaser.source.file.sha256,
+      start_ms: playableTeaser.startMs, end_ms: playableTeaser.endMs }] : job.input.clips;
     const voice = generatedNarration ?? narration;
     const [width, height] = formats[format];
     const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
@@ -98,7 +101,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       for (const clip of clips) {
         if (!sources.has(clip.version_id)) {
           const path = join(scratch, `source-${sources.size}${extname(clip.filename).toLowerCase()}`);
-          await libraryFiles.stageVideo(clip, path);
+          if (playableTeaser) {
+            const { projectId, revisionId } = playableTeaser;
+            const { build } = getWebRevision(projectId, revisionId);
+            await stagePlayableTeaser(playableTeaser, build, webBuilds, path);
+          } else await libraryFiles.stageVideo(clip, path);
           sources.set(clip.version_id, { path, ...await inspectMedia(path, { executable: probe, formatWhitelist: sourceFormats }) });
         }
         const source = sources.get(clip.version_id);
@@ -151,7 +158,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4. Mixed ${tracks.join(', ')}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
           ...(narration && { narration }), ...(generatedNarration && { generatedNarration }),
-          ...(audioCues.length && { audioCues }), ...(captions && { captions }) } };
+          ...(audioCues.length && { audioCues }), ...(captions && { captions }), ...(playableTeaser && { playableTeaser }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
@@ -166,6 +173,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
 
   return {
     ...createLocalWorker({ jobs, perform: render }),
+    canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
     ready,
     async comparisonReady() {
       const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);

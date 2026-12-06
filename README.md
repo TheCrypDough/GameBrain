@@ -503,6 +503,8 @@ From a film finding, choose **Edit film draft for this finding**. Save the corre
 
 Accept and publish the reviewed revision to make it playable in Discover. The private player offers a ZIP containing the browser player, the exact scenes and their caption tracks. Extract it and serve the folder as a static site with `index.html` as the entry point. A playable film browser build can contain up to 512 MiB. [Playable film verification](docs/first-release.md#playable-films)
 
+For launch, choose **Opening-scene teaser** on the revision. Allow **Render** for the local FFmpeg worker, choose a format and trim, then review the rendered MP4. Select **Draft press asset from teaser** and approve it in Marketing to make it available to that revision's launch team and press kit. [Teaser workflow](docs/first-release.md#playable-film-opening-teasers)
+
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.
 
 The [production-loop prototype](https://github.com/TheCrypDough/GameBrain/blob/prototype/production-loop/prototypes/production-loop.html) is a standalone HTML file. Download it and open it in a browser to simulate a game release, a short film and a native update.

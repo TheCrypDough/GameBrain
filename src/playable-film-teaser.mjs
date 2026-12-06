@@ -1,0 +1,46 @@
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { clipTimes } from './content-store.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
+
+export const teaserFormats = { portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720' };
+
+export async function playableTeaserSource(build, webBuilds) {
+  if (!build?.playableFilm) throw new StudioError('Choose a saved playable film revision.', 409);
+  const entry = build.files.find(file => file.path === 'index.html' && file.bytes <= 64 * 1024);
+  if (!entry) throw new StudioError('The saved film has no readable scene graph.', 409);
+  const chunks = [];
+  for await (const chunk of webBuilds.archiveChunks(build, entry)) chunks.push(chunk);
+  const data = /<script type="application\/json" id="film">([^<]+)<\/script>/u.exec(Buffer.concat(chunks).toString('utf8'))?.[1];
+  let opening;
+  try {
+    const film = JSON.parse(data);
+    opening = film.scenes.find(scene => scene.id === film.opening);
+  } catch {
+    throw new StudioError('The saved film has no readable scene graph.', 409);
+  }
+  const file = /^media\/[a-f0-9-]{36}\.mp4$/u.test(opening?.clip ?? '') &&
+    build.files.find(file => file.path === opening.clip && file.bytes > 0);
+  if (!file || typeof opening.label !== 'string' || !opening.label.trim()) {
+    throw new StudioError('The saved film has no verified opening clip.', 409);
+  }
+  return { buildId: build.id, manifestSha256: webBuildFingerprint(build), scene: opening.label, file };
+}
+
+export function draftPlayableTeaser(projectId, revisionId, fields, source) {
+  const [startMs, endMs] = clipTimes(fields);
+  if (endMs - startMs > 30_000) throw new StudioError('Choose a teaser up to 30 seconds.');
+  return { title: required(fields.title, 'Teaser title', 100), format: choice(fields.format, teaserFormats, 'teaser format'),
+    playableTeaser: { projectId, revisionId, source, startMs, endMs } };
+}
+
+export async function stagePlayableTeaser(plan, build, webBuilds, output) {
+  if (!build || build.id !== plan.source.buildId || webBuildFingerprint(build) !== plan.source.manifestSha256) {
+    throw new StudioError('The teaser source revision changed after review.', 409);
+  }
+  const opening = await playableTeaserSource(build, webBuilds);
+  if (!isDeepStrictEqual(opening, plan.source)) throw new StudioError('The reviewed opening clip changed.', 409);
+  await pipeline(webBuilds.archiveChunks(build, opening.file), createWriteStream(output, { flags: 'wx', mode: 0o600 }));
+}

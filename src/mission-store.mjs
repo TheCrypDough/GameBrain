@@ -635,6 +635,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.narratedCut') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new narrated cut to change its script, voice, or timeline.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.playableTeaser') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new teaser to change the source revision or trim.', 409);
+    }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
     }
@@ -2670,21 +2673,38 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief, canvasReplyPlan, validateTask });
       });
     },
-    draftRender(projectId, recipe) {
+    draftRender(projectId, recipe, { scopeId, requestId } = {}) {
       return write(() => {
         const current = scope(projectId);
         if (!canRenderCut(current)) {
           throw new StudioError('Allow Render for the local FFmpeg worker in this project’s mission scope.', 409);
         }
+        const teaser = recipe.playableTeaser;
+        if (teaser) {
+          if (scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
+            throw new StudioError('Reopen the teaser form under the current scope.', 409);
+          }
+          const existing = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+            WHERE m.project_id = ? AND json_extract(t.input, '$.teaserRequest.requestId') = ?`).get(projectId, requestId);
+          if (existing) {
+            const saved = JSON.parse(existing.input);
+            if (saved.teaserRequest.scopeId !== scopeId || saved.title !== recipe.title || saved.format !== recipe.format ||
+                !isDeepStrictEqual(saved.playableTeaser, teaser)) throw new StudioError('Reopen the teaser form before changing its settings.', 409);
+            return existing.id;
+          }
+        }
         const draft = create(projectId, { title: `Render ${recipe.title}`,
-          goal: recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
+          goal: teaser ? 'Render an opening-scene excerpt from the exact playable film revision and keep it private for press review.'
+            : recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
             : recipe.audioCues?.length ? 'Mix the selected clips and pinned audio sources into a verified private MP4.'
             : recipe.narration ? 'Assemble the selected clips and pinned narration into a verified private MP4.'
             : 'Assemble the selected video clips into a verified private MP4 preview.' });
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
-          instructions: recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
+          instructions: teaser ? 'Verify the saved opening clip and render the reviewed time range with its audio.'
+            : recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
             : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
-        { ...recipe, workspace: current.workspace });
+        { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }) });
+        if (teaser && current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },
@@ -2937,6 +2957,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launch: firstInput?.specialistWork?.launch,
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
+        playableTeaser: Boolean(firstInput?.playableTeaser),
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
         browserRepair: repair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
@@ -3039,6 +3060,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.narratedCut && input.narratedCut.scopeId !== current.id) {
             throw new StudioError('Draft another narrated cut under the current scope.', 409);
+          }
+          if (input?.teaserRequest && input.teaserRequest.scopeId !== current.id) {
+            throw new StudioError('Draft another teaser under the current scope.', 409);
           }
           if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
             throw new StudioError('Draft another browser rebuild under the current scope.', 409);
