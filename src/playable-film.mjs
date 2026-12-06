@@ -14,7 +14,7 @@ export const playableFilmSchema = `
 export const filmSceneLimit = 16;
 export const filmChoiceLimit = 3;
 const sceneId = /^s(?:[1-9]|1[0-6])$/u;
-const playerScript = await readFile(new URL('./playable-film-player.js', import.meta.url));
+export const playableFilmPlayer = await readFile(new URL('./playable-film-player.js', import.meta.url));
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 function optional(value, label, max) {
@@ -100,20 +100,33 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     }
     return stored;
   }
+  function resolveRenders(projectId, graph) {
+    const ids = new Set(graph.scenes.map(scene => scene.renderId).filter(Boolean));
+    return new Map([...ids].map(id => [id, content.render(projectId, id)]));
+  }
   return {
     draft(projectId) {
       const saved = current(projectId);
       return saved ? { version: saved.version, ...JSON.parse(saved.graph) } : null;
+    },
+    rehearse(projectId, version) {
+      const saved = sameVersion(projectId, version);
+      if (!saved) throw new StudioError('Save a playable film draft before rehearsing.', 409);
+      const graph = JSON.parse(saved.graph);
+      validateFilm(graph);
+      const renders = resolveRenders(projectId, graph);
+      return filmPlayback(graph, renderId => {
+        const { captions } = renders.get(renderId);
+        const path = `/studio/projects/${projectId}/content/renders/${renderId}`;
+        return { clip: path + '/preview', ...(captions && { captions: captionSource(captions, path + '/captions') }) };
+      });
     },
     save(projectId, fields, forReview) {
       const graph = readGraph(fields);
       if (forReview) validateFilm(graph);
       return write(() => {
         const previous = sameVersion(projectId, fields.version);
-        const renders = new Map();
-        for (const { renderId } of graph.scenes) {
-          if (renderId && !renders.has(renderId)) renders.set(renderId, content.render(projectId, renderId));
-        }
+        const renders = resolveRenders(projectId, graph);
         const data = JSON.stringify(graph);
         if (previous?.graph === data) return { graph, renders, version: previous.version };
         const version = (previous?.version ?? 0) + 1;
@@ -124,6 +137,25 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     },
     confirm: sameVersion
   };
+}
+
+function captionSource(captions, path) {
+  const { language, label } = captions;
+  return { path, language, label };
+}
+
+function filmPlayback({ title, opening, scenes }, sceneMedia) {
+  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices }) => ({ id, label, choices, ...sceneMedia(renderId) })) };
+}
+
+export function filmPlayerBody(film, script) {
+  return `<button type="button" id="start-film" class="action">Start film</button>
+<section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
+<p id="playback-status" role="status"></p></section>
+<section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2><div class="actions row"></div></section>
+<noscript>Enable JavaScript to make choices in this film.</noscript>
+<script type="application/json" id="film">${JSON.stringify(film).replaceAll('<', '\\u003c')}</script>
+<script src="${script}" defer></script>`;
 }
 
 function playerHtml(film) {
@@ -139,20 +171,14 @@ section{margin:1rem 0}p{margin:.4rem 0}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem}button{min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left;
 padding:.55rem .9rem;border:1px solid #bce0c8;border-radius:.4rem;background:#193c2e;color:#fff;font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid #ebd88d;outline-offset:4px}
-</style><script src="player.js" defer></script></head>
-<body><main><h1>${escape(film.title)}</h1>
-<button type="button" id="start-film">Start film</button>
-<section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video controls playsinline preload="metadata"></video>
-<p id="playback-status" role="status"></p></section>
-<section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2><div class="actions"></div></section>
-<noscript>Enable JavaScript to make choices in this film.</noscript>
-</main><script type="application/json" id="film">${JSON.stringify(film).replaceAll('<', '\\u003c')}</script></body></html>`;
+</style></head>
+<body><main><h1>${escape(film.title)}</h1>${filmPlayerBody(film, 'player.js')}</main></body></html>`;
 }
 
 export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, save) {
   const { graph, renders } = draft;
   const mediaEntries = new Map();
-  const scenes = graph.scenes.map(({ id, label, renderId, choices }) => {
+  const film = filmPlayback(graph, renderId => {
     const render = renders.get(renderId);
     const clip = 'media/' + render.preview.id + '.mp4';
     if (!mediaEntries.has(clip)) {
@@ -161,15 +187,13 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
     let captions;
     if (render.captions) {
       verifyCaptions(render.captions);
-      const { language, label, sha256 } = render.captions;
-      const path = 'media/' + sha256 + '.vtt';
+      const path = 'media/' + render.captions.sha256 + '.vtt';
       mediaEntries.set(path, { path, content: Buffer.from(webVtt(render.captions)) });
-      captions = { path, language, label };
+      captions = captionSource(render.captions, path);
     }
-    return { id, label, clip, choices, ...(captions && { captions }) };
+    return { clip, ...(captions && { captions }) };
   });
-  const film = { title: graph.title, opening: graph.opening, scenes };
-  const files = [{ path: 'index.html', content: Buffer.from(playerHtml(film)) }, { path: 'player.js', content: playerScript }, ...mediaEntries.values()];
+  const files = [{ path: 'index.html', content: Buffer.from(playerHtml(film)) }, { path: 'player.js', content: playableFilmPlayer }, ...mediaEntries.values()];
   return webBuilds.assemble(files, build => save({ ...build, playableFilm: { title: film.title, scenes: film.scenes.length,
     sourceRenders: [...renders.keys()] } }));
 }

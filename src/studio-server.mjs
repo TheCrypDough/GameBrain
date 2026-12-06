@@ -33,7 +33,7 @@ import { createNpcPreview, npcSelection } from './npc-preview.mjs';
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
-import { assemblePlayableFilm } from './playable-film.mjs';
+import { assemblePlayableFilm, playableFilmPlayer } from './playable-film.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -68,7 +68,7 @@ import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
-  gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
+  filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -109,7 +109,7 @@ const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/rende
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
-const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
+const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
@@ -476,6 +476,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/playable-film-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(playableFilmForm);
+      }
+      if (method === 'GET' && path === '/playable-film-player.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(playableFilmPlayer);
       }
       if (method === 'GET' && path === '/leaderboard') {
         return page(response, creatorLeaderboardPage(store.creatorLeaderboard()));
@@ -1373,8 +1377,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const playableFilm = path.match(playableFilmRoute);
         if (playableFilm) {
-          const [, projectId] = playableFilm;
-          back = path;
+          const [, projectId, rehearsal] = playableFilm;
+          back = `/studio/projects/${projectId}/content/playable-film`;
+          if (rehearsal) {
+            if (method !== 'GET') {
+              response.setHeader('Allow', 'GET');
+              throw new StudioError('Method not allowed.', 405);
+            }
+            if (!reviewMedia) throw new StudioError('Playable film media is unavailable on this host.', 409);
+            const film = store.playableFilms.rehearse(projectId, url.searchParams.get('version'));
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'`);
+            return page(response, filmRehearsalPage(projectId, film));
+          }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response, playableFilmPage(store.project(projectId), store.playableFilms.draft(projectId),

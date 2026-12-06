@@ -90,8 +90,12 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const other = store.createProject({ ...projectInput, title: 'Unrelated project' });
   const base = '/studio/projects/' + project;
   const author = base + '/content/playable-film';
+  const rehearse = author + '/rehearse?version=1';
   assert.match(await (await send(base + '/content')).text(), /Playable film/u);
   assert.match(await (await send(author)).text(), /Render a cut/u);
+  const noDraft = await send(author + '/rehearse?version=0');
+  assert.equal(noDraft.status, 409);
+  assert.match(await noDraft.text(), /Save a playable film draft/u);
   store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
 
   const renders = [];
@@ -128,6 +132,29 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const noEnding = { ...form, 'scene-s2-choice-0': 'Return', 'scene-s2-target-0': 's1', 'scene-s3-choice-0': 'Return', 'scene-s3-target-0': 's1' };
   assert.match(await (await send(author, noEnding)).text(), /path to an ending/u);
   assert.equal((await send(author.replace(project, other), form)).status, 404);
+  const incomplete = await post(author.replace(project, other), { version: '0', title, opening: 's1', 'scene-s1-label': 'Opening', intent: 'save' });
+  const incompleteRehearsal = await send(incomplete + '/rehearse?version=1');
+  assert.equal(incompleteRehearsal.status, 400);
+  assert.match(await incompleteRehearsal.text(), /Give every scene a title and a finished render/u);
+
+  const renderPath = index => `${base}/content/renders/${renders[index].id}`;
+  const renderRevisionCount = store.projectDetails(project).revisions.length;
+  async function assertPrivateRehearsal() {
+    assert.equal((await send(rehearse, undefined, { auth: false })).headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(rehearse, { intent: 'save' })).status, 405);
+    assert.equal((await send(rehearse.replace('version=1', 'version=0'))).status, 409);
+    const rehearsal = await send(rehearse);
+    assert.equal(rehearsal.status, 200);
+    const html = await rehearsal.text();
+    assert.ok(html.includes(renderPath(0) + '/preview'));
+    assert.ok(html.includes(renderPath(2) + '/captions'));
+    assert.equal((await send(renderPath(0) + '/preview', undefined, { auth: false })).status, 401);
+    assert.equal((await send(renderPath(0).replace(project, other) + '/captions')).status, 404);
+    assert.equal(store.playableFilms.draft(project).version, 1);
+    assert.equal(store.projectDetails(project).revisions.length, renderRevisionCount);
+    assert.equal(store.catalog().length, 0);
+    await assert.rejects(readdir(webStore), { code: 'ENOENT' });
+  }
 
   let page;
   let privatePlay;
@@ -161,11 +188,33 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
     assert.equal(await opening.getByLabel('Choice 2', { exact: true }).inputValue(), form['scene-s1-choice-1']);
+    const filmTitle = page.getByLabel('Film title');
+    await filmTitle.fill('Unsaved alternate title');
+    const [rehearsal] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Rehearse saved draft in a new tab' }).click()]);
+    assert.equal(rehearsal.url(), origin + rehearse);
+    await rehearsal.getByRole('heading', { name: title, exact: true }).waitFor();
+    assert.equal(await rehearsal.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await rehearsal.getByRole('button', { name: 'Start film' }).click();
+    for (const [index, choice] of [form['scene-s1-choice-0'], form['scene-s1-choice-1']].entries()) {
+      const button = rehearsal.getByRole('button', { name: choice });
+      await button.waitFor();
+      assert.equal(await rehearsal.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[0].caption);
+      await button.click();
+      await rehearsal.getByRole('heading', { name: story[index + 1].label, exact: true }).waitFor();
+      await rehearsal.getByRole('heading', { name: 'The end' }).waitFor();
+      assert.equal(await rehearsal.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[index + 1].caption);
+      if (!index) await rehearsal.getByRole('button', { name: 'Start over' }).click();
+    }
+    await assertPrivateRehearsal();
+    await rehearsal.close();
+    assert.equal(await filmTitle.inputValue(), 'Unsaved alternate title');
+    await filmTitle.fill(title);
     await page.getByLabel('Revision label').fill(form.revision);
     await Promise.all([page.waitForURL('**/revisions/*/play'), page.getByRole('button', { name: 'Create private revision' }).click()]);
     privatePlay = new URL(page.url()).pathname;
   } else {
     assert.equal(await post(author, { ...form, intent: 'save' }), author);
+    await assertPrivateRehearsal();
     privatePlay = await post(author, { ...form, version: '1' });
   }
   assert.equal(store.playableFilms.draft(project).version, 1);
@@ -255,6 +304,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
 
   const sourceClip = join(mediaStore, renders[0].preview.id);
   await writeFile(sourceClip, Buffer.alloc(renders[0].preview.size));
+  assert.equal((await send(renderPath(0) + '/preview')).status, 409);
   assert.equal((await send(author, { ...form, version: '1', revision: 'Corrupt draft' })).status, 409);
   assert.equal((await readdir(webStore)).length, 1);
   const after = Buffer.from(await (await send(media, undefined, { auth: false })).arrayBuffer());

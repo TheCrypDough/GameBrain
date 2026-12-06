@@ -189,6 +189,10 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
 
+#### Private draft rehearsals
+
+On December 6, 2026, phone-width Windows Chrome opened a rehearsal of the saved draft of *The Last Relay* in a separate tab and kept an unsaved title edit open. Both paths played their assigned renders and captions through their endings. The rehearsal used the same player as the exported film and left the revision list and browser build storage untouched. HTTP tests on Windows and Ubuntu WSL covered incomplete and stale drafts, signed-out access, cross-project media isolation and a changed source clip. [Draft rehearsal verification](../test/playable-film.test.mjs)
+
 #### Playable film browser checks
 
 Browser QA can draft a mission against the saved browser build for a playable film revision. It checks that every scene starts playing and loads its assigned captions, then seeks near the end to exercise each choice and the restart control on each ending. The report names the scenes and choices covered, records the first unfinished check and keeps a private final frame. A failed report can become a Workbench finding and link to a later playable film retest. Full screenings and release acceptance remain creator actions.
