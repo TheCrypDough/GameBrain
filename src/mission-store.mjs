@@ -24,7 +24,7 @@ import { canConsultSpecialists, departmentNominees, findSpecialist, specialistCo
 import { sourceSpecialist } from './source-review.mjs';
 import { validateSourceChange } from './source-changes.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
-import { voiceSpecialist } from './voice-runner.mjs';
+import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
@@ -131,6 +131,7 @@ const roundtableParent = `COALESCE(
 const heldByRoundtable = `EXISTS (SELECT 1 FROM mission parent
   WHERE parent.id = ${roundtableParent} AND parent.project_id = m.project_id AND parent.state = 'paused')`;
 const productionRoundtableTask = task => task.agent_id === studioLead.id && task.input && Array.isArray(JSON.parse(task.input).roundtableRecipes);
+const cutDurationMs = clips => clips.reduce((duration, clip) => duration + clip.end_ms - clip.start_ms, 0);
 const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('test') &&
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
@@ -1835,28 +1836,46 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftNarratedCut(projectId, { scopeId, requestId }, recipe, voiceTake) {
+    draftNarratedCut(projectId, { scopeId, requestId, briefId }, recipe, voiceTake) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the cut to draft its narrated preview.', 409);
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canRenderCut(current) || !current.agents.includes(voiceSpecialist.id)) {
           throw new StudioError('Reopen the cut with Render allowed for both Voice and Narration and local FFmpeg.', 409);
         }
+        if (briefId && (!canConsultSpecialists(current) || voiceTake.provider !== 'espeak' || voiceTake.scriptSource)) {
+          throw new StudioError('Allow Plan for the local Screenwriter and select an eSpeak NG voice to narrate a brief.', 409);
+        }
+        if (!briefId && !voiceTake.scriptSource) throw new StudioError('Choose a saved Library script or Canvas brief.');
+        const source = briefId ? ['brief', briefId] : voiceTake.scriptSource.id;
         const signature = createHash('sha256')
-          .update(JSON.stringify([scopeId, recipe.cutId, voiceTake.provider, voiceTake.id, voiceTake.scriptSource.id])).digest('hex');
+          .update(JSON.stringify([scopeId, recipe.cutId, voiceTake.provider, voiceTake.id, source])).digest('hex');
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.narratedCut.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.narratedCut.requestId') = ?`).get(projectId, requestId);
         if (existing) {
-          if (existing.signature !== signature) throw new StudioError('Reopen the cut to change the selected script or voice.', 409);
+          if (existing.signature !== signature) throw new StudioError('Reopen the cut to change the selected brief, script, or voice.', 409);
           return existing.id;
         }
-        const draft = create(projectId, { title: `Narrate and render ${recipe.title}`,
-          goal: 'Record the approved Library script and mix the exact verified take into the saved cut for private review.' });
-        const voiceTaskId = insertTask(draft, 1, { specialist: voiceSpecialist.name, agentId: voiceSpecialist.id, action: 'render',
-          instructions: 'Record the pinned script with the reviewed voice and verify the private MP3.' },
-        { workspace: current.workspace, voiceTake, narratedCut: { scopeId, requestId, signature } });
-        insertTask(draft, 2, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+        const draft = create(projectId, { title: `Narrate and render ${recipe.title}`, briefId,
+          goal: briefId ? 'Write narration from the approved Canvas brief, record it locally, and mix the verified take into the saved cut.'
+            : 'Record the approved Library script and mix the exact verified take into the saved cut for private review.' });
+        const request = { scopeId, requestId, signature };
+        let position = 1;
+        let scriptTaskId;
+        if (briefId) {
+          const screenwriter = findSpecialist('screenwriter');
+          const input = specialistWork(projectId, briefId, screenwriter, current);
+          input.specialistWork.narration = { title: recipe.title, durationSeconds: cutDurationMs(recipe.clips) / 1000 };
+          scriptTaskId = insertTask(draft, position++, { specialist: screenwriter.name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: 'Write only the narration to be spoken over the saved cut. Follow the selected Canvas brief.' },
+          { ...input, narratedCut: request });
+        }
+        const voiceTaskId = insertTask(draft, position++, { specialist: voiceSpecialist.name, agentId: voiceSpecialist.id, action: 'render',
+          instructions: briefId ? 'Record the exact Screenwriter handoff locally and verify the private MP3.'
+            : 'Record the pinned script with the reviewed voice and verify the private MP3.' },
+        { workspace: current.workspace, voiceTake, narratedCut: scriptTaskId ? { scopeId, scriptTaskId } : request });
+        insertTask(draft, position, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
           instructions: 'Mix the exact preceding voice take into the reviewed cut and verify the preview.' },
         { ...recipe, workspace: current.workspace, narratedCut: { scopeId, voiceTaskId }, roundtableFilmRevision: randomUUID() });
         return draft;
@@ -2208,11 +2227,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      const scriptTaskId = input?.narratedCut?.scriptTaskId;
+      if (scriptTaskId) {
+        const script = repairResult(claim.mission_id, scriptTaskId, 'ollama')?.narrationScript;
+        if (input.voiceTake?.provider !== 'espeak' || typeof script !== 'string' || !script.trim() ||
+            script.length > voiceScriptLimit || /\0/u.test(script)) {
+          return { blockedReason: 'No verified Screenwriter script and local voice were available for recording.' };
+        }
+        input.voiceTake.script = script;
+        input.voiceTake.scriptHandoff = { taskId: scriptTaskId, sha256: createHash('sha256').update(script).digest('hex') };
+      }
       if (input?.narratedCut?.voiceTaskId) {
         const narration = narrationForCut(claim.mission_id, input.narratedCut.voiceTaskId);
         if (!narration) return { blockedReason: 'No verified voice take was available from the preceding task.' };
-        const cutDurationMs = input.clips.reduce((duration, clip) => duration + clip.end_ms - clip.start_ms, 0);
-        if (narration.durationSeconds * 1000 > cutDurationMs + 40) {
+        if (narration.durationSeconds * 1000 > cutDurationMs(input.clips) + 40) {
           return { blockedReason: 'The recorded narration is longer than the reviewed cut. Open the finished take and extend the cut or use a shorter script.' };
         }
         input.generatedNarration = narration;

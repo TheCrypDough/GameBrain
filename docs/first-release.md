@@ -128,6 +128,12 @@ On December 5, 2026, an authenticated Studio rehearsal on Ubuntu under WSL took 
 
 A saved cut can now draft one mission for the pinned Library script, selected voice, and saved timeline. FFmpeg verifies the exact MP3 produced by the preceding voice task and saves the finished cut as a private revision. If the recording exceeds the timeline, the mission keeps the take available for review and stops the render. Phone-width Windows Chrome drafted the sequence, and native eSpeak NG and FFmpeg on Ubuntu WSL ran it through revision review and publication in local Discover. The test changed the live trim and removed the live caption track after drafting, then verified the released bytes against the original narrated cut. The ElevenLabs test used provider fixtures and required explicit credit and script-transfer approval. [Narrated mission verification](../test/voice.test.mjs)
 
+#### Canvas brief to narrated cut
+
+One Content Studio mission can send a selected Canvas brief and saved cut duration to the Screenwriter, record the resulting script with eSpeak NG, and render the verified take with FFmpeg. The mission retains the brief, exact spoken lines, script hash, voice take and resulting private revision. The Screenwriter's lines remain available as a versioned Library handoff when the creator saves them. To use ElevenLabs, first save the script and draft a separate take or cut with the selected text and credit approval.
+
+Phone-width Windows Chrome drafted the brief mission using a speech fixture. The Ubuntu WSL verification used a structured Screenwriter fixture and native eSpeak NG and FFmpeg. It confirmed that a newer brief did not replace the reviewed one, that the exact script reached the voice task, that an invalid response stopped before synthesis, and that the rendered preview required creator acceptance before publication. The Windows contract test confirmed that a Canvas brief cannot route an unreviewed script to ElevenLabs. [Brief-to-cut verification](../test/voice.test.mjs)
+
 | Surface | Required evidence | Current evidence |
 | --- | --- | --- |
 | Unreal | Connect to an identified project and supported editor version. Make a scoped scene or gameplay change, run a test, produce a package and capture proof. | Studio has a version-checked Automation test worker, private JSON report evidence and [desktop build missions](#unreal-desktop-builds). Subprocess fixtures cover the test commands and Shipping packages. Live editor work, scoped edits, actual game packages and capture still need acceptance. |

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -88,6 +89,10 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
     if (take.scriptSource && (!loadReference || await loadReference(take.scriptSource) !== take.script)) {
       throw new Error('The pinned Library script no longer matches the reviewed take.');
     }
+    if (take.scriptHandoff && (take.provider !== 'espeak' ||
+        createHash('sha256').update(take.script).digest('hex') !== take.scriptHandoff.sha256)) {
+      throw new Error('The take requires the exact Screenwriter handoff and a local voice.');
+    }
     await Promise.all([run(probe, ['-version'], 5000), run(ffmpeg, ['-version'], 5000)])
       .catch(() => { throw new Error('FFmpeg and FFprobe are required to verify a voice take.'); });
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -115,7 +120,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
       const { title, provider, name, model, id } = take;
       return { status: 'completed', answer: `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`,
         data: { audio, title, durationSeconds, voice: { provider, name, model, id },
-          ...(take.scriptSource && { scriptSource: take.scriptSource }) } };
+          ...(take.scriptSource && { scriptSource: take.scriptSource }), ...(take.scriptHandoff && { scriptHandoff: take.scriptHandoff }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
@@ -123,6 +128,11 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
 
   return {
     ...createLocalWorker({ jobs, perform }), options, validate,
+    async draftLocalNarrator(input) {
+      const voice = (await options()).find(candidate => candidate.provider === 'espeak' && voiceKey(candidate) === input.voice);
+      if (!voice) throw new StudioError('Choose an available eSpeak NG voice to record the Screenwriter handoff.', 409);
+      return { ...voice, title: required(input.title, 'Take title', 100) };
+    },
     async draft(input, scriptSource) {
       const selected = (await options()).find(voice => voiceKey(voice) === input.voice);
       const take = { ...selected, title: required(input.title, 'Take title', 100),

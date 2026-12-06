@@ -499,6 +499,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     project,
     revision,
     projectBrief,
+    recentBriefs(projectId) {
+      return db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 12').all(projectId);
+    },
     comparisons,
     comparisonRevisions(projectId) {
       return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
