@@ -9,6 +9,8 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { buildDigest, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
+import { roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -119,7 +121,31 @@ test('a mapped release candidate tests every target against shared source before
       }
       return response;
     } });
-  runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild });
+  let candidateProposals = 0;
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: 'ollama', model: 'release-candidate-roundtable-fixture',
+    async installedDigest() { return 'e'.repeat(64); },
+    async complete({ messages }) {
+      const packet = JSON.parse(messages[1].content);
+      let content = 'Review the saved release candidate.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        candidateProposals++;
+        assert.match(packet.instructions, /one saved release candidate targeting/u);
+        assert.deepEqual(packet.assignments.map(({ name, actions }) => [name, actions]), [['Multiplatform release candidate', ['build']]]);
+        assert.deepEqual(packet.releaseCandidate.targets.map(({ platform }) => platform), [localPlatform, secondPlatform]);
+        assert.equal(packet.releaseCandidate.checksDesktopStartup, true);
+        assert.doesNotMatch(JSON.stringify(packet), /contentSha256|configSha256|worker\.key|launch\.mjs/u);
+        const option = (title, goal) => ({ title, goal, tradeoff: 'Review the same release from another perspective.',
+          tasks: [{ assignment: packet.assignments[0].number, action: 'build', instructions: goal }] });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Verify readiness first.', options: [
+          option('Review the release candidate', 'Verify that both players can run.'), option('Inspect the release candidate', 'Review the release package contents.')
+        ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText });
   missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -381,4 +407,87 @@ if (action === 'build') {
   const [repairedRelease] = store.catalog();
   assert.notEqual(repairedRelease.id, publicRelease.id);
   assert.equal(store.releaseDownloads(repairedRelease.id)[0].platform, secondPlatform);
+
+  const leadScope = { ...scope, agentIds: [...new Set([...scope.agentIds, ...roundtableTeam.map(role => role.id)])],
+    actions: ['plan', 'test', 'build'] };
+  store.missions.saveScope(project, leadScope);
+  const briefText = 'Confirm that the relay is ready to release on both platforms.';
+  await post(base + '/conversation', { id: randomUUID(), brief: briefText });
+  const brief = store.conversation(project).recent.find(post => post.kind === 'brief' && post.body === briefText);
+  const leadRoute = index + '/lead-review';
+  const leadFields = () => ({ requestId: randomUUID(), group: 'release-candidate-roundtable', briefId: brief.id,
+    expectedScopeId: store.missions.scope(project).id, startupLog: startupMarker,
+    ...Object.fromEntries(scope.agentIds.map(id => ['target-' + id, 'yes'])) });
+  const leadRequest = leadFields();
+  let roundtablePath;
+  if (phone) {
+    await phone.goto(origin + base);
+    const section = phone.locator('details').filter({ has: phone.getByText('Release candidate roundtable', { exact: true }) }).last();
+    await section.getByText('Release candidate roundtable', { exact: true }).click();
+    await section.getByRole('checkbox', { name: 'first', exact: true }).check();
+    await section.getByRole('checkbox', { name: 'second', exact: true }).check();
+    await section.getByLabel('Expected desktop startup line').fill(startupMarker);
+    leadRequest.requestId = await section.locator('[name="requestId"]').inputValue();
+    await section.getByRole('button', { name: 'Draft release candidate roundtable' }).click();
+    await phone.waitForURL('**/missions/*');
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    roundtablePath = new URL(phone.url()).pathname;
+  } else roundtablePath = await post(leadRoute, leadRequest);
+  assert.equal(await post(leadRoute, leadRequest), roundtablePath);
+  assert.equal((await send(leadRoute, { ...leadRequest, startupLog: 'Changed startup assertion' })).status, 409);
+  assert.equal(details(roundtablePath).state, 'draft');
+  assert.equal(await missionWorker.tick(), false);
+  const beforeRoundtable = dispatched.length;
+  await authorize(roundtablePath);
+  await until(() => details(roundtablePath).complete);
+  assert.equal(candidateProposals, 1);
+  assert.deepEqual(details(roundtablePath).roundtableMissions, []);
+  assert.equal(dispatched.length, beforeRoundtable);
+  const leadTask = details(roundtablePath).tasks.find(task => task.agent_id === studioLead.id);
+  const saved = JSON.parse(leadTask.input).roundtableRecipes[0].input.releaseCandidate;
+  const expectedDigests = saved.plans.map(input => input.networkBuild.fingerprint);
+  const option = roundtablePath + '/tasks/' + leadTask.id + '/proposal';
+  store.missions.saveScope(project, { ...leadScope, agentIds: leadScope.agentIds.filter(id => id !== scope.agentIds[1]) });
+  assert.equal((await send(option, { option: '1' })).status, 409);
+  store.missions.saveScope(project, leadScope);
+  const child = await post(option, { option: '1' });
+  assert.equal(await post(option, { option: '1' }), child);
+  assert.equal(details(child).state, 'draft');
+  assert.equal(details(child).roundtable.id, roundtablePath.split('/').at(-1));
+  assert.equal(details(child).brief_id, brief.id);
+  assert.deepEqual(details(child).tasks.slice(0, 2).map(task => JSON.parse(task.input).networkBuild.fingerprint), expectedDigests);
+  assert.equal(await missionWorker.tick(), false);
+  if (!externalOrigin) {
+    const sourcePath = join(second.project, 'relay.txt');
+    const source = await readFile(sourcePath);
+    const stale = await post(option, { option: '0' });
+    await writeFile(sourcePath, 'Changed after the leads reviewed the candidate.');
+    await authorize(stale);
+    await until(() => details(stale).tasks[1].run_state === 'failed');
+    assert.deepEqual(dispatched.splice(beforeRoundtable), [['first', 'test'], ['second', 'test']]);
+    assert.ok(details(stale).tasks.slice(2).every(task => task.delivery_id === null));
+    await writeFile(sourcePath, source);
+  }
+  await authorize(child);
+  await until(() => details(child).complete);
+  assert.deepEqual(dispatched.slice(beforeRoundtable), scheduled);
+
+  const obsoleteRoundtable = await post(leadRoute, leadFields());
+  store.missions.saveScope(project, { ...leadScope, mode: 'yolo' });
+  assert.equal((await send(obsoleteRoundtable + '/authorize', { mode: 'yolo', reviewed: details(obsoleteRoundtable).reviewKey })).status, 409);
+  const automatic = await post(leadRoute, leadFields());
+  await until(() => details(automatic).complete);
+  assert.equal(candidateProposals, 2);
+  const [startedChild] = details(automatic).roundtableMissions;
+  assert.equal(startedChild.state, 'ready');
+  const automaticChild = index + '/' + startedChild.id;
+  assert.deepEqual(details(automaticChild).tasks.slice(0, 2).map(task => JSON.parse(task.input).networkBuild.fingerprint), expectedDigests);
+  const beforeHold = dispatched.length;
+  await post(automatic + '/pause', {});
+  assert.equal(await missionWorker.tick(), false);
+  assert.equal(dispatched.length, beforeHold);
+  await post(automatic + '/resume', {});
+  await until(() => details(automaticChild).complete);
+  assert.deepEqual(dispatched.slice(beforeHold), scheduled);
+  assert.equal(store.catalog()[0].id, repairedRelease.id);
 });

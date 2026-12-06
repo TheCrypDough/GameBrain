@@ -17,8 +17,11 @@ import { createBuildClient, readBuildProjects, readBuildWorkers } from '../src/b
 import { startBuildWorker } from '../src/build-worker-server.mjs';
 import { androidBundleReceiptName, androidReleaseReceiptName } from '../src/godot-android-receipt.mjs';
 import { androidReleaseHost } from '../src/godot-android-release.mjs';
+import { roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilPacket } from '../src/review-council.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -79,7 +82,27 @@ test('a mapped Godot release candidate tests one source before bundling web, Lin
       if (settings.method === 'POST' && url.includes('/v1/builds/')) dispatched.push(JSON.parse(settings.body).action);
       return fetch(url, settings);
     } });
-  runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, networkBuild });
+  const liveModel = env.GAMEBRAIN_TEST_GODOT_RELEASE_MODEL;
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => now,
+    backend: liveModel ? createOllamaBackend({ model: liveModel, address: env.GAMEBRAIN_OLLAMA_ORIGIN }) : {
+      provider: 'ollama', model: 'godot-release-roundtable-fixture',
+      installedDigest: async () => 'e'.repeat(64),
+      async complete({ messages }) {
+        const packet = JSON.parse(messages[1].content);
+        assert.equal(packet.releaseCandidate.targets.length, 4);
+        let content = 'Review the shared candidate and the evidence for each platform.';
+        if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+        if (packet.assignments) {
+          const options = ['Check readiness across targets', 'Inspect the artifacts for review'].map(title => ({
+            title, goal: title, tradeoff: 'Both approaches use the same reviewed source.',
+            tasks: [{ assignment: 1, action: 'build', instructions: title }]
+          }));
+          content = JSON.stringify({ recommendation: 1, rationale: 'Verify that target builds are ready.', options });
+        }
+        return { complete: true, message: { role: 'assistant', content } };
+      }
+    } });
+  runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, networkBuild, localText });
   missions = createMissionWorker({ missions: store.missions, runner, clock: () => now });
   server = createStudioServer({ store, runner, webBuilds, androidApks, androidBundles, accessKey: studioKey }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -97,7 +120,8 @@ test('a mapped Godot release candidate tests one source before bundling web, Lin
   const project = store.createProject({ title: 'Weather Signal Candidate', creator: 'Fixture Studio', media: 'game', description: 'Restore the station.' });
   const home = '/studio/projects/' + project;
   const agents = [...workers.keys()];
-  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: agents, actions: ['test', 'build'] });
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [...new Set([...agents, ...roundtableTeam.map(role => role.id)])],
+    actions: ['plan', 'test', 'build'] });
   const draft = () => post(home + '/missions/network-matrix', { requestId: randomUUID(), scopeId: store.missions.scope(project).id,
     startupLog: 'Weather Signal station panel ready.', ...Object.fromEntries(agents.map(id => ['target-' + id, 'yes'])) });
   const details = path => store.missions.details(project, path.split('/').at(-1));
@@ -124,7 +148,19 @@ test('a mapped Godot release candidate tests one source before bundling web, Lin
   assert.match(rejected[3].answer ?? rejected[3].last_error, /Worker inputs changed/u);
   assert.deepEqual(dispatched.splice(0), Array(4).fill('test'));
   await writeFile(webTuning, original);
-  const candidate = await draft();
+  const briefText = 'Review Linux startup and readiness of the Web, Android APK, and App Bundle for private testing.';
+  await post(home + '/conversation', { id: randomUUID(), brief: briefText });
+  const brief = store.conversation(project).recent.find(post => post.kind === 'brief' && post.body === briefText);
+  const roundtable = await post(home + '/missions/lead-review', { requestId: randomUUID(), expectedScopeId: store.missions.scope(project).id,
+    group: 'release-candidate-roundtable', briefId: brief.id, startupLog: 'Weather Signal station panel ready.',
+    ...Object.fromEntries(agents.map(id => ['target-' + id, 'yes'])) });
+  const leadTasks = await run(roundtable);
+  const lead = leadTasks.find(task => task.agent_id === studioLead.id);
+  assert.equal(lead.run_state, 'completed', lead.answer ?? lead.last_error);
+  assert.ok(lead.lead_proposal);
+  assert.deepEqual(dispatched, []);
+  const selected = JSON.parse(lead.lead_proposal).recommendation - 1;
+  const candidate = await post(roundtable + '/tasks/' + lead.id + '/proposal', { option: String(selected) });
   const reviewed = details(candidate).tasks.slice(0, 4).map(task => JSON.parse(task.input).portable.inputs);
   assert.equal(new Set(reviewed.map(inputs => inputs.contentSha256)).size, 1);
   assert.notEqual(reviewed[1].sha256, reviewed[1].contentSha256, 'The AAB also pins the native executable modes.');
@@ -143,7 +179,7 @@ test('a mapped Godot release candidate tests one source before bundling web, Lin
   assert.equal(revisions.find(revision => revision.label === 'Candidate APK').buildEvidence.godotRelease.sourceSha256, reviewed[0].contentSha256);
   assert.equal(revisions.find(revision => revision.label === 'Candidate App Bundle').buildEvidence.godotRelease.sourceSha256, reviewed[1].sha256);
   assert.equal(store.browserBuildJobs.get(project, browser.delivery_id).build.provenance.sourceSha256, reviewed[3].contentSha256);
-  t.diagnostic('Four native Godot source checks gated the Web, Linux, APK and App Bundle exports in one release candidate.');
+  t.diagnostic(`The ${liveModel ?? 'fixture model'} roundtable handed off one candidate. Four native Godot checks gated the Web, Linux, APK and App Bundle exports.`);
 });
 
 test('mapped Android release profiles require a target package and signing identity', () => {

@@ -213,6 +213,19 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
   });
 }
 
+function selectedMatrixWorkers(fields) {
+  const prefix = 'target-';
+  return Object.keys(fields).filter(key => key.startsWith(prefix) && fields[key] === 'yes').map(key => key.slice(prefix.length)).sort();
+}
+
+async function frozenMatrix(runner, { workspace, agents }, workers) {
+  const available = runner.networkBuildOptions?.(workspace, agents) ?? [];
+  if (!runner.draftNetworkBuild || !workers.every(id => available.some(worker => worker.id === id))) {
+    throw new StudioError('Select workers mapped to this Studio workspace.', 409);
+  }
+  return Promise.all(workers.map(id => runner.draftNetworkBuild(id, workspace, undefined, portablePlans['test-build'], { sharedSource: true })));
+}
+
 async function availableLeads(runner, roundtable) {
   const agents = await runner.listAgents?.().catch(() => []);
   if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) ||
@@ -2459,20 +2472,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && resource === 'network-matrix') {
             const input = await formData(request);
-            const prefix = 'target-';
-            const selected = Object.keys(input).filter(key => key.startsWith(prefix) && input[key] === 'yes');
             const startupMarker = input.startupLog?.trim() ? desktopStartupMarker(input.startupLog) : undefined;
-            const fields = { requestId: input.requestId, scopeId: input.scopeId, workers: selected.map(key => key.slice(prefix.length)).sort(),
+            const fields = { requestId: input.requestId, scopeId: input.scopeId, workers: selectedMatrixWorkers(input),
               ...(startupMarker && { startupMarker }) };
             const candidate = missions.networkMatrixRequest(projectId, fields);
             if (candidate.id) return redirect(response, index + '/' + candidate.id);
-            const { workspace, agents } = candidate.current;
-            const available = runner.networkBuildOptions?.(workspace, agents) ?? [];
-            if (!runner.draftNetworkBuild || !fields.workers.every(id => available.some(worker => worker.id === id))) {
-              throw new StudioError('Select workers mapped to this Studio workspace.', 409);
-            }
-            const plans = await Promise.all(fields.workers.map(id =>
-              runner.draftNetworkBuild(id, workspace, undefined, portablePlans['test-build'], { sharedSource: true })));
+            const plans = await frozenMatrix(runner, candidate.current, fields.workers);
             const id = missions.draftNetworkMatrix(projectId, fields, plans, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }
@@ -2532,15 +2537,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
+            const fields = await formData(request);
             const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes, startupLog,
-              godotDesktopPreset, androidLog, godotAndroidPreset, filmCutId } = await formData(request);
-            if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
+              godotDesktopPreset, androidLog, godotAndroidPreset, filmCutId } = fields;
+            if (group !== undefined && !['roundtable', 'production-roundtable', 'release-candidate-roundtable'].includes(group)) {
+              throw new StudioError('Choose a studio review group.');
+            }
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
             store.projectBrief(projectId, briefId ?? '');
             const scope = missions.scope(projectId);
             if (!canConveneLeads(scope, roundtable)) {
               throw new StudioError(leadScopeMessage(roundtable), 409);
+            }
+            if (group === 'release-candidate-roundtable') {
+              if (scope.id !== expectedScopeId || project.media !== 'game') {
+                throw new StudioError('Reopen the game brief under the current execution scope to plan a release candidate.', 409);
+              }
+              const workers = selectedMatrixWorkers(fields);
+              const startupMarker = startupLog?.trim() ? desktopStartupMarker(startupLog) : undefined;
+              const matrix = { workers, startupMarker };
+              const matrixRequest = { requestId, scopeId: scope.id, ...matrix };
+              const existing = missions.productionRoundtable(projectId, { requestId, briefId, scopeId: scope.id, matrix });
+              if (existing) return redirect(response, `${index}/${existing}`);
+              missions.networkMatrixRequest(projectId, matrixRequest);
+              await availableLeads(runner, true);
+              const plans = await frozenMatrix(runner, scope, workers);
+              missions.checkNetworkMatrix(projectId, matrixRequest, plans, (task, input) => runner.validateTask(task, input));
+              const agentId = workers[0];
+              const actions = ['build'];
+              const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, requestId, roundtable: true,
+                assignments: [{ number: 1, agentId, name: 'Multiplatform release candidate', actions }],
+                recipes: [{ agentId, actions, input: { workspace: scope.workspace, releaseCandidate: { ...matrix, scopeId: scope.id, plans } } }] });
+              return redirect(response, `${index}/${id}`);
             }
             if (automatic && (scope.mode !== 'yolo' || scope.id !== expectedScopeId)) {
               throw new StudioError('Review the current Scoped YOLO settings before starting a production roundtable.', 409);
@@ -2882,6 +2911,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const canConveneAndroid = runner.canCheckAndroid && canRunGodotPackagedCheck(scope);
             const roundtableCuts = reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) ? store.content.renderableCuts(projectId) : [];
+            const candidateWorkers = details.project.media === 'game' && canConveneLeads(scope, true) &&
+              ['test', 'build'].every(action => scope.actions.includes(action))
+              ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,
@@ -2897,6 +2929,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
+              releaseRoundtable: candidateWorkers.length >= 2 ? { scopeId: scope.id, mode: scope.mode, workers: candidateWorkers } : undefined,
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && (canConveneAndroid || roundtableCuts.length || scope.agents.some(agentId =>
                 scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }, scope.workspace))) ||
                 canConveneDesktopStartup(runner, scope))
