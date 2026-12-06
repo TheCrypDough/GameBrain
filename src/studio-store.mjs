@@ -404,7 +404,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     }
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, projectId, revisionLabel,
-      'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.',
+      plan.source === 'roundtable' ? `Production roundtable browser build. QA ${data.browserQa.outcome} (${data.browserQa.passed} of ${data.browserQa.total} steps). Review the report before accepting this revision.`
+        : 'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.',
       now(), missionId);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
   }
