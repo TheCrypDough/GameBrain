@@ -59,6 +59,7 @@ import { choice, required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
+import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
@@ -98,7 +99,7 @@ const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
@@ -2032,7 +2033,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
-          const [, projectId, roleId, messageId, guideAction] = teamTarget;
+          const [, projectId, roleId, messageId, settings] = teamTarget;
           const project = store.project(projectId);
           const directory = `/studio/projects/${projectId}/team`;
           const scope = store.missions.scope(projectId);
@@ -2044,17 +2045,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
-          if (method === 'GET' && !messageId && !guideAction) {
+          if (method === 'GET' && !messageId && !settings) {
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
-            }));
+            }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] }));
           }
-          if (method === 'POST' && guideAction) {
+          if (method === 'POST' && settings === 'guides') {
             if (!libraryFiles) throw new StudioError('Library guides are unavailable on this host.', 409);
             const { versionId, operation } = await formData(request);
             conversations.changeGuide(projectId, roleId, versionId, operation);
             return redirect(response, `${back}#specialist-guides`);
+          }
+          if (method === 'POST' && settings === 'model') {
+            const { modelId } = await formData(request);
+            if (modelId === undefined) throw new StudioError('Choose a local model or the Studio default.');
+            if (modelId && !runner.specialistModel) throw new StudioError('Configure local model choices on the Studio host.', 409);
+            const model = modelId ? await runner.specialistModel(modelId) : undefined;
+            conversations.changeModel(projectId, roleId, model);
+            return redirect(response, `${back}#specialist-model`);
           }
           if (method === 'POST' && messageId) {
             conversations.share(projectId, roleId, messageId);
@@ -2065,11 +2074,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             runner.validateTask({ agentId: specialistConsultant.id, action: 'plan' }, { consultation: { roleId } });
-            const agents = await runner.listAgents().catch(() => []);
-            if (!Array.isArray(agents) || !agents.some(agent => agent?.id === specialistConsultant.id)) {
-              throw new StudioError('The local specialist model is unavailable. Check the installed model and its settings.', 409);
+            const selected = conversations.modelReference(projectId, roleId);
+            if (selected) {
+              const current = await runner.specialistModel?.(selected.id).catch(() => null);
+              if (current?.provider !== selected.provider || current?.model !== selected.model || current?.digest !== selected.digest) {
+                throw new StudioError('The selected specialist model changed or is unavailable. Check the role’s model setting.', 409);
+              }
+            } else {
+              const agents = await runner.listAgents().catch(() => []);
+              if (!Array.isArray(agents) || !agents.some(agent => agent?.id === specialistConsultant.id)) {
+                throw new StudioError('The local specialist model is unavailable. Check the installed model and its settings.', 409);
+              }
             }
-            const { id } = conversations.ask(projectId, roleId, { ...fields, scopeId: scope.id });
+            const { id } = conversations.ask(projectId, roleId, { ...fields, scopeId: scope.id, expectedModel: selected ?? null });
             return redirect(response, `${back}#message-${id}`);
           }
         }
@@ -2881,10 +2898,17 @@ async function start() {
   const visionBackend = process.env.GAMEBRAIN_OLLAMA_VISION_MODEL ? createOllamaBackend({ vision: true,
     model: process.env.GAMEBRAIN_OLLAMA_VISION_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const textBackend = modelBackend || visionBackend;
+  const trialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
+  const trialBackends = trialConfig ? readTrialModels(trialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions) : new Map();
+  const roleConfig = process.env.GAMEBRAIN_ROLE_MODELS;
+  if (roleConfig && !textBackend) throw new Error('Configure a default Studio text model before setting GAMEBRAIN_ROLE_MODELS.');
+  const availableRoleBackends = roleConfig ? readLocalModelOptions(roleConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions,
+    { variable: 'GAMEBRAIN_ROLE_MODELS', minimum: 1, maximum: 8 }) : trialBackends;
+  const textTransport = backend => localTransport === 'codex' ? createOpenBotTextBackend({ backend, scratchRoot: join(directory, 'codex-work') }) : backend;
   const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend,
     loadArtImage: libraryImageLoader(store.artDirection, libraryFiles),
-    loadQaFrame: workbenchFiles.readImage, backend: localTransport === 'codex'
-      ? createOpenBotTextBackend({ backend: textBackend, scratchRoot: join(directory, 'codex-work') }) : textBackend });
+    loadQaFrame: workbenchFiles.readImage, backend: textTransport(textBackend),
+    roleBackends: new Map([...availableRoleBackends].map(([id, backend]) => [id, textTransport(backend)])) });
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot, studioState: directory }) : undefined;
@@ -2897,9 +2921,7 @@ async function start() {
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
       desktopChecks: { studioState: directory, scratchRoot: join(directory, 'godot-desktop-work') },
       web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
-  const modelTrialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
-  const modelTrial = modelTrialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds,
-    backends: readTrialModels(modelTrialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions) }) : undefined;
+  const modelTrial = trialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: trialBackends }) : undefined;
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     java: process.env.GAMEBRAIN_ANDROID_JAVA });

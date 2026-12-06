@@ -3113,7 +3113,28 @@ function specialistGuidePanel(path, { active, available }) {
   </details>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides) {
+function specialistModelName({ provider, model }) {
+  const throughOpenBot = provider.startsWith('openbot-');
+  const type = throughOpenBot ? provider.slice('openbot-'.length) : provider;
+  return `${throughOpenBot ? 'OpenBot / ' : ''}${modelTrialProviders[type] ?? type} · ${model}`;
+}
+
+function specialistModelPanel(path, selection) {
+  const { selected, options: available } = selection;
+  if (!available.length && !selected) return '';
+  const choices = { '': 'Studio default', ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
+  if (selected && !Object.hasOwn(choices, selected.id)) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
+  return `<details class="panel" id="specialist-model"${selected ? ' open' : ''}>
+    <summary>Specialist model</summary>
+    ${selected ? `<p>${e(specialistModelName(selected))}</p><p class="muted">Model SHA-256 <code class="preview-hash">${e(selected.digest)}</code></p>` : ''}
+    <form method="post" action="${path}/model">
+      <label>Text model<select name="modelId">${options(choices, selected?.id ?? '')}</select></label>
+      <p class="muted">New questions and planning assignments use this selection.</p>
+      <button class="quiet">Save specialist model</button>
+    </form></details>`;
+}
+
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -3124,8 +3145,8 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
-_IGNORE_
     ${guides ? specialistGuidePanel(path, guides) : ''}
+    ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Conversation pages">
         ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older messages</a>` : ''}
@@ -3400,7 +3421,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
-    ${task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
+    ${edit?.specialistModel && !edit.artInspection ? `<details class="review"><summary>${e(specialistModelName(edit.specialistModel))}</summary>
+      <p>Model SHA-256 <code class="preview-hash">${e(edit.specialistModel.digest)}</code></p></details>`
+      : task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'

@@ -279,6 +279,12 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     voiceOptions() { return voice?.options() ?? []; },
     async localTextReady() { return await localText?.ready().catch(() => false) ?? false; },
+    specialistModelOptions() { return localText?.roleModelOptions ?? []; },
+    async specialistModel(id) {
+      if (!localText?.roleModelOptions?.some(option => option.id === id)) throw new StudioError('Choose a configured local model for this specialist.');
+      try { return await localText.roleModel(id); }
+      catch { throw new StudioError('Start the selected local model before saving this role setting.', 409); }
+    },
     draftVoice(input, scriptSource) {
       if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);
       return voice.draft(input, scriptSource);
