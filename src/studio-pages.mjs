@@ -930,11 +930,15 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
         '<p>Studio rechecks Apple’s distribution status when you publish.</p>'}</details>`;
   }
   if (build.kind === 'android-apk') {
+    const obbs = build.steamObbs ?? [];
     return `<details><summary>Verified Android release APK</summary>
       <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
       <p>${e(formatBytes.format(build.apk.size))} bytes${build.abis.length ? ' · ' + e(build.abis.join(', ')) : ''}</p>
       <p>Signing certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
-      <p>APK SHA-256 <code class="preview-hash">${e(build.apk.sha256)}</code></p></details>`;
+      <p>APK SHA-256 <code class="preview-hash">${e(build.apk.sha256)}</code></p>
+      ${obbs.length ? `<h4>Steam expansion files</h4><ul class="artifact-list">${obbs.map(file =>
+        `<li><code>obb/${e(file.name)}</code> · ${e(formatBytes.format(file.size))} bytes<br>SHA-256 <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
+      </details>`;
   }
   if (build.kind === 'android-bundle') {
     return `<details><summary>Verified Android App Bundle</summary>
@@ -2009,6 +2013,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
         <label>Expected APK application ID<input name="apkApplicationId" maxlength="200" placeholder="com.example.game" autocapitalize="off" spellcheck="false"></label>
         <label>APK signing certificate SHA-256<input name="apkSigningCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
         <p>Choose Download and leave the destination URL empty. Use a standalone release APK from the configured folder.</p>
+        <label>Steam OBB files <span class="muted">Optional</span><textarea name="apkSteamObbFiles" maxlength="4096" rows="2"></textarea></label>
+        <p class="muted">Enter one relative OBB path per line. SteamPipe keeps them with this revision’s APK. Discover serves the APK directly.</p>
       </details>` : ''}
       ${canImportAndroidBundle ? `<details><summary>Attach a signed Android App Bundle</summary>
         <label>AAB file<input name="androidBundleFile" maxlength="1024" placeholder="release/game.aab"></label>
@@ -2672,12 +2678,15 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     if (!builds.length) return '';
     return `<fieldset class="panel"><legend>${name} depot</legend>
       <label>Accepted ${name} revision<select name="${platform}Revision"><option value="">Skip ${name}</option>
-        ${builds.map(({ id, label, evidence }) => `<option value="${e(id)}">${e(label)} · ${e(evidence.engine)} ·
+        ${builds.map(({ id, label, evidence }) => evidence.kind === 'android-apk'
+          ? `<option value="${e(id)}">${e(label)} · Version ${e(evidence.versionCode)} · Signed APK</option>`
+          : `<option value="${e(id)}">${e(label)} · ${e(evidence.engine)} ·
           ${e(evidence.unityDesktop?.architecture ?? evidence.desktopLauncher?.architecture ?? evidence.architecture)} ·
           ${evidence.jobId ? 'mission export' : 'folder required'}</option>`).join('')}</select></label>
       <label>${name} depot ID<input name="${platform}Depot" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10"></label>
-      ${builds.some(revision => !revision.evidence.jobId) ? `<label>Original ${name} build folder (for revisions without a mission export)
+      ${platform !== 'android' && builds.some(revision => !revision.evidence.jobId) ? `<label>Original ${name} build folder (for revisions without a mission export)
         <input name="${platform}Folder" maxlength="2048" autocomplete="off" spellcheck="false"></label>` : ''}
+      ${platform === 'android' ? '<p class="muted">Use the Android depot and launch option in Steamworks for Steam Frame.</p>' : ''}
     </fieldset>`;
   }).join('');
   return layout(`${project.title} SteamPipe kit`, `
@@ -2687,14 +2696,14 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
       ${fields ? `<form method="post" action="${path}/steam">
         <label>Steam app ID<input name="appId" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10" required></label>
         ${fields}<button class="action">Download preview kit</button></form>` :
-      `<p><a href="${projectPath(project.id)}#revisions">Accept a verified desktop revision</a> to prepare a depot.</p>`}
+      `<p><a href="${projectPath(project.id)}#revisions">Accept a verified build revision</a> to prepare a depot.</p>`}
       <p class="muted">GameBrain prepares the ZIP locally. The scripts enable SteamPipe preview mode for your review in Steamworks.</p>
     </section>
     <section class="panel feedback" id="install-checks"><h2>Check a Steam installation</h2>
       ${!canCheckInstall ? '<p>Set the Steam library folder on the Studio host to enable install checks.</p>'
-        : !candidates.length ? `<p><a href="${base}#revisions">Accept a recorded desktop build revision</a> to check its installed files.</p>`
+        : !candidates.length ? `<p><a href="${base}#revisions">Accept a recorded build revision</a> to check its installed files.</p>`
         : `<form method="post" action="${path}/steam/install">
-          <label>Accepted desktop revision<select name="revisionId">${options(Object.fromEntries(candidates.map(revision =>
+          <label>Accepted build revision<select name="revisionId">${options(Object.fromEntries(candidates.map(revision =>
             [revision.id, revision.label + ' · ' + steamInstallPlatforms[revision.platform]])))}</select></label>
           <label>Installed Steam app ID<input name="appId" inputmode="numeric" maxlength="10" required></label>
           <label>Expected Steam build ID<input name="buildId" inputmode="numeric" maxlength="10" required></label>

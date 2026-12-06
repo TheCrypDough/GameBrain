@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readlink, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import { androidSteamFiles } from './android-apk.mjs';
 import { verifyPortableLinks } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { steamId } from './steam-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, readChunks, regularFile } from './studio-files.mjs';
 
-export const steamInstallPlatforms = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+export const steamInstallPlatforms = { windows: 'Windows', linux: 'Linux', macos: 'macOS', android: 'Android' };
 const fileStream = createPrivateStreamer();
 const manifestLimit = 1024 * 1024;
 const manifestId = /^[1-9][0-9]{0,19}$/u;
@@ -126,7 +127,7 @@ export function createSteamInstallCheck({ steamapps, clock = Date.now }) {
     if (!common || !inside(root, common) || !install || !inside(common, install)) {
       throw new StudioError('Steam did not install this build inside the configured library.', 409);
     }
-    const files = revision.evidence.artifacts;
+    const files = revision.evidence.kind === 'android-apk' ? androidSteamFiles(revision.evidence) : revision.evidence.artifacts;
     assertPortablePaths(files);
     verifyPortableLinks(files, revision.platform);
     for (const file of files) {

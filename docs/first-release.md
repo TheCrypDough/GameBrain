@@ -211,6 +211,10 @@ The same form also exports a Unity mission build and a generic portable build th
 
 The form also exports an accepted macOS portable revision. A Mac build worker records an app-bundle launch option when its property list names the checked executable. The preview kit preserves the reviewed framework links and executable modes. The fixture verifies the extracted bundle’s signature and runs it from a staged Steam library. Studio rejects an installed symlink with a changed target and a launcher whose execute permissions were removed. A live SteamCMD preview and a published Steam test-branch install still need an authorized app. [Mac depot and install tests](../test/macos-startup.test.mjs) · [Steamworks launch options](https://partner.steamgames.com/doc/sdk/uploading)
 
+#### Steam Frame Android preview
+
+Studio can put an accepted signed APK and the OBBs attached at revision review into an Android SteamPipe depot. Its preview includes `game.apk`, `obb/` entries when present, app and depot VDFs, and hashes for the exact accepted files. Studio can check the same files against an observed Steam install manifest. The fixture uses a signed Android SDK build and a staged library. OpenXR startup, controllers, and Steam delivery need headset and Steamworks verification. [Signed APK and Steam depot test](../test/android-apk.test.mjs) · [Valve’s depot layout](https://partner.steamgames.com/doc/steamhardware/steamframe/apk_upload?language=english)
+
 ### Steam install checks
 
 Studio compares a local Steam install manifest and the installed copies of reviewed files with an accepted desktop revision. It records the app, branch, build, depot and exact manifest ID with the checked file count. A 390-pixel Chrome session recorded a check against files extracted from a SteamPipe kit. Tests reject a different branch or build, an unfinished update, altered files and paths outside the configured library. [SteamPipe and install tests](../test/marketing.test.mjs)

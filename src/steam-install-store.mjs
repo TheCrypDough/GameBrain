@@ -1,3 +1,4 @@
+import { androidSteamFiles } from './android-apk.mjs';
 import { activeHold } from './moderation-store.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -21,17 +22,18 @@ const available = `SELECT v.id, v.label, v.build_evidence,
     json_extract(v.build_evidence, '$.platform') AS platform
   FROM revision v JOIN review w ON w.revision_id = v.id
   WHERE v.project_id = ? AND w.decision = 'accepted' AND ${activeHold('v.id')} IS NULL
-    AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux', 'macos')
-    AND json_array_length(v.build_evidence, '$.artifacts') > 0
-    AND ((json_extract(v.build_evidence, '$.kind') IS NULL AND json_extract(v.build_evidence, '$.engine') = 'godot')
-      OR (json_extract(v.build_evidence, '$.kind') = 'portable-engine' AND json_extract(v.build_evidence, '$.action') = 'build'))`;
+    AND ((json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux', 'macos')
+      AND json_array_length(v.build_evidence, '$.artifacts') > 0
+      AND ((json_extract(v.build_evidence, '$.kind') IS NULL AND json_extract(v.build_evidence, '$.engine') = 'godot')
+        OR (json_extract(v.build_evidence, '$.kind') = 'portable-engine' AND json_extract(v.build_evidence, '$.action') = 'build')))
+      OR (json_extract(v.build_evidence, '$.platform') = 'android' AND json_extract(v.build_evidence, '$.kind') = 'android-apk'))`;
 
 const details = ({ build_evidence, ...revision }) => ({ ...revision, evidence: JSON.parse(build_evidence) });
 
 export function createSteamInstallStore(db, write, project) {
   function candidate(projectId, revisionId) {
     const revision = db.prepare(`${available} AND v.id = ?`).get(projectId, revisionId);
-    if (!revision) throw new StudioError('Choose an accepted desktop build revision in this project.', 409);
+      if (!revision) throw new StudioError('Choose an accepted build revision in this project.', 409);
     return details(revision);
   }
 
@@ -50,7 +52,8 @@ export function createSteamInstallStore(db, write, project) {
     save(projectId, revisionId, check) {
       return write(() => {
         const revision = candidate(projectId, revisionId);
-        if (revision.platform !== check.platform || revision.evidence.artifacts.length !== check.files) {
+        const files = revision.evidence.kind === 'android-apk' ? androidSteamFiles(revision.evidence) : revision.evidence.artifacts;
+        if (revision.platform !== check.platform || files.length !== check.files) {
           throw new StudioError('The install check does not match the accepted revision.', 409);
         }
         db.prepare(`INSERT INTO steam_install_check VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

@@ -12,7 +12,7 @@ import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, packageZipMode } from './studio-files.mjs';
 
-export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux', macos: 'macOS' });
+export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux', macos: 'macOS', android: 'Android' });
 const streamFile = createPrivateStreamer();
 
 export function steamId(value, label) {
@@ -37,7 +37,7 @@ export function steamKitInput(body) {
     used.add(depotId);
     depots.push({ platform, revisionId, depotId, folder });
   }
-  if (!depots.length) throw new StudioError('Select at least one accepted desktop revision.');
+  if (!depots.length) throw new StudioError('Select at least one accepted build revision.');
   return { appId, depots };
 }
 
@@ -45,16 +45,25 @@ function reviewedEvidence({ checkedAt, jobId, hostedPackage, ...evidence }) {
   return evidence;
 }
 
-export async function prepareSteamDepot(selection, revision, job) {
+export async function prepareSteamDepot(selection, revision, job, androidApks) {
   const { platform, depotId, folder } = selection;
   if (revision.platform !== platform) throw new StudioError('Select an accepted revision for this depot’s operating system.', 409);
-  if (revision.evidence.jobId && (!job || folder)) throw new StudioError('Use the original mission export for this revision.', 409);
+  const evidence = revision.evidence;
+  if (platform === 'android') {
+    if (!androidApks || evidence.kind !== 'android-apk' || folder) {
+      throw new StudioError('Use an accepted signed release APK from this Studio to prepare the Android depot.', 409);
+    }
+    const files = (await androidApks.steamFiles(evidence)).map(file => ({ ...file, mode: packageZipMode(file) }));
+    const { applicationId, versionCode, certificateSha256, minSdk, targetSdk, abis } = evidence;
+    return { id: depotId, platform, revision: { id: revision.id, label: revision.label }, executable: files[0].path,
+      android: { applicationId, versionCode, certificateSha256, minSdk, targetSdk, abis }, files };
+  }
+  if (evidence.jobId && (!job || folder)) throw new StudioError('Use the original mission export for this revision.', 409);
   const path = job?.output_directory ?? folder;
   if (!path || path.length > 2048 || !isAbsolute(path)) {
     throw new StudioError(`Enter the original absolute build folder for the ${steamPlatforms[platform]} revision.`);
   }
   const directory = await realpath(path).catch(() => { throw new StudioError('The original build folder is unavailable.', 409); });
-  const evidence = revision.evidence;
   let executable = evidence.executable;
   let expectedArchitecture = evidence.architecture;
   if (evidence.kind === 'portable-engine') {

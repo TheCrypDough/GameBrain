@@ -1996,23 +1996,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.steamInstalls.save(projectId, revision.id, check);
             return redirect(response, back + '#install-checks');
           }
-          if (method === 'GET') return page(response, steamKitPage(project, store.steamRevisions(projectId), {
+          const availableDepots = () => store.steamRevisions(projectId).filter(revision => revision.platform !== 'android' || androidApks);
+          if (method === 'GET') return page(response, steamKitPage(project, availableDepots(), {
             canCheckInstall: Boolean(steamInstall),
             candidates: steamInstall ? store.steamInstalls.candidates(projectId) : [],
             checks: store.steamInstalls.list(projectId)
           }));
           const { appId, depots } = steamKitInput(await formData(request));
-          const revisions = store.steamRevisions(projectId);
+          const revisions = availableDepots();
           const prepared = [];
           for (const selection of depots) {
             const revision = revisions.find(item => item.id === selection.revisionId);
-            if (!revision) throw new StudioError('Select an accepted desktop revision available for this project.', 409);
+            if (!revision) throw new StudioError('Select an accepted build revision available for this project.', 409);
             const { jobId, kind } = revision.evidence;
             let job = null;
             if (jobId) job = kind === 'portable-engine' ? store.portableEngines.get(projectId, jobId) : store.godotJobs.build(projectId, jobId);
-            prepared.push(await prepareSteamDepot(selection, revision, job));
+            prepared.push(await prepareSteamDepot(selection, revision, job, androidApks));
           }
-          const stillAvailable = store.steamRevisions(projectId);
+          const stillAvailable = availableDepots();
           if (prepared.some(depot => !stillAvailable.some(revision => revision.id === depot.revision.id))) {
             throw new StudioError('A selected revision is no longer available for export.', 409);
           }
@@ -2774,6 +2775,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const fields = await formData(request);
               const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim());
               const wantsAndroidApk = Boolean(fields.androidApkFile?.trim());
+              if (fields.apkSteamObbFiles?.trim() && !wantsAndroidApk) {
+                throw new StudioError('Attach a signed release APK with the Steam OBB files.');
+              }
               const wantsPlayCheck = fields.verifyGooglePlay === 'yes';
               if (wantsPlayCheck && !wantsAndroidBundle) {
                 throw new StudioError('Attach a signed Android App Bundle to check Google Play production.');
