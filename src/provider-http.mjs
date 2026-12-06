@@ -9,8 +9,8 @@ export async function* limitedBody(stream, limit, provider) {
   }
 }
 
-export async function providerJson(stream, provider) {
+export async function providerJson(stream, provider, limit = 128 * 1024) {
   const chunks = [];
-  for await (const chunk of limitedBody(stream, 128 * 1024, provider)) chunks.push(chunk);
+  for await (const chunk of limitedBody(stream, limit, provider)) chunks.push(chunk);
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }

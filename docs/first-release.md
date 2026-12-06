@@ -136,6 +136,12 @@ The connector test simulated a paid response, interrupted a polling lease, and r
 
 An approved Seedance 2.5 generation records its API request ID and resumes polling after Studio restarts. An existing request import uses the same status check. Studio decodes and keeps the checked MP4 for private review. Owners can pin that exact file to Library as an input to a cut. [Higgsfield polling contract](https://docs.higgsfield.ai/docs/concepts/polling.md) · [Higgsfield workflow test](../test/higgsfield.test.mjs)
 
+### Sorceress still art generation
+
+The Concept Art Specialist can draft one Z-Image generation from Art Direction. Studio reads the provider's current catalog quote before drafting and checks it again before submitting the approved prompt. It persists the job ID for polling across restarts. Outputs remain private and can be pinned as an exact Library version for Art Direction approval. [Sorceress agent API](https://sorceress.games/agents.md) · [Sorceress image generation](https://sorceress.games/api-tools/image_generate)
+
+On December 6, 2026, Chrome at 390 CSS pixels drafted a landscape image mission and displayed the fixture quote. The contract test blocked a price increase before submission, simulated a polling outage and restart, and verified one credential-free image download from the configured origin. The creator pinned and approved the resulting image and published it as the cover of a fixture release. Discover returned the same bytes. Live paid generation and native Omarchy acceptance remain open. [Sorceress workflow test](../test/sorceress.test.mjs)
+
 The connector test used provider fixtures and real FFmpeg. It recovered from an interrupted polling lease and a temporary API failure with a single submission, imported a second request with status and media reads, and rejected an unexpected media origin. The imported file became a reviewed cut and a local watch release. A 390-pixel Chrome session played both the private shot and the released cut. Live provider credentials, the account's media origin and native Omarchy desktop acceptance remain open.
 
 ### Google Flow media import

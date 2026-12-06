@@ -16,6 +16,7 @@ import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
+import { sorceressSpecialist } from './sorceress-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -23,7 +24,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
 import { modelTrialSpecialist } from './model-trial.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield,
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, blender, blenderModel, voice, music, tripo, higgsfield, sorceress,
   sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial, desktopStartup, androidStartup }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
@@ -35,6 +36,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
     [musicSpecialist.id, { specialist: musicSpecialist, runner: music }],
     [tripoSpecialist.id, { specialist: tripoSpecialist, runner: tripo }],
+    [sorceressSpecialist.id, { specialist: sorceressSpecialist, runner: sorceress }],
     [higgsfieldSpecialist.id, { specialist: higgsfieldSpecialist, runner: higgsfield }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
@@ -117,6 +119,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
     if (agentId === musicSpecialist.id && action === 'render') music.validate(input?.musicCue);
     if (agentId === tripoSpecialist.id && action === 'build') tripo.validate(input?.tripoModel);
+    if (agentId === sorceressSpecialist.id && action === 'build') sorceress.validate(input?.sorceressImage);
     if (agentId === higgsfieldSpecialist.id && action === 'render') higgsfield.validate(input?.higgsfieldShot);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
@@ -165,11 +168,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     godotConfigured: Boolean(godot),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,
-        sourceReady, browserQaReady] = await Promise.all([
+        sourceReady, browserQaReady, sorceressReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
-        higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false)
+        higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false), sorceress?.ready()
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id) && !item?.id?.startsWith?.(buildWorkerPrefix)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine?.hasPortableTools ? [portableSpecialist] : []),
@@ -179,6 +182,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
         ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
+        ...(sorceressReady ? [sorceressSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
         ...(modelTrial ? [modelTrialSpecialist] : []),
         ...(desktopStartup ? [desktopStartupSpecialist] : []),
@@ -289,6 +293,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return music.draft(input);
     },
     tripoReady() { return tripo?.ready() ?? false; },
+    sorceressReady() { return sorceress?.ready() ?? false; },
+    async draftSorceress(input) {
+      if (!await sorceress?.ready()) throw new StudioError('Sorceress generation is unavailable on this host.', 409);
+      return sorceress.draft(input);
+    },
     async draftTripo(input) {
       if (!await tripo?.ready()) throw new StudioError('Tripo generation is unavailable on this host.', 409);
       return tripo.draft(input);
@@ -309,7 +318,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
-        higgsfield?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
+        higgsfield?.stop(), sorceress?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
         modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop()]);
     }
   };
