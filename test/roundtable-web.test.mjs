@@ -16,9 +16,9 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
-import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { sourceChangeProposal, validateSourceChange } from '../src/source-changes.mjs';
 import { readSelected } from '../src/source-files.mjs';
-import { sourceSpecialist } from '../src/source-review.mjs';
+import { applyReviewedSource, sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
@@ -66,6 +66,7 @@ async function studio(t, specialist) {
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate }) : undefined;
   const sourceReview = {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
+      if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
       const { repair, files } = job.input.sourceReview;
       const [selected] = await readSelected(job.workspace, [files[0].path], true);
       assert.equal(selected.file.sha256, files[0].sha256);
@@ -75,6 +76,7 @@ async function studio(t, specialist) {
     } }),
     async ready() { return true; },
     validate() {},
+    validateChange: validateSourceChange,
     async draft(workspace, input) {
       const [selected] = await readSelected(workspace, [input.paths], true);
       return { question: input.question, files: [selected.file], model: 'fixture-source-review', digest: 'b'.repeat(64), proposeChange: true };
@@ -177,7 +179,39 @@ async function studio(t, specialist) {
     assert.equal(finished.tasks.length, attempts * 3);
     return finished;
   }
-  return { workspace, store, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, runBrowserCheck, runRepair };
+  async function approveApply(path, ticks) {
+    const id = path.split('/').at(-1);
+    const info = missions.details(project, id);
+    assert.equal(info.state, 'draft');
+    assert.deepEqual(info.tasks.map(task => task.action), ['improve', 'build', 'test']);
+    await post(`${path}/authorize`, { mode: 'yolo', reviewed: info.reviewKey });
+    return finishApply(id, ticks);
+  }
+  async function finishApply(id, ticks) {
+    for (let step = 0; step < ticks; step++) await tick();
+    return missions.details(project, id);
+  }
+  async function verifyAppliedRepair(mission, stagedReport, originalReport) {
+    assert.equal(mission.complete, true, JSON.stringify(mission.tasks.map(task => task.answer)));
+    const report = store.browserQaJobs.get(project, mission.tasks[2].delivery_id);
+    assert.equal(report.outcome, 'passed');
+    assert.equal(report.mission_id, mission.id);
+    assert.notEqual(report.revisionId, stagedReport.revisionId);
+    assert.deepEqual(report.steps, originalReport.steps);
+    const { build: rebuilt } = store.revisionWebBuild(project, report.revisionId);
+    const { build: staged } = store.revisionWebBuild(project, stagedReport.revisionId);
+    assert.notEqual(rebuilt.id, staged.id);
+    assert.equal(rebuilt.provenance.sourceSha256, staged.provenance.sourceSha256);
+    assert.equal(rebuilt.provenance.from.candidateRevisionId, stagedReport.revisionId);
+    assert.equal(report.manifestSha256, webBuildFingerprint(rebuilt));
+    await webBuilds.verify(rebuilt);
+    assert.equal(store.workbench.details(project, originalReport.finding_id).retests.some(item =>
+      item.revision_id === report.revisionId && item.result === 'passed'), true);
+    assert.throws(() => store.publish(project, report.revisionId), /Record acceptance/u);
+    return report;
+  }
+  return { workspace, store, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
+    runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair };
 }
 
 test('production roundtable builds a frozen Vite export for private browser play', { timeout: 150_000 }, async t => {
@@ -329,13 +363,43 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     const applyPath = await app.post(`${app.base}/missions/${repair.id}/tasks/${passingProposal.id}/source-change`, {});
     assert.equal(app.store.missions.details(app.project, applyPath.split('/').at(-1)).state, 'draft');
 
+    const verifiedPath = `${app.base}/missions/${repair.id}/tasks/${passingProposal.id}/apply-browser-repair`;
+    const failedProposal = `${app.base}/missions/${repair.id}/tasks/${repair.tasks[0].id}/apply-browser-repair`;
+    assert.equal((await app.send(failedProposal, {})).status, 409);
+    assert.match(await (await app.send(`${app.base}/missions/${repair.id}`)).text(), /Draft apply and retest/u);
+    const staleDraft = await app.post(verifiedPath, {});
+    assert.equal(await app.post(verifiedPath, {}), staleDraft);
+    assert.notEqual(staleDraft, applyPath);
+    const newFile = join(app.workspace, 'unreviewed-source.txt');
+    await writeFile(newFile, 'Unreviewed workspace change');
+    const staleApply = await app.approveApply(staleDraft, 2);
+    assert.equal(staleApply.tasks[0].run_state, 'failed');
+    assert.match(staleApply.tasks[0].answer, /working source no longer matches/u);
+    assert.equal(staleApply.tasks[1].run_state, null);
+    assert.equal(await readFile(repairPath, 'utf8'), faultySource);
+    await rm(newFile);
+
     const paused = await app.handoff(await app.post(app.route, { ...request, requestId: randomUUID() }));
     await app.build(paused.child);
     const pausedReport = await app.runBrowserCheck(paused.child, () => app.post(`${app.base}/missions/${paused.child.id}/pause`, {}));
     assert.ok(pausedReport.finding_id);
     assert.deepEqual(app.store.workbench.details(app.project, pausedReport.finding_id).missions, []);
     assert.match(await (await app.send(`${app.base}/missions/${paused.child.id}`)).text(), /Automatic repair held/u);
-    await writeFile(repairPath, originalSource);
+    const applied = await app.approveApply(await app.post(verifiedPath, {}), 2);
+    assert.equal(applied.tasks[0].run_state, 'completed', applied.tasks[0].answer);
+    await writeFile(newFile, 'Changed after applying the repair');
+    const rejectedBuild = await app.finishApply(applied.id, 2);
+    assert.equal(rejectedBuild.tasks[1].run_state, 'failed');
+    assert.match(rejectedBuild.tasks[1].answer, /working source no longer matches/u);
+    assert.equal(rejectedBuild.tasks[2].run_state, null);
+    assert.equal(await readFile(repairPath, 'utf8'), originalSource);
+    await rm(newFile);
+    const approved = await app.approveApply(await app.post(verifiedPath, {}), 6);
+    assert.match(approved.tasks[0].answer, /already matches the approved result/u);
+    const staged = app.store.browserQaJobs.get(app.project, repair.tasks.at(-1).delivery_id);
+    const retest = await app.verifyAppliedRepair(approved, staged, failing);
+    assert.equal(await readFile(repairPath, 'utf8'), originalSource);
+    assert.match(await (await app.send(`${app.base}/missions/${approved.id}`)).text(), /Open rebuilt revision/u);
     assert.deepEqual(app.store.catalog(), []);
     const scopeWithoutRepair = app.store.missions.saveScope(app.project, { ...app.scope,
       agentIds: app.scope.agentIds.filter(id => id !== sourceSpecialist.id) });
@@ -347,6 +411,9 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     const denied = await app.send(app.route, { ...app.fields(), ...playtest, expectedScopeId: scopeWithoutQa });
     assert.equal(denied.status, 409);
     assert.match(await denied.text(), /allow Test for the Browser Playtest Specialist/u);
+    app.store.review(app.project, retest.revisionId, { decision: 'accepted', reviewer: 'Fixture creator', evidence: 'Replayed the original steps.' });
+    const published = app.store.publish(app.project, retest.revisionId);
+    assert.equal((await app.send(`/releases/${published}`, undefined, false)).status, 200);
   });
 });
 
@@ -396,6 +463,11 @@ test('production roundtable checks the selected preset and builds a frozen Godot
     const result = app.store.browserQaJobs.get(app.project, repair.tasks[2].delivery_id);
     assert.equal(result.passed, 14);
     assert.equal(await readFile(tuning, 'utf8'), originalTuning);
+    const apply = `${app.base}/missions/${repair.id}/tasks/${repair.tasks[0].id}/apply-browser-repair`;
+    const approved = await app.approveApply(await app.post(apply, {}), 6);
+    const retest = await app.verifyAppliedRepair(approved, result, failure);
+    assert.equal(retest.passed, 14);
+    assert.equal(await readFile(tuning, 'utf8'), originalTuning.replace('"pulses": 3', '"pulses": 4'));
   } else ({ build } = await app.attach(completed));
   assert.equal(build.provenance.tool, 'godot');
   assert.equal(build.provenance.version, input.expectedVersion);

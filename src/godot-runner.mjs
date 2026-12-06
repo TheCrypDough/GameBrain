@@ -35,7 +35,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     if (job.action === 'build' && job.input.godotWeb) {
       if (!web) throw new Error('Enable browser build storage for the local Godot worker.');
       const candidate = job.input.browserCandidate;
-      const browserBuild = await buildGodotWeb({ ...web, workspace: job.workspace, executable, plan: job.input.godotWeb, candidate });
+      const browserBuild = await buildGodotWeb({ ...web, workspace: job.workspace, executable, plan: job.input.godotWeb,
+        candidate, browserSource: job.input.browserSource });
       const { version, preset, smoke } = browserBuild.provenance;
       return { status: 'completed', data: { browserBuild }, answer: `Godot ${version} passed ${smoke} and exported ${preset}.\n` +
         `Checked ${browserBuild.files.length} browser files. ${candidate ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };

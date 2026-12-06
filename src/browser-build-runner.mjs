@@ -5,14 +5,13 @@ import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { fingerprintFile } from './private-media.mjs';
-import { fingerprintWorkspace, maxStagedBytes, maxStagedEntries, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { fingerprintWorkspace, maxStagedBytes, maxStagedEntries, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const browserBuildSpecialist = { id: 'gamebrain-vite', name: 'Vite Browser Build Specialist', actions: ['build'] };
 const execute = promisify(execFile);
-const excluded = new Set(['.git', 'node_modules']);
-const omit = (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name));
+const omit = omitBrowserBuildSource('vite');
 
 async function readProjectJson(path) {
   const { handle, info } = await regularFile(path);
@@ -114,19 +113,26 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       const output = join(scratch, 'export');
       const files = await stageWorkspace(job.workspace, source, await realpath(studioState), omit);
       const frozen = job.input.viteBuild;
-      if (frozen && sourceFilesDigest(files) !== frozen.sourceSha256) {
+      if (frozen?.sourceSha256 && sourceFilesDigest(files) !== frozen.sourceSha256) {
         throw new Error('The Vite source changed after the production roundtable was started. Start a new roundtable.');
       }
       const candidate = job.input.browserCandidate;
       const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
       const stagedChange = candidate && await stageSourceReplacement(source, files, candidate);
-      const from = job.input.browserSource?.file;
+      const { browserSource } = job.input;
+      const from = browserSource?.file;
+      const sourceSha256 = sourceFilesDigest(files);
+      if (browserSource?.sourceSha256 && sourceSha256 !== browserSource.sourceSha256) {
+        throw new Error('The working source no longer matches the passing browser repair. Review the workspace before rebuilding.');
+      }
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
       }
       const { packages, cli, version } = await readToolchain(job.workspace, source);
-      if (frozen && (version !== frozen.version || process.versions.node !== frozen.node || await toolchainDigest(cli) !== frozen.cliSha256)) {
-        throw new Error('The Vite launcher or Node version changed after the production roundtable was started. Start a new roundtable.');
+      if (frozen && (version !== frozen.version || (frozen.node && process.versions.node !== frozen.node) ||
+        (frozen.cliSha256 && await toolchainDigest(cli) !== frozen.cliSha256))) {
+        throw new Error(browserSource?.candidateRevisionId ? 'The Vite launcher or Node version differs from the passing repair.'
+          : 'The Vite launcher or Node version changed after the production roundtable was started. Start a new roundtable.');
       }
       await stageToolchain(packages, source);
       try {
@@ -138,8 +144,8 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         throw new Error(`Vite did not produce a browser build.\n${detail}`);
       }
       const provenance = { tool: 'vite', version, node: process.versions.node, sourceFiles: files.length,
-        sourceSha256: sourceFilesDigest(files),
-        ...(job.input.browserSource && { from: job.input.browserSource }), ...(stagedChange && { stagedChange }),
+        sourceSha256,
+        ...(browserSource && { from: browserSource }), ...(stagedChange && { stagedChange }),
         ...(assets.length && { libraryAssets: assets }) };
       const browserBuild = await webBuilds.snapshot(output, build => {
         const bundled = new Map(build.files.map(file => [file.path, file]));

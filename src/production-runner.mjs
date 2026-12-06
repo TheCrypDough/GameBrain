@@ -84,6 +84,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === godotSpecialist.id && action === 'build' && input?.androidBuild && !godot.canBuildAndroid) {
       throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
     }
+    if (agentId === godotSpecialist.id && action === 'build' && input?.godotWeb && !godot.canBuildWeb) {
+      throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
+    }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
       !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut in Content Studio.');

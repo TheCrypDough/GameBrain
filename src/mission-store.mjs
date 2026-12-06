@@ -917,15 +917,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return createBrowserRepair(projectId, scope(projectId), { findingId, scopeId, review, attempts, minutes, requestId, godotWeb });
       });
     },
-    draftSourceChange(projectId, missionId, taskId) {
+    draftSourceChange(projectId, missionId, taskId, { verifyBrowser = false, validateTask = () => {} } = {}) {
       return write(() => {
         mission(projectId, missionId);
         const steps = tasks(missionId);
         const step = steps.find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
         if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
         const repair = JSON.parse(step.input)?.repair;
-        if (repair && !steps.some(task => task.position === step.position + (isTwoStepRepair(repair) ? 1 : 2) &&
-          task.run_state === 'completed' && (task.browser_qa_outcome ?? task.desktop_outcome ?? task.editor_outcome) === 'passed')) {
+        const check = repair && steps.find(task => task.position === step.position + (isTwoStepRepair(repair) ? 1 : 2));
+        if (repair && (check?.run_state !== 'completed' || (check.browser_qa_outcome ?? check.desktop_outcome ?? check.editor_outcome) !== 'passed')) {
           throw new StudioError('Choose the replacement from a passing repair attempt.', 409);
         }
         const current = scope(projectId);
@@ -933,16 +933,62 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           !current.actions.includes('improve')) {
           throw new StudioError('Allow Improve for the Project Source Review Specialist in the proposal’s workspace.', 409);
         }
+        const sourceChange = JSON.parse(step.source_change);
+        const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+        let verified;
+        if (verifyBrowser) {
+          const build = steps.find(task => task.position === step.position + 1);
+          const buildInput = build?.input && JSON.parse(build.input);
+          const report = check && repairResult(missionId, check.id, 'browser-qa')?.browserQa;
+          const savedBuild = report && browserBuilds.candidate(projectId, report.revisionId)?.build;
+          const provenance = savedBuild?.provenance;
+          const staged = provenance?.stagedChange;
+          const builder = browserRepairBuilder(provenance);
+          if (!finding || !builder || report.outcome !== 'passed' || webBuildFingerprint(savedBuild) !== report.manifestSha256 ||
+            staged?.missionId !== missionId || staged.taskId !== taskId || staged.file.path !== sourceChange.file.path ||
+            staged.file.sha256 !== sourceChange.resultHash || staged.file.bytes !== sourceChange.resultBytes ||
+            !buildInput?.repairBuild || buildInput.repairBuild.revisionId !== report.revisionId ||
+            buildInput.repairBuild.sourceTaskId !== taskId || build.agent_id !== builder.id) {
+            throw new StudioError('Choose a passing Vite or Godot Web repair with a saved playtest and source snapshot.', 409);
+          }
+          if (!current.agents.includes(builder.id) || !current.actions.includes('build') || !canRunBrowserQa(current)) {
+            throw new StudioError('Allow Build for the repair’s original browser worker and Test for the Browser Playtest Specialist.', 409);
+          }
+          const { sourceSha256, tool, libraryAssets = [] } = provenance;
+          const assetBindings = libraryAssets.length ? { projectId, assets: libraryAssets } : null;
+          const recipe = tool === 'godot'
+            ? { godotWeb: { ...buildInput.godotWeb, sourceSha256: undefined, expectedVersion: provenance.version } }
+            : { viteBuild: { version: provenance.version, node: provenance.node, cliSha256: buildInput.viteBuild?.cliSha256 },
+              ...(assetBindings && { browserAssets: assetBindings }) };
+          validateTask({ agentId: sourceSpecialist.id, action: 'improve' }, { sourceChange });
+          validateTask({ agentId: builder.id, action: 'build' }, recipe);
+          const replay = browserRegression(projectId, finding.finding_id);
+          validateTask({ agentId: browserQaSpecialist.id, action: 'test' }, { browserQa: replay });
+          verified = { builder, recipe, replay, file: staged.file, candidateRevisionId: report.revisionId,
+            browserApply: { baselineSha256: buildInput.repairBuild.sourceSha256, sourceSha256, tool, assets: libraryAssets } };
+        }
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
           WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ? AND t.action = 'improve'
-            AND json_extract(t.input, '$.sourceTask') = ? ORDER BY m.rowid DESC LIMIT 1`).get(projectId, sourceSpecialist.id, taskId);
+            AND json_extract(t.input, '$.sourceTask') = ? AND (json_extract(t.input, '$.browserApply') IS NOT NULL) = ?
+          ORDER BY m.rowid DESC LIMIT 1`).get(projectId, sourceSpecialist.id, taskId, Number(verifyBrowser));
         if (existing) return existing.id;
-        const sourceChange = JSON.parse(step.source_change);
-        const id = create(projectId, { title: 'Apply source change', goal: sourceChange.summary });
-        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
+        const id = create(projectId, { title: verified ? 'Apply and retest browser repair' : 'Apply source change', goal: sourceChange.summary });
+        const applyId = insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
           instructions: 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
-        { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId });
-        const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+        { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId,
+          ...(verified && { browserApply: { ...verified.browserApply, candidateRevisionId: verified.candidateRevisionId } }) });
+        if (verified) {
+          const { builder, recipe, replay, candidateRevisionId, browserApply } = verified;
+          const revisionId = randomUUID();
+          insertTask(id, 2, { specialist: builder.label, agentId: builder.id, action: 'build',
+            instructions: 'Rebuild the working project and verify it matches the source of the passing staged repair.' },
+          { workspace: current.workspace, ...recipe, appliedRevision: revisionId,
+            browserSource: { missionId: id, taskId: applyId, file: verified.file, candidateRevisionId, sourceSha256: browserApply.sourceSha256 } });
+          insertTask(id, 3, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+            instructions: 'Replay the original browser checks against the rebuilt export and save the result for review.' },
+          { workspace: current.workspace, browserQa: { ...replay, projectId, missionId: id, candidate: true,
+            revisionId, revisionLabel: `Applied browser repair · ${revisionId}`, source: 'applied-repair' } });
+        }
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
         return id;
       });

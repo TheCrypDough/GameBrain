@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { realpath } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
@@ -7,10 +8,24 @@ import { reviewWithCodex } from './openbot-source/local-codex-turn.mjs';
 import { applySourceChange, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';
+import { browserWorkspaceDigest } from './staged-workspace.mjs';
 
 export const sourceSpecialist = { id: 'gamebrain-codex-source-review', name: 'Project Source Review Specialist', actions: ['plan', 'improve'] };
 const execute = promisify(execFile);
-export function createSourceReviewRunner({ jobs, scratchRoot, model, address,
+export async function applyReviewedSource(workspace, input, studioState) {
+  const { sourceChange, browserApply } = input;
+  if (browserApply) {
+    if (!studioState) throw new Error('The Studio state directory is needed to verify this browser repair before applying it.');
+    const { baselineSha256, sourceSha256, tool, assets } = browserApply;
+    const digest = await browserWorkspaceDigest(workspace, await realpath(studioState), tool, assets);
+    if (digest !== baselineSha256 && digest !== sourceSha256) {
+      throw new Error('The working source no longer matches the passing repair or its baseline. Review the workspace before applying the edit.');
+    }
+  }
+  return applySourceChange(workspace, sourceChange);
+}
+
+export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model, address,
   executable = process.env.GAMEBRAIN_CODEX ?? (process.platform === 'win32' ? 'codex.exe' : 'codex'), open }) {
   if (!['codex', 'codex.exe'].includes(executable) && !isAbsolute(executable)) {
     throw new Error('Set GAMEBRAIN_CODEX to Codex on PATH or the absolute path to the native executable.');
@@ -33,7 +48,7 @@ export function createSourceReviewRunner({ jobs, scratchRoot, model, address,
   }
 
   async function perform(job) {
-    if (job.action === 'improve') return applySourceChange(job.workspace, job.input.sourceChange);
+    if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, studioState);
     const sourceReview = job.input.sourceReview;
     validate(sourceReview);
     if (sourceReview.model !== model) throw new Error('The configured local model changed. Draft a new source review.');
