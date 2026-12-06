@@ -64,6 +64,12 @@ test('release details stay with the published revision and filter current public
   assert.equal((await send(detailsPath(privateProject, draft), { fields, cookie: studio })).status, 303);
   assert.doesNotMatch(await text('/?genre=puzzle&platform=web'), /Rill Relay|Unreleased Prototype/u);
   assert.throws(() => store.publish(game, initial), { status: 409 });
+  const preview = await send(path.replace('/release-details', '/listing-preview'), { cookie: studio });
+  assert.equal(preview.status, 200);
+  const privateListing = await preview.text();
+  assert.match(privateListing, /Press &lt;Pulse&gt; to find the signal\./u);
+  assert.match(privateListing, /Record acceptance of this revision before publishing\./u);
+  assert.doesNotMatch(privateListing, /name="listingReviewKey"|Send feedback|release-activity\.js/u);
   store.review(game, initial, approval);
   const releaseId = store.publish(game, initial);
   const releasePath = `/releases/${releaseId}`;

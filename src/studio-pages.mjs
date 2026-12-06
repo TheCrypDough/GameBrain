@@ -344,13 +344,22 @@ function storefrontAction({ label, channel }) {
   return label === 'App Store' ? 'View on the App Store' : `View on ${label}`;
 }
 
+function releaseAction(entry, target) {
+  if (target?.kind === 'store') return storefrontAction(target);
+  if (target?.kind === 'download') return `Download ${target.label}`;
+  return destinations[entry.destination];
+}
+
+function androidMinimum(target) {
+  return target?.minSdk ? `<p class="muted">Minimum Android API ${e(target.minSdk)}${target.abis?.length ? ' · ' + e(target.abis.join(', ')) : ''}</p>` : '';
+}
+
 export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, target, targets, parent, projectFollowed }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
   const storefronts = targets.filter(item => item.kind === 'store');
-  const action = target?.kind === 'store' ? storefrontAction(target)
-    : target?.kind === 'download' ? `Download ${target.label}` : destinations[entry.destination];
+  const action = releaseAction(entry, target);
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
   return layout(entry.title, `
     <div class="hero"><a class="back" href="${parent ? releasePath(parent) : '/'}">← ${parent ? 'Main release' : 'Discover'}</a><h1>${e(entry.title)}</h1>
@@ -361,7 +370,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
       <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
-      ${target?.minSdk ? `<p class="muted">Minimum Android API ${e(target.minSdk)}${target.abis?.length ? ' · ' + e(target.abis.join(', ')) : ''}</p>` : ''}
+      ${androidMinimum(target)}
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
         ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
@@ -381,7 +390,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
         data-destination-key="${e(option.id)}">Download ${e(option.label)}</a> ·
         <a href="${target}">Feedback for ${e(option.revision)}</a>
-        ${option.minSdk ? `<p class="muted">Minimum Android API ${e(option.minSdk)}${option.abis?.length ? ' · ' + e(option.abis.join(', ')) : ''}</p>` : ''}</li>`;
+        ${androidMinimum(option)}</li>`;
     }).join('')}</ul></section>` : ''}
     ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
       <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
@@ -411,6 +420,51 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
           : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to report</a>`}
       </details>`}
     </section><script src="/release-activity.js" defer></script>`, 'discovery');
+}
+
+export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,
+  expectedReleaseId, expectedRestoreId, reviewKey }) {
+  const project = projectPath(projectId);
+  const revision = `${project}/revisions/${e(revisionId)}`;
+  const downloadPath = (path, option) => path + (option?.platform === 'android' ? '/android-apk' : '/package');
+  const primary = entry.hasWebBuild ? revision + '/play'
+    : entry.hasHostedVideo ? revision + '/preview'
+      : entry.hasHostedPackage ? downloadPath(revision, target) : entry.url;
+  const status = held ? 'This revision is on moderation hold.'
+    : decision !== 'accepted' ? 'Record acceptance of this revision before publishing.'
+      : !primary ? 'Add a release destination before publishing.' : '';
+  const downloads = targets.filter(option => option.kind === 'download');
+  const storefronts = targets.filter(option => option.kind === 'store');
+  return layout('Discover listing preview', `
+    <div class="hero"><a class="back" href="${project}#revision-${e(revisionId)}">← Back to revision</a>
+      <p class="type">Private Discover listing preview</p><h1>${e(entry.title)}</h1>
+      <p>${e(entry.creator)} · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
+    </div>
+    <div class="detail-grid"><section class="panel"><h2>About this release</h2>
+      <p class="prose">${e(entry.description)}</p>
+      ${releaseGuide(entry.releaseDetails)}
+      ${primary ? `<a class="action" href="${e(primary)}"${primary === entry.url ? ' rel="noreferrer" target="_blank"' : ''}>${e(releaseAction(entry, target))}</a>` : ''}
+      ${androidMinimum(target)}
+      ${entry.hasWebBuild && entry.hasWebDownload ? `<p><a href="${revision}/play/export">Download browser ZIP</a></p>` : ''}
+    </section>
+    <section class="panel"><h2>Publish to Discover</h2>
+      ${status ? `<p>${e(status)}</p>` : ''}
+      ${canPublish ? `<form method="post" action="${revision}/publish">
+        <input type="hidden" name="expectedReleaseId" value="${e(expectedReleaseId)}">
+        <input type="hidden" name="expectedRestoreId" value="${e(expectedRestoreId)}">
+        <input type="hidden" name="listingReviewKey" value="${e(reviewKey)}">
+        <input type="hidden" name="packageSelection" value="yes">
+        ${targets.map(option => `<input type="hidden" name="package-${e(option.revisionId)}" value="yes">`).join('')}
+        <button class="action">${isCurrent ? 'Update release destinations' : `Publish ${e(entry.revision)}`}</button>
+      </form>` : ''}
+    </section></div>
+    ${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2>
+      <ul class="index">${downloads.map(option => `<li>
+        <a href="${downloadPath(`${project}/revisions/${e(option.revisionId)}`, option)}">Download ${e(option.label)}</a> · ${e(option.revision)}
+        ${androidMinimum(option)}</li>`).join('')}</ul></section>` : ''}
+    ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
+      <a href="${e(option.url)}" rel="noreferrer" target="_blank">${e(storefrontAction(option))} ↗</a> · ${e(option.revision)}</li>`).join('')}
+    </ul></section>` : ''}`, 'studio');
 }
 
 export function communityPage(viewer, returnTo) {
@@ -983,7 +1037,9 @@ function publishRevisionForm(revision, target, { choices, selected, releaseId, l
             ${revision.current && selected.includes(option.id) ? 'checked' : ''}> ${e(option.label)} · ${e(option.revision)}</label>`).join('')}
         </fieldset>` : '<p>No additional destinations are currently available.</p>'}
       </details>` : ''}
-    <button class="action">${revision.current ? 'Update release destinations' : `Publish ${e(revision.label)}`}</button></form>`;
+    <button class="action">${revision.current ? 'Update release destinations' : `Publish ${e(revision.label)}`}</button>
+    ${grouping ? `<button class="quiet" formmethod="get" formaction="${target}/listing-preview">Preview selected destinations</button>` : ''}
+    </form>`;
 }
 
 function androidStartupPanel(revision, path, target, { configured, allowed }) {
@@ -1020,6 +1076,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${hasRevisionPackage(revision.buildEvidence) ?
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
+    <a class="quiet" href="${target}/listing-preview">Preview listing</a>
     ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
     <a class="quiet" href="${path}/marketing?revision=${e(revision.id)}#launch-team">Launch copy</a>
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>

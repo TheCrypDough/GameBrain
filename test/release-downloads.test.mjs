@@ -103,14 +103,38 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   await post(windowsPath + '/review', review);
   const selected = { packageSelection: 'yes', expectedReleaseId: '',
     ['package-' + windows.id]: 'yes', ['package-' + linux.id]: 'yes', ['package-' + steam]: 'yes' };
+  const previewPath = mainPath + '/listing-preview';
+  const selectedPreview = previewPath + '?' + new URLSearchParams(selected);
+  assert.equal((await request(selectedPreview, undefined, false)).status, 303);
+  assert.equal((await request(selectedPreview)).status, 409);
   assert.equal((await request(mainPath + '/publish', selected, false)).status, 401);
   assert.equal((await request(mainPath + '/publish', selected)).status, 409);
   assert.deepEqual(studio.catalog(), []);
   await post(linuxPath + '/review', review);
   assert.equal((await request(mainPath + '/publish', { ...selected, ['package-' + otherRevision]: 'yes' })).status, 404);
+  assert.equal((await request(selectedPreview + '&package-' + otherRevision + '=yes')).status, 404);
   const duplicate = studio.addRevision(project, { label: 'Second Linux build', destination: 'download', notes: 'Same target.' }, linux.buildEvidence);
   studio.review(project, duplicate, review);
   assert.equal((await request(mainPath + '/publish', { ...selected, ['package-' + duplicate]: 'yes' })).status, 409);
+  assert.equal((await request(selectedPreview + '&package-' + duplicate + '=yes')).status, 409);
+  const listing = await request(selectedPreview);
+  assert.equal(listing.status, 200);
+  assert.equal(listing.headers.get('cache-control'), 'no-store');
+  const previewHtml = await listing.text();
+  assert.match(previewHtml, /Private Discover listing preview/u);
+  assert.match(previewHtml, new RegExp(windowsPath + '/package', 'u'));
+  assert.match(previewHtml, new RegExp(linuxPath + '/package', 'u'));
+  assert.ok(previewHtml.includes(steamUrl));
+  assert.doesNotMatch(previewHtml, /Send feedback|release-activity\.js|Reviewed this exact target/u);
+  const originalKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(previewHtml)[1];
+  await post(mainPath + '/release-details', { instructions: 'Start by tuning all three relays.' });
+  const changed = await request(mainPath + '/publish', { ...selected, listingReviewKey: originalKey });
+  assert.equal(changed.status, 409);
+  assert.match(await changed.text(), /listing preview changed/u);
+  const currentHtml = await (await request(selectedPreview)).text();
+  const reviewedKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(currentHtml)[1];
+  assert.notEqual(reviewedKey, originalKey);
+  assert.equal((await request(mainPath + '/publish', { ...selected, ['package-' + linux.id]: '', listingReviewKey: reviewedKey })).status, 409);
   const payload = join(studio.godotJobs.build(project, linux.buildEvidence.jobId).output_directory, 'game.pck');
   await writeFile(payload, 'Changed game data');
   try {
@@ -135,9 +159,18 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       await primary.getByLabel('Windows · x64 · Windows build').check();
       await primary.getByLabel('Linux · x64 · Linux build').check();
       await primary.getByLabel('Steam · Steam page').check();
+      await primary.getByRole('button', { name: 'Preview selected destinations' }).click();
+      await page.getByText('Private Discover listing preview', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Play in browser' }).waitFor();
+      await page.getByRole('link', { name: 'Download Windows · x64' }).waitFor();
+      await page.getByRole('link', { name: 'Download Linux · x64' }).waitFor();
+      await page.getByRole('link', { name: 'View on Steam' }).waitFor();
+      await page.getByText('Start by tuning all three relays.').waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      assert.deepEqual(studio.catalog(), []);
       const [published] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === mainPath + '/publish' && response.request().method() === 'POST'),
-        primary.getByRole('button', { name: 'Publish Browser playtest' }).click()
+        page.getByRole('button', { name: 'Publish Browser playtest' }).click()
       ]);
       assert.equal(published.status(), 303);
       const [listed] = studio.catalog();
@@ -164,13 +197,14 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       assert.equal(storefrontClick.status(), 204);
       await popup.close();
     } finally { await browser.close(); }
-  } else await post(mainPath + '/publish', selected);
+  } else await post(mainPath + '/publish', { ...selected, listingReviewKey: reviewedKey });
 
   const [release] = studio.catalog();
   assert.equal(studio.catalog().length, 1);
   assert.equal(release.revision_id, main);
   await post(mainPath + '/publish', selected);
   assert.equal(studio.catalog()[0].id, release.id);
+  assert.match(await (await request(previewPath)).text(), /Windows build[\s\S]*Steam page/u);
   for (const platform of ['windows', 'linux']) assert.equal(studio.catalog({ platform })[0].id, release.id);
   const releasePath = '/releases/' + release.id;
   const delivery = await (await request(releasePath + '/export', undefined, false)).json();
