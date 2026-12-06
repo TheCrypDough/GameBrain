@@ -26,6 +26,7 @@ import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
 import { createLaunchPlanStore, launchPlanSchema } from './launch-plan-store.mjs';
+import { createProjectAnnouncementStore, followingFilter, projectAnnouncementSchema } from './project-announcement-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
@@ -225,7 +226,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 47) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 48) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -276,6 +277,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 44) db.exec(destinationActivitySchema);
       if (version <= 45) db.exec(releaseRestoreSchema);
       if (version <= 46) db.exec(launchPlanSchema);
+      if (version <= 47) db.exec(projectAnnouncementSchema);
     });
   } catch (error) {
     db.close();
@@ -451,7 +453,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, projectId, revisionLabel, notes, now(), missionId);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
   }
-  const creators = createCreatorStore(db, write, `${catalogReleases} AND cp.id = profile.id`);
+  const creators = createCreatorStore(db, write, `SELECT 1 WHERE EXISTS (${catalogReleases} AND cp.id = profile.id)
+    OR EXISTS (SELECT 1 FROM project_announcement a JOIN project p ON p.id = a.project_id
+      WHERE p.creator = profile.name AND a.published IS NOT NULL)`);
   return {
     missions,
     publication,
@@ -462,6 +466,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     creators,
     audience: createAudienceStore(db, write, project, release),
     launchPlan: createLaunchPlanStore(db, write, project, release),
+    announcements: createProjectAnnouncementStore(db, write, project, library),
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
     moderation: createModerationStore(db, write, release),
@@ -871,7 +876,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     catalog({ filter = '', search = '', creator = '', sort = 'newest', following = '', genre = '', platform = '' } = {}) {
       const filtered = `${catalogReleases}
         AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
-        AND (? = '' OR EXISTS(SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id))
+        AND ${followingFilter}
         AND (? = '' OR json_extract(v.release_details, '$.genre') = ?)
         AND (? = '' OR EXISTS(SELECT 1 FROM json_each(v.release_details, '$.platforms') WHERE value = ?)
           OR (json_extract(v.build_evidence, '$.hostedPackage') = 1 AND json_extract(v.build_evidence, '$.platform') = ?)
@@ -879,7 +884,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             JOIN revision target ON target.id = child.revision_id WHERE d.release_id = r.id AND child.withdrawn_at IS NULL
               AND ${activeHold('target.id')} IS NULL AND d.platform = ?))
         AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)`;
-      const params = [filter, filter, creator, creator, following, following, genre, genre,
+      const params = [filter, filter, creator, creator, following, following, following, genre, genre,
         platform, platform, platform, platform, search, search];
       if (sort === 'trending') {
         return db.prepare(`
