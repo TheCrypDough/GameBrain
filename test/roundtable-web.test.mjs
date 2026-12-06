@@ -13,8 +13,12 @@ import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
@@ -60,7 +64,23 @@ async function studio(t, specialist) {
     executable: godotExecutable ?? process.execPath, web: version, clock: () => at });
   const browserQa = chrome ? createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chrome,
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate }) : undefined;
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa });
+  const sourceReview = {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
+      const { repair, files } = job.input.sourceReview;
+      const [selected] = await readSelected(job.workspace, [files[0].path], true);
+      assert.equal(selected.file.sha256, files[0].sha256);
+      const [before, after] = files[0].path === 'tuning.json' ? ['"pulses": 3', '"pulses": 4']
+        : ['Relay fault.', repair.tried.length ? 'Signal restored.' : 'Still faulty.'];
+      return sourceChangeProposal(selected, JSON.stringify({ before, after, summary: 'Restore the expected signal response.', check: 'Replay the owner’s browser check.' }));
+    } }),
+    async ready() { return true; },
+    validate() {},
+    async draft(workspace, input) {
+      const [selected] = await readSelected(workspace, [input.paths], true);
+      return { question: input.question, files: [selected.file], model: 'fixture-source-review', digest: 'b'.repeat(64), proposeChange: true };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa, sourceReview });
   const accessKey = 'gamebrain-web-roundtable-fixture';
   const app = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
   t.after(async () => {
@@ -91,7 +111,7 @@ async function studio(t, specialist) {
   }
   const { missions } = store;
   const scope = { workspace, mode: 'yolo', actions: ['plan', 'build', 'improve', 'test'],
-    agentIds: [...roundtableTeam.map(role => role.id), browserBuildSpecialist.id, godotSpecialist.id, browserQaSpecialist.id] };
+    agentIds: [...roundtableTeam.map(role => role.id), browserBuildSpecialist.id, godotSpecialist.id, browserQaSpecialist.id, sourceSpecialist.id] };
   const scopeId = missions.saveScope(project, scope);
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   async function tick() {
@@ -109,7 +129,7 @@ async function studio(t, specialist) {
     const child = missions.details(project, linked[1]);
     assert.equal(child.state, 'ready');
     assert.deepEqual(models.at(-1).assignments.map(entry => [entry.agentId, entry.actions]), [[specialist.id, ['build']]]);
-    assert.doesNotMatch(JSON.stringify(models.at(-1)), /sourceSha256|cliSha256|presetHash|roundtablePlaytest|QA-owner-sentinel/u);
+    assert.doesNotMatch(JSON.stringify(models.at(-1)), /sourceSha256|cliSha256|presetHash|roundtablePlaytest|fixture-source-review|QA-owner-sentinel/u);
     return { child, alternative: `${parent}/tasks/${lead.id}/proposal` };
   }
   async function build(child) {
@@ -129,8 +149,9 @@ async function studio(t, specialist) {
     assert.deepEqual(store.catalog(), []);
     return { build, play: `${base}/revisions/${revision.id}/play` };
   }
-  async function runBrowserCheck(child) {
+  async function runBrowserCheck(child, beforePoll) {
     await tick();
+    await beforePoll?.();
     await tick();
     const qa = missions.details(project, child.id).tasks.at(-1);
     assert.equal(qa.run_state, 'completed', qa.answer);
@@ -144,7 +165,19 @@ async function studio(t, specialist) {
     await webBuilds.verify(preview);
     return report;
   }
-  return { workspace, store, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, runBrowserCheck };
+  async function runRepair(report, attempts) {
+    assert.ok(report.finding_id);
+    const finding = store.workbench.details(project, report.finding_id);
+    const [repair] = finding.missions;
+    const id = repair.id;
+    assert.equal(store.missions.details(project, id).state, 'ready');
+    for (let step = 0; step < attempts * 6; step++) await tick();
+    const finished = store.missions.details(project, id);
+    assert.equal(finished.browserRepair.status, 'Passed');
+    assert.equal(finished.tasks.length, attempts * 3);
+    return finished;
+  }
+  return { workspace, store, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, runBrowserCheck, runRepair };
 }
 
 test('production roundtable builds a frozen Vite export for private browser play', { timeout: 150_000 }, async t => {
@@ -233,6 +266,9 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
       await brief.getByText('Playtest the browser build', { exact: true }).click();
       await brief.getByLabel('Browser profile').selectOption(playtest.profile);
       await brief.getByLabel('Playtest steps').fill(playtest.plan);
+      await brief.getByText('Try a staged repair on failure', { exact: true }).click();
+      assert.equal(await brief.getByLabel('Attempt limit').inputValue(), '2');
+      assert.equal(await brief.getByLabel('Repair source file').inputValue(), '');
       fields.requestId = await brief.locator('[name="requestId"]').inputValue();
       await brief.getByRole('button', { name: 'Convene and run the recommendation' }).click();
       await page.waitForURL(url => url.pathname.startsWith(`${app.base}/missions/`));
@@ -256,6 +292,7 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     assert.throws(() => app.store.revisionWebBuild(app.project, testRecipe.revisionId), /Revision not found/u);
     const report = await app.runBrowserCheck(child);
     assert.equal(report.outcome, 'passed');
+    assert.equal(report.finding_id, null);
     assert.equal(report.passed, nativeVite ? 5 : 2);
     const workbench = `${app.base}/workbench/browser-qa`;
     assert.match(await (await app.send(`${workbench}?revision=${report.revisionId}&report=${report.id}`)).text(), /QA passed/u);
@@ -266,9 +303,45 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     const failedReport = await app.runBrowserCheck(failed.child);
     assert.equal(failedReport.outcome, 'failed');
     assert.equal(failedReport.firstFailed.value, 'QA-owner-sentinel');
+    assert.ok(failedReport.finding_id);
     const finding = await app.post(`${workbench}/${failedReport.id}/finding`, {});
+    assert.equal(finding, `${app.base}/workbench/${failedReport.finding_id}`);
     assert.match(await (await app.send(finding)).text(), /QA-owner-sentinel/u);
+
+    const repairFile = nativeVite ? 'station.mjs' : 'index.html';
+    const repairPath = join(app.workspace, repairFile);
+    const originalSource = await readFile(repairPath, 'utf8');
+    const faultySource = originalSource.replace('Signal restored.', 'Relay fault.');
+    await writeFile(repairPath, faultySource);
+    const request = { ...app.fields(), ...playtest, repairFile, attempts: '2', minutes: '15' };
+    const repairParent = await app.post(app.route, request);
+    assert.equal(await app.post(app.route, request), repairParent);
+    assert.equal((await app.send(app.route, { ...request, attempts: '1' })).status, 409);
+    const started = await app.handoff(repairParent);
+    await app.build(started.child);
+    const failing = await app.runBrowserCheck(started.child);
+    assert.equal(failing.outcome, 'failed');
+    const repair = await app.runRepair(failing, 2);
+    assert.deepEqual(repair.tasks.filter(task => task.browser_qa_outcome).map(task => task.browser_qa_outcome), ['failed', 'passed']);
+    assert.match(await (await app.send(`${app.base}/missions/${started.child.id}`)).text(), /Open browser repair mission/u);
+    assert.equal(await readFile(repairPath, 'utf8'), faultySource);
+    const passingProposal = repair.tasks[3];
+    const applyPath = await app.post(`${app.base}/missions/${repair.id}/tasks/${passingProposal.id}/source-change`, {});
+    assert.equal(app.store.missions.details(app.project, applyPath.split('/').at(-1)).state, 'draft');
+
+    const paused = await app.handoff(await app.post(app.route, { ...request, requestId: randomUUID() }));
+    await app.build(paused.child);
+    const pausedReport = await app.runBrowserCheck(paused.child, () => app.post(`${app.base}/missions/${paused.child.id}/pause`, {}));
+    assert.ok(pausedReport.finding_id);
+    assert.deepEqual(app.store.workbench.details(app.project, pausedReport.finding_id).missions, []);
+    assert.match(await (await app.send(`${app.base}/missions/${paused.child.id}`)).text(), /Automatic repair held/u);
+    await writeFile(repairPath, originalSource);
     assert.deepEqual(app.store.catalog(), []);
+    const scopeWithoutRepair = app.store.missions.saveScope(app.project, { ...app.scope,
+      agentIds: app.scope.agentIds.filter(id => id !== sourceSpecialist.id) });
+    const deniedRepair = await app.send(app.route, { ...request, requestId: randomUUID(), expectedScopeId: scopeWithoutRepair });
+    assert.equal(deniedRepair.status, 409);
+    assert.match(await deniedRepair.text(), /allow Plan for the Project Source Review Specialist/u);
     const scopeWithoutQa = app.store.missions.saveScope(app.project, { ...app.scope,
       agentIds: app.scope.agentIds.filter(id => id !== browserQaSpecialist.id) });
     const denied = await app.send(app.route, { ...app.fields(), ...playtest, expectedScopeId: scopeWithoutQa });
@@ -296,7 +369,8 @@ test('production roundtable checks the selected preset and builds a frozen Godot
   const keys = ['Tab', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter', 'Tab', 'Enter', 'Enter', 'Enter'];
   const plan = ['expect log | Weather Signal station panel ready.', 'click #canvas | 8,8',
     ...keys.map(key => 'press #canvas | ' + key), 'expect log | Signal restored.'].join('\n');
-  const current = await app.handoff(await app.post(app.route, { ...app.fields(), ...preset, ...(chrome && { profile: 'phone', plan }) }));
+  const current = await app.handoff(await app.post(app.route, { ...app.fields(), ...preset,
+    ...(chrome && { profile: 'phone', plan, repairFile: 'tuning.json', attempts: '1', minutes: '15' }) }));
   const input = JSON.parse(current.child.tasks[0].input).godotWeb;
   const completed = await app.build(current.child);
   let build;
@@ -305,7 +379,23 @@ test('production roundtable checks the selected preset and builds a frozen Godot
     const report = await app.runBrowserCheck(current.child);
     assert.equal(report.outcome, 'passed', JSON.stringify(report.firstFailed ?? report.errors));
     assert.equal(report.passed, 12);
+    assert.equal(report.finding_id, null);
     ({ build } = app.store.revisionWebBuild(app.project, report.revisionId));
+
+    const originalTuning = await readFile(tuning, 'utf8');
+    const repairPlan = ['expect log | Weather Signal tuning: channel 7, 4 pulses.', 'expect log | Weather Signal station panel ready.',
+      'click #canvas | 8,8', ...[...keys, 'Enter'].map(key => 'press #canvas | ' + key), 'expect log | Signal restored.'].join('\n');
+    const parent = await app.post(app.route, { ...app.fields(), ...preset, profile: 'phone', plan: repairPlan,
+      repairFile: 'tuning.json', attempts: '1', minutes: '15' });
+    const staged = await app.handoff(parent);
+    assert.equal((await app.build(staged.child)).run_state, 'completed');
+    const failure = await app.runBrowserCheck(staged.child);
+    assert.equal(failure.outcome, 'failed');
+    const repair = await app.runRepair(failure, 1);
+    assert.equal(repair.tasks[2].browser_qa_outcome, 'passed');
+    const result = app.store.browserQaJobs.get(app.project, repair.tasks[2].delivery_id);
+    assert.equal(result.passed, 14);
+    assert.equal(await readFile(tuning, 'utf8'), originalTuning);
   } else ({ build } = await app.attach(completed));
   assert.equal(build.provenance.tool, 'godot');
   assert.equal(build.provenance.version, input.expectedVersion);

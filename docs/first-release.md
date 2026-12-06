@@ -403,6 +403,12 @@ The owner can save a browser profile and exact steps before the Production round
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels submitted the playtest from Canvas. The native Three.js/Vite export passed all five steps, and the native Godot 4.7.2 Web export passed all 12 canvas and console steps through “Signal restored.” An intentional failure saved a private revision and was turned into a Workbench finding. The checks also covered a missing assertion, a replay with changed steps, Test scope removal, signed-out screenshot access and the publication acceptance gate. A model fixture selected the builds. Native Omarchy and a live model recommendation through this workflow remain open. [Roundtable browser playtest tests](../test/roundtable-web.test.mjs)
 
+#### Roundtable browser repair
+
+When a roundtable playtest fails, Studio records a Workbench finding against the exact private revision, with the report, original steps and final frame. The owner can opt into a staged repair before convening by choosing one source file and the limits for attempts and retry time. The studio saves the file and model fingerprints, then starts the repair only after a failure under the approved scope. The Browser Playtest Specialist reruns the same checks after each staged build. The finding links the reports and repair mission. Pausing before the handoff leaves the finding for review. A passing candidate keeps the separate apply and publication actions.
+
+On December 5, 2026, the native Windows Three.js/Vite and Godot 4.7.2 fixtures completed the handoff from failed browser checks to passing staged candidates. Vite took two attempts. Godot passed 14 Chrome checks after adjusting the expected pulse count. The tests verified a private finding on failure, a pause before repair, a changed authorization on retry, a blocked repair without the required scope, and unchanged source bytes. Local model and source proposals came from fixtures. Native Omarchy and live model repair through this handoff remain open. [Roundtable browser repair tests](../test/roundtable-web.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.
