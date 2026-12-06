@@ -217,7 +217,7 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
       await context.addCookies([{ name, value, url: origin }]);
       const page = await context.newPage();
       await page.goto(origin + steam);
-      await page.getByLabel('Accepted desktop revision').selectOption(linuxRevision);
+      await page.getByLabel('Accepted build revision').selectOption(linuxRevision);
       await page.getByLabel('Installed Steam app ID').fill(check.appId);
       await page.getByLabel('Expected Steam build ID').fill(check.buildId);
       await page.getByLabel('Installed depot ID').fill(check.depotId);
