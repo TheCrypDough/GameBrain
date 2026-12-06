@@ -144,7 +144,9 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
   marketing, artDirection, gameDesign, storyboards) {
   function scope(projectId) {
-    return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
+    const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil FROM execution_scope s
+      LEFT JOIN automatic_council_scope r ON r.scope_id = s.id WHERE s.project_id = ? AND s.active = 1`).get(projectId);
+    return row && { ...parseScope(row), automaticCouncil: Boolean(row.automaticCouncil) };
   }
 
   function mission(projectId, missionId) {
@@ -1055,7 +1057,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     packageRepairSource,
     editorRepairSource,
     consultations,
-    saveScope(projectId, { workspace, agentIds, actions, mode }) {
+    saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
       const agentList = [...new Set(agentIds)].sort();
       const actionList = [...new Set(actions)].sort();
@@ -1066,16 +1068,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         throw new StudioError('Select at least one production action from the supported list.');
       }
       choice(mode, { mission: 1, yolo: 1 }, 'execution mode');
+      if (automaticCouncil && !canConveneCouncil({ actions: actionList, agents: agentList })) {
+        throw new StudioError('Allow Plan for the local review council to review new revisions automatically.');
+      }
       return write(() => {
         requireProject(projectId);
         const active = scope(projectId);
-        if (active?.workspace === workspacePath && active?.mode === mode
+        if (active?.workspace === workspacePath && active?.mode === mode && active.automaticCouncil === automaticCouncil
           && JSON.stringify(active.agents) === JSON.stringify(agentList)
           && JSON.stringify(active.actions) === JSON.stringify(actionList)) return active.id;
         const id = randomUUID();
         db.prepare('UPDATE execution_scope SET active = 0 WHERE project_id = ? AND active = 1').run(projectId);
         db.prepare('INSERT INTO execution_scope VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(id, projectId,
           workspacePath, workspaceKey(workspacePath), mode, JSON.stringify(agentList), JSON.stringify(actionList), now());
+        if (automaticCouncil) db.prepare('INSERT INTO automatic_council_scope VALUES (?)').run(id);
         return id;
       });
     },
@@ -1936,24 +1942,51 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         WHERE m.project_id = ? AND c.revision_id = ? ORDER BY m.rowid DESC
       `).all(projectId, revisionId);
     },
-    draftCouncil(projectId, { scopeId, packet, assignments, audienceNotes }) {
+    automaticCouncilStatus(projectId, revisionId) {
+      return db.prepare(`SELECT i.state, i.message, i.mission_id, s.active FROM automatic_council_intake i
+        JOIN revision r ON r.id = i.revision_id JOIN execution_scope s ON s.id = i.scope_id
+        WHERE r.project_id = ? AND r.id = ?`).get(projectId, revisionId);
+    },
+    nextAutomaticCouncil(at) {
+      return db.prepare(`SELECT i.revision_id AS revisionId, i.scope_id AS scopeId, s.project_id AS projectId
+        FROM automatic_council_intake i JOIN execution_scope s ON s.id = i.scope_id AND s.active = 1
+        WHERE i.state = 'pending' AND i.next_at <= ? ORDER BY i.next_at, i.rowid LIMIT 1`).get(at);
+    },
+    automaticCouncilOutcome({ revisionId, scopeId }, state, message, nextAt = 0) {
+      db.prepare(`UPDATE automatic_council_intake SET state = ?, message = ?, next_at = ?
+        WHERE revision_id = ? AND scope_id = ? AND state = 'pending'`).run(state, message, nextAt, revisionId, scopeId);
+    },
+    draftCouncil(projectId, { scopeId, packet, assignments, audienceNotes, automatic = false }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneCouncil(current)) {
           throw new StudioError('Allow Plan for the local review council in the project scope.', 409);
         }
-        if (!assignments.length) throw new StudioError('Allow at least one available assignment for proposed improvements.', 409);
         const revision = db.prepare('SELECT id, label FROM revision WHERE project_id = ? AND id = ?')
           .get(projectId, packet.revision.id);
         if (!revision) throw new StudioError('Revision not found in this project.', 404);
+        const markPrepared = missionId => db.prepare(`UPDATE automatic_council_intake SET state = 'prepared', mission_id = ?, message = NULL
+          WHERE revision_id = ? AND scope_id = ? AND state <> 'prepared'`).run(missionId, revision.id, scopeId);
+        if (automatic) {
+          const intake = db.prepare('SELECT scope_id, mission_id, state FROM automatic_council_intake WHERE revision_id = ?').get(revision.id);
+          if (!current.automaticCouncil || intake?.scope_id !== scopeId) throw new StudioError('The automatic review scope changed.', 409);
+          if (intake.state !== 'pending') return intake.mission_id;
+          const earlier = db.prepare('SELECT mission_id FROM revision_council WHERE revision_id = ? LIMIT 1').get(revision.id);
+          if (earlier) {
+            markPrepared(earlier.mission_id);
+            return earlier.mission_id;
+          }
+        }
+        if (!assignments.length) throw new StudioError('Allow at least one available assignment for proposed improvements.', 409);
         const draft = create(projectId, { title: `Council review · ${revision.label}`,
           goal: 'Review the saved evidence for this revision independently and propose scoped improvements with a retest.' });
         db.prepare('INSERT INTO revision_council VALUES (?, ?)').run(draft, revision.id);
         for (const [position, [seat, role]] of Object.entries(councilSeats).entries()) {
           insertTask(draft, position + 1, { specialist: role.name, agentId: councilSpecialist.id,
             action: 'plan', instructions: role.guidance }, { workspace: current.workspace,
-            council: { seat, packet, ...(seat === 'improvement' && { assignments, audienceNotes }) } });
+            council: { seat, packet, ...(automatic && { automaticScopeId: scopeId }), ...(seat === 'improvement' && { assignments, audienceNotes }) } });
         }
+        markPrepared(draft);
         if (current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
@@ -2297,6 +2330,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
         }),
+        automaticCouncilScopeId: firstInput?.council?.automaticScopeId,
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
         musicCredits: requiresMusicCredits(steps),
@@ -2373,6 +2407,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.council?.automaticScopeId && input.council.automaticScopeId !== current.id) {
+            throw new StudioError('The scope changed after the automatic review was drafted. Open the revision to draft another review.', 409);
+          }
           if (input?.artInspection) {
             const { image, scopeId } = input.artInspection;
             if (scopeId !== current.id || artDirection.pinnedImage(projectId, image.versionId).sha256 !== image.sha256) {

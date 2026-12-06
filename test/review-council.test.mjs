@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -6,11 +7,14 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilRubric, councilSpecialist, judgment } from '../src/review-council.mjs';
-import { createStudioServer } from '../src/studio-server.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
@@ -230,8 +234,157 @@ test('two blind readings assess one checked version and produce an unauthorized 
 test('a judge cannot rate a criterion with an unavailable basis', () => {
   const valid = Object.fromEntries(Object.keys(councilRubric).map(key =>
     [key, { assessment: 'unrated', observation: 'No evidence.' }]));
-  for (const assessment of ['none-3', 'owner-0', 'qa-3']) {
+  for (const assessment of ['none-3', 'owner-0', 'owner-3', 'qa-3']) {
     const result = { ...valid, stability: { assessment, observation: 'Stability.' } };
     assert.throws(() => judgment({ qa: {} }, JSON.stringify(result)), /unavailable evidence/u);
   }
+});
+
+test('new revisions automatically reach the council under the saved execution mode and exact evidence', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-auto-council-')));
+  const database = join(workspace, 'studio.sqlite');
+  const buildStorage = join(workspace, 'builds');
+  const webBuilds = createWebBuilds({ storageDirectory: buildStorage });
+  const reviewMedia = createReviewMedia({ storageDirectory: join(workspace, 'media') });
+  const store = openStudio(database);
+  const { missions } = store;
+  const producer = 'gamebrain-ollama-producer';
+  const qa = 'fixture-qa';
+  const packets = [];
+  let at = Date.now();
+  let available = true;
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: 'ollama', model: 'automatic-council-fixture', async installedDigest() {
+      if (!available) throw new Error('Fixture model offline.');
+      return 'e'.repeat(64);
+    },
+    async complete({ messages, format }) {
+      const payload = JSON.parse(messages[1].content);
+      packets.push({ payload, format });
+      const option = (agentId, action, title) => ({ title, goal: 'Verify the scene with a repeatable check.', tradeoff: 'One review pass.',
+        tasks: [{ assignment: payload.assignments.find(item => item.agentId === agentId).number, action,
+          instructions: 'Describe or execute one check of the saved revision.' }] });
+      const content = payload.assignments ? { recommendation: 1, rationale: 'Observe the scene before rating it.', options: [
+        option(qa, 'test', 'Observe the opening'), option(producer, 'plan', 'Plan a screening')] }
+        : Object.fromEntries(Object.keys(councilRubric).map(key => [key, { assessment: 'unrated', observation: 'Needs a screening.' }]));
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+    }
+  } });
+  const runner = createProductionRunner({ localText, openBot: { async listAgents() { return [{ id: qa, name: 'QA', actions: ['test'] }]; } } });
+  const reviewOptions = { store, runner, reviewMedia, webBuilds, clock: () => at };
+  const reviewNewRevision = createAutomaticRevisionReview(reviewOptions);
+  const worker = createMissionWorker({ missions, runner, reviewNewRevision, clock: () => at });
+  const accessKey = 'automatic-council-test-key';
+  const app = createStudioServer({ store, accessKey, runner, webBuilds, reviewMedia }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await worker.stop();
+    await runner.stop();
+    if (app.listening) await new Promise(resolve => app.close(resolve));
+    store.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+  await once(app, 'listening');
+  const origin = `http://127.0.0.1:${app.address().port}`;
+  let cookie = '';
+  function send(path, fields) {
+    return fetch(origin + path, { method: fields ? 'POST' : 'GET', body: fields && new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: cookie }, redirect: 'manual' });
+  }
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  const createProject = (title, media) => store.createProject({ title, media, creator: 'Fixture studio', description: 'Check automatic screening.' });
+  const game = createProject('Harbor game', 'game');
+  const film = createProject('Harbor film', 'film');
+  const base = `/studio/projects/${game}`;
+  const filmBase = `/studio/projects/${film}`;
+  const notes = 'The opening should establish the harbor.';
+  const html = '<!doctype html><title>Harbor</title><h1>Harbor scene</h1>';
+  const candidate = (project, label) => webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build =>
+    store.addRevision(project, { label, destination: 'browser', notes }, null, null, build));
+  const before = await candidate(game, 'Before opting in');
+  const agents = [councilSpecialist.id, producer, qa];
+  const form = { workspace, mode: 'mission', agents: agents.join(', '), 'allow-plan': 'yes', 'allow-test': 'yes', automaticCouncil: 'yes' };
+  assert.equal((await send(base + '/missions/scope', { ...form, agents: qa })).status, 400);
+  const chromiumPath = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if (chromiumPath) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chromiumPath, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + base + '/missions#scope');
+      await page.getByLabel('Workspace directory').fill(workspace);
+      await page.locator('input[name=agents]').fill(form.agents);
+      await page.getByLabel('Plan', { exact: true }).check();
+      await page.getByLabel('Test', { exact: true }).check();
+      await page.getByLabel('Review new revisions automatically').check();
+      await page.getByRole('button', { name: 'Save execution scope' }).tap();
+      await page.waitForFunction(() => document.querySelector('input[name=automaticCouncil]').defaultChecked);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  } else await post(base + '/missions/scope', form);
+  assert.equal(missions.scope(game).automaticCouncil, true);
+  assert.equal(missions.automaticCouncilStatus(game, before), undefined);
+  const next = await candidate(game, 'New private build');
+  const secondConnection = openStudio(database);
+  try { assert.equal(secondConnection.missions.nextAutomaticCouncil(at).revisionId, next); }
+  finally { secondConnection.close(); }
+  available = false;
+  assert.equal(await worker.tick(), true);
+  assert.match(missions.automaticCouncilStatus(game, next).message, /Waiting for the local council/u);
+  assert.equal(await worker.tick(), false);
+  available = true;
+  at += 31_000;
+  await Promise.all([reviewNewRevision(), reviewNewRevision()]);
+  const [review] = missions.revisionCouncils(game, next);
+  assert.equal(missions.revisionCouncils(game, next).length, 1);
+  assert.equal(review.state, 'draft');
+  assert.match(await (await send(base)).text(), /Open revision council mission/u);
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(packets, []);
+  const external = store.addRevision(game, { label: 'External link', destination: 'external', url: 'https://example.test/harbor', notes });
+  const broken = await candidate(game, 'Changed bytes');
+  const changed = store.revisionWebBuild(game, broken).build;
+  await writeFile(join(buildStorage, changed.id, 'index.html'), html.replace('Harbor', 'Changed'));
+  assert.equal(await worker.tick(), true);
+  assert.equal(await worker.tick(), true);
+  assert.equal(missions.automaticCouncilStatus(game, external).state, 'external');
+  assert.equal(missions.automaticCouncilStatus(game, broken).state, 'held');
+  assert.equal(missions.revisionCouncils(game, broken).length, 0);
+  await post(base + '/missions/scope', { ...form, automaticCouncil: '' });
+  const path = `${base}/missions/${review.id}`;
+  const staleKey = missions.details(game, review.id).reviewKey;
+  assert.equal((await send(path + '/authorize', { mode: 'mission', reviewed: staleKey })).status, 409);
+
+  await post(filmBase + '/missions/scope', { ...form, mode: 'yolo' });
+  const movie = join(workspace, 'harbor.mp4');
+  if (process.env.GAMEBRAIN_TEST_FFMPEG === '1') {
+    await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=32x32:d=0.2',
+      '-c:v', 'libx264', '-threads', '1', movie], { timeout: 15000, windowsHide: true });
+  } else await writeFile(movie, Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex'));
+  const preview = await reviewMedia.retainRender(movie);
+  const movieRevision = store.addRevision(film, { label: 'First screening', destination: 'watch', notes }, null, preview);
+  for (let step = 0; step < 6; step++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  const [filmReview] = missions.revisionCouncils(film, movieRevision);
+  const finished = missions.details(film, filmReview.id);
+  assert.equal(finished.complete, true, JSON.stringify(finished.tasks.map(task => task.answer)));
+  assert.deepEqual(packets[0].payload, packets[1].payload);
+  const checked = packets[0].payload.evidence;
+  assert.equal(checked.observations, null);
+  assert.equal(checked.revisionNotes, notes);
+  assert.deepEqual(checked.artifacts, [{ kind: 'Private video preview', sha256: preview.sha256, bytes: preview.size, verifiedNow: true }]);
+  assert.deepEqual(packets[0].format.properties.clarity.properties.assessment.enum, ['unrated']);
+  assert.equal(packets[2].payload.judges.length, 2);
+  const proposal = await post(`${filmBase}/missions/${filmReview.id}/tasks/${finished.tasks[2].id}/proposal`, { option: '0' });
+  assert.equal(missions.details(film, proposal.split('/').at(-1)).state, 'draft');
+  assert.equal((await send(`${filmBase}/revisions/${movieRevision}/publish`, {})).status, 409);
 });

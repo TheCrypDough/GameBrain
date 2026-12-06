@@ -12,6 +12,27 @@ export const reviewCouncilSchema = `
   PRAGMA user_version = 16;
 `;
 
+export const automaticCouncilSchema = `
+  CREATE TABLE automatic_council_scope (
+    scope_id TEXT PRIMARY KEY REFERENCES execution_scope(id)
+  ) STRICT;
+  CREATE TABLE automatic_council_intake (
+    revision_id TEXT PRIMARY KEY REFERENCES revision(id),
+    scope_id TEXT NOT NULL REFERENCES automatic_council_scope(scope_id),
+    mission_id TEXT REFERENCES revision_council(mission_id),
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'prepared', 'held', 'external')),
+    next_at INTEGER NOT NULL DEFAULT 0,
+    message TEXT
+  ) STRICT;
+  CREATE INDEX automatic_council_pending ON automatic_council_intake(next_at) WHERE state = 'pending';
+  CREATE TRIGGER automatic_council_after_revision AFTER INSERT ON revision BEGIN
+    INSERT INTO automatic_council_intake (revision_id, scope_id)
+      SELECT NEW.id, s.id FROM execution_scope s JOIN automatic_council_scope rule ON rule.scope_id = s.id
+      WHERE s.project_id = NEW.project_id AND s.active = 1;
+  END;
+  PRAGMA user_version = 56;
+`;
+
 export const councilSpecialist = { id: 'gamebrain-ollama-council', name: 'Local review council', actions: ['plan'] };
 export const canConveneCouncil = scope => Boolean(scope?.actions.includes('plan') && scope.agents.includes(councilSpecialist.id));
 export const councilSeats = {
@@ -32,9 +53,14 @@ export const councilRubric = {
 export const councilBases = { owner: 'Owner observations', qa: 'Recorded QA checks', none: 'Insufficient evidence' };
 export const councilNotesLimit = 2400;
 
-export async function councilPacket(source, observations, { reviewMedia, webBuilds, verifyDesktopPackage }) {
+export function hasCouncilEvidence(source) {
+  return Boolean(source.media || source.build || source.editorTest ||
+    (source.nativeBuild && source.nativeBuild.kind !== 'apple-distribution'));
+}
+
+export async function councilPacket(source, observations, { reviewMedia, webBuilds, verifyDesktopPackage, automatic = false }) {
   const { version, media, build, nativeBuild, editorTest } = source;
-  const notes = required(observations, 'Playtest or screening observations', councilNotesLimit);
+  const notes = automatic ? null : required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
   let browser = [];
   let desktopStartup = [];
@@ -80,6 +106,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   return {
     revision: { id: version.id, label: version.label, media: version.media },
     observations: notes,
+    ...(automatic && { revisionNotes: source.revisionNotes }),
     artifacts,
     findings: source.findings,
     ...(source.comparisons?.length && { creatorComparisons: source.comparisons }),
@@ -97,7 +124,9 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
 }
 
 function allowedAssessments(packet, criterion) {
-  const bases = criterion === 'stability' && Object.keys(packet.qa).length ? ['owner', 'qa'] : ['owner'];
+  const bases = [];
+  if (packet.observations) bases.push('owner');
+  if (criterion === 'stability' && Object.keys(packet.qa).length) bases.push('qa');
   return new Map([['unrated', { score: 0, basis: 'none' }], ...bases.flatMap(basis =>
     [1, 2, 3, 4, 5].map(score => [`${basis}-${score}`, { score, basis }]))]);
 }

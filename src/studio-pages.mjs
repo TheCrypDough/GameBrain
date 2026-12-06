@@ -1319,7 +1319,14 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
   </article>`;
 }
 
-export function councilPage(project, source, runs, scope) {
+function automaticCouncilLink(base, status) {
+  if (!status) return '';
+  if (status.mission_id) return `<p><a href="${base}/missions/${e(status.mission_id)}">Open revision council mission</a></p>`;
+  if (!status.active) return '<p class="muted">Automatic review was held after a scope change.</p>';
+  return `<p class="muted">${e(status.message || 'Revision queued for automatic review.')}</p>`;
+}
+
+export function councilPage(project, source, runs, scope, automatic) {
   const base = projectPath(project.id);
   const { version, media, build } = source;
   const revision = `${base}/revisions/${e(version.id)}`;
@@ -1340,6 +1347,7 @@ export function councilPage(project, source, runs, scope) {
         : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for the local review council</a></p>`}
     </section>
     <section class="panel"><h2>Council reports</h2>
+      ${automaticCouncilLink(base, automatic)}
       ${runs.length ? `<ul class="index">${runs.map(run => `<li><a href="${base}/missions/${e(run.id)}">Council review</a>
         <p class="muted">${e(formatPostTime.format(new Date(run.created_at)))} · ${e(run.completed === expected ? 'Completed' : run.state)} · ${run.completed}/${expected} reports</p></li>`).join('')}</ul>`
         : '<p class="muted">This version has no council reports yet.</p>'}</section></div>`, 'studio');
@@ -1806,6 +1814,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
     <aside class="canvas-side" aria-label="Project work">
       <section class="panel"><h3>Latest revision</h3>
         ${revision ? `<p><strong>${e(revision.label)}</strong> · ${e(revisionStatus(revision))}</p>
+          ${automaticCouncilLink(path, revision.automaticCouncil)}
           ${revision.hasWebBuild ? `<p><a href="${path}/revisions/${e(revision.id)}/play">Play latest web build</a></p>` : ''}
           ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` : ''}
           ${revision.url ? `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : ''}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
@@ -3001,7 +3010,11 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         <fieldset class="scope-actions"><legend>Allowed actions</legend>
           ${productionActions.map(action => `<label><input type="checkbox" name="allow-${action}" value="yes"
             ${scope?.actions.includes(action) ? 'checked' : ''}> ${e(actionLabels[action])}</label>`).join('')}
-        </fieldset><button class="quiet">Save execution scope</button>
+        </fieldset>
+        <label><input type="checkbox" name="automaticCouncil" value="yes" ${scope?.automaticCouncil ? 'checked' : ''}>
+          Review new revisions automatically</label>
+        <p class="muted">Allow Plan for the local review council. Mission approval prepares a draft. Scoped YOLO starts the review.</p>
+        <button class="quiet">Save execution scope</button>
       </form>
     </section>`, 'studio');
 }
@@ -3191,7 +3204,8 @@ function councilDesktopReports(checks, base) {
 
 function councilEvidence(packet, base) {
   return `<details class="review"><summary>Saved evidence for revision ${e(packet.revision.label)}</summary>
-    <p class="prose">${e(packet.observations)}</p>
+    ${packet.observations ? `<p class="prose">${e(packet.observations)}</p>`
+      : `<p>Automatic review of recorded evidence</p>${packet.revisionNotes ? `<p class="prose">Revision notes · ${e(packet.revisionNotes)}</p>` : ''}`}
     <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
     ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
@@ -3555,6 +3569,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
   const heldByRoundtable = mission.roundtable?.state === 'paused';
   const paused = mission.state === 'paused';
+  const councilScopeChanged = mission.automaticCouncilScopeId && mission.automaticCouncilScopeId !== scope?.id;
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
@@ -3620,7 +3635,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
       ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}
       ${mission.higgsfieldCredits && mission.approved_by ? '<p>One Higgsfield generation was authorized for this mission.</p>' : ''}
-      ${scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
+      ${mission.state === 'draft' && councilScopeChanged ? '<p class="error">The scope changed after this automatic review was drafted. Open the revision to start another review.</p>'
+        : scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">
           <input type="hidden" name="mode" value="${e(scope.mode)}"><input type="hidden" name="reviewed" value="${e(mission.reviewKey)}">

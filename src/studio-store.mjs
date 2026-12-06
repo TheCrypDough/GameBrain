@@ -21,7 +21,7 @@ import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTar
 import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
-import { reviewCouncilSchema } from './review-council.mjs';
+import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema, specialistGuideSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchDesktopSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
@@ -233,7 +233,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 55) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 56) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -292,6 +292,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 52) db.exec(releaseCoverSchema);
       if (version <= 53) db.exec(gameDesignSchema);
       if (version <= 54) db.exec(storyboardSchema);
+      if (version <= 55) db.exec(automaticCouncilSchema);
     });
   } catch (error) {
     db.close();
@@ -599,7 +600,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         SELECT f.note FROM feedback f JOIN release r ON r.id = f.release_id
         WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
-      return { version, media, build: webBuild(revisionId), nativeBuild,
+      return { version, revisionNotes: saved.notes, media, build: webBuild(revisionId), nativeBuild,
         editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
         desktopTests: listDesktopStartupChecks(db, projectId, revisionId, nativeBuild).slice(0, 3),
         audienceNotes, findings: workbench.recentForCouncil(revisionId), comparisons: comparisons.forCouncil(projectId, revisionId) };
@@ -718,6 +719,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title,
             t.evidence AS editor_test,
+            (SELECT json_object('state', i.state, 'message', i.message, 'mission_id', i.mission_id, 'active', s.active)
+             FROM automatic_council_intake i JOIN execution_scope s ON s.id = i.scope_id WHERE i.revision_id = v.id) AS automatic_council,
             (SELECT c.checked_at FROM release r JOIN release_apple_check c ON c.release_id = r.id
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS ios_checked_at,
             (SELECT c.checked_at FROM release r JOIN release_play_check c ON c.release_id = r.id
@@ -736,7 +739,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           FROM revision v LEFT JOIN review w ON w.revision_id = v.id LEFT JOIN mission m ON m.id = v.mission_id
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, public_rating, ...revision }) => {
+        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, public_rating, automatic_council, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             ...(public_rating && { rating: JSON.parse(public_rating) }),
@@ -745,7 +748,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),
             ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
-            ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }) };
+            ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }),
+            ...(automatic_council && { automaticCouncil: JSON.parse(automatic_council) }) };
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
