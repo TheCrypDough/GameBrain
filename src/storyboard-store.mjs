@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { clipTimes, cutFormats } from './content-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -62,8 +63,41 @@ export function createStoryboardStore(db, write, project) {
     return pinned;
   }
 
+  function shot(projectId, id, version, shotId) {
+    const board = get(projectId, id, version);
+    const selected = board.shots.find(item => item.id === shotId);
+    if (!selected) throw new StudioError('Shot not found in this storyboard version.', 404);
+    return { board, shot: selected };
+  }
+
+  function renderTarget(projectId, origin, versionId) {
+    const source = shot(projectId, origin.id, origin.version, origin.shotId);
+    const board = get(projectId, origin.id);
+    const currentShot = board.shots.find(item => item.id === origin.shotId);
+    return { source, board, currentShot,
+      attached: Boolean(versionId && currentShot?.video?.id === versionId),
+      unchanged: source.board.format === board.format && isDeepStrictEqual(source.shot, currentShot) };
+  }
+
   return {
     get,
+    shot,
+    renderTarget,
+    // Called inside the Library transaction that pins this exact render.
+    attachRender(projectId, origin, expected, versionId, duration) {
+      const { board, currentShot, attached, unchanged } = renderTarget(projectId, origin, versionId);
+      if (attached) return board.version;
+      if (expected !== String(board.version) || !unchanged) {
+        throw new StudioError('The storyboard changed. Reopen the render or select it from Library for the updated shot.', 409);
+      }
+      const video = mediaVersion(projectId, versionId, videos, 'footage');
+      const end = Math.floor(duration * 1000);
+      if (!video || !Number.isSafeInteger(end) || end < 100 || end > 3_600_000) {
+        throw new StudioError('Use a finished shot at least 0.1 seconds long.', 409);
+      }
+      currentShot.video = { ...video, start: 0, end };
+      return save(board.id, board.version + 1, { title: board.title, format: board.format, intent: board.intent, shots: board.shots });
+    },
     list(projectId) {
       project(projectId);
       return db.prepare(`SELECT v.* FROM storyboard b JOIN storyboard_version v ON v.storyboard_id = b.id

@@ -320,18 +320,18 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       const version = reference(projectId, versionId);
       return { projectId, id: version.id, assetId: version.asset_id, title: version.title, label: version.label, sha256: version.sha256 };
     },
-    saveRender(projectId, renderId, media, provenance, snapshot) {
+    saveRender(projectId, renderId, media, provenance, snapshot, usePinned = saved => saved) {
       return write(() => {
         project(projectId);
         const previous = savedRender(renderId, media);
         if (previous) {
           pinVersion(projectId, previous.versionId);
-          return previous;
+          return usePinned(previous);
         }
         const saved = saveVersion(null, provenance, snapshot);
         db.prepare('INSERT INTO library_render VALUES (?, ?)').run(renderId, saved.versionId);
         pinVersion(projectId, saved.versionId);
-        return saved;
+        return usePinned(saved);
       });
     },
     pin(projectId, assetId, versionId) {
