@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions,
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
+import { checkIOSSimulatorReceipt, iosSimulatorBundleId, verifyIOSSimulatorPackage } from './ios-simulator.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { artifactLimit, fileLimit, fileParts, godotWorkerLaunchers, portableBuildPlatforms, verifyMappedGodotDesktopPackage,
@@ -23,8 +24,9 @@ function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
   const godot = plan?.godotWeb;
   const desktop = plan?.godotDesktop;
+  const ios = plan?.iosSimulator;
   const runtime = plan?.runtimeStartup;
-  if (!platforms.has(plan?.platform) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
+  if (!(platforms.has(plan?.platform) || (plan?.platform === 'ios' && ios)) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
     !actions.every(action => Array.isArray(commands[action]) && commands[action].length) ||
@@ -46,6 +48,10 @@ function checkPlan(plan, actions, fingerprint) {
       (desktop.headlessXrOff !== undefined && desktop.headlessXrOff !== true) ||
       desktop.sourceSha256 !== plan.inputs.sha256 || desktop.sourceFiles !== plan.inputs.count || desktop.expectedVersion !== plan.version ||
       (plan.inputs.contentSha256 !== undefined && plan.inputs.contentSha256 !== plan.inputs.sha256))) ||
+    (ios && (plan.platform !== 'ios' || plan.engine !== 'Xcode' || actions.join() !== 'build' || godot || desktop || runtime || plan.webExport ||
+      plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop || ios.version !== plan.version || !['arm64', 'x64'].includes(ios.architecture) ||
+      !iosSimulatorBundleId.test(ios.bundleId ?? '') || typeof ios.app !== 'string' || typeof ios.sdk !== 'string' ||
+      typeof ios.runtime?.id !== 'string' || typeof ios.device?.id !== 'string')) ||
     !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
@@ -109,6 +115,9 @@ function checkEvidence(evidence, plan) {
       receipt.boot.xrMode !== (desktop.headlessXrOff ? 'off' : undefined)))) {
     throw new StudioError('The mapped Godot startup evidence differs from the approved build plan.', 409);
   }
+  if (Boolean(evidence.iosSimulator) !== Boolean(plan.iosSimulator)) {
+    throw new StudioError('The worker did not return the approved iOS Simulator evidence.', 409);
+  }
   let bytes = 0;
   for (const file of evidence.artifacts) {
     if (typeof file?.path !== 'string' || fileParts(file.path).join('/') !== file.path ||
@@ -124,6 +133,7 @@ function checkEvidence(evidence, plan) {
   }
   assertPortablePaths(evidence.artifacts);
   verifyPortableLinks(evidence.artifacts, plan.platform);
+  if (plan.iosSimulator) checkIOSSimulatorReceipt(evidence, plan.iosSimulator);
 }
 
 function checkTestEvidence(evidence, plan) {
@@ -280,6 +290,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       }
       await verifyPortableResult({ id: job.id, output_directory: output, evidence });
       if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(output, evidence);
+      if (evidence.iosSimulator) await verifyIOSSimulatorPackage(output, evidence.iosSimulator);
       if (staging) {
         await rename(staging, final);
         staging = undefined;

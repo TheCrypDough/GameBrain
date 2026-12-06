@@ -12,7 +12,7 @@ async function readHeader(binary, bytes, offset) {
   return buffer;
 }
 
-async function executableSlice(binary, offset, size) {
+async function executableSlice(binary, offset, size, platform) {
   if (size < machHeaderSize) throw new Error('The Mach-O executable slice is truncated.');
   const header = await readHeader(binary, machHeaderSize, offset);
   const arch = architectures.get(header.readUInt32LE(4));
@@ -24,16 +24,35 @@ async function executableSlice(binary, offset, size) {
   if (!commands || commandBytes < commands * 8 || commandBytes > size - machHeaderSize) {
     throw new Error('The Mach-O load command table is invalid.');
   }
+  if (platform !== undefined) {
+    if (commandBytes > 1024 * 1024) throw new Error('The Mach-O load command table is too large.');
+    const table = await readHeader(binary, commandBytes, offset + machHeaderSize);
+    let cursor = 0;
+    let found = false;
+    for (let index = 0; index < commands; index++) {
+      if (cursor + 8 > table.length) throw new Error('The Mach-O load command is truncated.');
+      const length = table.readUInt32LE(cursor + 4);
+      if (length < 8 || length % 8 || cursor + length > table.length) throw new Error('The Mach-O load command is invalid.');
+      if (table.readUInt32LE(cursor) === 0x32) {
+        if (found || length < 24 || table.readUInt32LE(cursor + 8) !== platform) {
+          throw new Error('The executable does not target the iOS Simulator.');
+        }
+        found = true;
+      }
+      cursor += length;
+    }
+    if (!found || cursor !== table.length) throw new Error('The executable is missing a valid iOS Simulator build platform.');
+  }
   return arch;
 }
 
-export async function inspectMacOSLauncher(executable) {
+async function inspectExecutable(executable, platform) {
   const binary = await open(executable, 'r');
   try {
     const { size } = await binary.stat();
     const header = await readHeader(binary, 8, 0);
     const magic = header.readUInt32BE(0);
-    if (magic !== 0xcafebabe && magic !== 0xcafebabf) return await executableSlice(binary, 0, size);
+    if (magic !== 0xcafebabe && magic !== 0xcafebabf) return await executableSlice(binary, 0, size, platform);
 
     // The universal header is big-endian. Each embedded Mach-O has its own header.
     const wide = magic === 0xcafebabf;
@@ -50,7 +69,7 @@ export async function inspectMacOSLauncher(executable) {
           slices.some(slice => slice.arch === expected || (offset < slice.end && offset + length > slice.offset))) {
         throw new Error('The universal launcher has an invalid Mach-O slice.');
       }
-      const arch = await executableSlice(binary, Number(offset), Number(length));
+      const arch = await executableSlice(binary, Number(offset), Number(length), platform);
       if (arch !== expected) throw new Error('The universal and embedded architecture records differ.');
       slices.push({ arch, offset, end: offset + length });
     }
@@ -59,3 +78,6 @@ export async function inspectMacOSLauncher(executable) {
     await binary.close();
   }
 }
+
+export const inspectMacOSLauncher = executable => inspectExecutable(executable);
+export const inspectIOSSimulatorLauncher = executable => inspectExecutable(executable, 7);

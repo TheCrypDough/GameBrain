@@ -2829,6 +2829,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const nativeBuild = fields.nativeBuildId ? store.godotJobs.build(projectId, fields.nativeBuildId) : null;
               const portable = fields.portableResultId ? store.portableEngines.get(projectId, fields.portableResultId) : null;
               const hostedPackage = fields.hostedPackage === 'yes';
+              if (hostedPackage && portable?.evidence.iosSimulator) {
+                throw new StudioError('The iOS Simulator package can only be downloaded from a private revision.', 409);
+              }
               if (portable) {
                 if (fields.buildDirectory?.trim() || nativeBuild || (fields.missionId && fields.missionId !== portable.mission_id)) {
                   throw new StudioError('Select one build result and its own mission as revision evidence.');

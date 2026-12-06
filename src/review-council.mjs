@@ -90,6 +90,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts.push({ kind: 'Recorded iOS upload in App Store Connect', version: nativeBuild.version,
       buildNumber: nativeBuild.buildNumber, platform: 'ios', verifiedNow: false });
   } else if (nativeBuild) {
+    if (nativeBuild.iosSimulator) await verifyDesktopPackage(nativeBuild);
     if (source.desktopTests?.length) {
       await verifyDesktopPackage(nativeBuild);
       desktopStartup = source.desktopTests.map(({ missionId, taskId, platform, architecture, worker, launcher, profile,
@@ -100,7 +101,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',
       engine: nativeBuild.engine, version: nativeBuild.version,
       platform: nativeBuild.platform, sha256: createHash('sha256').update(JSON.stringify(nativeBuild.artifacts)).digest('hex'),
-      verifiedNow: desktopStartup.length > 0 });
+      verifiedNow: desktopStartup.length > 0 || Boolean(nativeBuild.iosSimulator) });
   }
   if (!artifacts.length) artifacts.push({ kind: 'External revision destination', verifiedNow: false });
   return {
@@ -115,6 +116,9 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.headless && { packagedHeadlessBootPassed: true }),
       ...(nativeBuild?.boot?.passed && nativeBuild.boot.target === 'android-emulator'
         && { androidEmulatorBoot: { api: nativeBuild.boot.api, abi: nativeBuild.boot.abi } }),
+      ...(nativeBuild?.iosSimulator?.startup?.passed && { iosSimulatorStartup: {
+        bundleId: nativeBuild.iosSimulator.bundleId, architecture: nativeBuild.iosSimulator.architecture,
+        iosVersion: nativeBuild.iosSimulator.runtime.version, device: nativeBuild.iosSimulator.device.name } }),
       ...(browser.length && { browser }),
       ...(desktopStartup.length && { desktopStartup }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,

@@ -365,6 +365,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       throw new StudioError('Record acceptance of this revision before publishing.', 409);
     }
     const evidence = saved.build_evidence && JSON.parse(saved.build_evidence);
+    if (evidence?.iosSimulator) throw new StudioError('This is a private iOS Simulator build. Add a separate App Store Connect revision for distribution.', 409);
     if (!saved.url && !webBuild(revisionId) && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
       throw new StudioError('Add a release destination before publishing.', 409);
     }
@@ -796,6 +797,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         throw new StudioError('Choose View storefront for a private Android App Bundle.');
       }
       const ios = buildEvidence?.kind === 'apple-distribution' ? buildEvidence : null;
+      if (buildEvidence?.iosSimulator && (url || hostedBuild || hostVideo || buildEvidence.hostedPackage || input.destination !== 'download')) {
+        throw new StudioError('Choose Download and keep the iOS Simulator package as a private revision.', 409);
+      }
       if (ios && (input.destination !== 'store' || hostedBuild || hostVideo)) {
         throw new StudioError('Choose View storefront for App Store Connect build evidence.');
       }
@@ -845,6 +849,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       write(() => {
         const saved = revision(projectId, revisionId);
         const evidence = JSON.parse(saved.build_evidence);
+        if (evidence?.iosSimulator) throw new StudioError('Add a separate App Store Connect revision for distribution.', 409);
         if (saved.url || webBuild(revisionId) || hostedVideo(revisionId) || evidence?.hostedPackage) {
           throw new StudioError('This revision already has a release destination.', 409);
         }
