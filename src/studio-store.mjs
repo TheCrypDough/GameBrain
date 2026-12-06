@@ -123,6 +123,7 @@ const readRelease = `
   JOIN revision v ON v.id = r.revision_id
 `;
 const catalogReleases = `${readRelease} WHERE r.id = l.release_id AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL`;
+const currentActivityWeek = "date('now', '-6 days')";
 
 const buildEvidenceSchema = `
   ALTER TABLE revision ADD COLUMN build_evidence TEXT CHECK (json_valid(build_evidence) OR build_evidence IS NULL);
@@ -785,7 +786,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       });
     },
     catalog({ filter = '', search = '', creator = '', sort = 'newest', following = '', genre = '', platform = '' } = {}) {
-      return db.prepare(`${catalogReleases}
+      const filtered = `${catalogReleases}
         AND (? = '' OR p.media = ?) AND (? = '' OR p.creator = ?)
         AND (? = '' OR EXISTS(SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id))
         AND (? = '' OR json_extract(v.release_details, '$.genre') = ?)
@@ -794,13 +795,39 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           OR EXISTS(SELECT 1 FROM release_target d JOIN release child ON child.id = d.target_release_id
             JOIN revision target ON target.id = child.revision_id WHERE d.release_id = r.id AND child.withdrawn_at IS NULL
               AND ${activeHold('target.id')} IS NULL AND d.platform = ?))
-          AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)
+        AND (? = '' OR instr(lower(p.title || ' ' || p.creator || ' ' || p.description), lower(?)) > 0)`;
+      const params = [filter, filter, creator, creator, following, following, genre, genre,
+        platform, platform, platform, platform, search, search];
+      if (sort === 'trending') {
+        return db.prepare(`
+          WITH trends AS MATERIALIZED (
+            SELECT r.id, r.created_at, r.rowid AS position, (
+              SELECT sum(CASE WHEN a.day >= ${currentActivityWeek} THEN a.total ELSE -a.total END)
+              FROM release_activity_daily a WHERE a.release_id = r.id AND a.kind = 'open'
+                AND a.day BETWEEN date('now', '-13 days') AND date('now')
+            ) AS increase
+            FROM release r
+            WHERE r.id IN (SELECT id FROM (${filtered}))
+          )
+          SELECT entry.*, t.increase FROM trends t JOIN (${readRelease}) entry ON entry.id = t.id
+          WHERE t.increase > 0 ORDER BY t.increase DESC, t.created_at DESC, t.position DESC LIMIT 100
+        `).all(...params).map(withReleaseDetails);
+      }
+      return db.prepare(`${filtered}
         ORDER BY CASE ? WHEN 'opened' THEN (SELECT COALESCE(sum(a.total), 0) FROM release_activity_daily a
-          WHERE a.release_id = r.id AND a.kind = 'open' AND a.day >= date('now', '-6 days'))
+          WHERE a.release_id = r.id AND a.kind = 'open' AND a.day BETWEEN ${currentActivityWeek} AND date('now'))
           WHEN 'votes' THEN (SELECT count(*) FROM community_vote c WHERE c.project_id = p.id) ELSE 0 END DESC,
           r.created_at DESC, r.rowid DESC LIMIT 100
-      `).all(filter, filter, creator, creator, following, following, genre, genre, platform, platform, platform, platform, search, search, sort)
-        .map(withReleaseDetails);
+      `).all(...params, sort).map(withReleaseDetails);
+    },
+    creatorLeaderboard() {
+      return db.prepare(`
+        SELECT entry.creator_id AS id, entry.creator AS name, count(*) AS upvotes,
+          rank() OVER (ORDER BY count(*) DESC) AS rank
+        FROM (${catalogReleases}) entry JOIN community_vote vote ON vote.project_id = entry.project_id
+        GROUP BY entry.creator_id, entry.creator
+        ORDER BY rank, name COLLATE NOCASE, id LIMIT 50
+      `).all();
     },
     release,
     addFeedback(releaseId, feedback) {

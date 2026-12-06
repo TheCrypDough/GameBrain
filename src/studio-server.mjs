@@ -55,7 +55,7 @@ import { required } from './studio-fields.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -416,6 +416,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(playableFilmForm);
       }
+      if (method === 'GET' && path === '/leaderboard') {
+        return page(response, creatorLeaderboardPage(store.creatorLeaderboard()));
+      }
       const creatorTarget = path.match(creatorRoute);
       if (method === 'POST' && creatorTarget?.[2]) {
         const [, creatorId] = creatorTarget;
@@ -446,7 +449,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           following: following ? viewer.id : '',
           genre: Object.hasOwn(releaseGenres, genre) ? genre : '',
           platform: Object.hasOwn(releasePlatforms, platform) ? platform : '',
-          sort: ['opened', 'votes'].includes(sort) ? sort : 'newest'
+          sort: ['trending', 'opened', 'votes'].includes(sort) ? sort : 'newest'
         };
         return page(response, catalogPage(store.catalog(filters), { ...filters, origin, profile, viewer,
           followers: profile && store.creators.followers(profile.id, viewer?.id),
