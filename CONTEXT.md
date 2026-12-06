@@ -136,6 +136,10 @@ A specific playable or testable version of a project.
 
 A public page about a released work. It gives people a way to reach that experience and discover who made it.
 
+### Release draft
+
+A saved, private Discover preview for one main revision and its selected additional destinations. It can be resumed from Studio. If the listing changes, the creator reviews and saves the updated draft before publishing from it.
+
 ### Additional release destination
 
 An accepted desktop package or storefront offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.

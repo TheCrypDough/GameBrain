@@ -50,12 +50,16 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
       FROM matching p JOIN revision v ON v.project_id = p.id LEFT JOIN review w ON w.revision_id = v.id
       WHERE w.revision_id IS NULL
       UNION ALL
+      SELECT p.id, p.title, v.id, v.label, NULL, NULL, unixepoch(d.updated_at, 'subsec') * 1000,
+        NULL, 'release-draft', 'attention', 2
+      FROM matching p JOIN revision v ON v.project_id = p.id JOIN listing_draft d ON d.revision_id = v.id
+      UNION ALL
       SELECT p.id, p.title, m.id, m.title, NULL, NULL, unixepoch(m.created_at, 'subsec') * 1000,
         NULL, 'draft', 'attention', 2
       FROM matching p JOIN mission m ON m.project_id = p.id
       WHERE m.state = 'draft' AND EXISTS(SELECT 1 FROM mission_task t WHERE t.mission_id = m.id)
     ), ranked AS (
-      SELECT *, row_number() OVER (PARTITION BY bucket ORDER BY priority, at DESC, item_id) AS work_rank FROM items
+      SELECT *, row_number() OVER (PARTITION BY bucket ORDER BY priority, at DESC, item_id, kind) AS work_rank FROM items
       WHERE $view = 'overview' OR bucket = $view
     )
     SELECT project_id, project, item_id, title, task_id, specialist, delivery_state, kind, bucket FROM ranked

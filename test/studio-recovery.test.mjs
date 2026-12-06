@@ -65,7 +65,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   t.after(() => { if (keeper.isOpen) keeper.close(); });
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
-  let project, revision, release, asset, mission, trackedFeedback;
+  let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
   const reply = 'The captured frame will help us reproduce this.';
   const brief = 'Recover this project brief and the exact pinned assets.';
@@ -80,6 +80,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
       { label: 'Recovery build', destination: 'browser', notes: 'Exact web revision.' }, null, null, build));
     store.review(project, revision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Validated the test build.' });
     release = store.publish(project, revision);
+    pendingRevision = store.addRevision(project, { label: 'Next station release', destination: 'external',
+      url: 'https://example.test/station-next', notes: 'Still in production.' });
+    const draft = store.listingPreview(project, pendingRevision, []);
+    store.saveListingDraft(project, pendingRevision, [], { expectedDraftId: '', draftReviewKey: draft.reviewKey });
     store.addFeedback(release, 'Original private audience note.');
     const seedOrigin = 'http://127.0.0.1';
     const session = await store.community.register(player, seedOrigin);
@@ -185,6 +189,12 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.match(await (await get('/studio')).text(), /Mission dispatch is held/u);
   const page = await (await get('/studio/projects/' + project)).text();
   assert.ok(page.includes(brief) && page.includes('Original private audience note.'));
+  const pendingPath = `/studio/projects/${project}/revisions/${pendingRevision}/listing-preview?savedDraft=yes`;
+  assert.equal((await get(pendingPath, false)).status, 303);
+  const restoredDraft = await (await get(pendingPath)).text();
+  assert.match(restoredDraft, /Release draft saved\./u);
+  assert.match(restoredDraft, /https:\/\/example\.test\/station-next/u);
+  assert.doesNotMatch(await (await get('/', false)).text(), /Next station release/u);
   const playerLogin = await fetch(origin + '/community/sign-in', { method: 'POST', redirect: 'manual',
     headers: { Origin: origin }, body: new URLSearchParams(player) });
   assert.equal(playerLogin.status, 303);

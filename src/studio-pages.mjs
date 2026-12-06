@@ -464,7 +464,7 @@ export function publicRelease(entry, origin, submitted, campaign,
 }
 
 export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,
-  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices = []) {
+  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices, { draft, fromDraft }) {
   const project = projectPath(projectId);
   const revision = `${project}/revisions/${e(revisionId)}`;
   const downloadPath = (path, option) => path + (option?.platform === 'android' ? '/android-apk' : '/package');
@@ -479,6 +479,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
   const storefronts = targets.filter(option => option.kind === 'store');
   const targetFields = `<input type="hidden" name="packageSelection" value="yes">
     ${targets.map(option => `<input type="hidden" name="package-${e(option.revisionId)}" value="yes">`).join('')}`;
+  const draftMatches = draft?.reviewKey === reviewKey;
   const artwork = Object.fromEntries(coverChoices.map(image => [image.id, `${image.title} · ${image.label}`]));
   if (!published && cover && !Object.hasOwn(artwork, cover.id)) artwork[cover.id] = `${cover.title} · ${cover.label} (approval or pin changed)`;
   return layout('Discover listing preview', `
@@ -496,16 +497,26 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
     </section>
     <section class="panel"><h2>Publish to Discover</h2>
       ${status ? `<p>${e(status)}</p>` : ''}
-      ${canPublish ? `<form method="post" action="${revision}/publish">
+      ${fromDraft ? `<p class="notice">${draftMatches ? 'Release draft saved.' : 'The listing has changed. Review this preview and save the updated draft.'}</p>` : ''}
+      ${canPublish && (!fromDraft || draftMatches) ? `<form method="post" action="${revision}/publish">
         <input type="hidden" name="expectedReleaseId" value="${e(expectedReleaseId)}">
         <input type="hidden" name="expectedRestoreId" value="${e(expectedRestoreId)}">
         <input type="hidden" name="listingReviewKey" value="${e(reviewKey)}">
+        ${fromDraft ? `<input type="hidden" name="listingDraftId" value="${e(draft.id)}">` : ''}
         ${targetFields}
         <button class="action">${isCurrent ? 'Update release destinations' : `Publish ${e(entry.revision)}`}</button>
       </form>` : ''}
+      ${!fromDraft || !draftMatches ? `<form method="post" action="${revision}/release-draft">
+        <input type="hidden" name="expectedDraftId" value="${e(draft?.id ?? '')}">
+        <input type="hidden" name="draftReviewKey" value="${e(reviewKey)}">
+        ${targetFields}
+        <button class="quiet">${draft ? 'Save updated release draft' : 'Save release draft'}</button>
+      </form>` : ''}
+      ${draft && !fromDraft ? `<p><a href="${revision}/listing-preview?savedDraft=yes">Open saved release draft</a></p>` : ''}
     </section></div>
     ${!published ? `<section class="panel"><h2>Cover art</h2>
       ${Object.keys(artwork).length ? `<form method="post" action="${revision}/release-cover">${targetFields}
+        ${fromDraft ? '<input type="hidden" name="savedDraft" value="yes">' : ''}
         <label for="listing-cover">Cover image</label>
         <select id="listing-cover" name="versionId"><option value="">No cover</option>${options(artwork, cover?.id)}</select>
         <label>Cover image description<input name="alt" maxlength="${coverAltLimit}" value="${e(cover?.alt_text ?? '')}"></label>
@@ -606,7 +617,7 @@ function organization(groups) {
 
 const studioWorkLabels = {
   unconfirmed: 'Delivery unconfirmed', evidence: 'Handoff report missing', requests: 'Specialist requests',
-  retry: 'Delivery needs attention', revision: 'Revision to review', draft: 'Mission draft'
+  retry: 'Delivery needs attention', revision: 'Revision to review', draft: 'Mission draft', 'release-draft': 'Release draft'
 };
 
 function studioHomeUrl({ query, format }, view = 'overview', page = 1) {
@@ -624,8 +635,9 @@ function studioWorkPanel(panel, overview, view, heading, empty) {
   return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}">${heading}</h2>
     ${panel.rows.length ? `<ul class="index">${panel.rows.map(item => {
       const project = projectPath(item.project_id);
-      const href = item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}` :
-        `${project}/missions/${e(item.item_id)}${item.task_id ? '#task-' + e(item.task_id) : ''}`;
+      const href = item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}`
+        : item.kind === 'release-draft' ? `${project}/revisions/${e(item.item_id)}/listing-preview?savedDraft=yes`
+          : `${project}/missions/${e(item.item_id)}${item.task_id ? '#task-' + e(item.task_id) : ''}`;
       return `<li class="project-row"><div><h3><a href="${href}">${e(item.title)}</a></h3>
         <p class="muted">${e(item.project)}${item.specialist ? ' · ' + e(item.specialist) : ''}</p></div>
         <span class="type">${e(studioWorkLabels[item.kind] ?? runLabels[item.delivery_state])}</span></li>`;
@@ -1349,6 +1361,11 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     ${isPrivateIOSPackage(revision.buildEvidence) ? '' : `<a class="quiet" href="${target}/listing-preview">Preview listing</a>`}
+    ${revision.listing_draft_id ? `<a class="quiet" href="${target}/listing-preview?savedDraft=yes">Open saved release draft</a>
+      <form action="${target}/discard-release-draft" method="post">
+        <input type="hidden" name="expectedDraftId" value="${e(revision.listing_draft_id)}">
+        <button class="quiet">Discard release draft</button>
+      </form>` : ''}
     ${canRecordGameplay ? `<a class="quiet" href="${target}/gameplay">Gameplay footage</a>` : ''}
     <a class="quiet" href="${path}/marketing?revision=${e(revision.id)}#launch-team">Launch copy</a>
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
