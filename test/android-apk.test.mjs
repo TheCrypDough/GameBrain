@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createAndroidApks } from '../src/android-apk.mjs';
+import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -32,10 +35,15 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   await Promise.all([mkdir(state), mkdir(inbox)]);
   const store = openStudio(join(state, 'studio.sqlite'));
   const androidApks = createAndroidApks({ sourceDirectory: inbox, storageDirectory, aapt2, apksignerJar, java });
+  const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, apks: androidApks, studioState: state,
+    adbPath: process.env.GAMEBRAIN_TEST_ANDROID_ADB, serial: process.env.GAMEBRAIN_TEST_ANDROID_EMULATOR });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, androidStartup });
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const accessKey = 'studio-android-apk-fixture';
-  const server = createStudioServer({ store, accessKey, androidApks }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, accessKey, androidApks, runner }).listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
+    await runner.stop();
     store.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -173,6 +181,22 @@ test('publishes the exact reviewed signed Android APK as a main or secondary dow
   assert.equal((await request(privateDownload, { anonymous: true })).status, 401);
   assert.equal((await request(privateDownload.replace(project, other))).status, 404);
   assert.deepEqual(Buffer.from(await (await request(privateDownload)).arrayBuffer()), bytes);
+  if (androidStartup) {
+    store.missions.saveScope(project, { workspace: inbox, mode: 'mission', agentIds: [androidStartupSpecialist.id], actions: ['test'] });
+    const path = await post(revision + '/android-startup', {});
+    const mission = path.split('/').at(-1);
+    await post(path + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, mission).reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+    const [task] = store.missions.details(project, mission).tasks;
+    assert.equal(task.run_state, 'completed', task.answer);
+    const startup = JSON.parse(task.android_startup);
+    assert.equal(startup.outcome, 'passed', startup.reason);
+    assert.equal(startup.apkSha256, evidence.apk.sha256);
+    assert.match(startup.launcher, /\/.*MainActivity$/u);
+    t.diagnostic(`Started the reviewed APK on Android API ${startup.device.api} (${startup.device.abi}) and confirmed test uninstall.`);
+  }
   assert.equal((await request(revisions, { fields })).status, 409);
   assert.deepEqual(await readdir(storageDirectory), [evidence.apk.id + '.apk']);
   assert.equal((await request(revision + '/publish', { fields: {} })).status, 409);

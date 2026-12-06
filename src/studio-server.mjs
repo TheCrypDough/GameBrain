@@ -66,6 +66,7 @@ import { createFlowIntake } from './google-flow.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAndroidApks } from './android-apk.mjs';
+import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
@@ -90,7 +91,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|desktop-startup|android-startup))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -2272,6 +2273,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
               canRunDesktopStartup: canRunDesktopStartup(scope),
+              androidStartupConfigured: Boolean(runner.draftAndroidStartup),
+              canRunAndroidStartup: canRunAndroidStartup(scope),
               networkStartupWorkers: mappedStartupWorkers(store, runner, projectId, details.revisions, scope),
               canConveneGodotDesktop: scope?.agents.includes(godotSpecialist.id) &&
                 runner.roundtableDesktopPipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }, scope.workspace),
@@ -2415,6 +2418,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!webBuilds) throw new StudioError('Web build import is unavailable on this host.');
                 await webBuilds.attach(fields.webBuildFolder, attachRevision);
               } else await attachRevision(null);
+            }
+            else if (operation === 'android-startup') {
+              back += `#revision-${revisionId}`;
+              const scope = store.missions.scope(projectId);
+              if (!runner.draftAndroidStartup || !canRunAndroidStartup(scope)) {
+                throw new StudioError('Configure a dedicated emulator and allow Test for the Android Startup Specialist.', 409);
+              }
+              const plan = await runner.draftAndroidStartup(revisionId, store.revisionBuildEvidence(projectId, revisionId));
+              const id = store.missions.draftAndroidStartup(projectId, scope.id, plan);
+              return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
             }
             else if (operation === 'desktop-startup') {
               back += `#revision-${revisionId}`;
@@ -2609,7 +2622,9 @@ async function start() {
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
     outputRoot: join(directory, 'portable-packages'), webBuilds }) : undefined;
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory });
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup,
+  const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
+    adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR });
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,

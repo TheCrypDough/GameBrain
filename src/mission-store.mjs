@@ -16,6 +16,7 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
 import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
   prepareDesktopStartup } from './desktop-startup.mjs';
+import { androidStartupSpecialist, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
@@ -201,6 +202,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
         json_extract(j.result, '$.editorCheck') AS editor_check,
         json_extract(j.result, '$.desktopStartup') AS desktop_startup,
+        json_extract(j.result, '$.androidStartup') AS android_startup,
+        (SELECT finding_id FROM workbench_mission WHERE mission_id = t.mission_id AND j.provider = 'android-startup') AS android_startup_finding,
         COALESCE(d.finding_id, (SELECT found.finding_id FROM workbench_desktop_finding found
           WHERE j.provider = 'network-build' AND found.report_id = json_extract(t.input, '$.desktopStartupBaselineReport')))
           AS desktop_finding_id,
@@ -223,7 +226,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
         AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'model-trial', 'godot', 'unity', 'unreal',
-          'desktop-startup', 'portable-engine', 'network-build')
+          'desktop-startup', 'android-startup', 'portable-engine', 'network-build')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
       LEFT JOIN workbench_browser_finding browser_finding ON browser_finding.report_id = j.id
@@ -453,6 +456,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.desktopStartup') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new desktop startup check to change its package or assertion.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, androidStartupSpecialist.id)) {
+      throw new StudioError('Draft a new Android startup check to change its package or emulator.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.narratedCut') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new narrated cut to change its script, voice, or timeline.', 409);
@@ -974,6 +980,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             agentId: modelTrialSpecialist.id, action: 'build', instructions: 'Use the saved brief to construct one playable browser prototype.' },
           { workspace: current.workspace, modelTrial: modelTrialInput(ref, brief.body) });
         }
+        return id;
+      });
+    },
+    draftAndroidStartup(projectId, scopeId, plan) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!canRunAndroidStartup(current) || current.id !== scopeId) {
+          throw new StudioError('Allow Test for the Android Startup Specialist in this project.', 409);
+        }
+        const selected = db.prepare('SELECT label, build_evidence FROM revision WHERE id = ? AND project_id = ?').get(plan.revisionId, projectId);
+        const evidence = selected && JSON.parse(selected.build_evidence);
+        if (evidence?.kind !== 'android-apk' || evidence.apk.sha256 !== plan.target.apk.sha256 ||
+            evidence.applicationId !== plan.target.applicationId) throw new StudioError('The reviewed APK revision changed.', 409);
+        const id = create(projectId, { title: 'Android startup check', goal: `Start the signed APK from ${selected.label} on the reviewed emulator.` });
+        insertTask(id, 1, { specialist: androidStartupSpecialist.name, agentId: androidStartupSpecialist.id, action: 'test',
+          instructions: 'Start the exact APK on the dedicated emulator, check the app process and remove the test installation.' },
+        { workspace: current.workspace, androidStartup: plan, androidStartupScopeId: current.id });
         return id;
       });
     },
@@ -2041,6 +2064,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         networkTestPipeline: steps.some(task => task.input && JSON.parse(task.input).networkBuild?.actions?.includes('test')),
         networkMatrix: firstInput?.networkMatrix,
         desktopStartup: steps.some(task => task.input && JSON.parse(task.input).desktopStartup),
+        androidStartup: steps.some(task => task.agent_id === androidStartupSpecialist.id),
         godotPackage: steps.some(task => {
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
@@ -2127,6 +2151,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
+          }
+          if (input?.androidStartupScopeId && input.androidStartupScopeId !== current.id) {
+            throw new StudioError('Draft another Android startup check under the current scope.', 409);
           }
           if (input?.narratedCut && input.narratedCut.scopeId !== current.id) {
             throw new StudioError('Draft another narrated cut under the current scope.', 409);
@@ -2402,9 +2429,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const roundtable = claim.agent_id === studioLead.id && JSON.parse(claim.input);
       const desktop = claim.action === 'test' && claim.input && JSON.parse(claim.input);
       const android = claim.agent_id === godotSpecialist.id && claim.input && JSON.parse(claim.input);
+      const apkCheck = claim.agent_id === androidStartupSpecialist.id && claim.input && JSON.parse(claim.input).androidStartup;
       const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
       const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
-      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !film?.roundtableFilmRevision && !launch?.channel &&
+      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision && !launch?.channel &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
@@ -2412,6 +2440,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!saved) return false;
         if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
         else if (desktop?.roundtableDesktop) saveCheckedDesktopRevision(claim, desktop);
+        else if (apkCheck) {
+          const report = repairResult(claim.mission_id, claim.id, 'android-startup')?.androidStartup;
+          if (report?.outcome === 'failed' && report.revisionId === apkCheck.revisionId && report.apkSha256 === apkCheck.target.apk.sha256 &&
+              report.applicationId === apkCheck.target.applicationId) workbench.recordAndroidStartupFinding(claim.project_id, claim.mission_id, report);
+        }
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) saveFilmRevision(claim, film);
         else if (launch?.channel) {

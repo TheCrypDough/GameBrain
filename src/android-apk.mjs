@@ -120,6 +120,10 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
       }
     },
     verify: evidence => stream.verify(stored(evidence)),
+    stage: (evidence, destination) => stream.withVerified(stored(evidence), async (handle, info) => {
+      const snapshot = await saveSnapshot(handle, info, destination);
+      if (snapshot.sha256 !== evidence.apk.sha256) throw new StudioError('The APK changed while it was staged.', 409);
+    }),
     serve: (request, response, evidence) => stream(request, response, {
       ...stored(evidence), type: 'application/vnd.android.package-archive',
       disposition: `attachment; filename="gamebrain-${evidence.apk.id}.apk"`
