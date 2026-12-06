@@ -919,7 +919,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const { title, media, description } = requireProject(projectId);
     const reference = referenceId && library.referenceIdentity(projectId, referenceId);
-    return { workspace: current.workspace, specialistGuides: consultations.guideReferences(projectId, role.id),
+    return { workspace: current.workspace, ...consultations.taskSettings(projectId, role.id),
       specialistWork: { roleId: role.id, project: { title, media, description },
       brief: briefId ? projectBrief(projectId, briefId).body : undefined,
       ...(design && { gameDesign: design }),
@@ -1100,7 +1100,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const prepared = artMission(projectId, roleId);
         if (prepared.scopeId !== scopeId) throw new StudioError('Project scope changed. Review the image again before drafting.', 409);
         const image = { projectId, versionId, sha256: art.sha256, title: art.title, label: art.label };
-        const input = { ...prepared.input, artInspection: { image, scopeId, modelRef,
+        const input = { ...prepared.input, specialistModel: undefined, artInspection: { image, scopeId, modelRef,
           ownerDecision: art.decision && { decision: art.decision, note: art.note } } };
         const task = { ...prepared.assignment, instructions: 'Inspect the exact Library image, answer the owner’s question, and suggest an observable check for its next version.' };
         validateTask(task, input);
@@ -2043,7 +2043,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: 'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
         for (const [index, role] of reviewTeam(roundtable).entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
-          const specialistGuides = consultations.guideReferences(projectId, role.roleId ?? role.guideRoleId);
+          const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
           const productionLead = role.id === studioLead.id && recipes;
           const checkedBuild = productionLead && (playtest || startupMarker || androidCheck);
           const instructions = productionLead && filmRecipe
@@ -2054,7 +2054,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             ? 'Use the brief and department reports to propose two different milestones using only the listed build and test assignments. The recommended option will start using the saved pipeline commands.'
             : role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
-            { workspace: current.workspace, specialistGuides,
+            { workspace: current.workspace, ...settings,
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
               leadReview: { project: { title, media, description }, brief: brief.body, ...(design && { gameDesign: design }),

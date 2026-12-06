@@ -7,10 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
+import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -18,6 +19,7 @@ import { openStudio } from '../src/studio-store.mjs';
 
 const lmStudioGuideModel = process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_LM_MODEL;
 const liveGuideModel = lmStudioGuideModel || process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL;
+const alternateLmModel = process.env.GAMEBRAIN_TEST_SPECIALIST_GUIDE_ALTERNATE_LM_MODEL;
 
 test('a live local specialist follows the guide version frozen for each question', {
   skip: !liveGuideModel && 'Configure a live Ollama or LM Studio guide test model.', timeout: 330_000
@@ -27,12 +29,14 @@ test('a live local specialist follows the guide version frozen for each question
   const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory: join(workspace, 'library') });
   const { missions } = store;
   const tokenFile = lmStudioGuideModel && process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const lmOptions = { address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN, key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined };
   const backend = lmStudioGuideModel
-    ? createLmStudioModel({ model: liveGuideModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
-      key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined })
+    ? createLmStudioModel({ model: liveGuideModel, ...lmOptions })
     : createOllamaBackend({ model: liveGuideModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
+  const roleBackends = new Map();
+  if (lmStudioGuideModel && alternateLmModel) roleBackends.set('alternate', createLmStudioModel({ model: alternateLmModel, ...lmOptions }));
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
-    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend,
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend, roleBackends,
       loadReference: libraryReferenceLoader(store.library, libraryFiles) }) });
   const accessKey = randomUUID();
   const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
@@ -60,6 +64,7 @@ test('a live local specialist follows the guide version frozen for each question
   const drafts = [];
   let asset = '/studio/library/assets';
   for (const [index, code] of codes.entries()) {
+    if (roleBackends.size) await post(`${writer}/model`, { modelId: index === 0 ? 'alternate' : '' });
     const label = `Edition ${index + 1}`;
     await writeFile(join(workspace, 'ritual.md'), `# Ritual reference\nThe approved archive ritual codename for this edition is ${code}.\n`);
     const headers = await post(index ? `${asset}/versions` : asset, { file: 'ritual.md', title: 'Ritual reference', label });
@@ -87,11 +92,11 @@ test('a live local specialist follows the guide version frozen for each question
     assert.equal(completed.run_state, 'completed', completed.answer ?? completed.last_error);
     assert.ok(completed.answer.includes(codes[index]), completed.answer);
     assert.ok(!completed.answer.includes(codes[1 - index]), completed.answer);
-    assert.equal(completed.local_model, liveGuideModel);
+    assert.equal(completed.local_model, roleBackends.size && index === 0 ? alternateLmModel : liveGuideModel);
     assert.equal(completed.model_provider, lmStudioGuideModel ? 'LM Studio' : 'Ollama');
     assert.match(completed.model_digest, /^[a-f0-9]{64}$/u);
   }
-  t.diagnostic(`${liveGuideModel} returned the distinct codename from each approved guide version.`);
+  t.diagnostic(`The selected models returned the distinct codenames from their approved guide versions.`);
 });
 
 test('specialist conversations are scoped, persist across reopen and share only chosen replies with Canvas', async t => {
@@ -101,11 +106,16 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const storageDirectory = join(workspace, 'library');
   const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory });
   const model = 'fixture-fiction:7b';
+  const storyModel = 'fixture-story:3b';
+  const logicModel = 'fixture-logic:4b';
+  let logicDigest = 'd'.repeat(64);
   const accessKey = 'project-specialist-test-key';
   const calls = [];
   const modelServer = createServer(async (req, response) => {
     response.setHeader('Content-Type', 'application/json');
-    if (req.url === '/api/tags') return response.end(JSON.stringify({ models: [{ name: model, size: 1, digest: 'b'.repeat(64) }] }));
+    if (req.url === '/api/tags') return response.end(JSON.stringify({ models: [
+      { name: model, size: 1, digest: 'b'.repeat(64) }, { name: storyModel, size: 1, digest: 'c'.repeat(64) },
+      { name: logicModel, size: 1, digest: logicDigest }] }));
     if (req.url === '/api/show') {
       req.resume();
       return response.end(JSON.stringify({ details: { format: 'gguf' }, capabilities: ['completion'] }));
@@ -118,7 +128,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   }).listen(0, '127.0.0.1');
   await once(modelServer, 'listening');
   let at = Date.now();
-  const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, address: `http://127.0.0.1:${modelServer.address().port}`,
+  const address = `http://127.0.0.1:${modelServer.address().port}`;
+  const createBackend = name => createOllamaBackend({ model: name, address });
+  const ollama = createLocalTextRunner({ jobs: store.ollamaJobs, backend: createBackend(model),
+    roleBackends: new Map([['story', createBackend(storyModel)], ['logic', createBackend(logicModel)]]),
     loadReference: libraryReferenceLoader(store.library, libraryFiles), clock: () => at });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText: ollama });
   const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
@@ -165,7 +178,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const { missions } = store;
   const scope = { workspace, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
   const brief = 'Protect the catalogue of the Tide Archive.';
-  store.postBrief(one, { id: randomUUID(), brief });
+  const briefId = store.postBrief(one, { id: randomUUID(), brief });
   const first = { id: randomUUID(), message: 'The archivist privately calls this ritual the salt orchard.' };
   const followUp = { id: randomUUID(), message: 'What was the ritual called?' };
   const firstGuide = 'Tie each ritual to an everyday object.';
@@ -188,16 +201,23 @@ test('specialist conversations are scoped, persist across reopen and share only 
       await page.getByLabel('Guide version').selectOption(version);
       await page.getByRole('button', { name: 'Add guide' }).click();
       await page.getByRole('link', { name: 'Voice playbook · First' }).waitFor();
+      await page.getByText('Specialist model', { exact: true }).tap();
+      await page.getByLabel('Text model').selectOption('story');
+      await page.getByRole('button', { name: 'Save specialist model' }).tap();
+      await page.getByText('Model SHA-256', { exact: false }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     } finally { await browser.close(); }
   } else {
     assert.equal(await post(guidePath, add(version)), `${writer}#specialist-guides`);
+    await post(`${writer}/model`, { modelId: 'story' });
   }
   await post(guidePath, add(version));
   assert.deepEqual(missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [version]);
   assert.equal((await send(writer, first)).status, 409);
   missions.saveScope(one, scope);
   const firstLocation = await post(writer, first);
+  assert.equal((await send(`${writer}/model`, { modelId: 'unregistered' })).status, 400);
+  await post(`${writer}/model`, { modelId: 'logic' });
   await writeFile(join(workspace, 'voice.md'), secondGuide);
   const nextVersion = (await post(`${asset}/versions`, { label: 'Second', file: 'voice.md' })).split('#version-')[1];
   await post(`${asset}/versions/${nextVersion}/pin`, { projectId: one });
@@ -212,6 +232,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.match(await (await send(writer)).text(), /Awaiting approval/u);
   assert.doesNotMatch(await (await send(firstMission)).text(), /Add specialist task|Remove task/u);
   assert.match(await (await send(firstMission)).text(), /Specialist guide versions[\s\S]*Voice playbook · First/u);
+  assert.match(await (await send(firstMission)).text(), /Ollama · fixture-story:3b/u);
   const worker = createMissionWorker({ missions, runner, clock: () => at });
   assert.equal(await worker.tick(), false);
   for (const entry of [firstSaved, secondSaved]) {
@@ -235,6 +256,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.deepEqual(JSON.parse(calls[1].messages[1].content).history, [
     { question: first.message, reply: 'Specialist fixture reply 1' }
   ]);
+  assert.deepEqual(calls.slice(0, 2).map(call => call.model), [storyModel, logicModel]);
   assert.doesNotMatch(await (await send(base)).text(), /Specialist fixture reply|salt orchard/u);
   assert.equal((await send(`${engineer}/${followUp.id}/share`, {})).status, 404);
   assert.equal((await send(`${other}/${followUp.id}/share`, {})).status, 404);
@@ -253,6 +275,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   await finishTask();
   assert.match(calls[2].messages[0].content, /NPC Behavior Engineer.*Engineering/u);
   for (const call of calls.slice(2)) {
+    assert.equal(call.model, model);
     assert.deepEqual(JSON.parse(call.messages[1].content).history, []);
     assert.equal(JSON.parse(call.messages[1].content).guides, undefined);
   }
@@ -262,6 +285,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const authorizeWork = () => post(`${work}/authorize`, { mode: 'mission', reviewed: missions.details(one, work.split('/').at(-1)).reviewKey });
   await authorizeWork();
   await finishTask();
+  assert.equal(calls[4].model, logicModel);
   assert.deepEqual(JSON.parse(calls[4].messages[1].content).guides, [{ title: 'Voice playbook', version: 'Second', text: secondGuide }]);
   const revoked = await post(writer, { id: randomUUID(), message: 'Use the current playbook.' });
   const last = missions.consultations.thread(one, 'npc-writer', 1).messages.at(-1);
@@ -275,10 +299,31 @@ test('specialist conversations are scoped, persist across reopen and share only 
   store.library.unpin(one, nextVersion);
   assert.equal((await send(writer, { id: randomUUID(), message: 'Can I use an unpinned guide?' })).status, 409);
   await post(`${asset}/versions/${nextVersion}/pin`, { projectId: one });
+  await post(writer, { id: randomUUID(), message: 'Describe the ritual as a single sentence.' });
+  const drifted = missions.consultations.thread(one, 'npc-writer', 1).messages.at(-1);
+  const driftedPath = `${base}/missions/${drifted.mission_id}`;
+  const approvedDigest = logicDigest;
+  logicDigest = 'e'.repeat(64);
+  await post(`${driftedPath}/authorize`, { mode: 'mission', reviewed: missions.details(one, drifted.mission_id).reviewKey });
+  await finishTask();
+  const failed = missions.details(one, drifted.mission_id).tasks[0];
+  assert.equal(failed.run_state, 'failed');
+  assert.equal(failed.model_digest, approvedDigest);
+  assert.equal(calls.length, 5);
+  await post(`${writer}/model`, { modelId: '' });
+  assert.equal(missions.consultations.modelReference(one, 'npc-writer'), undefined);
+  await post(`${directory}/producer-coordinator/model`, { modelId: 'story' });
+  const leadScopeId = missions.saveScope(one, { ...scope, agentIds: [...leadReviewTeam.map(role => role.id), specialistConsultant.id] });
+  const lead = missions.draftLeadReview(one, { briefId, scopeId: leadScopeId,
+    assignments: [{ number: 1, agentId: specialistConsultant.id, name: specialistConsultant.name, actions: ['plan'] }] });
+  const [producerTask, directorTask] = missions.details(one, lead).tasks;
+  assert.equal(JSON.parse(producerTask.input).specialistModel.model, storyModel);
+  assert.equal(JSON.parse(directorTask.input).specialistModel, undefined);
   assert.ok(calls.every(call => !call.tools && !JSON.stringify(call).includes(workspace)));
   store.close();
   store = openStudio(database);
   assert.deepEqual(store.missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [nextVersion]);
+  assert.equal(store.missions.consultations.modelReference(one, 'producer-coordinator').model, storyModel);
   assert.ok(store.missions.consultations.thread(one, 'npc-writer', 1).messages[1].shared_at);
   assert.deepEqual(store.conversation(one).recent.filter(post => post.role_id).map(post => post.body), ['Specialist fixture reply 2']);
 });

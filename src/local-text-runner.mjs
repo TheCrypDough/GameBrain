@@ -38,11 +38,11 @@ const roles = [
 ];
 export const localTextSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
-export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFrame, loadArtImage, loadReference, clock = Date.now }) {
+export function createLocalTextRunner({ jobs, backend, visionBackend, roleBackends = new Map(), loadQaFrame, loadArtImage, loadReference, clock = Date.now }) {
   async function perform(job) {
     const input = job.input;
     const art = input.artInspection;
-    const selected = input.qaPlanning?.visual || art ? visionBackend : backend;
+    const selected = input.qaPlanning?.visual || art ? visionBackend : input.modelOptionId ? roleBackends.get(input.modelOptionId) : backend;
     if (!selected) throw new Error('The approved local model is unavailable on this Studio host.');
     const { provider, model, installedDigest, complete } = selected;
     const assignment = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
@@ -176,6 +176,13 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
   return {
     ...worker,
     async ready() { await backend.installedDigest(); return true; },
+    roleModelOptions: [...roleBackends].map(([id, selected]) => ({ id, provider: selected.provider, model: selected.model })),
+    async roleModel(id) {
+      const selected = roleBackends.get(id);
+      if (!selected) throw new Error('Choose a configured local model for this specialist.');
+      const { model, provider } = selected;
+      return { id, model, provider, digest: await selected.installedDigest() };
+    },
     canPlanCanvas: Boolean(visionBackend && loadQaFrame),
     async canvasModel() {
       if (!visionBackend || !loadQaFrame) throw new Error('Configure an installed local vision model and Workbench screenshot storage.');
@@ -192,7 +199,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
         throw new Error('The local model requires an approved mission task.');
       }
       const existing = jobs.status(requestId, clock());
-      const modelRef = request.input?.artInspection?.modelRef ?? (request.input?.qaPlanning?.visual ? request.input.qaPlanning.modelRef : null);
+      const visual = request.input?.artInspection?.modelRef ?? (request.input?.qaPlanning?.visual ? request.input.qaPlanning.modelRef : null);
+      const chosen = visual ? null : request.input?.specialistModel;
+      const modelRef = visual ?? (chosen && { modelOptionId: chosen.id, model: chosen.model, provider: chosen.provider, digest: chosen.digest });
       const input = existing?.input ?? { agentId,
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }), context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,

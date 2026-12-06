@@ -84,7 +84,7 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(migrated.prepare('SELECT revision_id FROM release WHERE id = ?').get('legacy-release').revision_id, 'legacy-revision');
     assert.equal(migrated.prepare("SELECT note FROM feedback WHERE id = 'legacy-feedback'").get().note, 'Legacy note');
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM feedback_followup').get().count, 0);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 56);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 57);
   } finally {
     migrated.close();
   }

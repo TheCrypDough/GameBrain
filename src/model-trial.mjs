@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createLocalWorker } from './local-worker.mjs';
-import { createOllamaBackend } from './ollama-runner.mjs';
-import { createOmarchyModel } from './omarchy-model.mjs';
-import { createLmStudioModel } from './lm-studio-model.mjs';
+import { localModelProviders, readLocalModelOptions } from './local-model-options.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
-export const modelTrialProviders = { ollama: 'Ollama', omarchy: 'Omarchy', 'lm-studio': 'LM Studio' };
+export const modelTrialProviders = localModelProviders;
 const maxHtml = 32 * 1024;
 const system = 'Build one original small playable browser game from the supplied brief. ' +
   'Use a single index.html with inline CSS and JavaScript. Use no external assets, imports, URLs or libraries. ' +
@@ -38,24 +36,7 @@ export function sliceTrialInput(ref, source) {
 }
 
 export function readTrialModels(json, address, lmStudioOptions) {
-  const invalid = () => new Error('Set GAMEBRAIN_TRIAL_MODELS to a JSON map of 2–6 distinct local model IDs with provider and model.');
-  let config;
-  try { config = JSON.parse(json); } catch { throw invalid(); }
-  if (!config || typeof config !== 'object' || Array.isArray(config)) throw invalid();
-  const entries = Object.entries(config);
-  if (entries.length < 2 || entries.length > 6) throw invalid();
-  const used = new Set();
-  return new Map(entries.map(([id, entry]) => {
-    if (!/^[a-z][a-z0-9-]{0,31}$/u.test(id) || !entry || typeof entry.model !== 'string'
-      || !Object.hasOwn(modelTrialProviders, entry.provider) || Object.keys(entry).length !== 2) throw invalid();
-    const ref = entry.provider + '/' + entry.model;
-    if (used.has(ref)) throw invalid();
-    used.add(ref);
-    const backend = entry.provider === 'ollama' ? createOllamaBackend({ model: entry.model, address })
-      : entry.provider === 'lm-studio' ? createLmStudioModel({ model: entry.model, ...lmStudioOptions })
-      : createOmarchyModel({ model: entry.model });
-    return [id, backend];
-  }));
+  return readLocalModelOptions(json, address, lmStudioOptions, { variable: 'GAMEBRAIN_TRIAL_MODELS', minimum: 2, maximum: 6 });
 }
 
 function prototypeHtml(completion) {

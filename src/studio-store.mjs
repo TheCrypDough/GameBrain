@@ -22,7 +22,7 @@ import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
-import { specialistConversationSchema, specialistGuideSchema } from './specialist-conversations.mjs';
+import { specialistConversationSchema, specialistGuideSchema, specialistModelSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchDesktopSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
@@ -233,7 +233,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 56) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 57) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -293,6 +293,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 53) db.exec(gameDesignSchema);
       if (version <= 54) db.exec(storyboardSchema);
       if (version <= 55) db.exec(automaticCouncilSchema);
+      if (version <= 56) db.exec(specialistModelSchema);
     });
   } catch (error) {
     db.close();

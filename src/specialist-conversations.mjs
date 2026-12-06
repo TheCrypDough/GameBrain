@@ -24,6 +24,15 @@ export const specialistGuideSchema = `
   ) STRICT;
   PRAGMA user_version = 41;
 `;
+export const specialistModelSchema = `
+  CREATE TABLE specialist_model (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    role_id TEXT NOT NULL,
+    model_ref TEXT NOT NULL CHECK(json_valid(model_ref)),
+    PRIMARY KEY (project_id, role_id)
+  ) WITHOUT ROWID, STRICT;
+  PRAGMA user_version = 57;
+`;
 const guideCountLimit = 3;
 const guideBytesLimit = 4096;
 const pageSize = 20;
@@ -51,9 +60,36 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     });
   }
 
+  function modelReference(projectId, roleId) {
+    const row = db.prepare('SELECT model_ref FROM specialist_model WHERE project_id = ? AND role_id = ?').get(projectId, roleId ?? '');
+    return row ? JSON.parse(row.model_ref) : undefined;
+  }
+
+  function taskSettings(projectId, roleId) {
+    return { specialistGuides: guideReferences(projectId, roleId), specialistModel: modelReference(projectId, roleId) };
+  }
+
   return {
     guides,
     guideReferences,
+    modelReference,
+    taskSettings,
+    changeModel(projectId, roleId, model) {
+      if (!findSpecialist(roleId)) throw new StudioError('Specialist not found.', 404);
+      return write(() => {
+        project(projectId);
+        if (!model) {
+          db.prepare('DELETE FROM specialist_model WHERE project_id = ? AND role_id = ?').run(projectId, roleId);
+          return;
+        }
+        const { id, provider, model: name, digest } = model;
+        if (!/^[a-z][a-z0-9-]{0,31}$/u.test(id) || typeof provider !== 'string' || typeof name !== 'string' ||
+            !/^[a-f0-9]{64}$/u.test(digest)) throw new StudioError('Choose a verified local model for this specialist.', 409);
+        db.prepare(`INSERT INTO specialist_model VALUES (?, ?, ?)
+          ON CONFLICT(project_id, role_id) DO UPDATE SET model_ref = excluded.model_ref`)
+          .run(projectId, roleId, JSON.stringify({ id, provider, model: name, digest }));
+      });
+    },
     changeGuide(projectId, roleId, versionId, operation) {
       if (!findSpecialist(roleId)) throw new StudioError('Specialist not found.', 404);
       if (typeof versionId !== 'string' || !messageId.test(versionId)) throw new StudioError('Choose a Library guide version.');
@@ -74,7 +110,7 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         db.prepare('INSERT INTO specialist_guide VALUES (?, ?, ?)').run(projectId, roleId, versionId);
       });
     },
-    ask(projectId, roleId, { id, message, scopeId }) {
+    ask(projectId, roleId, { id, message, scopeId, expectedModel }) {
       const role = findSpecialist(roleId);
       if (!role) throw new StudioError('Specialist not found.', 404);
       if (typeof id !== 'string' || !messageId.test(id)) throw new StudioError('Refresh the conversation before sending a message.');
@@ -94,11 +130,14 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         }
         const brief = db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
           .get(projectId);
-        const specialistGuides = guideReferences(projectId, roleId);
+        const settings = taskSettings(projectId, roleId);
+        if (expectedModel !== undefined && JSON.stringify(settings.specialistModel ?? null) !== JSON.stringify(expectedModel)) {
+          throw new StudioError('The specialist model setting changed. Open the conversation before asking again.', 409);
+        }
         const missionId = create(projectId, { title: `Consult ${role.name}`, briefId: brief?.id,
           goal: `Get ${role.name} advice for the project.` });
         insertTask(missionId, 1, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: body },
-          { workspace: current.workspace, specialistGuides, consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
+          { workspace: current.workspace, ...settings, consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
         db.prepare('INSERT INTO specialist_message (id, project_id, role_id, body, mission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, projectId, roleId, body, missionId, new Date().toISOString());
         if (current.mode === 'yolo') startReady(missionId, current);
