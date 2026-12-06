@@ -14,8 +14,8 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
-import { canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
-  desktopStartupTarget, draftDesktopStartup, roundtableDesktopAssignment, verifyDesktopStartupPackage } from './desktop-startup.mjs';
+import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
+  desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -1810,7 +1810,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const input = await formData(request);
             const prefix = 'target-';
             const selected = Object.keys(input).filter(key => key.startsWith(prefix) && input[key] === 'yes');
-            const fields = { requestId: input.requestId, scopeId: input.scopeId, workers: selected.map(key => key.slice(prefix.length)).sort() };
+            const startupMarker = input.startupLog?.trim() ? desktopStartupMarker(input.startupLog) : undefined;
+            const fields = { requestId: input.requestId, scopeId: input.scopeId, workers: selected.map(key => key.slice(prefix.length)).sort(),
+              ...(startupMarker && { startupMarker }) };
             const candidate = missions.networkMatrixRequest(projectId, fields);
             if (candidate.id) return redirect(response, index + '/' + candidate.id);
             const { workspace, agents } = candidate.current;
@@ -1936,7 +1938,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   godotPreset, desktopPreset, target, androidCheck, filmRecipe
                 });
                 if (startupMarker) {
-                  const startup = roundtableDesktopAssignment(scope, recipe.input, runner.desktopStartupPlatform);
+                  const startup = desktopRecipeStartupAssignment(scope, recipe.input, runner.desktopStartupPlatform);
                   if (!startup) throw new StudioError('Configure a Windows or Linux build with a reviewed startup launcher and Test assignment.', 409);
                   recipe.input.desktopStartupAssignment = startup;
                 }

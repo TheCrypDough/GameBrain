@@ -2405,7 +2405,9 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <fieldset class="scope-actions"><legend>Mapped workers</legend>
             ${networkBuildOptions.map(worker => `<label><input type="checkbox" name="target-${e(worker.id)}" value="yes"> ${e(worker.name)}</label>`).join('')}
           </fieldset>
-          <p>Choose workers for different package platforms. Each worker must pass its test before packaging starts.</p>
+          <p>Choose workers for different platforms. Every source test must pass before packaging starts.</p>
+          <label>Expected packaged startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
+          <p class="muted">Requires a Windows or Linux launcher on every selected worker. Each worker checks its own package.</p>
           <button class="action">Draft release candidate</button>
         </form>
       </section>` : ''}
@@ -2945,6 +2947,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
+  const candidateStartup = mission.networkMatrix?.startupMarker && mission.tasks
+    .filter(task => task.desktop_startup).map(task => JSON.parse(task.desktop_startup).outcome);
   const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
   const heldByRoundtable = mission.roundtable?.state === 'paused';
   const paused = mission.state === 'paused';
@@ -2953,7 +2957,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
-      ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its test before any package step begins.</p>' : ''}
+      ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its source test before any package step begins.</p>' : ''}
+      ${candidateStartup ? `<p>${candidateStartup.length} of ${mission.networkMatrix.workers.length} packaged startup reports ·
+        ${candidateStartup.filter(outcome => outcome === 'passed').length} passed · ${candidateStartup.filter(outcome => outcome === 'failed').length} failed</p>` : ''}
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
         ${repair.status ? `<strong>${e(repair.status)}</strong>` : ''}</p>` : ''}
       ${mission.desktopRepair || mission.androidRepair ? `<p><a href="${index}/${e(repair.missionId)}#task-${e(repair.taskId)}">Original packaged check</a></p>` : ''}

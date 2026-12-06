@@ -14,7 +14,7 @@ import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from '
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
-import { canCheckDesktopRecipe, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
+import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
   prepareDesktopStartup } from './desktop-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
@@ -327,7 +327,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { ...rebuild, current };
   }
 
-  function networkMatrixRequest(projectId, { requestId, scopeId, workers }) {
+  function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker }) {
     if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 3 ||
         new Set(workers).size !== workers.length) {
       throw new StudioError('Choose two or three mapped workers from the current release candidate form.', 409);
@@ -342,8 +342,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       WHERE m.project_id = ? AND json_extract(t.input, '$.networkMatrix.requestId') = ?`).get(projectId, requestId);
     if (previous) {
       const saved = JSON.parse(previous.request);
-      if (saved.scopeId !== scopeId || JSON.stringify(saved.workers) !== JSON.stringify(workers)) {
-        throw new StudioError('Reopen Missions to draft a release candidate with different workers.', 409);
+      if (saved.scopeId !== scopeId || JSON.stringify(saved.workers) !== JSON.stringify(workers) || saved.startupMarker !== startupMarker) {
+        throw new StudioError('Reopen Missions to change a release candidate’s workers or startup check.', 409);
       }
     }
     return { current, id: previous?.id };
@@ -720,7 +720,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
+    const label = input.desktopStartupBaselineReport ? 'Mapped desktop retest'
+      : input.networkMatrix ? `Release candidate · ${evidence.platform}` : 'Roundtable desktop build';
     const notes = input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
       : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
@@ -1045,18 +1046,33 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (new Set(plans.map(input => input.portable.platform)).size !== plans.length) {
           throw new StudioError('Choose workers for different package platforms.', 409);
         }
+        const { startupMarker } = fields;
+        const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
+        if (startupAssignments.some(assignment => !assignment)) {
+          throw new StudioError('A packaged startup check needs a Windows or Linux launcher on every selected worker.', 409);
+        }
         const id = create(projectId, { title: 'Multiplatform release candidate',
-          goal: 'Test the shared source on each target before building packages for revision review.' });
+          goal: startupMarker ? 'Test the shared source on every target, then build and check each exact desktop package.'
+            : 'Test the shared source on each target before building packages for revision review.' });
         let position = 0;
+        const checkedBuilds = [];
         for (const action of ['test', 'build']) {
-          for (const input of plans) {
+          for (const [index, input] of plans.entries()) {
             const { engine, version, platform } = input.portable;
             const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
               agentId: input.networkBuild.agentId, action,
               instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + platform + ' from the reviewed release candidate.' };
             validateTask(task, input);
-            insertTask(id, ++position, task, { ...input, networkMatrix: fields });
+            const startup = action === 'build' && startupAssignments[index];
+            const revisionId = startup && randomUUID();
+            const taskId = insertTask(id, ++position, task, { ...input, networkMatrix: fields,
+              ...(revisionId && { roundtableDesktopRevision: revisionId }) });
+            if (startup) checkedBuilds.push({ revisionId, buildTaskId: taskId, target: startup.target, networkBuild: input.networkBuild });
           }
+        }
+        for (const { revisionId, buildTaskId, target, networkBuild } of checkedBuilds) {
+          addDesktopStartup(id, ++position, current, { revisionId, marker: startupMarker, expectedTarget: target },
+            { roundtableDesktop: { buildTaskId }, networkBuild, networkMatrix: fields });
         }
         return id;
       });
