@@ -98,6 +98,10 @@ An actionable piece of production work with a goal, a project's scope, assigned 
 
 A question addressed to named Studio specialists about a brief or shared handoff. The question and replies are part of the project conversation.
 
+### Canvas reply plan
+
+Two mission options proposed by the Main Studio Agent using one shared reply and the creator’s focus. A chosen mission keeps the advice it was based on.
+
 ### Mission approval
 
 A project mode in which a creator authorizes an individual mission before its specialists can execute it.

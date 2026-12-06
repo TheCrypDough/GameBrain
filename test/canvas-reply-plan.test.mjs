@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { studioLead } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+
+test('Canvas advice becomes a separately approved mission and playable release', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
+  const workspace = join(root, 'project');
+  const state = join(root, 'studio');
+  await Promise.all([mkdir(workspace), mkdir(state)]);
+  const store = openStudio(join(state, 'studio.sqlite'));
+  const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
+  const { missions } = store;
+  const source = '<!doctype html><title>Lantern Relay</title><button id="pulse">Send pulse</button><p id="status">Signal waiting.</p>' +
+    '<script>document.querySelector("#pulse").onclick = () => { document.querySelector("#status").textContent = "Lantern lit."; };</script>';
+  await writeFile(join(workspace, 'scene.html'), source);
+  await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
+import { join } from 'node:path';
+await copyFile('scene.html', join(process.argv[2], 'index.html'));
+`);
+  const host = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
+  const build = [{ tool: 'node', args: ['export.mjs', '{output}'] }];
+  await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Lantern Browser Toolkit', version: process.versions.node,
+    inputs: ['scene.html', 'export.mjs'], profiles: { [host]: {
+      webExport: true, probe: { tool: 'node', args: ['--version'], line: process.version }, build
+    } } }));
+  const advice = 'Reveal the lantern cue immediately after the player sends a pulse.';
+  const focus = 'Keep the cue readable with audio muted.';
+  const planned = [];
+  const backend = {
+    provider: 'ollama', model: 'reply-plan:fixture',
+    async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages, format }) {
+      const packet = JSON.parse(messages[1].content);
+      let content = advice;
+      if (packet.assignments) {
+        planned.push(packet);
+        assert.ok(format);
+        assert.match(messages[0].content, /Canvas reply as advisory evidence/u);
+        const portable = packet.assignments.find(item => item.agentId === portableSpecialist.id);
+        const qa = packet.assignments.find(item => item.roleId === 'qa-playtest-lead');
+        content = JSON.stringify({ recommendation: 1, rationale: 'Use a silent visual cue in the existing playable export.',
+          options: [
+            { title: 'Build the lantern cue', goal: 'Export a playable browser build with a visible lantern response.',
+              tradeoff: 'Testing the player now gives fast feedback.', tasks: [{ assignment: portable.number, action: 'build',
+                instructions: 'Build the approved browser export with the lantern cue.' }] },
+            { title: 'Review the cue first', goal: 'Describe a reproducible playtest from the reply.',
+              tradeoff: 'Plan the proof before using build capacity.', tasks: [{ assignment: qa.number, action: 'plan',
+                instructions: 'Write one check for the signal with audio muted.' }] }
+          ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }),
+    portableEngine: createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
+      outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]) }) });
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  const accessKey = 'canvas-reply-plan-studio-fixture';
+  const server = createStudioServer({ store, runner, accessKey, webBuilds }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const send = (path, fields, signedIn = true) => fetch(origin + path, { redirect: 'manual',
+    headers: { Origin: origin, Cookie: signedIn ? cookie : '' },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers;
+  }
+  async function finishTask() {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+  }
+  cookie = (await post('/studio/sign-in', { key: accessKey })).get('set-cookie').split(';')[0];
+  const description = { title: 'Lantern Relay', media: 'game', creator: 'Studio', description: 'A quiet puzzle with a visual cue.' };
+  const project = store.createProject(description);
+  const other = store.createProject({ ...description, title: 'Different project' });
+  const base = '/studio/projects/' + project;
+  const scope = { workspace, mode: 'yolo', agentIds: [studioLead.id, specialistConsultant.id, portableSpecialist.id], actions: ['plan', 'build'] };
+  const scopeId = missions.saveScope(project, scope);
+  const brief = 'The player learns the beacon route by sending a pulse.';
+  const briefId = store.postBrief(project, { id: randomUUID(), brief });
+  const precedingQuestion = 'What makes the visual signal clear to a first-time player?';
+  const requested = await post(base + '/conversation/question/brief/' + briefId,
+    { scopeId, requestId: randomUUID(), question: precedingQuestion, 'role-qa-playtest-lead': 'yes' });
+  const replyMissionId = requested.get('location').split('/').at(-1);
+  await finishTask();
+  const [reply] = missions.details(project, replyMissionId).tasks;
+  assert.equal(reply.answer, advice);
+  const planRoute = base + '/conversation/plan/' + reply.id;
+  assert.equal((await send(planRoute.replace(project, other))).status, 404);
+  assert.equal((await send(planRoute, {}, false)).status, 401);
+  assert.equal((await send(planRoute, { scopeId: randomUUID(), requestId: randomUUID(), focus })).status, 409);
+
+  const fields = { scopeId, requestId: randomUUID(), focus };
+  let planPath;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + base);
+      await page.getByRole('link', { name: 'Plan from this reply' }).click();
+      await page.getByText(advice, { exact: true }).waitFor();
+      await page.getByLabel('Planning focus').fill(focus);
+      fields.requestId = await page.locator('input[name=requestId]').inputValue();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByRole('button', { name: 'Request mission options' }).click();
+      await page.getByRole('heading', { name: 'Plan from Canvas reply', level: 1 }).waitFor();
+      planPath = new URL(page.url()).pathname;
+    } finally { await browser.close(); }
+  } else planPath = (await post(planRoute, fields)).get('location');
+  const planId = planPath.split('/').at(-1);
+  assert.equal((await post(planRoute, fields)).get('location'), planPath);
+  assert.equal((await send(planRoute, { ...fields, focus: 'Changed focus' })).status, 409);
+  assert.equal(missions.details(project, planId).state, 'ready');
+  assert.deepEqual(store.browserBuildJobs.list(project), []);
+  await finishTask();
+  assert.deepEqual(planned[0].canvasReply, { author: 'QA & Playtest Lead', text: advice, focus, precedingQuestion });
+  assert.equal(planned[0].brief, brief);
+  const [planningTask] = missions.details(project, planId).tasks;
+  const option = planPath + '/tasks/' + planningTask.id + '/proposal';
+  assert.match(await (await send(base)).text(), /Compare mission options/u);
+  missions.saveScope(project, { ...scope, actions: ['plan'] });
+  assert.equal((await send(option, { option: '0' })).status, 409);
+  missions.saveScope(project, scope);
+  const workPath = (await post(option, { option: '0' })).get('location');
+  const workId = workPath.split('/').at(-1);
+  assert.equal((await post(option, { option: '0' })).get('location'), workPath);
+  const work = missions.details(project, workId);
+  assert.equal(work.state, 'draft');
+  assert.equal(work.proposal.mission_id, planId);
+  assert.equal(work.canvasReplyPlan.source.postId, reply.id);
+  assert.deepEqual(JSON.parse(work.tasks[0].input).portable.commands.build, build);
+  assert.match(await (await send(workPath)).text(), /Source Canvas reply/u);
+  assert.equal(await worker.tick(), false);
+  await post(workPath + '/authorize', { mode: 'yolo', reviewed: work.reviewKey });
+  await finishTask();
+  const [completed] = missions.details(project, workId).tasks;
+  assert.equal(completed.run_state, 'completed', completed.answer);
+  const [saved] = store.browserBuildJobs.list(project);
+  await post(base + '/revisions', { browserBuildId: saved.id, destination: 'browser', label: 'Lantern cue', notes: 'Reviewed browser export.' });
+  const [revision] = store.projectDetails(project).revisions;
+  assert.equal(revision.mission_id, workId);
+  const revisionRoute = base + '/revisions/' + revision.id;
+  const player = await (await send(revisionRoute + '/play')).text();
+  const [, entry] = /src="(\/screen-assets\/[A-Za-z0-9_-]+\/)"/u.exec(player) ?? [];
+  assert.ok(entry);
+  const privateEntry = await send(entry + 'index.html');
+  assert.equal(privateEntry.status, 200);
+  assert.equal(await privateEntry.text(), source);
+  assert.equal((await send(revisionRoute + '/publish', {})).status, 409);
+  await post(revisionRoute + '/review', { decision: 'accepted', reviewer: 'QA', evidence: 'The visual cue is readable with audio muted.' });
+  await post(revisionRoute + '/publish', {});
+  const release = store.catalog()[0].id;
+  assert.equal(await (await send('/play-assets/' + release + '/index.html', undefined, false)).text(), source);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.goto(origin + '/releases/' + release + '/play');
+      const game = page.frameLocator('iframe');
+      await game.getByRole('button', { name: 'Send pulse' }).tap();
+      await game.getByText('Lantern lit.', { exact: true }).waitFor();
+    } finally { await browser.close(); }
+  }
+});

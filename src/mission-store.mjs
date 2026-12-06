@@ -18,7 +18,7 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
   portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
@@ -216,7 +216,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair,
       reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [],
-      debrief: sourceInput?.productionDebrief };
+      debrief: sourceInput?.productionDebrief, canvasReplyPlan: sourceInput?.canvasReplyPlan };
   }
 
   function tasks(missionId) {
@@ -751,12 +751,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId, { designVersion, decisions, debrief }) {
+  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId,
+    { designVersion, decisions, debrief, canvasReplyPlan }) {
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = { ...inputs[taskIndex], ...(designVersion && { gameDesignVersion: designVersion }),
-        ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }) };
+        ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }),
+        ...(canvasReplyPlan && { canvasReplyPlan }) };
       if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
         insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
         continue;
@@ -1102,6 +1104,45 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
         }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas reply before asking for a plan.');
+      const goal = focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) :
+        'Turn this reply into a practical next milestone. Compare two ways to carry it out and explain how to check the result.';
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canPlanCanvasReply(current)) {
+          throw new StudioError('Reopen the Canvas reply and allow Plan for the Main Studio Agent.', 409);
+        }
+        const signature = createHash('sha256').update(JSON.stringify([postId, scopeId, goal])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasReplyRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.canvasReplyRequest.id') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Open a new planning request to change the reply or focus.', 409);
+          return existing.id;
+        }
+        if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed mission.', 409);
+        const source = canvasQuestionSource(projectId, 'handoff', postId);
+        const brief = source.briefId && projectBrief(projectId, source.briefId);
+        const { title, media, description } = requireProject(projectId);
+        const gameDesignVersion = gameDesign.latest(projectId);
+        const decisions = projectDecisions.context(projectId);
+        const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
+          ...(decisions.length && { projectDecisions: decisions }),
+          canvasReplyRequest: { id: requestId, signature, scopeId },
+          canvasReplyPlan: { focus: goal, source: { ...source, body: source.body.slice(0, specialistMessageLimit),
+            excerpt: source.body.length > specialistMessageLimit } },
+          leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+            ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
+        const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
+          instructions: 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
+        validateTask(task, input);
+        const id = create(projectId, { briefId: source.briefId, title: 'Plan from Canvas reply', goal });
+        insertTask(id, 1, task, input);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -2461,7 +2502,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign, reviewedDecisions, debrief } =
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign, reviewedDecisions, debrief, canvasReplyPlan } =
           proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
@@ -2476,7 +2517,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return metadata;
         });
         return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
-          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief });
+          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief, canvasReplyPlan });
       });
     },
     draftRender(projectId, recipe) {
@@ -2676,7 +2717,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
         FROM mission m WHERE m.project_id = ? AND ${roundtableParent} = ? ORDER BY m.rowid`).all(projectId, missionId) : [];
       const proposal = db.prepare(`
-        SELECT t.mission_id, t.id AS task_id, c.revision_id FROM mission_proposal_draft p
+        SELECT t.mission_id, t.id AS task_id, c.revision_id, json_extract(t.input, '$.canvasReplyPlan') AS canvas_reply_plan FROM mission_proposal_draft p
         JOIN mission_task t ON t.id = p.source_task_id
         LEFT JOIN revision_council c ON c.mission_id = t.mission_id WHERE p.mission_id = ?
       `).get(missionId);
@@ -2704,6 +2745,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
+        canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
         projectDecisions: firstInput?.projectDecisions,
@@ -2812,6 +2854,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
             throw new StudioError('The project scope changed. Open the source post to send a new Canvas question.', 409);
+          }
+          if (input?.canvasReplyRequest && input.canvasReplyRequest.scopeId !== current.id) {
+            throw new StudioError('The project scope changed. Open the Canvas reply to draft a new plan.', 409);
           }
           if (input?.council?.automaticScopeId && input.council.automaticScopeId !== current.id) {
             throw new StudioError('The scope changed after the automatic review was drafted. Open the revision to draft another review.', 409);
