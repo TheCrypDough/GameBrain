@@ -285,7 +285,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (recorded.manifestSha256 !== baseline.manifestSha256) {
       throw new StudioError('The baseline report differs from its saved browser build.', 409);
     }
-    return { profile: baseline.profile, ...(baseline.film ? { film: true } : { steps: baseline.steps }),
+    return { profile: baseline.profile, ...(baseline.film ? { film: true, originalFilmCheck: baseline.film.failure } : { steps: baseline.steps }),
       baselineReport: baseline.id, baselineRevision: baseline.revisionId };
   }
 

@@ -363,6 +363,8 @@ After saving, choose **Rehearse saved draft** to walk the branches and check cap
 
 With Chromium or Chrome configured and **Test** allowed for the **Browser Playtest Specialist**, open the revision’s **Browser QA → Review playable film checks**. The mission checks whether each scene plays, its caption track loads, each choice plays its intended scene and each ending can restart the film. A failed check can become a Workbench finding and be retested on a later playable film revision.
 
+From a film finding, choose **Edit film draft for this finding**. The editor shows the original expected behavior while you work on the current draft. Create a private revision to return to Workbench with that revision selected, then choose **Draft playable film retest**. The retest uses the original browser profile and checks that the original behavior is still present before screening the branches. For an intentional story change that replaces the original choice, start a fresh Browser QA check on the new revision.
+
 Accept and publish the reviewed revision to make it playable in Discover. The private player offers a ZIP containing the browser player, the exact scenes and their caption tracks. Extract it and serve the folder as a static site with `index.html` as the entry point. A playable film browser build can contain up to 512 MiB. [Playable film verification](docs/first-release.md#playable-films)
 
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.

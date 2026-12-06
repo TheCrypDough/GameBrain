@@ -1021,7 +1021,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
-              configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas, scope: store.missions.scope(projectId), retestFindings }));
+              filmRetest, configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas,
+              scope: store.missions.scope(projectId), retestFindings }));
           }
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
@@ -1110,6 +1111,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
             const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item, Boolean(details.baseline.film)) : [];
+            const chosenRevision = browserRevisions.find(revision => revision.id === url.searchParams.get('revision'));
             const scope = store.missions.scope(projectId);
             const builder = repairBuilder(details.baseline);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
@@ -1127,7 +1129,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured,
+              { browserRevisions, chosenRevision, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured,
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
@@ -1378,7 +1380,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const playableFilm = path.match(playableFilmRoute);
         if (playableFilm) {
           const [, projectId, rehearsal] = playableFilm;
-          back = `/studio/projects/${projectId}/content/playable-film`;
+          const projectBase = `/studio/projects/${projectId}`;
+          back = `${projectBase}/content/playable-film`;
           if (rehearsal) {
             if (method !== 'GET') {
               response.setHeader('Allow', 'GET');
@@ -1389,10 +1392,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'`);
             return page(response, filmRehearsalPage(projectId, film));
           }
+          const findingId = url.searchParams.get('finding');
+          let finding;
+          if (findingId) {
+            const baseline = store.workbench.baseline(projectId, findingId);
+            if (!baseline?.film?.failure) throw new StudioError('Choose a finding from a failed playable film check.', 409);
+            finding = { id: findingId, failure: baseline.film.failure };
+            back += '?finding=' + findingId;
+          }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response, playableFilmPage(store.project(projectId), store.playableFilms.draft(projectId),
-              store.content.renders(projectId), Boolean(reviewMedia && webBuilds)));
+              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -1406,7 +1417,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.addRevision(projectId, { label: revisionLabel, destination: 'browser',
               notes: reviewNotes || 'Playable film with ' + build.playableFilm.scenes + ' scenes.' },
             null, null, build, null, { filmDraftVersion: draft.version }));
-          return redirect(response, '/studio/projects/' + projectId + '/revisions/' + revisionId + '/play');
+          return redirect(response, finding ? `${projectBase}/workbench/${finding.id}?revision=${revisionId}#retests`
+            : `${projectBase}/revisions/${revisionId}/play`);
         }
         const flowTarget = path.match(googleFlowRoute);
         if (flowTarget) {

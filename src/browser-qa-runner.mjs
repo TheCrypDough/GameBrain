@@ -288,6 +288,12 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     if (!target) throw new Error('The approved staged build was not available for retest.');
     const { build } = target;
     if (build.id !== plan.buildId || webBuildFingerprint(build) !== plan.manifestSha256) throw new Error('The approved browser revision changed. Draft a new playtest.');
+    const baseline = plan.film && plan.baselineReport ? jobs.get(plan.projectId, plan.baselineReport) : null;
+    if (baseline && (baseline.outcome !== 'failed' || !baseline.film?.failure || baseline.revisionId !== plan.baselineRevision ||
+      (plan.originalFilmCheck !== undefined && plan.originalFilmCheck !== baseline.film.failure) ||
+      baseline.manifestSha256 !== webBuildFingerprint(getRevision(plan.projectId, plan.baselineRevision).build))) {
+      throw new Error('The original playable film check differs from its saved report. Draft a new retest.');
+    }
     await webBuilds.verify(build);
     const { chromium } = await import('playwright-core');
     const server = await servePlaytest(webBuilds, build);
@@ -306,7 +312,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         if (errors.length || !controls.length) throw new Error('The build did not expose testable controls. Use manual steps for this revision.');
         return controls;
       }, observeGameLogs(server, expected, startupLogs)) : plan.film
-        ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile))
+        ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile, baseline?.film))
         : await playtest(chromium, executable, server, plan);
     }
     finally { await server.stop(); }
@@ -322,6 +328,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
     }
     const { screenshot, ...evidence } = result;
+    if (baseline) evidence.film.originalCheck = baseline.film.failure;
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
     const firstFailed = plan.steps?.[evidence.passed];
     const checkName = plan.film ? 'Playable film QA' : 'Browser QA';

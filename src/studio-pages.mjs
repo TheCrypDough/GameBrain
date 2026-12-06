@@ -1152,7 +1152,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
-  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild, desktopCandidateRebuild }) {
+  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions, desktopRebuild, desktopCandidateRebuild }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1165,6 +1165,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
       ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
+      ${baseline?.film ? `<p><a href="${base}/content/playable-film?finding=${e(item.id)}">Edit film draft for this finding</a></p>` : ''}
       ${desktopBaseline ? `<p><a href="${base}/missions/${e(desktopBaseline.missionId)}#task-${e(desktopBaseline.taskId)}">Original failed desktop report</a></p>` : ''}
       <div class="review"><h2>Follow-up missions</h2>
         ${missions.length ? `<ul class="index">${missions.map(mission => `<li class="device-row">
@@ -1193,6 +1194,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
         : `<p><a href="${base}/missions?agents=1#scope">Configure mission scope</a></p>`}
     </section></div>
     <section class="panel feedback" id="retests"><h2>Retests</h2>
+      ${chosenRevision && baseline?.film ? `<p><a href="${base}/revisions/${e(chosenRevision.id)}/play">Play ${e(chosenRevision.label)}</a></p>` : ''}
       ${browserRebuild ? `<form method="post" action="${path}/browser-rebuild">
         <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
         <p>Review the current ${e(browserRebuild.engine)} source snapshot for the original ${e(browserRebuild.platform)} build worker.
@@ -1201,9 +1203,10 @@ export function findingPage(project, { item, missions, retests, candidates, base
       ${baseline && browserQaConfigured && browserRevisions.length
         && scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') ? `
         <form method="post" action="${path}/browser-retest">
-          <label>Browser revision<select name="revisionId">${options(Object.fromEntries(browserRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
-          <p>${baseline.film ? 'Check every scene and choice' : 'Replay the original steps'} using ${e(browserQaProfiles[baseline.profile])}.</p>
-          <button class="action">Draft browser retest</button></form>` : ''}
+          <label for="finding-browser-revision">Browser revision</label>
+          <select id="finding-browser-revision" name="revisionId">${options(Object.fromEntries(browserRevisions.map(candidate => [candidate.id, candidate.label])), chosenRevision?.id)}</select>
+          <p>${baseline.film ? 'Replay the original film check and screen every branch' : 'Replay the original steps'} using ${e(browserQaProfiles[baseline.profile])}.</p>
+          <button class="action">${baseline.film ? 'Draft playable film retest' : 'Draft browser retest'}</button></form>` : ''}
       ${desktopRevisions.length && scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test') ? `
         <form method="post" action="${path}/desktop-retest">
           <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
@@ -1247,7 +1250,7 @@ function browserQaStepFields({ optional = false } = {}) {
         Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, reports, configured, canvasConfigured, scope, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, retestFindings = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
@@ -1263,6 +1266,7 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         <h4>${report.film ? 'Playable film QA' : 'QA'} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
+        ${report.film?.originalCheck ? `<p>Original film check</p><p class="prose">${e(report.film.originalCheck)}</p>` : ''}
         ${report.film?.failure ? `<p>First unfinished check: ${e(report.film.failure)}</p>` : ''}
         ${report.film?.coverage.length ? `<details><summary>Checked scenes and choices</summary><ul>
           ${report.film.coverage.map(check => `<li>${e(check.scene)}${check.choice ? ` · ${e(check.choice)} → ${e(check.target)}` : ''}</li>`).join('')}
@@ -1281,7 +1285,7 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         <label>Film screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
         <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene.</p>
         <button class="action" name="intent" value="film">Review playable film checks</button></form>` : ''}
-      ${canPlan ? `<form method="post" action="${path}">
+      ${canPlan && !filmRetest ? `<form method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
         ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
         <label>Planning profile<select name="profile">${options(browserQaProfiles)}</select></label>
@@ -1295,6 +1299,9 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
         <h3>Write your own steps</h3>` : ''}
       ${!configured ? '<p>Set the Chromium or Chrome executable on the Studio host to enable browser playtesting.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>`
+        : filmRetest ? `<form method="post" action="${back}/browser-retest">
+          <input type="hidden" name="revisionId" value="${e(selected.id)}">
+          <button class="action">Draft playable film retest</button></form>`
         : `<form method="post" action="${path}"><input type="hidden" name="revisionId" value="${e(selected.id)}">
           ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
           ${browserQaStepFields()}
@@ -1627,8 +1634,9 @@ export function contentPage(project, cuts) {
         <button class="action">Create cut</button></form></section></div>`, 'studio');
 }
 
-export function playableFilmPage(project, draft, renders, available) {
+export function playableFilmPage(project, draft, renders, available, finding) {
   const path = projectPath(project.id) + '/content';
+  const action = path + '/playable-film' + (finding ? '?finding=' + e(finding.id) : '');
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
   const scenes = draft?.scenes ?? ['s1', 's2', 's3'].map(seed);
   const sceneNames = Object.fromEntries(scenes.map(({ id, label }, index) => [id, label || 'Untitled scene ' + (index + 1)]));
@@ -1650,11 +1658,12 @@ export function playableFilmPage(project, draft, renders, available) {
       </details><button type="button" class="quiet" data-remove-scene disabled>Remove scene</button></fieldset>`;
   };
   return layout('Playable film', `
-    <div class="hero"><a class="back" href="${path}">← Content Studio</a><h1>Playable film</h1>
-      <p>Choose finished renders and decide what the viewer can do when each scene ends.</p></div>
+    <div class="hero"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
+      ${finding ? `<p>Expected on the next revision</p><p class="prose">${e(finding.failure)}</p>`
+        : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}</div>
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
       !renders.length ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
-      `<form method="post" action="${path}/playable-film" data-film-editor data-scene-limit="${filmSceneLimit}">
+      `<form method="post" action="${action}" data-film-editor data-scene-limit="${filmSceneLimit}">
         <input type="hidden" name="version" value="${draft?.version ?? 0}">
         <section class="panel detail-grid">
           <label>Film title<input name="title" value="${e(draft?.title ?? project.title)}" maxlength="100"></label>
@@ -2893,6 +2902,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
+      ${edit.browserQa.originalFilmCheck ? `<p>Original film check</p><p class="prose">${e(edit.browserQa.originalFilmCheck)}</p>` : ''}
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The playtest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
