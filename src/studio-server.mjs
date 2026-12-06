@@ -115,7 +115,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
@@ -1171,6 +1171,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ? runner.networkBuildOptions?.(scope.workspace, scope.agents)?.some(worker => worker.id === rebuildSource.agentId)
                 : runner.portableEngineConfigured) && { engine: rebuildSource.engine, platform: rebuildSource.platform };
             const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
+            const androidRetestAvailable = Boolean(runner.draftAndroidStartup && canRunAndroidStartup(scope));
+            const androidRevisions = androidRetestAvailable ? workbench.androidRetestRevisions(projectId, details.androidBaseline) : [];
             const mappedRebuild = store.missions.mappedDesktopRebuild(projectId, id, scope);
             const available = scope ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
             const desktopRebuild = mappedRebuild && available.find(worker => worker.id === mappedRebuild.source.mapping.agentId);
@@ -1179,7 +1181,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
               { browserRevisions, chosenRevision, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured,
-                desktopRevisions, desktopRebuild, desktopCandidateRebuild }));
+                desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -1222,6 +1224,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const plan = await desktopStartupPlan(store, projectId, revisionId, baseline.marker);
             const draft = store.missions.draftDesktopStartup(projectId, scopeId, plan, { findingId: id, requestId });
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'android-retest') {
+            const { revisionId, scopeId, requestId } = await formData(request);
+            const scope = store.missions.scope(projectId);
+            if (!runner.draftAndroidStartup || !canRunAndroidStartup(scope) || scope.id !== scopeId) {
+              throw new StudioError('Reopen the finding and allow Test for the Android Startup Specialist.', 409);
+            }
+            const baseline = workbench.androidBaseline(projectId, id);
+            if (!revisionId || !workbench.androidRetestRevisions(projectId, baseline, revisionId).length) {
+              throw new StudioError('Choose a later compatible APK with the original app ID and signing certificate.', 409);
+            }
+            const plan = await runner.draftAndroidStartup(revisionId, store.revisionBuildEvidence(projectId, revisionId));
+            const draft = store.missions.draftAndroidStartup(projectId, scopeId, plan, { findingId: id, requestId });
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'desktop-rebuild') {
