@@ -99,6 +99,14 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
     await rm(root, { recursive: true, force: true });
   });
   await Promise.all([mkdir(workspace), mkdir(state), cp(fixture, remote, { recursive: true }), writeFile(keyFile, workerKey + '\n', { mode: 0o600 })]);
+  const runtimeVersion = process.env.GAMEBRAIN_TEST_IOS_RUNTIME_VERSION ?? '26.5';
+  assert.match(runtimeVersion, /^\d+(?:\.\d+){1,2}$/u);
+  if (simulator && runtimeVersion !== '26.5') {
+    const configFile = join(remote, 'gamebrain-ios.json');
+    const config = JSON.parse(await readFile(configFile, 'utf8'));
+    config.runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-' + runtimeVersion.replaceAll('.', '-');
+    await writeFile(configFile, JSON.stringify(config));
+  }
   const originalDevices = simulator && await temporaryDevices();
   worker = await startBuildWorker({ directory: workerState, accessKey: workerKey,
     projects: new Map([['pocket-relay', { directory: remote, pipeline: workerPipeline }]]) });
@@ -156,7 +164,8 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   await writeFile(source, original);
   const mission = await draft();
   const missionPage = await (await send(mission)).text();
-  assert.match(missionPage, simulator ? /iOS Simulator · iPhone 17 · iOS 26.5/u : /Unsigned iOS device archive · arm64/u);
+  if (simulator) assert.ok(missionPage.includes('iOS Simulator · iPhone 17 · iOS ' + runtimeVersion));
+  else assert.match(missionPage, /Unsigned iOS device archive · arm64/u);
   const plan = JSON.parse(details(mission).tasks[0].input).portable;
   const planned = simulator ? plan.iosSimulator : plan.iosArchive;
   assert.equal(planned.bundleId, 'games.gamebrain.pocketrelay');
