@@ -424,7 +424,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
   const library = createLibraryStore(db, write, project, revision);
-  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons);
+  const portableResults = createPortableResultStore(db, stateDirectory);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults);
   const content = createContentStore(db, write, project);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
@@ -478,7 +479,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     content,
     playableFilms,
     npcCards,
-    portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...createPortableResultStore(db, stateDirectory) },
+    portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...portableResults },
     desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
     networkBuildJobs: createLocalJobStore(db, write, 'network-build', { retryExpired: true }),
     editorTests: createEditorTestStore(db, stateDirectory),

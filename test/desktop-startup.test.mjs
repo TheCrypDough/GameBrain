@@ -10,9 +10,11 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget } from '../src/desktop-startup.mjs';
 import { godotSpecialist } from '../src/godot-runner.mjs';
+import { roundtableTeam } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createPortableEngineRunner } from '../src/portable-engine.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -170,7 +172,25 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
     return { status: 'completed', outputDirectory, manifestHash: createHash('sha256').update(manifest).digest('hex'),
       answer: 'Saved the fixture Godot package.' };
   } }), async ready() { return true; } };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup, godot });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'desktop-roundtable-fixture', async installedDigest() { return 'd'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      let content = 'Build the relay and inspect the first startup.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [[portableSpecialist.id, ['build']]]);
+        assert.doesNotMatch(JSON.stringify(packet), /Relay station ready|desktopLauncher|roundtableStartup/u);
+        const option = (title, goal) => ({ title, goal, tradeoff: 'Review the private package.',
+          tasks: [{ assignment: packet.assignments[0].number, action: 'build', instructions: 'Build the scoped relay.' }] });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Check the first startup.', options: [
+          option('Build the station', 'Review the initial startup.'), option('Build a packaging rehearsal', 'Inspect the packaged exercise.')
+        ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup, godot, localText });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'desktop-startup-fixture-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -431,5 +451,115 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   const stillPrivate = await send(packageRoute);
   assert.equal(stillPrivate.status, 200);
   await stillPrivate.arrayBuffer();
+  assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
+
+  const leadRoute = `${home}/missions/lead-review`;
+  const briefId = store.postBrief(project, { id: randomUUID(), brief: 'Check the packaged station on this machine.' });
+  const roundtableFields = { group: 'production-roundtable', briefId, expectedScopeId: randomUUID(), requestId: randomUUID(), startupLog: marker };
+  assert.equal((await send(leadRoute, roundtableFields, false)).status, 401);
+  assert.equal((await send(leadRoute, roundtableFields)).status, 409);
+  roundtableFields.expectedScopeId = store.missions.saveScope(project, { ...mixedScope, mode: 'yolo', actions: ['plan', 'build', 'test'],
+    agentIds: [...mixedScope.agentIds, ...roundtableTeam.map(role => role.id)] });
+  assert.equal((await send(leadRoute, { ...roundtableFields, startupLog: marker + '\nSecond line' })).status, 400);
+  assert.equal((await send(leadRoute, { ...roundtableFields, profile: 'phone', plan: 'expect log | Browser ready' })).status, 400);
+  await writeFile(modeFile, 'ready');
+  const pipelinePath = join(workspace, 'gamebrain-pipeline.json');
+  const noLauncher = { ...pipeline, profiles: { [desktopStartupPlatform]: { ...pipeline.profiles[desktopStartupPlatform], desktopLauncher: undefined } } };
+  await writeFile(pipelinePath, JSON.stringify(noLauncher));
+  assert.equal((await send(leadRoute, roundtableFields)).status, 409);
+  await writeFile(pipelinePath, JSON.stringify(pipeline));
+  let roundtable;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + home);
+      const brief = page.locator(`#brief-${briefId}`);
+      await brief.getByText('Production roundtable', { exact: true }).click();
+      await brief.getByText('Check the desktop build', { exact: true }).click();
+      await brief.getByLabel('Expected desktop startup line').fill(marker);
+      roundtableFields.requestId = await brief.locator('[name=requestId]').inputValue();
+      await brief.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+      await page.waitForURL(url => url.pathname.startsWith(`${home}/missions/`));
+      roundtable = new URL(page.url()).pathname;
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  } else roundtable = await post(leadRoute, roundtableFields);
+  assert.equal(await post(leadRoute, roundtableFields), roundtable);
+  assert.equal((await send(leadRoute, { ...roundtableFields, startupLog: 'Different marker' })).status, 409);
+  async function ticks(count) {
+    for (let step = 0; step < count; step++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+    }
+  }
+  async function recommended(parent) {
+    await ticks(roundtableTeam.length * 2);
+    const lead = details(parent).tasks.at(-1);
+    const id = JSON.parse(lead.proposal_missions)[0];
+    assert.ok(id, lead.answer);
+    return { path: `${home}/missions/${id}`, alternative: `${parent}/tasks/${lead.id}/proposal` };
+  }
+  function checkedRevision(missionPath) {
+    const { tasks } = details(missionPath);
+    assert.deepEqual(tasks.map(task => task.action), ['build', 'test']);
+    assert.ok(tasks.every(task => task.run_state === 'completed'), JSON.stringify(tasks.map(task => task.answer)));
+    const startup = JSON.parse(tasks[1].desktop_startup);
+    assert.equal(startup.buildId, tasks[0].delivery_id);
+    const saved = store.projectDetails(project).revisions.find(item => item.id === startup.revisionId);
+    assert.equal(saved.desktopStartupChecks[0].packageSha256, startup.packageSha256);
+    assert.equal(saved.buildEvidence.jobId, startup.buildId);
+    return { saved, startup, tasks };
+  }
+  const first = await recommended(roundtable);
+  const alternative = await post(first.alternative, { option: '1' });
+  assert.equal(details(alternative).state, 'draft');
+  assert.equal(JSON.parse(details(alternative).tasks[1].input).desktopStartup.marker, marker);
+  await ticks(4);
+  const good = checkedRevision(first.path);
+  assert.equal(good.startup.outcome, 'passed');
+  assert.match(await (await send(first.path)).text(), /Checked revision[\s\S]*Passed/u);
+  const automaticRevision = `${home}/revisions/${good.saved.id}`;
+  const automaticZip = await send(automaticRevision + '/package');
+  assert.equal(automaticZip.status, 200);
+  const automaticBytes = Buffer.from(await automaticZip.arrayBuffer());
+  assert.equal((await send(automaticRevision + '/publish', {})).status, 409);
+  assert.deepEqual(store.catalog(), []);
+  await post(automaticRevision + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Checked the roundtable package.' });
+  await post(automaticRevision + '/publish', {});
+  const [desktopRelease] = store.catalog();
+  assert.equal(desktopRelease.revision_id, good.saved.id);
+  const deployed = await send(`/releases/${desktopRelease.id}/download`, undefined, false);
+  assert.equal(deployed.status, 200);
+  assert.deepEqual(Buffer.from(await deployed.arrayBuffer()), automaticBytes);
+  assert.doesNotMatch(await (await send(`/releases/${desktopRelease.id}/export`, undefined, false)).text(), /desktopStartup|Relay station ready/u);
+
+  const secondParent = await post(leadRoute, { ...roundtableFields, requestId: randomUUID(), startupLog: marker + ' extra' });
+  const second = await recommended(secondParent);
+  await ticks(4);
+  const bad = checkedRevision(second.path);
+  assert.equal(bad.startup.outcome, 'failed');
+  assert.ok(bad.tasks[1].desktop_finding_id);
+  const automaticFinding = `${home}/workbench/${bad.tasks[1].desktop_finding_id}`;
+  assert.equal(await post(`${second.path}/tasks/${bad.tasks[1].id}/desktop-finding`, {}), automaticFinding);
+  assert.match(await (await send(automaticFinding)).text(), /expected line was absent[\s\S]*Original failed desktop report/u);
+
+  const alternateDraft = details(alternative);
+  await post(alternative + '/authorize', { mode: 'yolo', reviewed: alternateDraft.reviewKey });
+  await ticks(2);
+  const [built, next] = details(alternative).tasks;
+  const { revisionId } = JSON.parse(next.input).desktopStartup;
+  const changed = store.portableEngines.roundtableBuild(project, alternateDraft.id, built.id, revisionId);
+  assert.equal(changed.id, built.delivery_id);
+  assert.equal(store.portableEngines.roundtableBuild(other, alternateDraft.id, built.id, revisionId), null);
+  await writeFile(join(changed.output_directory, 'mode.txt'), 'changed after packaging');
+  await ticks(2);
+  assert.equal(details(alternative).tasks[1].run_state, 'failed');
+  assert.match(details(alternative).tasks[1].answer, /restore the reviewed package/iu);
+  assert.equal(store.projectDetails(project).revisions.some(item => item.id === revisionId), false);
+  assert.equal(store.catalog()[0].id, desktopRelease.id);
   assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
 });

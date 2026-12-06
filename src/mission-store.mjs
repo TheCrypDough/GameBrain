@@ -13,7 +13,8 @@ import { godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
-import { desktopStartupSpecialist } from './desktop-startup.mjs';
+import { canCheckDesktopRecipe, canRunDesktopStartup, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
+  prepareDesktopStartup } from './desktop-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
@@ -114,7 +115,7 @@ const findTask = job => `
 const repairExpired = `t.action = 'plan' AND json_extract(t.input, '$.repair.attempt') > 1
   AND unixepoch(m.ready_at, 'subsec') * 1000 + json_extract(t.input, '$.repair.minutes') * 60000 <= ?`;
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -143,10 +144,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const sourceInput = JSON.parse(step.input);
     const recipes = sourceInput?.roundtableRecipes;
     const playtest = sourceInput?.roundtablePlaytest;
+    const startupMarker = sourceInput?.roundtableStartup;
     if (playtest && !canRunBrowserQa(current)) throw new StudioError('Allow Test for the Browser Playtest Specialist to use this option.', 409);
+    if (startupMarker && !canRunDesktopStartup(current)) throw new StudioError('Allow Test for the Local desktop startup tester to use this option.', 409);
     const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
     if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the local pipeline recipes.', 409);
-    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, roundtableRepair: sourceInput?.roundtableRepair };
+    return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair };
   }
 
   function tasks(missionId) {
@@ -457,11 +460,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair) {
+  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker) {
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = inputs[taskIndex];
+      if (startupMarker) {
+        const revisionId = randomUUID();
+        const buildTaskId = insertTask(id, position++, task, { ...input, roundtableDesktopRevision: revisionId });
+        insertTask(id, position++, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id, action: 'test',
+          instructions: 'Verify and launch a temporary copy of the preceding desktop build, then record its startup result.' },
+        { workspace: input.workspace, desktopStartup: { revisionId, marker: startupMarker }, roundtableDesktop: { buildTaskId } });
+        continue;
+      }
       if (!playtest) {
         insertTask(id, position++, task, input);
         continue;
@@ -478,14 +489,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
-  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings }) {
+  function productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings, startupMarker }) {
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the brief to start a production roundtable.', 409);
     const existing = db.prepare(`SELECT m.id, m.brief_id, m.scope_id, json_extract(t.input, '$.roundtablePlaytest') AS playtest,
-        json_extract(t.input, '$.roundtableRepair.settings') AS repair_settings
+        json_extract(t.input, '$.roundtableRepair.settings') AS repair_settings, json_extract(t.input, '$.roundtableStartup') AS startup_marker
       FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND json_extract(t.input, '$.roundtableRequestId') = ?`).get(projectId, requestId);
     if (existing && (existing.brief_id !== briefId || existing.scope_id !== scopeId ||
-      existing.playtest !== (playtest ? JSON.stringify(playtest) : null) || existing.repair_settings !== (repairSettings ? JSON.stringify(repairSettings) : null))) {
+      existing.playtest !== (playtest ? JSON.stringify(playtest) : null) || existing.repair_settings !== (repairSettings ? JSON.stringify(repairSettings) : null) ||
+      existing.startup_marker !== (startupMarker ?? null))) {
       throw new StudioError('Reopen the brief to start another production roundtable.', 409);
     }
     return existing?.id;
@@ -495,20 +507,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return tasks.map(task => recipes.find(recipe => recipe.agentId === task.agentId && recipe.actions.includes(task.action))?.input);
   }
 
-  function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest, roundtableRepair }) {
+  function followRoundtable(claim, { roundtableRecipes: recipes, roundtablePlaytest: playtest, roundtableRepair, roundtableStartup: startupMarker }) {
     const proposal = repairResult(claim.mission_id, claim.id, 'ollama')?.leadProposal;
     if (!proposal) return;
     const hold = reason => db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?').run(reason, claim.id);
     const source = mission(claim.project_id, claim.mission_id);
     const current = scope(claim.project_id);
-    if (source.state !== 'ready' || current?.id !== source.scope_id || current.mode !== 'yolo' || (playtest && !canRunBrowserQa(current))) {
+    if (source.state !== 'ready' || current?.id !== source.scope_id || current.mode !== 'yolo' ||
+        (playtest && !canRunBrowserQa(current)) || (startupMarker && !canRunDesktopStartup(current))) {
       return hold('Automatic handoff held because the roundtable was paused or its execution scope changed. Review the options to continue.');
     }
     const index = proposal.recommendation - 1;
     const selected = proposal.options[index];
     const inputs = roundtableInputs(selected.tasks, recipes);
     if (inputs.some(input => !input)) return hold('Automatic handoff held because the recommendation needs a different pipeline. Review the options to continue.');
-    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair);
+    const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair, startupMarker);
     startReady(id, current);
   }
 
@@ -558,6 +571,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const { settings, review, godotWeb, viteBuild } = roundtableRepair;
     createBrowserRepair(claim.project_id, current, { ...settings, findingId, scopeId: current.id, review,
       requestId: claim.id, godotWeb, viteBuild, sourceReport: reportId });
+  }
+
+  function roundtableDesktopPlan(projectId, missionId, { desktopStartup, roundtableDesktop }) {
+    const { revisionId, marker } = desktopStartup;
+    const run = portableResults.roundtableBuild(projectId, missionId, roundtableDesktop.buildTaskId, revisionId);
+    if (!run?.output_directory || !desktopStartupTarget(run.evidence, desktopStartupPlatform)) return null;
+    return prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker });
+  }
+
+  function finishRoundtableDesktop(claim, input) {
+    const plan = roundtableDesktopPlan(claim.project_id, claim.mission_id, input);
+    const report = repairResult(claim.mission_id, claim.id, 'desktop-startup')?.desktopStartup;
+    if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
+        report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome)) {
+      db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
+        .run('The desktop startup report could not be linked to its exact build.', claim.id);
+      return;
+    }
+    const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
+    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
+      VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
+      .run(plan.revisionId, claim.project_id, `Roundtable desktop build · ${plan.revisionId}`,
+        'Native desktop build from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
+    if (report.outcome === 'failed') workbench.recordDesktopFinding(claim.project_id, claim.mission_id, claim.id);
   }
 
   function specialistWork(projectId, briefId, role, current, referenceId) {
@@ -1254,7 +1291,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     productionRoundtable,
-    draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair }) {
+    draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair, startupMarker }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
@@ -1264,11 +1301,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (!roundtable || current.mode !== 'yolo') {
             throw new StudioError('Open the brief under the current Scoped YOLO settings to start a production roundtable.', 409);
           }
-          const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings: roundtableRepair?.settings });
+          const existing = productionRoundtable(projectId, { briefId, scopeId, requestId, playtest, repairSettings: roundtableRepair?.settings, startupMarker });
           if (existing) return existing;
         }
         if (playtest && (!canRunBrowserQa(current) || !recipes?.length || recipes.some(recipe => !recipe.input.viteBuild && !recipe.input.godotWeb))) {
           throw new StudioError('Allow a local Vite or Godot Web build and Test for the Browser Playtest Specialist.', 409);
+        }
+        if (startupMarker && (playtest || !canRunDesktopStartup(current) || !recipes?.length || recipes.some(recipe =>
+          recipe.actions.length !== 1 || recipe.actions[0] !== 'build' || !canCheckDesktopRecipe(recipe.input.portable, desktopStartupPlatform)))) {
+          throw new StudioError('Allow a native desktop build with a launcher and Test for the Local desktop startup tester.', 409);
         }
         if (roundtableRepair && (!playtest || roundtableRepair.scopeId !== current.id || !recipes?.every(({ agentId }) => canRepairBrowser(current, { id: agentId })))) {
           throw new StudioError('Allow Source Review and a browser build and playtest under this scope.', 409);
@@ -1291,7 +1332,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, specialistGuides,
-              ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair }),
+              ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
+                roundtableStartup: startupMarker }),
               leadReview: { project: { title, media, description }, brief: brief.body,
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
@@ -1305,7 +1347,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest, roundtableRepair } = proposalSelection(projectId, missionId, taskId, option);
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair } = proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
           prepared.inputs.some(input => input.workspace !== current.workspace))) {
@@ -1318,7 +1360,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(task, metadata);
           return metadata;
         });
-        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair);
+        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker);
       });
     },
     draftRender(projectId, recipe) {
@@ -1700,6 +1742,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.roundtableDesktop) {
+        const plan = roundtableDesktopPlan(claim.project_id, claim.mission_id, input);
+        if (plan) input.desktopStartup = plan;
+      }
       if (input?.repairBuild) {
         const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion } = input.repairBuild;
         const result = repairResult(claim.mission_id, sourceTaskId, 'codex-source');
@@ -1758,6 +1804,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         delete input.roundtableRecipes;
         delete input.roundtableRequestId;
         delete input.roundtablePlaytest;
+        delete input.roundtableStartup;
       }
       if (input?.roundtableRepair) delete input.roundtableRepair;
       return {
@@ -1782,12 +1829,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       `).run(state, deliveryId ?? null, requestId ?? null, answer ?? null, attentionCount ?? null,
         error ?? null, nextAt, at, claim.id, claim.token).changes);
       const roundtable = claim.agent_id === studioLead.id && JSON.parse(claim.input);
-      if (state !== 'completed' || (!roundtable?.roundtableRecipes && ![browserQaSpecialist.id, godotSpecialist.id,
+      const desktop = claim.agent_id === desktopStartupSpecialist.id && JSON.parse(claim.input);
+      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
         const saved = save();
         if (!saved) return false;
         if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
+        else if (desktop?.roundtableDesktop) finishRoundtableDesktop(claim, desktop);
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.browserQa?.source === 'roundtable') finishRoundtablePlaytest(claim, input.roundtableRepair);

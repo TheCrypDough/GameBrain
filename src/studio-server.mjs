@@ -13,7 +13,8 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
-import { createDesktopStartupRunner, desktopStartupSpecialist, draftDesktopStartup } from './desktop-startup.mjs';
+import { canCheckDesktopRecipe, canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
+  draftDesktopStartup } from './desktop-startup.mjs';
 import { createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -111,6 +112,7 @@ const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/($
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|desktop-retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
+const roundtableDesktopBuilders = new Set([portableSpecialist.id, unityBuildSpecialist.id, unrealBuildSpecialist.id]);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
@@ -1680,7 +1682,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes } = await formData(request);
+            const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes, startupLog } = await formData(request);
             if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
@@ -1693,6 +1695,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Review the current Scoped YOLO settings before starting a production roundtable.', 409);
             }
             const playtest = automatic && plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
+            const startupMarker = automatic && startupLog?.trim() ? desktopStartupMarker(startupLog) : undefined;
+            if (startupMarker && playtest) throw new StudioError('Choose either desktop startup or browser playtesting for this roundtable.');
+            if (startupMarker && (!runner.desktopStartupPlatform || !canRunDesktopStartup(scope))) {
+              throw new StudioError('Allow Test for the Local desktop startup tester on this host.', 409);
+            }
             if (playtest && (!runner.browserQaConfigured || !canRunBrowserQa(scope))) {
               throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist to run this playtest.', 409);
             }
@@ -1704,7 +1711,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Save a browser playtest and allow Plan for the Project Source Review Specialist to start a staged repair.', 409);
             }
             if (automatic) {
-              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest, repairSettings });
+              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest, repairSettings, startupMarker });
               if (existing) return redirect(response, `${index}/${existing}`);
             }
             if (typeof runner.validateTask !== 'function') {
@@ -1722,10 +1729,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             let assignments = await scopedAssignments(runner, agents, scope, automatic);
             if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
+            if (startupMarker) assignments = assignments.filter(({ agentId, actions }) => roundtableDesktopBuilders.has(agentId) && actions.includes('build'))
+              .map(assignment => ({ ...assignment, actions: ['build'] }));
             let recipes;
             if (automatic) {
               const candidates = await Promise.allSettled(assignments.map(async assignment => {
                 const recipe = await runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset });
+                if (startupMarker && !canCheckDesktopRecipe(recipe.input.portable, runner.desktopStartupPlatform)) {
+                  throw new StudioError('Configure a native desktop build with a launcher for the startup check.', 409);
+                }
                 if (repairSettings) {
                   if (recipe.input.godotWeb) godotRepairFile(repairSettings.file, recipe.input.godotWeb.script);
                   else browserRepairFile(repairSettings.file, { tool: 'vite' });
@@ -1745,7 +1757,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 else throw result.reason;
               }
               const missingPipeline = playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
-                : 'Configure a scoped local build or test pipeline for the production roundtable.';
+                : startupMarker ? 'Configure a scoped native desktop build with a launcher for the startup check.'
+                  : 'Configure a scoped local build or test pipeline for the production roundtable.';
               if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
               assignments = eligible;
             }
@@ -1755,7 +1768,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 question: 'Fix the recorded playtest failure while preserving the rest of the experience.' });
               roundtableRepair = { settings: repairSettings, scopeId: scope.id, review };
             }
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest, roundtableRepair });
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest,
+              roundtableRepair, startupMarker });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -1924,7 +1938,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
-              canRunDesktopStartup: scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test')
+              canRunDesktopStartup: canRunDesktopStartup(scope),
+              canConveneDesktopStartup: runner.desktopStartupPlatform && canRunDesktopStartup(scope) && scope.actions.includes('build') &&
+                scope.agents.some(agentId => roundtableDesktopBuilders.has(agentId) && runner.roundtablePipelineAgent?.({ agentId, action: 'build' }))
             }));
           }
           if (method === 'POST' && resource === 'conversation' && !revisionId) {
