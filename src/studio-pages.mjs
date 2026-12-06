@@ -508,7 +508,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
       </form>` : ''}
       ${!fromDraft || !draftMatches ? `<form method="post" action="${revision}/release-draft">
         <input type="hidden" name="expectedDraftId" value="${e(draft?.id ?? '')}">
-        <input type="hidden" name="listingReviewKey" value="${e(reviewKey)}">
+        <input type="hidden" name="draftReviewKey" value="${e(reviewKey)}">
         ${targetFields}
         <button class="quiet">${draft ? 'Save updated release draft' : 'Save release draft'}</button>
       </form>` : ''}

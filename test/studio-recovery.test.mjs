@@ -83,7 +83,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     pendingRevision = store.addRevision(project, { label: 'Next station release', destination: 'external',
       url: 'https://example.test/station-next', notes: 'Still in production.' });
     const draft = store.listingPreview(project, pendingRevision, []);
-    store.saveListingDraft(project, pendingRevision, [], { expectedDraftId: '', listingReviewKey: draft.reviewKey });
+    store.saveListingDraft(project, pendingRevision, [], { expectedDraftId: '', draftReviewKey: draft.reviewKey });
     store.addFeedback(release, 'Original private audience note.');
     const seedOrigin = 'http://127.0.0.1';
     const session = await store.community.register(player, seedOrigin);

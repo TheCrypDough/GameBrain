@@ -570,11 +570,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     publicationTargets,
     listingPreview,
     listingDraft,
-    saveListingDraft(projectId, revisionId, ids, { listingReviewKey, expectedDraftId }) {
+    saveListingDraft(projectId, revisionId, ids, { draftReviewKey, expectedDraftId }) {
       write(() => {
         checkListingDraft(projectId, revisionId, expectedDraftId);
         const preview = listingPreview(projectId, revisionId, ids);
-        if (preview.reviewKey !== listingReviewKey) {
+        if (preview.reviewKey !== draftReviewKey) {
           throw new StudioError('The listing preview changed. Reopen it before saving a release draft.', 409);
         }
         db.prepare(`INSERT INTO listing_draft (revision_id, id, targets, review_key, updated_at) VALUES (?, ?, ?, ?, ?)

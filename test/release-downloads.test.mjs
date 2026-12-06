@@ -127,7 +127,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.ok(previewHtml.includes(steamUrl));
   assert.doesNotMatch(previewHtml, /Send feedback|release-activity\.js|Reviewed this exact target/u);
   const originalKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(previewHtml)[1];
-  const draftForm = { ...selected, listingReviewKey: originalKey, expectedDraftId: '' };
+  const draftForm = { ...selected, draftReviewKey: originalKey, expectedDraftId: '' };
   const savedPath = previewPath + '?savedDraft=yes';
   assert.equal((await request(mainPath + '/release-draft', draftForm, false)).status, 401);
   assert.equal(await post(mainPath + '/release-draft', draftForm), savedPath);
@@ -223,7 +223,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       await popup.close();
     } finally { await browser.close(); }
   } else {
-    await post(mainPath + '/release-draft', { ...draftForm, listingReviewKey: reviewedKey, expectedDraftId: savedDraft.id });
+    await post(mainPath + '/release-draft', { ...draftForm, draftReviewKey: reviewedKey, expectedDraftId: savedDraft.id });
     await post(mainPath + '/publish', { ...savedForm, listingReviewKey: reviewedKey, listingDraftId: studio.listingDraft(project, main).id });
   }
 
@@ -237,7 +237,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const livePreview = await (await request(previewPath)).text();
   assert.match(livePreview, /Windows build[\s\S]*Steam page/u);
   const liveKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(livePreview)[1];
-  await post(mainPath + '/release-draft', { ...draftForm, listingReviewKey: liveKey });
+  await post(mainPath + '/release-draft', { ...draftForm, draftReviewKey: liveKey });
   await post(mainPath + '/discard-release-draft', { expectedDraftId: studio.listingDraft(project, main).id });
   assert.equal(studio.listingDraft(project, main), undefined);
   assert.equal(studio.catalog()[0].id, release.id);
