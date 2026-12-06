@@ -6,7 +6,8 @@ const terminal = new Set(['completed', 'failed', 'interrupted', 'cancelled', 'cl
 const measured = new Set(['passed', 'failed']);
 
 export function canDebrief(tasks) {
-  if (!tasks.length || (tasks[0].input && JSON.parse(tasks[0].input)?.leadReview)) return false;
+  const first = tasks[0]?.input && JSON.parse(tasks[0].input);
+  if (!tasks.length || first?.leadReview || first?.canvasQuestion) return false;
   return tasks.every((task, index) => {
     if (terminal.has(task.run_state)) return true;
     if (task.run_state !== null) return false;

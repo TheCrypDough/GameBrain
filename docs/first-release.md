@@ -671,6 +671,10 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL asked the same in
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* brief, convened the roundtable and authorized it. The installed Ollama `qwen2.5:7b` model running in Ubuntu under WSL produced 16 named replies. The Project Lead reviewed the department reports, and the Main Studio Agent proposed two missions. Canvas showed every reply without horizontal overflow. Choosing a proposal created a separate draft linked to the roundtable and held it for approval. Windows and Ubuntu regression tests also cover earlier owner context, project isolation, missing scope and Scoped YOLO. Department-led tool execution and the native Omarchy desktop run remain open. [Roundtable tests](../test/lead-review.test.mjs)
 
+### Canvas specialist questions
+
+The creator can ask selected roles across departments about a Canvas brief or shared handoff. The question and replies appear on the shared Canvas. The mission records the selected post, the preceding question when available, and the project's current decisions. Each recipient receives the same source and can answer independently. Mission approval and Scoped YOLO govern when the requests start. A private specialist reply becomes a source only after the creator shares it. [Canvas question test](../test/canvas-questions.test.mjs)
+
 ### Project decisions
 
 The creator can record the accepted direction or rejected alternative for a project and why they chose it. Saving a new version keeps the earlier decision visible in history. Studio freezes up to eight recent current decisions when drafting a lead review, named local specialist task or specialist question. The reviewed version follows a chosen roundtable proposal into its mission, including a Scoped YOLO handoff. The mission page exposes its original snapshot. [Lead review verification](../test/lead-review.test.mjs) · [Specialist thread verification](../test/specialist-conversations.test.mjs)

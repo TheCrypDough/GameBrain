@@ -80,7 +80,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -103,6 +103,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
+const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
@@ -2753,6 +2754,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local specialist model before drafting a slice plan.', 409);
             const id = store.missions.draftGameSlice(projectId, Number(number), (task, input) => runner.validateTask(task, input));
             return redirect(response, `${projectUrl}/missions/${id}`);
+          }
+        }
+        const canvasQuestion = path.match(canvasQuestionRoute);
+        if (canvasQuestion) {
+          const [, projectId, kind, postId] = canvasQuestion;
+          back = path;
+          const project = store.project(projectId);
+          const scope = store.missions.scope(projectId);
+          if (method === 'GET') {
+            const source = store.missions.canvasQuestionSource(projectId, kind, postId);
+            return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null));
+          }
+          if (method === 'POST') {
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
+            const fields = await formData(request);
+            const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
+            const { scopeId, requestId, question } = fields;
+            const id = store.missions.draftCanvasQuestion(projectId, { kind, postId, roleIds, scopeId, requestId, question },
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
         }
         const target = path.match(studioRoute);

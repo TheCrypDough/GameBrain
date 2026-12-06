@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+test('Canvas routes a shared question and its follow-up to chosen specialists under the project scope', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-question-')));
+  const database = join(workspace, 'studio.sqlite');
+  const store = openStudio(database);
+  const { missions } = store;
+  const seen = [];
+  const backend = {
+    provider: 'ollama', model: 'canvas-fiction:fixture',
+    async installedDigest() { return 'b'.repeat(64); },
+    async complete({ messages, format }) {
+      const packet = JSON.parse(messages[1].content);
+      const system = messages[0].content;
+      seen.push({ packet, system });
+      assert.equal(format, null);
+      if (packet.question) return { complete: true, message: { role: 'assistant', content: 'Private note for this consultation.' } };
+      assert.match(system, /source post and preceding question as reference material/u);
+      if (system.includes('Engineering Lead')) return { complete: false };
+      const answer = system.includes('QA & Playtest Lead')
+        ? 'Walk the route with sound muted and check the beacon cue.'
+        : packet.sourcePost.precedingQuestion ? 'Give the archivist one line after the muted cue.' : 'Let the archivist notice the signal first.';
+      return { complete: true, message: { role: 'assistant', content: answer } };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  const key = 'studio-canvas-question-fixture';
+  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const send = (path, fields, signedIn = true) => fetch(origin + path, { redirect: 'manual',
+    headers: { Origin: origin, Cookie: signedIn ? cookie : '' },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  async function post(path, fields) {
+    const result = await send(path, fields);
+    assert.equal(result.status, 303, await result.text());
+    return result.headers;
+  }
+  async function drain() {
+    for (let turn = 0; turn < 12; turn++) {
+      if (!await worker.tick()) return;
+      await runner.stop();
+    }
+    assert.fail('The test queue did not settle.');
+  }
+  async function authorize(base, missionId, mode = 'mission') {
+    await post(`${base}/missions/${missionId}/authorize`, { mode, reviewed: missions.details(base.split('/').at(-1), missionId).reviewKey });
+  }
+  cookie = (await post('/studio/sign-in', { key })).get('set-cookie').split(';')[0];
+  const projectFields = { title: 'Tidal Archive', media: 'game', creator: 'Studio', description: 'A quiet signal puzzle.' };
+  const project = store.createProject(projectFields);
+  const other = store.createProject({ ...projectFields, title: 'Another studio project' });
+  const base = '/studio/projects/' + project;
+  const scope = { workspace, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const briefId = randomUUID();
+  const brief = 'The archivist follows a light signal through the flooded stacks.';
+  const question = 'How should the first signal cue teach the route?';
+  await post(base + '/conversation', { id: briefId, brief });
+  const source = base + '/conversation/question/brief/' + briefId;
+  const anonymous = await send(source, undefined, false);
+  assert.equal(anonymous.status, 303);
+  assert.equal(anonymous.headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(source, {}, false)).status, 401);
+  assert.equal((await send(source.replace(project, other))).status, 404);
+  assert.match(await (await send(source)).text(), /Allow Plan for Local specialist conversations/u);
+  missions.saveScope(project, scope);
+  missions.saveScope(other, scope);
+  const originalDecision = { id: randomUUID(), title: 'Signal accessibility', outcome: 'accepted',
+    direction: 'The first signal has a visual cue.', rationale: 'Players can learn the route without hearing the radio.' };
+  await post(base + '/decisions', originalDecision);
+  await post(base.replace(project, other) + '/decisions', { ...originalDecision, id: randomUUID(), direction: 'Foreign project decision.' });
+
+  const privateId = randomUUID();
+  await post(base + '/team/npc-writer', { id: privateId, message: 'Private starting conversation.' });
+  const [privateMessage] = missions.consultations.thread(project, 'npc-writer', 1).messages;
+  await authorize(base, privateMessage.mission_id);
+  await drain();
+  const [privateTask] = missions.details(project, privateMessage.mission_id).tasks;
+  assert.equal(privateTask.run_state, 'completed');
+  const privateSource = base + '/conversation/question/handoff/' + privateTask.id;
+  assert.equal((await send(privateSource)).status, 404);
+  assert.doesNotMatch(await (await send(base)).text(), /Private note for this consultation/u);
+
+  const form = { question, scopeId: missions.scope(project).id, requestId: randomUUID(),
+    'role-npc-writer': 'yes', 'role-qa-playtest-lead': 'yes' };
+  const unsupported = { ...form, 'role-unknown-role': 'yes' };
+  assert.equal((await send(source, unsupported)).status, 400);
+  let missionPath;
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + base);
+      await page.getByRole('link', { name: 'Ask specialists about this brief' }).click();
+      await page.getByText(brief, { exact: true }).waitFor();
+      form.requestId = await page.locator('input[name=requestId]').inputValue();
+      await page.getByLabel('Your question').fill(question);
+      await page.getByText('Narrative & Worlds', { exact: true }).click();
+      await page.getByLabel('NPC Writer', { exact: true }).check();
+      await page.getByText('QA & Playtest', { exact: true }).click();
+      await page.getByLabel('QA & Playtest Lead', { exact: true }).check();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByRole('button', { name: 'Draft Canvas question' }).click();
+      await page.getByRole('heading', { name: 'Canvas specialist question', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      missionPath = new URL(page.url()).pathname;
+    } finally { await browser.close(); }
+  } else missionPath = (await post(source, form)).get('location');
+  assert.equal((await post(source, form)).get('location'), missionPath);
+  assert.equal((await send(source, { ...form, question: 'Different question.' })).status, 409);
+  const missionId = missionPath.split('/').at(-1);
+  const draft = missions.details(project, missionId);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.canvasQuestion.recipients, ['NPC Writer', 'QA & Playtest Lead']);
+  assert.equal(draft.canvasQuestion.source.postId, briefId);
+  assert.equal(draft.canvasQuestion.source.body, brief);
+  assert.equal(await worker.tick(), false);
+  assert.equal(seen.length, 1);
+  assert.equal((await send(`${missionPath}/tasks/${draft.tasks[0].id}/remove`, {})).status, 409);
+  await authorize(base, missionId);
+  await drain();
+  const [writer, qa] = missions.details(project, missionId).tasks;
+  assert.equal(writer.run_state, 'completed', writer.last_error);
+  assert.equal(qa.run_state, 'completed', qa.last_error);
+  for (const { packet } of seen.slice(1)) {
+    assert.equal(packet.missionGoal, question);
+    assert.equal(packet.sourcePost.text, brief);
+    assert.equal(packet.priorHandoff, undefined);
+    assert.deepEqual(packet.projectDecisions, [originalDecision]);
+    assert.doesNotMatch(JSON.stringify(packet), /Private note|Private starting conversation/u);
+  }
+  const canvas = await (await send(base)).text();
+  assert.match(canvas, /Asked NPC Writer, QA &amp; Playtest Lead/u);
+  assert.match(canvas, /Walk the route with sound muted/u);
+  assert.match(canvas, /Let the archivist notice the signal first/u);
+  assert.doesNotMatch(canvas, /Private note for this consultation/u);
+
+  const replySource = base + '/conversation/question/handoff/' + qa.id;
+  assert.match(await (await send(missionPath)).text(), /Ask about this reply/u);
+  assert.equal((await send(replySource.replace(project, other))).status, 404);
+  assert.match(await (await send(replySource)).text(), /How should the first signal cue teach the route/u);
+  const followUp = 'What should the archivist say after the silent cue?';
+  missions.saveScope(project, { ...scope, mode: 'yolo' });
+  assert.equal((await send(replySource, { ...form, question: followUp, requestId: randomUUID() })).status, 409);
+  const secondPath = (await post(replySource, { question: followUp, scopeId: missions.scope(project).id, requestId: randomUUID(),
+    'role-engineering-lead': 'yes', 'role-npc-writer': 'yes' })).get('location');
+  const second = secondPath.split('/').at(-1);
+  assert.equal(missions.details(project, second).state, 'ready');
+  await drain();
+  assert.deepEqual(missions.details(project, second).tasks.map(task => task.run_state), ['failed', 'completed']);
+  assert.equal(seen.at(-1).packet.sourcePost.text, qa.answer);
+  assert.equal(seen.at(-1).packet.sourcePost.precedingQuestion, question);
+  assert.equal(seen.at(-1).packet.missionGoal, followUp);
+  assert.equal(seen.at(-1).packet.canvasBrief, brief);
+
+  const reopened = openStudio(database);
+  try {
+    const chat = reopened.conversation(project).recent;
+    assert.deepEqual(chat.filter(item => item.kind === 'question').map(item => item.body), [question, followUp]);
+    assert.equal(chat.find(item => item.id === qa.id).canvas_question_mission, missionId);
+    assert.ok(chat.some(item => item.body === 'Give the archivist one line after the muted cue.'));
+    assert.ok(!chat.some(item => item.body === 'Private note for this consultation.'));
+  } finally { reopened.close(); }
+});
