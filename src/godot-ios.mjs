@@ -35,7 +35,7 @@ async function makeScratch(state) {
   return mkdtemp(join(await realpath(directory), 'archive-'));
 }
 
-export async function draftGodotIOS(workspace, studioState, preset, godot, templateOverride) {
+export async function draftGodotIOS(workspace, studioState, preset, godot, templateOverride, sharedSource) {
   if (process.platform !== 'darwin' || !studioState) throw new StudioError('Use a mapped Mac worker with Godot and Xcode to build for iOS.', 409);
   const settings = await readGodotExportPlan(workspace, preset ?? 'iOS');
   const scratch = await makeScratch(studioState);
@@ -45,7 +45,7 @@ export async function draftGodotIOS(workspace, studioState, preset, godot, templ
     const path = godotAppleTemplatePath(version, 'ios', templateOverride);
     const identity = await checkPreset(godot.path, scratch, workspace, settings.preset, env);
     const template = await godotAppleTemplate(path, 'iOS');
-    const inputs = await describeWorkspace(workspace, await realpath(studioState), omit, nativeArtifactLimits);
+    const inputs = await describeWorkspace(workspace, await realpath(studioState), omit, nativeArtifactLimits, sharedSource);
     const iosArchive = await freezeIOSDeviceArchive(identity);
     const godotIOS = { ...settings, template: { path, ...template } };
     const command = (...args) => ({ tool: 'godot', args: ['--headless', '--path', '{project}', ...args] });

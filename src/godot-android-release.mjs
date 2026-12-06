@@ -23,8 +23,9 @@ const omitAndroidSource = format => (name, parents) => omitGodotSource(name, par
   (format === 'aab' && (name === '.gradle' || (name === 'build' && parents.at(-1) === 'build')));
 const androidSourceLimits = format => ({ bytes: maxStagedBytes, entries: maxStagedEntries, preserveExecutable: format === 'aab' });
 const androidPreset = format => format === 'aab' ? 'Google Play Release' : 'Android Release';
-const androidBuildEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+export const androidBuildEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) =>
   !/^(?:GAMEBRAIN_ANDROID_RELEASE_|GODOT_ANDROID_KEYSTORE_)/iu.test(name)));
+export const androidReleaseSourceOptions = format => ({ sourceOmit: omitAndroidSource(format), sourceLimits: androidSourceLimits(format) });
 const jdkTool = (java, tool) => java === 'java' ? tool : join(dirname(java), tool + (process.platform === 'win32' ? '.exe' : ''));
 
 export function androidReleaseHost(env) {
@@ -65,7 +66,7 @@ async function verifySigningIdentity(workspace, host, certificateSha256) {
   }
 }
 
-export async function draftMappedAndroidRelease(workspace, studioState, profile, godot, host) {
+export async function draftMappedAndroidRelease(workspace, studioState, profile, godot, host, sharedSource) {
   const { format = 'apk', preset = androidPreset(format), applicationId, certificateSha256 } = profile;
   const identity = (format === 'aab' ? expectedAndroidBundleIdentity : expectedAndroidApkIdentity)(applicationId, certificateSha256);
   await verifySigningIdentity(workspace, host, identity.certificateSha256);
@@ -77,7 +78,7 @@ export async function draftMappedAndroidRelease(workspace, studioState, profile,
     const version = (await runGodot(godot.path, args, scratch, 30_000, env)).trim();
     if (!/^4\.\d+\./u.test(version)) throw new StudioError('Use an installed Godot 4 editor.', 409);
     await checkGodotExportPreset(godot.path, scratch, workspace, preset, 'Android', 'unsigned-' + format, env);
-    const inputs = await describeWorkspace(workspace, studioState, omitAndroidSource(format), androidSourceLimits(format));
+    const inputs = await describeWorkspace(workspace, studioState, omitAndroidSource(format), androidSourceLimits(format), sharedSource);
     return { engine: 'godot', version, platform: 'android', configSha256: plan.settingsHash, inputs, inputPaths: [],
       selectedTools: { godot }, probe: { tool: 'godot', args, line: version },
       commands: { build: [{ tool: 'godot', args: ['--headless', '--import'] },

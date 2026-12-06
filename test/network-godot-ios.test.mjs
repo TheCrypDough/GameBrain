@@ -102,10 +102,10 @@ test('an approved Godot mission smoke-tests the game and delivers its unsigned X
   cookie = (await send('/studio/sign-in', { key: studioKey })).headers.get('set-cookie').split(';')[0];
   const project = store.createProject({ title: 'Weather Signal iOS', creator: 'Godot fixture', media: 'game', description: 'Restore the station.' });
   const home = '/studio/projects/' + project;
-  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [agentId], actions: ['build'] });
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [agentId], actions: ['test', 'build'] });
   const settingsPath = join(source, 'export_presets.cfg');
   const settings = await readFile(settingsPath, 'utf8');
-  const draftFields = { worker: agentId, plan: 'build' };
+  const draftFields = { worker: agentId, plan: 'test-build' };
   await writeFile(settingsPath, settings.replace('application/export_project_only=true', 'application/export_project_only=false'));
   const invalid = await send(home + '/missions/network-build', draftFields);
   assert.equal(invalid.status, 409);
@@ -125,8 +125,10 @@ test('an approved Godot mission smoke-tests the game and delivers its unsigned X
       await missions.tick();
       await runner.stop();
       now += 4500;
-      const task = details(path).tasks[0];
-      if (['completed', 'failed', 'interrupted', 'cancelled'].includes(task.run_state)) return task;
+      const tasks = details(path).tasks;
+      const failed = tasks.find(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state));
+      if (failed) return failed;
+      if (tasks.every(task => task.run_state === 'completed')) return tasks.at(-1);
       await delay(400);
     }
     const task = details(path).tasks[0];
@@ -148,7 +150,9 @@ test('an approved Godot mission smoke-tests the game and delivers its unsigned X
 
   const completed = await run(mission);
   assert.equal(completed.run_state, 'completed', completed.answer ?? completed.last_error);
-  assert.equal(deliveries, 2);
+  assert.equal(deliveries, 3);
+  assert.equal(details(mission).tasks[0].run_state, 'completed');
+  assert.match(details(mission).tasks[0].answer, /passed res:\/\/smoke\.gd/u);
   assert.deepEqual(await readdir(join(workerState, 'godot-ios-work')), []);
   assert.deepEqual(await readdir(workspace), []);
   assert.equal((await readdir(source)).includes('.godot'), false);

@@ -426,6 +426,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { ...rebuild, current };
   }
 
+  function matrixTarget(plan) {
+    if (plan.webExport) return { platform: 'web' };
+    if (plan.godotAndroid) return { platform: 'android', variant: plan.godotAndroid.format };
+    return { platform: plan.platform, variant: plan.godotDesktop?.architecture };
+  }
+
   function desktopCandidateRebuild(projectId, findingId, current, baseline = workbench.desktopBaseline(projectId, findingId)) {
     if (!baseline?.worker || !current || !['test', 'build'].every(action => current.actions.includes(action))) return null;
     const steps = tasks(baseline.missionId).map(task => ({ task, input: JSON.parse(task.input) }));
@@ -434,14 +440,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (matrix?.startupMarker !== baseline.marker || !matrix.workers.every(agentId => current.agents.includes(agentId))) return null;
     const targets = [];
     for (const agentId of matrix.workers) {
+      const build = steps.find(({ task, input }) => task.agent_id === agentId && task.action === 'build' && input?.networkMatrix)?.input;
+      if (!build?.portable || build.workspace !== current.workspace) return null;
+      const platform = matrixTarget(build.portable);
       const check = steps.find(({ task, input }) => task.agent_id === agentId && input?.desktopStartup);
       const original = check?.input;
+      if (!original && ['web', 'android', 'ios'].includes(platform.platform)) {
+        targets.push({ mapping: build.networkBuild, engine: build.portable.engine, platform });
+        continue;
+      }
       if (!original?.roundtableDesktop || original.workspace !== current.workspace) return null;
       const run = portableResults.roundtableBuild(projectId, baseline.missionId, original.roundtableDesktop.buildTaskId,
         original.desktopStartup.revisionId);
       const target = run && desktopStartupTarget(run.evidence, original.desktopStartup.expectedTarget?.platform);
       if (!target || !run.evidence.networkBuild?.worker || original.networkBuild?.agentId !== agentId) return null;
-      targets.push({ mapping: original.networkBuild, engine: run.evidence.engine, worker: run.evidence.networkBuild.worker,
+      targets.push({ mapping: original.networkBuild, engine: run.evidence.engine, platform, worker: run.evidence.networkBuild.worker,
         expectedTarget: { platform: run.evidence.platform, profile: target.profile, architecture: target.architecture,
           ...(target.runtimeStartup && { runtimeStartup: target.runtimeStartup }) },
         baselineReport: original.desktopStartupBaselineReport ?? (check.task.desktop_finding_id ? check.task.delivery_id : null) });
@@ -456,9 +469,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function networkMatrixRequest(projectId, { requestId, scopeId, workers, startupMarker, findingId }) {
-    if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 3 ||
+    if (!batchIdPattern.test(requestId ?? '') || workers.length < 2 || workers.length > 8 ||
         new Set(workers).size !== workers.length) {
-      throw new StudioError('Choose two or three mapped workers from the current release candidate form.', 409);
+      throw new StudioError('Choose two to eight mapped workers from the current release candidate form.', 409);
     }
     const current = scope(projectId);
     if (!current || current.id !== scopeId || !workers.every(id => current.agents.includes(id)) ||
@@ -1725,35 +1738,37 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.portable.inputs.contentSha256 !== contentSha256 || input.portable.inputs.count !== baseline.inputs.count)) {
           throw new StudioError('The workers must have the same declared source files and engine version.', 409);
         }
-        const targets = plans.map(({ portable }) => ({ platform: portable.platform, architecture: portable.godotDesktop?.architecture }));
+        const targets = plans.map(({ portable }) => matrixTarget(portable));
         if (targets.some((target, index) => targets.slice(0, index).some(other => target.platform === other.platform &&
-          (!target.architecture || !other.architecture || target.architecture === other.architecture)))) {
-          throw new StudioError('Choose workers for different package platforms or distinct Godot architectures on the same platform.', 409);
+          (!target.variant || !other.variant || target.variant === other.variant)))) {
+          throw new StudioError('Choose different package platforms, distinct Godot architectures, or different Android package formats.', 409);
         }
         const { startupMarker, findingId } = fields;
-        const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
-        if (startupAssignments.some(assignment => !assignment)) {
-          throw new StudioError('A packaged startup check needs a desktop startup target on every selected worker.', 409);
+        const desktopTargets = targets.map(({ platform }) => !['web', 'android', 'ios'].includes(platform));
+        const startupAssignments = startupMarker ? plans.map((input, index) => desktopTargets[index] && desktopRecipeStartupAssignment(current, input)) : [];
+        if (startupMarker && (!desktopTargets.some(Boolean) || startupAssignments.some((assignment, index) => desktopTargets[index] && !assignment))) {
+          throw new StudioError('A packaged startup check needs a startup target on every selected worker building a desktop package, and at least one desktop worker.', 409);
         }
         const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
         if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
-            original.targets.some(({ mapping, engine, expectedTarget }, index) => {
+            original.targets.some(({ mapping, engine, platform, expectedTarget }, index) => {
               const { portable, networkBuild } = plans[index];
-              const { target } = startupAssignments[index];
-              return portable.engine !== engine || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
-                (target.architecture && target.architecture !== expectedTarget.architecture) ||
-                !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup) ||
-                ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]);
+              const target = startupAssignments[index]?.target;
+              return portable.engine !== engine || !isDeepStrictEqual(platform, targets[index]) ||
+                ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]) ||
+                (expectedTarget && (!target || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
+                  (target.architecture && target.architecture !== expectedTarget.architecture) ||
+                  !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup)));
             }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
         const id = create(projectId, { title: original ? 'Rebuild and retest release candidate' : 'Multiplatform release candidate',
-          goal: startupMarker ? 'Test the shared source on every target, then build and check each exact desktop package.'
+          goal: startupMarker ? 'Test the shared source on every target, then build all releases and check the desktop launchers.'
             : 'Test the shared source on each target before building packages for revision review.' });
         let position = 0;
         const checkedBuilds = [];
         for (const action of ['test', 'build']) {
           for (const [index, input] of plans.entries()) {
-            const { engine, version, platform, godotDesktop } = input.portable;
-            const target = [platform, godotDesktop?.architecture].filter(Boolean).join(' ');
+            const { engine, version } = input.portable;
+            const target = [targets[index].platform, targets[index].variant].filter(Boolean).join(' ');
             const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
               agentId: input.networkBuild.agentId, action,
               instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + target + ' from the reviewed release candidate.' };

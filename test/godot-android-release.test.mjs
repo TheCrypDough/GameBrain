@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,6 +23,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilPacket } from '../src/review-council.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const execute = promisify(execFile);
 const toolSuffix = process.platform === 'win32' ? '.exe' : '';
@@ -31,6 +32,119 @@ const digest = buffer => createHash('sha256').update(buffer).digest('hex');
 const cli = fileURLToPath(new URL('../src/godot-android-release.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('../fixtures/godot/weather-signal', import.meta.url));
 const java = process.env.GAMEBRAIN_ANDROID_JAVA ?? 'java';
+
+test('a mapped Godot release candidate tests one source before bundling web, Linux and signed Android targets', {
+  skip: (process.platform !== 'linux' || !process.env.GAMEBRAIN_TEST_GODOT_RELEASE_CANDIDATE) &&
+    'Configure native Linux Godot with its web, desktop and Android templates and Android SDK.',
+  timeout: 780_000
+}, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-godot-candidate-')));
+  const state = join(root, 'studio');
+  const workspace = join(root, 'workspace');
+  const packageDirectory = join(state, 'portable-packages');
+  const keyFile = join(root, 'worker-access');
+  const accessKey = 'gamebrain-godot-candidate-worker-fixture';
+  const studioKey = 'gamebrain-godot-candidate-studio-fixture';
+  let worker, server, store, runner, missions;
+  t.after(async () => {
+    await missions?.stop();
+    await runner?.stop();
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await worker?.close();
+    store?.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await Promise.all([mkdir(state), mkdir(workspace), writeFile(keyFile, accessKey + '\n', { mode: 0o600 })]);
+  const { fingerprint, env } = await signingFixture(root);
+  const android = { pipeline: 'godot-android-release', applicationId, certificateSha256: fingerprint };
+  const profiles = { desktop: { pipeline: 'godot-desktop', preset: 'Linux Desktop' },
+    apk: { ...android, format: 'apk' }, bundle: { ...android, format: 'aab' }, web: { pipeline: 'godot-web', preset: 'Web' } };
+  for (const [name, profile] of Object.entries(profiles)) {
+    profile.directory = join(root, name);
+    await cp(fixture, profile.directory, { recursive: true,
+      filter: path => !['.godot', '.gamebrain'].includes(path.split(/[\\/]/u).at(-1)) });
+  }
+  worker = await startBuildWorker({ directory: join(root, 'worker'), projects: readBuildProjects(JSON.stringify(profiles)),
+    accessKey, godotEditor: env.GAMEBRAIN_GODOT, androidRelease: androidReleaseHost(env) });
+  const workers = readBuildWorkers(JSON.stringify(Object.fromEntries(Object.keys(profiles).map(name => [name,
+    { url: 'http://127.0.0.1:' + worker.port, keyFile, workspaces: { [workspace]: name } }]))));
+  store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
+  const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
+  const androidApks = createAndroidApks({ workerPackageDirectory: packageDirectory, storageDirectory: join(state, 'android-apks') });
+  const androidBundles = createAndroidBundles({ workerPackageDirectory: packageDirectory, storageDirectory: join(state, 'android-bundles') });
+  let now = Date.now();
+  const dispatched = [];
+  const networkBuild = createNetworkBuildRunner({ workers, jobs: store.networkBuildJobs, outputRoot: packageDirectory,
+    webBuilds, clock: () => now, request(url, settings) {
+      if (settings.method === 'POST' && url.includes('/v1/builds/')) dispatched.push(JSON.parse(settings.body).action);
+      return fetch(url, settings);
+    } });
+  runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, networkBuild });
+  missions = createMissionWorker({ missions: store.missions, runner, clock: () => now });
+  server = createStudioServer({ store, runner, webBuilds, androidApks, androidBundles, accessKey: studioKey }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie;
+  const request = (path, fields) => fetch(origin + path, { redirect: 'manual',
+    headers: { Origin: origin, ...(cookie && { Cookie: cookie }) },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  const post = async (path, fields) => {
+    const response = await request(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  };
+  cookie = (await request('/studio/sign-in', { key: studioKey })).headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Weather Signal Candidate', creator: 'Fixture Studio', media: 'game', description: 'Restore the station.' });
+  const home = '/studio/projects/' + project;
+  const agents = [...workers.keys()];
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: agents, actions: ['test', 'build'] });
+  const draft = () => post(home + '/missions/network-matrix', { requestId: randomUUID(), scopeId: store.missions.scope(project).id,
+    startupLog: 'Weather Signal station panel ready.', ...Object.fromEntries(agents.map(id => ['target-' + id, 'yes'])) });
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  async function run(path) {
+    await post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
+    const deadline = Date.now() + 660_000;
+    while (Date.now() < deadline) {
+      await missions.tick();
+      await runner.stop();
+      now += 4500;
+      const { tasks } = details(path);
+      if (tasks.some(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state)) ||
+          tasks.every(task => task.run_state === 'completed')) return tasks;
+      await delay(450);
+    }
+    assert.fail('The candidate mission did not finish.');
+  }
+  const stale = await draft();
+  const webTuning = join(profiles.web.directory, 'tuning.json');
+  const original = await readFile(webTuning);
+  await writeFile(webTuning, Buffer.concat([original, Buffer.from('\n')]));
+  const rejected = await run(stale);
+  assert.deepEqual(rejected.slice(0, 4).map(task => task.run_state), ['completed', 'completed', 'completed', 'failed']);
+  assert.match(rejected[3].answer ?? rejected[3].last_error, /Worker inputs changed/u);
+  assert.deepEqual(dispatched.splice(0), Array(4).fill('test'));
+  await writeFile(webTuning, original);
+  const candidate = await draft();
+  const reviewed = details(candidate).tasks.slice(0, 4).map(task => JSON.parse(task.input).portable.inputs);
+  assert.equal(new Set(reviewed.map(inputs => inputs.contentSha256)).size, 1);
+  assert.notEqual(reviewed[1].sha256, reviewed[1].contentSha256, 'The AAB also pins the native executable modes.');
+  assert.equal(await missions.tick(), false);
+  const tasks = await run(candidate);
+  assert.ok(tasks.every(task => task.run_state === 'completed'), tasks.map(task => task.answer ?? task.last_error).join('\n'));
+  assert.deepEqual(dispatched, [...Array(4).fill('test'), ...Array(4).fill('build')]);
+  assert.equal(JSON.parse(tasks.at(-1).desktop_startup).outcome, 'passed');
+  assert.match(await (await request(candidate)).text(), /1 of 1 packaged startup reports/u);
+  const [apk, bundle, , browser] = tasks.slice(4, 8);
+  await post(home + '/revisions', { label: 'Candidate web', notes: 'Reviewed.', destination: 'browser', browserBuildId: browser.delivery_id });
+  await post(home + '/revisions', { label: 'Candidate APK', notes: 'Reviewed.', destination: 'download', portableResultId: apk.delivery_id });
+  await post(home + '/revisions', { label: 'Candidate App Bundle', notes: 'Reviewed.', destination: 'store', portableResultId: bundle.delivery_id });
+  const revisions = store.projectDetails(project).revisions;
+  assert.equal(revisions.length, 4);
+  assert.equal(revisions.find(revision => revision.label === 'Candidate APK').buildEvidence.godotRelease.sourceSha256, reviewed[0].contentSha256);
+  assert.equal(revisions.find(revision => revision.label === 'Candidate App Bundle').buildEvidence.godotRelease.sourceSha256, reviewed[1].sha256);
+  assert.equal(store.browserBuildJobs.get(project, browser.delivery_id).build.provenance.sourceSha256, reviewed[3].contentSha256);
+  t.diagnostic('Four native Godot source checks gated the Web, Linux, APK and App Bundle exports in one release candidate.');
+});
 
 test('mapped Android release profiles require a target package and signing identity', () => {
   const profile = { directory: tmpdir(), pipeline: 'godot-android-release', applicationId, certificateSha256: 'b'.repeat(64) };

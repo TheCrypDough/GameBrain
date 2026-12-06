@@ -3326,9 +3326,9 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <fieldset class="scope-actions"><legend>Mapped workers</legend>
             ${networkBuildOptions.map(worker => `<label><input type="checkbox" name="target-${e(worker.id)}" value="yes"> ${e(worker.name)}</label>`).join('')}
           </fieldset>
-          <p>Choose workers for different platforms or Godot architectures. Every source test must pass before packaging starts.</p>
+          <p>Select up to eight targets. Every worker must pass its source test before any export starts.</p>
           <label>Expected packaged startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
-          <p class="muted">Each selected worker needs a desktop startup target and checks its own package.</p>
+          <p class="muted">This line applies to desktop packages. Every selected desktop worker must have a launcher.</p>
           <button class="action">Draft release candidate</button>
         </form>
       </section>` : ''}
@@ -4041,8 +4041,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
   const editorRetests = mission.editorRetestOutcomes;
-  const candidateStartup = mission.networkMatrix?.startupMarker && mission.tasks
-    .filter(task => task.desktop_startup).map(task => JSON.parse(task.desktop_startup).outcome);
+  const candidateChecks = mission.networkMatrix?.startupMarker && mission.tasks.filter(task => JSON.parse(task.input)?.desktopStartup);
+  const candidateStartup = candidateChecks && candidateChecks.filter(task => task.desktop_startup).map(task => JSON.parse(task.desktop_startup).outcome);
   const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
   const heldByRoundtable = mission.roundtable?.state === 'paused';
   const paused = mission.state === 'paused';
@@ -4056,7 +4056,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its source test before any package step begins.</p>' : ''}
       ${editorRetests ? `<p>${editorRetests.passed} of ${editorRetests.total} editor retests passed · ${editorRetests.failed} still failing ·
         ${editorRetests.unavailable} could not be verified</p>` : ''}
-      ${candidateStartup ? `<p>${candidateStartup.length} of ${mission.networkMatrix.workers.length} packaged startup reports ·
+      ${candidateStartup ? `<p>${candidateStartup.length} of ${candidateChecks.length} packaged startup reports ·
         ${candidateStartup.filter(outcome => outcome === 'passed').length} passed · ${candidateStartup.filter(outcome => outcome === 'failed').length} failed</p>` : ''}
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
         ${repair.status ? `<strong>${e(repair.status)}</strong>` : ''}</p>` : ''}

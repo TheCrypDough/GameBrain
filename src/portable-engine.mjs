@@ -5,12 +5,12 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { checkMappedAndroidReceipt } from './godot-android-receipt.mjs';
-import { buildGodotAndroidRelease, draftMappedAndroidRelease } from './godot-android-release.mjs';
+import { androidBuildEnv, androidReleaseSourceOptions, buildGodotAndroidRelease, draftMappedAndroidRelease } from './godot-android-release.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
 import { godotMacAppBundle, inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
-import { buildIOSBuild, checkIOSArchiveReceipt, checkIOSSimulatorReceipt, draftIOSBuild } from './ios-simulator.mjs';
+import { appleWorkerEnvironment, buildIOSBuild, checkIOSArchiveReceipt, checkIOSSimulatorReceipt, draftIOSBuild } from './ios-simulator.mjs';
 import { buildGodotIOS, checkGodotIOSReceipt, draftGodotIOS } from './godot-ios.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
@@ -22,6 +22,10 @@ import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist
 import { checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
+function godotSourcePipeline(plan, actions) {
+  return { ...plan, commands: Object.fromEntries(actions.map(action => [action,
+    action === 'test' ? plan.commands.build.slice(0, 2) : plan.commands.build])) };
+}
 const configName = 'gamebrain-pipeline.json';
 export const artifactLimit = nativeArtifactLimits.bytes;
 export const fileLimit = nativeArtifactLimits.entries;
@@ -398,7 +402,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     return capture(workspace, plan, digest(JSON.stringify(plan)));
   }
 
-  async function draftMappedGodotWeb(workspace, preset) {
+  async function draftMappedGodotWeb(workspace, preset, actions = ['build'], sharedSource = false) {
     if (!godotEditor || !studioState || !webBuilds) throw new StudioError('Configure the Godot editor and Web export storage on this worker.', 409);
     const probe = { tool: 'godot', args: ['--version'] };
     const selectedTools = await registeredTools({ godotWeb: true, probe, commands: {} });
@@ -407,9 +411,10 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const command = (...args) => ({ tool: 'godot', args: ['--headless', '--path', '{project}', ...args] });
     const commands = { build: [command('--import'), command('--script', 'res://' + godotWeb.script.replaceAll('\\', '/')),
       command('--export-release', godotWeb.preset, '{output}/index.html')] };
-    return { platform, engine: 'godot', version: godotWeb.expectedVersion, configSha256: digest(JSON.stringify([godotWeb.settingsHash, godotWeb.presetHash, godotWeb.preset])),
-      inputs: { sha256: godotWeb.sourceSha256, count: godotWeb.sourceFiles }, inputPaths: ['.'], selectedTools,
-      probe: { ...probe, line: godotWeb.expectedVersion }, commands, godotWeb, webExport: true };
+    return godotSourcePipeline({ platform, engine: 'godot', version: godotWeb.expectedVersion,
+      configSha256: digest(JSON.stringify([godotWeb.settingsHash, godotWeb.presetHash, godotWeb.preset])),
+      inputs: { sha256: godotWeb.sourceSha256, count: godotWeb.sourceFiles, ...(sharedSource && { contentSha256: godotWeb.sourceSha256 }) },
+      inputPaths: ['.'], selectedTools, probe: { ...probe, line: godotWeb.expectedVersion }, commands, godotWeb, webExport: true }, actions);
   }
 
   async function draftMappedGodotDesktop(workspace, preset, actions, sharedSource) {
@@ -443,12 +448,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const options = { workspace: job.workspace, platform, plan: approved.godotDesktop, executable: approved.selectedTools.godot.path,
       studioState, scratchRoot: join(studioState, 'godot-desktop-work') };
     if (job.action === 'test') {
-      const { resource, importLog, output } = await runGodotSourceCheck(options);
-      const record = value => ({ tool: 'godot', outputSha256: digest(value) });
-      const evidence = { kind: 'portable-engine', action: 'test', engine, version, platform, configSha256, inputs,
-        probe: { ...record(version), line: version }, checks: [record(importLog), record(output)], artifacts: [] };
-      return { status: 'completed', data: { portableEngine: evidence },
-        answer: `Godot ${version} passed ${resource} on ${approved.godotDesktop.architecture}.` };
+      return mappedGodotSourceReceipt(approved, await runGodotSourceCheck(options));
     }
     await mkdir(outputRoot, { recursive: true, mode: 0o700 });
     const root = await realpath(outputRoot);
@@ -482,7 +482,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     try {
       const output = join(staging, 'build');
       const receipt = approved.godotIOS ? await buildGodotIOS(job.workspace, studioState, approved, output,
-        await draftMappedGodotIOS(job.workspace, approved.godotIOS.preset)) : await buildIOSBuild(job.workspace, studioState, approved, output);
+        await draftMappedGodotIOS(job.workspace, approved.godotIOS.preset, Object.keys(approved.commands), Boolean(approved.inputs.contentSha256)))
+        : await buildIOSBuild(job.workspace, studioState, approved, output);
       const artifacts = await collectFiles(output, undefined, true);
       const { engine, version, platform, configSha256, inputs } = approved;
       const simulator = Boolean(approved.iosSimulator);
@@ -506,21 +507,43 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     }
   }
 
-  async function draftMappedGodotIOS(workspace, preset) {
+  async function draftMappedGodotIOS(workspace, preset, actions = ['build'], sharedSource = false) {
     if (!godotEditor || process.platform !== 'darwin' || !studioState) {
       throw new StudioError('Configure Godot and Xcode on the Mac build worker for iOS.', 409);
     }
     const probe = { tool: 'godot', args: ['--version'] };
     const { godot } = await registeredTools({ godotIOS: true, probe, commands: {} });
-    return draftGodotIOS(workspace, studioState, preset, godot, godotIOSTemplate);
+    return godotSourcePipeline(await draftGodotIOS(workspace, studioState, preset, godot, godotIOSTemplate, sharedSource), actions);
   }
 
-  async function draftMappedGodotAndroid(workspace, profile) {
+  async function draftMappedGodotAndroid(workspace, profile, actions = ['build'], sharedSource = false) {
     if (!godotEditor || !studioState || !androidRelease) {
       throw new StudioError('Configure Godot and Android release signing on the build worker.', 409);
     }
     const { godot } = await registeredTools({ godotAndroid: true, probe: { tool: 'godot' }, commands: {} });
-    return draftMappedAndroidRelease(workspace, studioState, profile, godot, androidRelease);
+    return godotSourcePipeline(await draftMappedAndroidRelease(workspace, studioState, profile, godot, androidRelease, sharedSource), actions);
+  }
+
+  function mappedGodotSourceReceipt(approved, { resource, importLog, output }) {
+    const { engine, version, platform, configSha256, inputs } = approved;
+    const record = value => ({ tool: 'godot', outputSha256: digest(value) });
+    const evidence = { kind: 'portable-engine', action: 'test', engine, version, platform, configSha256, inputs,
+      probe: { ...record(version), line: version }, checks: [record(importLog), record(output)], artifacts: [] };
+    return { status: 'completed', data: { portableEngine: evidence }, answer: `Godot ${version} passed ${resource}.` };
+  }
+
+  async function checkMappedGodotSource(job, approved) {
+    const profile = approved.godotWeb ?? approved.godotIOS ?? approved.godotAndroid;
+    const { godot } = await registeredTools({ godotWeb: true, probe: approved.probe, commands: {} });
+    if (!isDeepStrictEqual(godot, approved.selectedTools.godot)) {
+      throw new StudioError('The registered Godot editor changed after review. Draft a new test.', 409);
+    }
+    const options = { workspace: job.workspace, studioState, scratchRoot: join(studioState, 'godot-source-work'),
+      executable: godot.path, plan: { ...profile, settingsHash: profile.settingsHash ?? approved.configSha256,
+        sourceSha256: approved.inputs.sha256, expectedVersion: approved.version } };
+    if (approved.godotAndroid) Object.assign(options, androidReleaseSourceOptions(profile.format), { environment: androidBuildEnv() });
+    if (approved.godotIOS) Object.assign(options, { sourceLimits: nativeArtifactLimits, environment: appleWorkerEnvironment() });
+    return mappedGodotSourceReceipt(approved, await runGodotSourceCheck(options));
   }
 
   async function runMappedGodotAndroid(job, approved) {
@@ -588,6 +611,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     if (approved.godotDesktop) return runMappedGodotDesktop(job, approved);
+    if (job.action === 'test' && (approved.godotWeb || approved.godotIOS || approved.godotAndroid)) return checkMappedGodotSource(job, approved);
     if (approved.godotAndroid) return runMappedGodotAndroid(job, approved);
     if (approved.iosSimulator || approved.iosArchive) return runMappedIOSBuild(job, approved);
     if (approved.godotWeb) {

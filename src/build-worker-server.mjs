@@ -85,19 +85,19 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset, project };
   }
   async function draft({ workspace, pipeline, preset, project }, actions, sharedSource = false) {
-    const supportsSourceTests = pipeline === 'portable' || pipeline === 'godot-desktop';
+    const supportsSourceTests = ['portable', 'godot-desktop', 'godot-web', 'godot-android-release', 'godot-ios'].includes(pipeline);
     if (typeof sharedSource !== 'boolean' || (sharedSource && (!supportsSourceTests || actions.length !== 2))) {
-      throw new StudioError('A shared source check requires a portable or Godot desktop Test then build profile on this worker.', 409);
+      throw new StudioError('A shared source check requires a portable or Godot Test then build profile on this worker.', 409);
     }
     if (actions.includes('test') && !supportsSourceTests) {
-      throw new StudioError('Remote Test requires a portable test profile or a Godot desktop pipeline on this worker.', 409);
+      throw new StudioError('Remote Test requires a portable test profile or a Godot pipeline on this worker.', 409);
     }
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
-    if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
+    if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset, actions, sharedSource);
     if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
-    if (pipeline === 'godot-ios') return engine.draftMappedGodotIOS(workspace, preset);
-    if (pipeline === 'godot-android-release') return engine.draftMappedGodotAndroid(workspace, project);
+    if (pipeline === 'godot-ios') return engine.draftMappedGodotIOS(workspace, preset, actions, sharedSource);
+    if (pipeline === 'godot-android-release') return engine.draftMappedGodotAndroid(workspace, project, actions, sharedSource);
     if (pipeline === 'ios-simulator' || pipeline === 'ios-device-archive') return engine.draftMappedIOSBuild(workspace, pipeline === 'ios-simulator');
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
