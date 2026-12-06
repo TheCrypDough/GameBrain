@@ -20,6 +20,7 @@ import { canConveneCouncil, councilSeats, councilSpecialist } from './review-cou
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { sourceSpecialist } from './source-review.mjs';
+import { validateSourceChange } from './source-changes.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
@@ -989,6 +990,40 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           { workspace: current.workspace, browserQa: { ...replay, projectId, missionId: id, candidate: true,
             revisionId, revisionLabel: `Applied browser repair · ${revisionId}`, source: 'applied-repair' } });
         }
+        if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
+        return id;
+      });
+    },
+    draftSourceRestore(projectId, missionId, taskId, fields) {
+      return write(() => {
+        mission(projectId, missionId);
+        const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
+          task.action === 'improve' && task.run_state === 'completed' && task.applied_source);
+        const saved = step?.input && JSON.parse(step.input);
+        if (!saved?.sourceChange || saved.sourceRestore) {
+          throw new StudioError('Choose a completed source edit from this project.', 404);
+        }
+        const current = scope(projectId);
+        if (!current || current.workspace !== saved.workspace || current.workspace !== step.proposal_workspace ||
+          !current.agents.includes(sourceSpecialist.id) || !current.actions.includes('improve')) {
+          throw new StudioError('Allow Improve for the Project Source Review Specialist in the original edit’s workspace.', 409);
+        }
+        const change = saved.sourceChange;
+        validateSourceChange(change);
+        const applied = JSON.parse(step.applied_source);
+        if (applied.path !== change.file.path || applied.sha256 !== change.resultHash || applied.bytes !== change.resultBytes) {
+          throw new StudioError('The source edit has no matching applied file receipt.', 409);
+        }
+        const reason = required(fields.reason, 'Undo reason', 300);
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND m.state = 'draft' AND m.goal = ? AND json_extract(t.input, '$.sourceRestore.taskId') = ?
+          ORDER BY m.rowid DESC LIMIT 1`).get(projectId, reason, taskId);
+        if (existing) return existing.id;
+        const id = create(projectId, { title: 'Undo source edit', goal: reason });
+        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
+          instructions: 'Verify the applied file digest and restore the exact original bytes.' },
+        { workspace: current.workspace, sourceChange: change, sourceRestore: { missionId, taskId } });
+        const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
         return id;
       });

@@ -13,7 +13,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { openCodexStdio } from '../src/openbot-source/codex-stdio.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
-import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { applySourceChange, restoreSourceChange, sourceChangeProposal } from '../src/source-changes.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -319,6 +319,64 @@ async function exercise(t, live) {
   assert.match(rejectedBuild.answer, /changed file no longer matches the completed source edit/u);
   assert.equal(store.browserBuildJobs.list(project).length, 1);
 
+  const undoEndpoint = `${apply}/tasks/${applied.id}/undo-source`;
+  const undoFields = { reason: 'Restore the original four-channel loop.' };
+  assert.equal((await fetch(origin + undoEndpoint, { method: 'POST', redirect: 'manual', headers: { Origin: origin },
+    body: new URLSearchParams(undoFields) })).status, 401);
+  assert.equal((await send(undoEndpoint.replace(project, other), undoFields)).status, 404);
+  assert.equal((await send(`${proposed}/tasks/${proposeTask.id}/undo-source`, undoFields)).status, 404);
+  assert.equal((await send(undoEndpoint, { reason: '' })).status, 400);
+  async function draftUndo() {
+    const response = await send(undoEndpoint, undoFields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const staleUndo = await draftUndo();
+  const newerSource = `${changedSource}\n// A newer edit from the project editor.\n`;
+  await writeFile(browserFile, newerSource);
+  const declined = await dispatch(staleUndo);
+  assert.equal(declined.run_state, 'failed');
+  assert.match(declined.answer, /working file differs from the applied edit/u);
+  assert.equal(await readFile(browserFile, 'utf8'), newerSource);
+  await writeFile(browserFile, changedSource);
+  let undo;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + apply);
+      await page.getByText('Undo this edit', { exact: true }).click();
+      await page.getByRole('textbox', { name: 'Undo reason' }).fill(undoFields.reason);
+      await page.getByRole('button', { name: 'Draft undo mission' }).click();
+      await page.getByRole('heading', { name: 'Restore the original source' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      undo = new URL(page.url()).pathname;
+    } finally { await browser.close(); }
+  } else undo = await draftUndo();
+  assert.equal(await draftUndo(), undo);
+  assert.match(await (await send(undo)).text(), /Restore the original source[\s\S]*% 5[\s\S]*% 4[\s\S]*Originally applied edit/u);
+  assert.equal(await worker.tick(), false);
+  assert.equal(await readFile(browserFile, 'utf8'), changedSource);
+  const restored = await dispatch(undo);
+  assert.equal(restored.run_state, 'completed', restored.answer);
+  assert.equal(await readFile(browserFile, 'utf8'), browserSource);
+  const restoredModule = await import(pathToFileURL(browserFile).href + '?restored');
+  assert.equal(restoredModule.nextChannel(3), 0);
+  assert.equal(JSON.parse(restored.applied_source).sha256, change.file.sha256);
+  assert.equal(forwarded.length, 2, 'Undo and rebuild reuse approved bytes without a new model call.');
+  const rebuilt = await dispatch(await draftApplication(`${undo}/tasks/${restored.id}/browser-build`));
+  assert.equal(rebuilt.run_state, 'completed', rebuilt.answer);
+  const restoredBuild = store.browserBuildJobs.get(project, rebuilt.delivery_id);
+  assert.equal(restoredBuild.build.provenance.from.file.sha256, change.file.sha256);
+  assert.equal(store.missions.details(project, restoredBuild.mission_id).workbenchFinding.finding_id, finding);
+  const repeated = await dispatch(await draftUndo());
+  assert.equal(repeated.run_state, 'completed', repeated.answer);
+  assert.match(repeated.answer, /already matches the original file/u);
+  assert.deepEqual(await readdir(join(workspace, 'scenes')), ['controls.gd', 'controls.mjs']);
+
   await writeFile(browserFile, browserSource);
   scenario = 'invalid-syntax';
   const invalidProposal = await draft(requestEdit);
@@ -391,6 +449,26 @@ test('a reformatted JSON proposal can anchor one verified value in the original 
   assert.deepEqual(compact.data.sourceChange, sourceChange);
   assert.throws(() => sourceChangeProposal(selected, JSON.stringify({ ...input, before: '{"channel":5,"pulses":3}' })), /match exactly once/u);
   assert.throws(() => sourceChangeProposal(selected, JSON.stringify({ ...input, after: '{"channel":5,"pulses":4}' })), /match exactly once/u);
+});
+
+test('undo reconstructs exact deleted and repeated text with a BOM and CRLF', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-undo-source-')));
+  t.after(() => rm(workspace, { recursive: true }));
+  const path = 'controls.gd';
+  const file = join(workspace, path);
+  const original = '\uFEFF# Relayé\r\n\tfast() original() fast()\r\n';
+  for (const after of ['', 'fast()']) {
+    const sha256 = createHash('sha256').update(original).digest('hex');
+    const metadata = { path, sha256, bytes: Buffer.byteLength(original) };
+    const answer = { summary: 'Change the original step.', before: 'original()', after, check: 'Inspect the step.' };
+    const { data: { sourceChange: change } } = sourceChangeProposal({ source: original, file: metadata }, JSON.stringify(answer));
+    await writeFile(file, original, { mode: 0o751 });
+    await applySourceChange(workspace, change);
+    assert.equal(await readFile(file, 'utf8'), original.replace(answer.before, after));
+    const restored = await restoreSourceChange(workspace, change);
+    assert.deepEqual(restored.data.sourceApplied.file, metadata);
+    assert.deepEqual(await readFile(file), Buffer.from(original));
+  }
 });
 
 test('linked source review runs a correlated, tool-free OpenBot transport turn', t => exercise(t, false));

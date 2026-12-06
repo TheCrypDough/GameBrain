@@ -2394,14 +2394,16 @@ function councilEvidence(packet, base) {
     ${packet.qa?.browser?.length ? `<ul>${packet.qa.browser.map(check => `<li>Browser QA ${e(check.outcome)} · ${check.passed} of ${check.total} steps</li>`).join('')}</ul>` : ''}</details>`;
 }
 
-function sourceReplacement(change) {
-  return `<div class="review"><h4>Exact source replacement</h4>
+function sourceReplacement(change, restore = false) {
+  const [currentHash, targetHash] = restore ? [change.resultHash, change.file.sha256] : [change.file.sha256, change.resultHash];
+  const [current, target] = restore ? [change.after, change.before] : [change.before, change.after];
+  return `<div class="review"><h4>${restore ? 'Restore the original source' : 'Exact source replacement'}</h4>
     <p><code>${e(change.file.path)}</code> · Line ${e(change.line)}</p>
-    <details><summary>File digests</summary><p>Current <code class="preview-hash">${e(change.file.sha256)}</code></p>
-      <p>Proposed <code class="preview-hash">${e(change.resultHash)}</code></p></details>
-    <h5>Original</h5><pre class="source-snippet"><code>${e(change.before)}</code></pre>
-    <h5>Replacement</h5>${change.after ? `<pre class="source-snippet"><code>${e(change.after)}</code></pre>` : '<p>Remove the original text.</p>'}
-    <p class="prose">Suggested playtest · ${e(change.check)}</p></div>`;
+    <details><summary>File digests</summary><p>Expected <code class="preview-hash">${e(currentHash)}</code></p>
+      <p>Proposed <code class="preview-hash">${e(targetHash)}</code></p></details>
+    <h5>${restore ? 'Applied text' : 'Original'}</h5>${current ? `<pre class="source-snippet"><code>${e(current)}</code></pre>` : '<p>The edit removed text here.</p>'}
+    <h5>${restore ? 'Text to restore' : 'Replacement'}</h5>${target ? `<pre class="source-snippet"><code>${e(target)}</code></pre>` : '<p>Remove the original text.</p>'}
+    ${restore ? '' : `<p class="prose">Suggested playtest · ${e(change.check)}</p>`}</div>`;
 }
 
 function packagedCheckCard(task, assignment, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) {
@@ -2576,10 +2578,16 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <button class="quiet">Build and retest proposal</button></form>` : ''}
       ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
-    ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
+    ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange, Boolean(edit.sourceRestore))}
       ${edit.browserApply ? `<p>Confirm the working source against the passing repair, then rebuild and replay the original checks.</p>
         <p><a href="${project}#revision-${e(edit.browserApply.candidateRevisionId)}">Passing staged revision</a></p>` : ''}
-      <p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>` : ''}
+      ${edit.sourceRestore ? `<p><a href="${project}/missions/${e(edit.sourceRestore.missionId)}#task-${e(edit.sourceRestore.taskId)}">Originally applied edit</a></p>`
+        : `<p><a href="${project}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>`}` : ''}
+    ${task.applied_source && task.run_state === 'completed' && edit?.sourceChange && !edit.sourceRestore &&
+      allowSourceChange && scope.workspace === task.proposal_workspace ? `<details><summary>Undo this edit</summary>
+      <form method="post" action="${path}/tasks/${e(task.id)}/undo-source">
+        <label>Undo reason<textarea name="reason" rows="2" maxlength="300" required></textarea></label>
+        <button class="quiet">Draft undo mission</button></form></details>` : ''}
     ${task.applied_source && task.run_state === 'completed' && allowBrowserBuild && !edit?.browserApply ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-build">
       <button class="quiet">Draft browser build</button></form>` : ''}
     ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
