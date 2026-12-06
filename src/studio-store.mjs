@@ -12,7 +12,7 @@ import { audienceSchema, createAudienceStore, destinationActivitySchema } from '
 import { communitySchema, createCommunityStore } from './community-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
-import { currentRelease, releaseDownloadSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
+import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
@@ -224,7 +224,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 45) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 46) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -273,6 +273,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 42) db.exec(releaseDownloadSchema);
       if (version <= 43) db.exec(releaseTargetSchema);
       if (version <= 44) db.exec(destinationActivitySchema);
+      if (version <= 45) db.exec(releaseRestoreSchema);
     });
   } catch (error) {
     db.close();
@@ -375,6 +376,41 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       throw new StudioError('Confirm the reviewed bundle on the Google Play production track before publishing.', 409);
     }
     return { apple: apple ? appleCheck : null, play: play ? playCheck : null };
+  }
+
+  const mainRelease = 'NOT EXISTS(SELECT 1 FROM release_target t WHERE t.target_release_id = r.id)';
+
+  function lastRestoreId(projectId) {
+    return db.prepare('SELECT id FROM release_restore WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? '';
+  }
+
+  function originalTargets(id) {
+    return db.prepare(`SELECT r.id, r.revision_id, v.label, t.platform, r.withdrawn_at, ${activeHold('v.id')} IS NOT NULL AS held
+      FROM release_target t JOIN release r ON r.id = t.target_release_id JOIN revision v ON v.id = r.revision_id
+      WHERE t.release_id = ? ORDER BY t.platform, v.label, r.id`).all(id);
+  }
+
+  function restoreReleasePlan(projectId, { releaseId, expectedReleaseId, expectedRestoreId, reason }) {
+    project(projectId);
+    const current = db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(projectId);
+    if (!current) throw new StudioError('Publish a current release before restoring a previous one.', 409);
+    if (current.release_id !== expectedReleaseId || lastRestoreId(projectId) !== expectedRestoreId) {
+      throw new StudioError('The current listing changed. Reopen Release history before restoring it.', 409);
+    }
+    const saved = db.prepare(`SELECT r.id, r.revision_id, r.withdrawn_at FROM release r
+      WHERE r.project_id = ? AND r.id = ? AND ${mainRelease}`).get(projectId, releaseId || '');
+    if (!saved) throw new StudioError('Main release not found in this project.', 404);
+    if (saved.id === current.release_id) throw new StudioError('This release is already current.', 409);
+    const note = required(reason, 'Restoration reason', 1000);
+    const releases = [saved, ...originalTargets(saved.id)].map(item => {
+      if (item.withdrawn_at) throw new StudioError('This publication includes a withdrawn release.', 409);
+      const details = publication(projectId, item.revision_id);
+      if (item.platform && releaseTarget(details)?.platform !== item.platform) {
+        throw new StudioError('An original release destination is unavailable.', 409);
+      }
+      return { id: item.id, revisionId: item.revision_id, ...details };
+    });
+    return { currentId: current.release_id, reason: note, releases };
   }
 
   function projectBrief(projectId, id) {
@@ -618,6 +654,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
           FROM listing l JOIN release r ON r.id = l.release_id WHERE l.project_id = ?`).get(id),
+        lastRestoreId: lastRestoreId(id),
         listedTargets,
         feedback: db.prepare(`
           SELECT f.id, f.note, f.created_at, v.label, COALESCE(d.kind, 'general') AS kind,
@@ -740,7 +777,39 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           .run(Number(enabled), projectId, revisionId);
       });
     },
-    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId } = {}) {
+    releaseHistory(projectId, number) {
+      const saved = project(projectId);
+      const current = db.prepare('SELECT release_id FROM listing WHERE project_id = ?').get(projectId);
+      const page = Number.isSafeInteger(number) && number > 0 && number <= 10000 ? number : 1;
+      const limit = 20;
+      const rows = db.prepare(`SELECT r.id, v.label, r.created_at, r.withdrawn_at, ${activeHold('v.id')} IS NOT NULL AS held
+        FROM release r JOIN revision v ON v.id = r.revision_id WHERE r.project_id = ? AND ${mainRelease}
+        ORDER BY r.rowid DESC LIMIT ? OFFSET ?`).all(projectId, limit + 1, (page - 1) * limit);
+      const releases = rows.slice(0, limit).map(item => ({ ...item, targets: originalTargets(item.id) }));
+      const restorations = db.prepare(`SELECT a.created_at, a.reason, a.from_release_id, a.to_release_id,
+        old_revision.label AS from_label, new_revision.label AS to_label FROM release_restore a
+        JOIN release old_release ON old_release.id = a.from_release_id JOIN revision old_revision ON old_revision.id = old_release.revision_id
+        JOIN release new_release ON new_release.id = a.to_release_id JOIN revision new_revision ON new_revision.id = new_release.revision_id
+        WHERE a.project_id = ? ORDER BY a.rowid DESC LIMIT 20`).all(projectId);
+      return { project: saved, currentId: current?.release_id, lastRestoreId: lastRestoreId(projectId),
+        releases, restorations, number: page, hasNext: rows.length > limit };
+    },
+    restoreReleasePlan,
+    restoreRelease(projectId, input, checks) {
+      return write(() => {
+        const plan = restoreReleasePlan(projectId, input);
+        const receipts = plan.releases.flatMap(item => {
+          const checked = checkedPublication(item, checks.get(item.id));
+          return checked.apple || checked.play ? [{ releaseId: item.id, ...checked }] : [];
+        });
+        const id = randomUUID();
+        db.prepare('INSERT INTO release_restore VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(id, projectId, plan.currentId, plan.releases[0].id, plan.reason, JSON.stringify(receipts), now());
+        db.prepare('UPDATE listing SET release_id = ? WHERE project_id = ?').run(plan.releases[0].id, projectId);
+        return id;
+      });
+    },
+    publish(projectId, revisionId, { appleCheck, playCheck, targetRevisionIds, targetChecks, expectedReleaseId, expectedRestoreId } = {}) {
       return write(() => {
         const primary = publication(projectId, revisionId);
         const primaryChecks = checkedPublication(primary, { appleCheck, playCheck });
@@ -756,7 +825,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             WHERE d.release_id = ? ORDER BY r.revision_id`).all(current.id).map(row => row.revision_id);
           if (isDeepStrictEqual(saved, targets.map(item => item.revisionId).sort())) return current.id;
         }
-        if (expectedReleaseId !== undefined && expectedReleaseId !== (current?.id ?? '')) {
+        if ((expectedReleaseId !== undefined && expectedReleaseId !== (current?.id ?? '')) ||
+            (expectedRestoreId !== undefined && expectedRestoreId !== lastRestoreId(projectId))) {
           throw new StudioError('The current listing changed. Reopen the revision to review its release destinations.', 409);
         }
 
@@ -780,9 +850,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         return id;
       });
     },
-    withdraw(projectId, expectedRelease) {
+    withdraw(projectId, expectedRelease, expectedRestoreId) {
       write(() => {
-        if (!db.prepare('DELETE FROM listing WHERE project_id = ? AND release_id = ?').run(projectId, expectedRelease).changes) {
+        if ((expectedRestoreId !== undefined && expectedRestoreId !== lastRestoreId(projectId)) ||
+            !db.prepare('DELETE FROM listing WHERE project_id = ? AND release_id = ?').run(projectId, expectedRelease).changes) {
           throw new StudioError('The listing changed. Refresh Studio before withdrawing it.', 409);
         }
         db.prepare('UPDATE release SET withdrawn_at = ? WHERE project_id = ? AND withdrawn_at IS NULL').run(now(), projectId);

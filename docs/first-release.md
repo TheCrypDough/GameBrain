@@ -335,6 +335,14 @@ A release can also include an accepted Steam store page, a Google Play productio
 
 The App Store Connect and Google Play provider fixtures verified grouped publication. They rejected a disabled TestFlight invitation and an upload hash mismatch. A Steam link shared the listing, and a lookalike domain was rejected. The desktop publishing test migrated saved Windows and Linux links from the previous database schema. Live storefront accounts, physical-device installations and native Omarchy verification remain open. [Apple verification](../test/apple-distribution.test.mjs) · [Google Play verification](../test/google-play-distribution.test.mjs) · [Steam store presence](https://partner.steamgames.com/doc/marketing/wishlist)
 
+### Restore a previous release
+
+Open **Release history** from the Studio project. Expand the previous release you want to restore, enter a reason and choose **Restore this release**. Studio rechecks its saved build and every original grouped destination, then makes that publication current in Discover. The publication keeps its original release URL, files, destination links, feedback, and campaign attribution. Studio records the previous and restored release IDs, reason, time, and any new storefront check receipts in the private database.
+
+A moderation hold, withdrawal, failed file check or failed storefront check prevents restoration. Studio checks again that the listing has stayed current since the form was opened. Earlier public URLs remain governed by publication and moderation rules. This action changes the Discover listing. Storefront distribution changes are managed through their respective accounts.
+
+The phone-width Chrome rehearsal restored a browser release with its exact Windows, Linux and Steam links. The tests also exercised changed files, a held target, stale and concurrent restoration requests, withdrawal, and failed Apple and Google Play rechecks using provider fixtures. [Release history verification](../test/release-downloads.test.mjs) · [Apple recheck](../test/apple-distribution.test.mjs) · [Google Play recheck](../test/google-play-distribution.test.mjs)
+
 ### Packaged desktop startup checks
 
 An approved startup mission verifies the saved revision’s package and launches a temporary copy on the matching desktop host. A passing check requires the expected startup log line and a clean exit. The private revision records the package fingerprint, launcher, outcome and short log excerpt for review.

@@ -245,4 +245,19 @@ test('privately records one iOS upload and verifies its authorized Apple destina
   assert.match(groupedPage, /Join TestFlight/u);
   const betaChild = await (await send(new URL(testFlight.releaseUrl).pathname + '/export', undefined, true)).json();
   assert.deepEqual(betaChild.destination, betaExport.destination);
+  const newer = store.addRevision(project, { label: 'New storefront', destination: 'store',
+    url: 'https://store.steampowered.com/app/123456/Relay/', notes: 'A newer release.' });
+  store.review(project, newer, { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed storefront.' });
+  const currentId = store.publish(project, newer);
+  const history = base + '/release-history';
+  const restore = { releaseId: grouped.id, expectedReleaseId: currentId, expectedRestoreId: '', reason: 'Reinstate the original iOS release.' };
+  fixture.publicLinkEnabled = false;
+  const unavailable = await send(history, restore);
+  assert.equal(unavailable.status, 409);
+  assert.match(await unavailable.text(), /public TestFlight link/u);
+  assert.equal(store.catalog()[0].id, currentId);
+  fixture.publicLinkEnabled = true;
+  await post(history, restore);
+  assert.equal(store.catalog()[0].id, grouped.id);
+  assert.deepEqual(await (await send(groupedPath + '/export', undefined, true)).json(), groupedExport);
 });
