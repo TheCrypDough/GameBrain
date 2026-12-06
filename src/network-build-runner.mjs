@@ -5,7 +5,8 @@ import { dirname, join, posix } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions } from './build-network.mjs';
+import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions,
+  validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
@@ -35,12 +36,24 @@ function checkPlan(plan, actions, fingerprint) {
   }
 }
 
-function checkBrowserEvidence(evidence, plan) {
+function checkBrowserEvidence(evidence, plan, candidate) {
   const provenance = evidence?.provenance;
+  const { sha256, count } = plan.inputs;
   if (evidence?.kind !== 'portable-web' || provenance?.tool !== 'portable' ||
-      provenance.sourceSha256 !== plan.inputs.sha256 || provenance.sourceFiles !== plan.inputs.count ||
+      !buildDigestPattern.test(provenance.sourceSha256) || provenance.sourceFiles !== count ||
       ['platform', 'engine', 'version', 'configSha256'].some(key => provenance[key] !== plan[key])) {
     throw new StudioError('The worker browser export differs from the approved build plan.', 409);
+  }
+  const staged = provenance.stagedChange;
+  if (candidate) {
+    const { change, missionId, taskId } = candidate;
+    if (provenance.baselineSourceSha256 !== sha256 || provenance.sourceSha256 === sha256 ||
+        staged?.missionId !== missionId || staged.taskId !== taskId || !isDeepStrictEqual(staged.original, change.file) ||
+        staged.file?.path !== change.file.path || staged.file.sha256 !== change.resultHash || staged.file.bytes !== change.resultBytes) {
+      throw new StudioError('The mapped worker did not return evidence of the approved staged replacement.', 409);
+    }
+  } else if (provenance.sourceSha256 !== sha256 || staged !== undefined) {
+    throw new StudioError('The worker exported source other than the approved snapshot.', 409);
   }
   const godot = plan.godotWeb;
   if (godot && (!isDeepStrictEqual(provenance.godotWeb, { preset: godot.preset, presetSha256: godot.presetHash,
@@ -166,6 +179,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     const actions = networkPipelineActions(approved.actions);
     if (!actions.includes(action)) throw new StudioError('Draft the approved test or build from the network worker form.');
     checkPlan(input.portable, actions, approved.fingerprint);
+    if (input.browserCandidate) validateMappedGodotCandidate(input.portable, input.browserCandidate);
     if (approved.sharedSource && (actions.length !== 2 || input.portable.webExport ||
         !buildDigestPattern.test(input.portable.inputs.contentSha256 ?? ''))) {
       throw new StudioError('Configure an updated portable worker that can test and package the shared desktop source.', 409);
@@ -202,7 +216,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
           answer: `Verified the test receipt from ${worker}.\n${remote.answer ?? ''}`.slice(0, 8000) };
       }
       if (job.input.portable.webExport) {
-        const provenance = checkBrowserEvidence(remote.evidence, job.input.portable);
+        const provenance = checkBrowserEvidence(remote.evidence, job.input.portable, job.input.browserCandidate);
         const browserBuild = await webBuilds.receiveWorkerExport(remote.evidence.artifacts, index => client.file(job.id, index),
           build => ({ ...build, provenance: { ...provenance, networkBuild: { worker } } }));
         return { status: 'completed', data: { browserBuild },
@@ -271,13 +285,20 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       const client = validate(agentId, action, input);
       const { key, fingerprint, actions, sharedSource } = input.networkBuild;
       const startup = input.desktopStartup;
+      const proposal = input.browserCandidate;
+      let candidate;
+      if (proposal) {
+        const { file, before, after, resultHash, resultBytes } = proposal.change;
+        candidate = { missionId: proposal.missionId, taskId: proposal.taskId, baselineSource: proposal.baselineSource,
+          change: { file, before, after, resultHash, resultBytes } };
+      }
       jobs.enqueue({ id: requestId, taskId, workspace, action, input }, clock());
       try {
         if (startup) await verifyPortableResult(startup.run);
         const submission = startup ? client.queueStartup(requestId, { taskId, workspace: key, buildId: startup.run.id,
           revisionId: startup.revisionId, packageSha256: startup.packageSha256, marker: startup.marker })
           : client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }),
-            ...(sharedSource && { sharedSource }) });
+            ...(sharedSource && { sharedSource }), ...(candidate && { candidate, candidateFingerprint: buildDigest(candidate) }) });
         deliveryStatus(await submission, requestId);
       } catch (error) {
         if (error instanceof BuildNetworkUnavailable || !(error instanceof StudioError)) throw error;

@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import {
-  buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, networkPipelineActions, readBuildJson, readBuildProjects, workspaceKeyPattern
+  buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, networkPipelineActions, readBuildJson, readBuildProjects,
+  validateMappedGodotCandidate, workspaceKeyPattern
 } from './build-network.mjs';
 import { createLocalJobStore, localJobTable } from './local-jobs.mjs';
 import { createDesktopStartupRunner, desktopStartupMarker, prepareDesktopStartup } from './desktop-startup.mjs';
@@ -159,15 +160,21 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       const previous = jobs.status(id, clock());
       if (previous?.input.desktopStartup) throw new StudioError('This delivery belongs to the startup workflow.', 409);
       if (request.method === 'POST' && index === undefined) {
-        const { taskId, workspace: key, fingerprint, actions, action = 'build', sharedSource } = await readBuildJson(request, 4096) ?? {};
+        const { taskId, workspace: key, fingerprint, actions, action = 'build', sharedSource, candidate, candidateFingerprint } =
+          await readBuildJson(request, 32 * 1024) ?? {};
         const selected = networkPipelineActions(actions);
         if (typeof taskId !== 'string' || !buildTaskPattern.test(taskId) ||
           typeof fingerprint !== 'string' || !buildDigestPattern.test(fingerprint) || !selected.includes(action)) {
           throw new StudioError('Use the approved task and build fingerprint.');
         }
+        if (candidate === undefined ? candidateFingerprint !== undefined
+          : (!candidate || action !== 'build' || candidateFingerprint !== buildDigest(candidate))) {
+          throw new StudioError('Use the approved fingerprint for the staged replacement.');
+        }
         if (previous) {
           await confirm(previous, key);
-          if (previous.task_id !== taskId || previous.input.networkFingerprint !== fingerprint || previous.action !== action) {
+          if (previous.task_id !== taskId || previous.input.networkFingerprint !== fingerprint || previous.action !== action ||
+              previous.input.networkCandidateFingerprint !== candidateFingerprint) {
             throw new StudioError('This build ID already belongs to another approved task.', 409);
           }
           return send(response, 200, { id, status: previous.status });
@@ -175,8 +182,10 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
         const project = await select(key);
         const plan = await draft(project, selected, sharedSource);
         if (buildDigest(plan) !== fingerprint) throw new StudioError('Worker inputs changed after review. Draft the build again.', 409);
+        if (candidate) validateMappedGodotCandidate(plan, candidate);
         const queued = engine.queue({ requestId: id, taskId, workspace: project.workspace, action,
-          input: { portable: plan, networkWorkspace: key, networkPipeline: project.pipeline, networkFingerprint: fingerprint } });
+          input: { portable: plan, networkWorkspace: key, networkPipeline: project.pipeline, networkFingerprint: fingerprint,
+            ...(candidate && { browserCandidate: candidate, networkCandidateFingerprint: candidateFingerprint }) } });
         return send(response, 200, { id, status: queued.status });
       }
       if (request.method !== 'GET' || !previous) throw new StudioError('Build worker delivery not found.', 404);

@@ -2784,7 +2784,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
   </div>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -2797,8 +2797,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   const repairBuilder = mission.browserRepair && mission.tasks.find(step => step.position === task.position + 1)?.agent_id;
   const canVerifyRepair = allowSourceChange && passingRepair && canRunBrowserQa(scope) && scope.actions.includes('build') &&
     scope.agents.includes(repairBuilder) && (repairBuilder === godotSpecialist.id ? canRetestGodotRepair : canRetestProposal);
-  const allowCandidate = canRetestProposal && mission.sourceBrowserFinding && allowBrowserBuild &&
-    scope.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') && scope.workspace === task.proposal_workspace;
+  const mappedGodot = mission.mappedGodotCandidate;
+  const allowCandidate = mission.sourceBrowserFinding && canRunBrowserQa(scope) && scope.workspace === task.proposal_workspace &&
+    (mappedGodot ? canRetestMappedGodot && scope.actions.includes('build') && scope.agents.includes(mappedGodot)
+      : canRetestProposal && allowBrowserBuild);
   const project = projectPath(mission.project_id);
   return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
@@ -2876,7 +2878,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
         <button class="action">Draft apply and retest</button></form>` : ''}
       ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
-        <button class="quiet">Build and retest proposal</button></form>` : ''}
+        <button class="quiet">${mappedGodot ? 'Build and retest on Godot worker' : 'Build and retest proposal'}</button></form>` : ''}
       ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange, Boolean(edit.sourceRestore))}
@@ -2996,7 +2998,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   </li>`;
 }
 
-export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestGodotRepair = false,
+export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
@@ -3042,7 +3044,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
+        { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>

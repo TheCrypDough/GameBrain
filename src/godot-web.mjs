@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
@@ -15,6 +15,16 @@ const settingsFile = 'gamebrain-godot.json';
 const presetCheckMarker = 'GameBrain verified the Godot export preset.';
 const outputFiles = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
 const omit = omitBrowserBuildSource('godot');
+
+export function godotRepairFile(path, smoke) {
+  if (typeof path !== 'string' || !/\.(?:gd|tscn|tres|gdshader|json)$/iu.test(path)) {
+    throw new StudioError('Choose one Godot script, scene, resource, shader or JSON data file.');
+  }
+  if ([settingsFile, posix.normalize(smoke.replaceAll('\\', '/')).toLowerCase()].includes(path.toLowerCase())) {
+    throw new StudioError('Choose a gameplay source file outside the Godot smoke test and build settings.');
+  }
+  return path;
+}
 
 export async function readGodotExportPlan(workspace, preset) {
   const selected = required(preset, 'Godot export preset', 100);

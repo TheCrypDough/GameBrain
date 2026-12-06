@@ -1779,6 +1779,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               canSaveDocuments: Boolean(libraryFiles),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
+              canRetestMappedGodot: runner.browserQaConfigured && Boolean(details.mappedGodotCandidate) &&
+                runner.networkBuildOptions?.(missions.scope(projectId)?.workspace, [details.mappedGodotCandidate])
+                  .some(worker => worker.id === details.mappedGodotCandidate),
               canRetestGodotRepair: runner.canBuildGodotWeb && runner.browserQaConfigured,
               godotDesktopRepairPlatform: runner.sourceReviewConfigured && runner.godotDesktopPlatform,
               canRepairAndroid: runner.sourceReviewConfigured && runner.canCheckAndroid,
@@ -2074,10 +2077,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'browser-candidate') {
-              if (!runner.browserBuildConfigured || !runner.browserQaConfigured) {
-                throw new StudioError('Enable Vite and browser playtesting on this host to retest a proposal.', 409);
-              }
-              const draftId = missions.draftBrowserCandidate(projectId, missionId, taskId);
+              if (!runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host to retest a proposal.', 409);
+              const { workspace, scopeId, mapped } = missions.prepareBrowserCandidate(projectId, missionId, taskId);
+              if (!mapped && !runner.browserBuildConfigured) throw new StudioError('Enable Vite on this host to retest a local proposal.', 409);
+              const input = mapped && await runner.draftNetworkBuild(mapped.agentId, workspace, mapped.networkBuild);
+              const draftId = missions.draftBrowserCandidate(projectId, missionId, taskId,
+                { scopeId, input: input || undefined, validateTask: (task, metadata) => runner.validateTask(task, metadata) });
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && ['desktop-repair', 'android-repair'].includes(taskAction)) {

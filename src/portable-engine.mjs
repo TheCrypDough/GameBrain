@@ -306,12 +306,14 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
         throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
       }
-      const build = await buildGodotWeb({ workspace: job.workspace, plan: approved.godotWeb, webBuilds, studioState,
+      const candidate = job.input.browserCandidate;
+      const build = await buildGodotWeb({ workspace: job.workspace, plan: approved.godotWeb, candidate, webBuilds, studioState,
         executable: approved.selectedTools.godot.path, scratchRoot: join(studioState, 'godot-web-work') });
-      const { version, preset, sourceSha256, sourceFiles, presetSha256, smoke } = build.provenance;
+      const { version, preset, sourceSha256, sourceFiles, presetSha256, smoke, stagedChange } = build.provenance;
       return { status: 'completed', answer: `Godot ${version} passed ${smoke} and exported ${preset} on the mapped worker.`,
         data: { browserBuild: { ...build, provenance: { tool: 'portable', engine: 'godot', version,
-          platform, sourceSha256, sourceFiles, configSha256: approved.configSha256, godotWeb: { preset, presetSha256, smoke } } } } };
+          platform, sourceSha256, sourceFiles, configSha256: approved.configSha256, godotWeb: { preset, presetSha256, smoke },
+          ...(stagedChange && { stagedChange, baselineSourceSha256: candidate.baselineSource }) } } } };
     }
     async function confirm() {
       let current;
