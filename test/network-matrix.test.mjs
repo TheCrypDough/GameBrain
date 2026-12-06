@@ -447,6 +447,9 @@ if (action === 'build') {
   const saved = JSON.parse(leadTask.input).roundtableRecipes[0].input.releaseCandidate;
   const expectedDigests = saved.plans.map(input => input.networkBuild.fingerprint);
   const option = roundtablePath + '/tasks/' + leadTask.id + '/proposal';
+  store.missions.saveScope(project, { ...leadScope, agentIds: leadScope.agentIds.filter(id => id !== scope.agentIds[1]) });
+  assert.equal((await send(option, { option: '1' })).status, 409);
+  store.missions.saveScope(project, leadScope);
   const child = await post(option, { option: '1' });
   assert.equal(await post(option, { option: '1' }), child);
   assert.equal(details(child).state, 'draft');
@@ -469,7 +472,9 @@ if (action === 'build') {
   await until(() => details(child).complete);
   assert.deepEqual(dispatched.slice(beforeRoundtable), scheduled);
 
+  const obsoleteRoundtable = await post(leadRoute, leadFields());
   store.missions.saveScope(project, { ...leadScope, mode: 'yolo' });
+  assert.equal((await send(obsoleteRoundtable + '/authorize', { mode: 'yolo', reviewed: details(obsoleteRoundtable).reviewKey })).status, 409);
   const automatic = await post(leadRoute, leadFields());
   await until(() => details(automatic).complete);
   assert.equal(candidateProposals, 2);

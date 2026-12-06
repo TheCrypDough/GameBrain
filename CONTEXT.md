@@ -144,6 +144,10 @@ A recorded or uploaded clip normalized to a private video version in Library and
 
 A specific playable or testable version of a project.
 
+### Release candidate
+
+A mission to test and build one reviewed source version on selected target platforms. Each mapped worker keeps its own build configuration. All selected source tests pass before any export begins. A candidate can originate in Missions or from the release candidate roundtable on a Canvas brief.
+
 ### Listing
 
 A public page about a released work. It gives people a way to reach that experience and discover who made it.
