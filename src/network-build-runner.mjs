@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions,
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
+import { checkMappedAndroidReceipt, isMappedAndroidProfile } from './godot-android-receipt.mjs';
 import { checkGodotIOSReceipt } from './godot-ios.mjs';
 import { godotMacAppBundle } from './godot-release.mjs';
 import { checkIOSArchiveReceipt, checkIOSSimulatorReceipt, iosBundleId, isIOSArchivePlan, verifyIOSArchivePackage,
@@ -37,11 +38,13 @@ function checkPlan(plan, actions, fingerprint) {
   const godot = plan?.godotWeb;
   const desktop = plan?.godotDesktop;
   const godotIOS = plan?.godotIOS;
+  const android = plan?.godotAndroid;
   const simulator = plan?.iosSimulator;
   const archive = plan?.iosArchive;
   const ios = simulator ?? archive;
   const runtime = plan?.runtimeStartup;
-  if (!(platforms.has(plan?.platform) || (plan?.platform === 'ios' && ios)) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
+  if (!(platforms.has(plan?.platform) || (plan?.platform === 'ios' && ios) || (plan?.platform === 'android' && android)) ||
+    typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
     !actions.every(action => Array.isArray(commands[action]) && commands[action].length) ||
@@ -64,6 +67,10 @@ function checkPlan(plan, actions, fingerprint) {
       (plan.inputs.contentSha256 !== undefined && plan.inputs.contentSha256 !== plan.inputs.sha256))) ||
     (godotIOS && (!archive || plan.probe?.line !== plan.version || typeof godotIOS.preset !== 'string' || typeof godotIOS.script !== 'string' ||
       !buildDigestPattern.test(godotIOS.presetHash ?? '') || !buildDigestPattern.test(godotIOS.template?.sha256 ?? ''))) ||
+    (android && (!isMappedAndroidProfile(android) || plan.engine !== 'godot' || plan.platform !== 'android' || actions.join() !== 'build' ||
+      ios || godot || desktop || runtime || plan.webExport || plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop ||
+      plan.probe?.line !== plan.version || typeof android.preset !== 'string' || typeof android.script !== 'string' ||
+      !buildDigestPattern.test(android.presetHash ?? '') || !buildDigestPattern.test(plan.configSha256 ?? ''))) ||
     (ios && (plan.platform !== 'ios' || plan.engine !== (godotIOS ? 'godot' : 'Xcode') || actions.join() !== 'build' || godot || desktop || runtime || plan.webExport ||
       plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop || (!godotIOS && ios.version !== plan.version) ||
       !iosBundleId.test(ios.bundleId ?? '') || typeof ios.app !== 'string' || typeof ios.sdk !== 'string' ||
@@ -154,6 +161,10 @@ function checkEvidence(evidence, plan) {
   }
   assertPortablePaths(evidence.artifacts);
   verifyPortableLinks(evidence.artifacts, plan.platform);
+  if (Boolean(evidence.godotAndroid) !== Boolean(plan.godotAndroid)) {
+    throw new StudioError('The worker did not return the approved Android build evidence.', 409);
+  }
+  if (plan.godotAndroid) checkMappedAndroidReceipt(evidence, plan);
   if (plan.iosSimulator) checkIOSSimulatorReceipt(evidence, plan.iosSimulator);
   if (plan.iosArchive) {
     checkIOSArchiveReceipt(evidence, plan.iosArchive);

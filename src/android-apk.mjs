@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { extname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
-import { maxAndroidReleaseBytes as maxBytes, readGodotAndroidReceipt } from './godot-android-receipt.mjs';
+import { mappedAndroidPackagePath, maxAndroidReleaseBytes as maxBytes, readGodotAndroidReceipt } from './godot-android-receipt.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { nativeArtifactLimits } from './staged-workspace.mjs';
@@ -102,7 +102,7 @@ export async function inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar
   return { ...expected, versionCode, minSdk, targetSdk, abis: identity.abis };
 }
 
-export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, apksignerJar, java = 'java' }) {
+export function createAndroidApks({ sourceDirectory, storageDirectory, workerPackageDirectory, aapt2, apksignerJar, java = 'java' }) {
   if (sourceDirectory && (![sourceDirectory, aapt2, apksignerJar].every(value => value && isAbsolute(value)) ||
       (java !== 'java' && !isAbsolute(java)))) {
     throw new Error('Use absolute paths for the Android APK source, aapt2, apksigner JAR and optional Java executable.');
@@ -129,10 +129,11 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
 
   function stored(evidence) {
     const apk = evidence?.apk;
-    if (evidence?.kind !== 'android-apk' || !snapshotId.test(apk?.id ?? '') || !sha256.test(apk.sha256)) {
+    if (evidence?.kind !== 'android-apk' || !apk || !sha256.test(apk.sha256) || (!evidence.networkBuild && !snapshotId.test(apk.id))) {
       throw new StudioError('This revision has no managed Android release APK.', 404);
     }
-    return { path: join(storageDirectory, apk.id + '.apk'), size: apk.size, digest: apk.sha256 };
+    const path = evidence.networkBuild ? mappedAndroidPackagePath(workerPackageDirectory, evidence, 'apk') : join(storageDirectory, apk.id + '.apk');
+    return { path, size: apk.size, digest: apk.sha256 };
   }
 
   const obbPath = (id, index) => join(storageDirectory, `${id}-${index}.obb`);

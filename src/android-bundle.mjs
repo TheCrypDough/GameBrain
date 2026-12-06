@@ -4,7 +4,7 @@ import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { extname, isAbsolute, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { androidPackageName, androidSha256, maxAndroidReleaseBytes, readGodotAndroidReceipt } from './godot-android-receipt.mjs';
+import { androidPackageName, androidSha256, mappedAndroidPackagePath, maxAndroidReleaseBytes, readGodotAndroidReceipt } from './godot-android-receipt.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, regularFile } from './studio-files.mjs';
@@ -49,8 +49,8 @@ export async function inspectAndroidReleaseBundle(path, manifestPath, { bundleto
   return { applicationId, certificateSha256, bundletoolVersion: version, ...metadata };
 }
 
-export function createAndroidBundles({ sourceDirectory, storageDirectory, bundletool, java = 'java' }) {
-  if (Boolean(sourceDirectory) !== Boolean(bundletool) || (sourceDirectory && (!isAbsolute(sourceDirectory) || !isAbsolute(bundletool))) ||
+export function createAndroidBundles({ sourceDirectory, storageDirectory, workerPackageDirectory, bundletool, java = 'java' }) {
+  if ((sourceDirectory && (!isAbsolute(sourceDirectory) || !bundletool)) || (bundletool && !isAbsolute(bundletool)) ||
       (java !== 'java' && !isAbsolute(java))) {
     throw new Error('Use absolute paths for the Android bundle source, bundletool JAR and optional Java executable.');
   }
@@ -76,10 +76,12 @@ export function createAndroidBundles({ sourceDirectory, storageDirectory, bundle
 
   function storedBundle(evidence) {
     const bundle = evidence?.bundle;
-    if (evidence?.kind !== 'android-bundle' || !snapshotId.test(bundle?.id ?? '') || !androidSha256.test(bundle.sha256)) {
+    if (evidence?.kind !== 'android-bundle' || !bundle || !androidSha256.test(bundle.sha256) ||
+        (!evidence.networkBuild && !snapshotId.test(bundle.id))) {
       throw new StudioError('This revision has no private Android App Bundle.', 404);
     }
-    return { path: join(storageDirectory, bundle.id + '.aab'), size: bundle.size, digest: bundle.sha256 };
+    const path = evidence.networkBuild ? mappedAndroidPackagePath(workerPackageDirectory, evidence, 'aab') : join(storageDirectory, bundle.id + '.aab');
+    return { path, size: bundle.size, digest: bundle.sha256 };
   }
 
   return {

@@ -18,9 +18,10 @@ export const supportsAndroidEmulator = (apk, device) =>
 
 export function androidStartupTarget(evidence) {
   if (!packageId.test(evidence?.applicationId ?? '')) return null;
-  const { applicationId, certificateSha256, minSdk } = evidence;
-  if (evidence.kind === 'android-apk' && evidence.apk) return { apk: evidence.apk, applicationId, certificateSha256, minSdk, abis: evidence.abis };
-  if (evidence.kind === 'android-bundle' && evidence.bundle) return { bundle: evidence.bundle, applicationId, certificateSha256, minSdk };
+  const { applicationId, certificateSha256, minSdk, networkBuild } = evidence;
+  const target = { applicationId, certificateSha256, minSdk, ...(networkBuild && { networkBuild }) };
+  if (evidence.kind === 'android-apk' && evidence.apk) return { apk: evidence.apk, ...target, abis: evidence.abis };
+  if (evidence.kind === 'android-bundle' && evidence.bundle) return { bundle: evidence.bundle, ...target };
   return null;
 }
 
@@ -131,7 +132,7 @@ export function createAndroidStartupRunner({ jobs, studioState, apks, bundles, b
           if (!canCheckBundles) throw new Error('Configure bundletool to check Android App Bundles.');
           if (await packages(adb, target.applicationId)) throw new Error('The app is already installed on the test emulator. Existing app data was preserved.');
           const path = join(scratch, 'reviewed.aab');
-          await bundles.stage({ kind: 'android-bundle', bundle: target.bundle }, path);
+          await bundles.stage({ kind: 'android-bundle', bundle: target.bundle, networkBuild: target.networkBuild }, path);
           const specPath = join(scratch, 'device.json');
           async function verifySpec(path) {
             if (!isDeepStrictEqual(plan.bundleSpec, await bundleTest.deviceSpec(path))) {
@@ -145,7 +146,7 @@ export function createAndroidStartupRunner({ jobs, studioState, apks, bundles, b
           bundleEvidence = { bundleSha256: target.bundle.sha256, bundleSpec: plan.bundleSpec, apkSetSha256, splitCount };
         } else {
           const path = join(scratch, 'reviewed.apk');
-          await apks.stage({ kind: 'android-apk', apk: target.apk }, path);
+          await apks.stage({ kind: 'android-apk', apk: target.apk, networkBuild: target.networkBuild }, path);
           installation = ['install', '--no-streaming', path];
         }
         if (!isDeepStrictEqual(device, await readDevice(adb, serial))) throw new Error('The configured Android emulator changed before installation.');

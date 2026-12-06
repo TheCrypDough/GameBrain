@@ -8,6 +8,7 @@ import {
   buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, networkPipelineActions, readBuildJson, readBuildProjects,
   validateMappedGodotCandidate, workspaceKeyPattern
 } from './build-network.mjs';
+import { androidReleaseHost } from './godot-android-release.mjs';
 import { createLocalJobStore, localJobTable } from './local-jobs.mjs';
 import { createDesktopStartupRunner, desktopStartupMarker, prepareDesktopStartup } from './desktop-startup.mjs';
 import { resolveWorkspace } from './mission-worker.mjs';
@@ -54,7 +55,8 @@ function openBuildWorkerStore(filename) {
   return { jobs: createLocalJobStore(db, write, 'portable-engine'), close: () => db.close() };
 }
 
-export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate, port = 0,
+export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate,
+  androidRelease, port = 0,
   clock = Date.now, startupExecute }) {
   if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
   const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
@@ -70,7 +72,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   let engine;
   try {
     engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), studioState: state,
-      webBuilds, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate, clock });
+      webBuilds, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate, androidRelease, clock });
   } catch (error) {
     engineStore.close();
     throw error;
@@ -80,9 +82,9 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     const project = typeof key === 'string' && workspaceKeyPattern.test(key) && registeredProjects.get(key);
     if (!project) throw new StudioError('Select a configured workspace on this build worker.', 404);
     if (await resolveWorkspace(project.directory) !== project.directory) throw new StudioError('The build worker workspace has moved.', 409);
-    return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset };
+    return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset, project };
   }
-  async function draft({ workspace, pipeline, preset }, actions, sharedSource = false) {
+  async function draft({ workspace, pipeline, preset, project }, actions, sharedSource = false) {
     const supportsSourceTests = pipeline === 'portable' || pipeline === 'godot-desktop';
     if (typeof sharedSource !== 'boolean' || (sharedSource && (!supportsSourceTests || actions.length !== 2))) {
       throw new StudioError('A shared source check requires a portable or Godot desktop Test then build profile on this worker.', 409);
@@ -95,6 +97,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
     if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
     if (pipeline === 'godot-ios') return engine.draftMappedGodotIOS(workspace, preset);
+    if (pipeline === 'godot-android-release') return engine.draftMappedGodotAndroid(workspace, project);
     if (pipeline === 'ios-simulator' || pipeline === 'ios-device-archive') return engine.draftMappedIOSBuild(workspace, pipeline === 'ios-simulator');
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
@@ -246,7 +249,8 @@ export async function buildWorkerMain(env = process.env) {
     projects: readBuildProjects(settings), accessKey: await readProviderKey(resolve(keyPath), 'build worker', buildKeyPattern), port,
     tools: env.GAMEBRAIN_PORTABLE_TOOLS ? readPortableTools(env.GAMEBRAIN_PORTABLE_TOOLS) : undefined,
     unityEditor: env.GAMEBRAIN_UNITY_EDITOR, unrealEditor: env.GAMEBRAIN_UNREAL_EDITOR, godotEditor: env.GAMEBRAIN_GODOT,
-    godotIOSTemplate: env.GAMEBRAIN_GODOT_IOS_TEMPLATE, godotMacOSTemplate: env.GAMEBRAIN_GODOT_MACOS_TEMPLATE });
+    godotIOSTemplate: env.GAMEBRAIN_GODOT_IOS_TEMPLATE, godotMacOSTemplate: env.GAMEBRAIN_GODOT_MACOS_TEMPLATE,
+    androidRelease: androidReleaseHost(env) });
   console.log('GameBrain build worker listening on http://127.0.0.1:' + worker.port);
   async function stop() {
     process.off('SIGTERM', stop);

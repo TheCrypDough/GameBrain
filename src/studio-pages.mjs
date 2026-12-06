@@ -1006,6 +1006,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
   if (build.kind === 'android-apk') {
     const obbs = build.steamObbs ?? [];
     return `<details><summary>Verified Android release APK</summary>
+      ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
       <p>${e(formatBytes.format(build.apk.size))} bytes${build.abis.length ? ' · ' + e(build.abis.join(', ')) : ''}</p>
       <p>Signing certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
@@ -1017,6 +1018,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
   }
   if (build.kind === 'android-bundle') {
     return `<details><summary>Verified Android App Bundle</summary>
+      ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
       <p>Bundletool ${e(build.bundletoolVersion)} · ${e(formatBytes.format(build.bundle.size))} bytes</p>
       <p>Upload certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
@@ -2242,9 +2244,6 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
         <label>Godot App Bundle receipt<input name="androidBundleReceiptFile" maxlength="1024" placeholder="release/godot-android-bundle.json"></label>
         <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>
         <label>Upload certificate SHA-256<input name="androidUploadCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
-        ${canCheckPlay ? `<fieldset class="scope-actions"><legend>Google Play publication</legend>
-          <label><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the production release before publishing on Discover</label>
-        </fieldset>` : ''}
         <p>Choose View storefront. Enter the AAB file or its Godot receipt, with the expected upload certificate. A receipt supplies the bundle filename and package name. You can add the storefront URL later.</p>
       </details>` : ''}
       ${canCheckApple ? `<details><summary>Verify an iOS build in App Store Connect</summary>
@@ -2294,9 +2293,15 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       ${portableResults.length ? `<label>Portable pipeline result<select name="portableResultId">
         <option value="">Choose a completed test or build</option>${options(Object.fromEntries(portableResults.map(run => [run.id,
           run.mission_title + ' · ' + run.evidence.version + ' · ' + (run.evidence.iosSimulator ? 'iOS Simulator' : run.evidence.iosArchive ?
-            'Unsigned iOS device archive' : run.evidence.platform) + ' · ' + run.action])), selectedPortableResult)}</select></label>` : ''}
+            'Unsigned iOS device archive' : run.evidence.godotAndroid ? (run.evidence.godotAndroid.apk ? 'Signed Android APK' : 'Signed Android App Bundle')
+              : run.evidence.platform) + ' · ' + run.action])), selectedPortableResult)}</select></label>` : ''}
       ${portableResults.some(run => isPrivateIOSPackage(run.evidence)) ? '<p class="muted">To save an iOS package privately, choose Download and leave the URL empty.</p>' : ''}
-      ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length && !isPrivateIOSPackage(run.evidence)) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
+      ${portableResults.some(run => run.evidence.godotAndroid) ? '<p class="muted">Choose Download with no URL for a mapped APK. Choose View storefront for an App Bundle to keep its file private.</p>' : ''}
+      ${canCheckPlay && (canImportAndroidBundle || portableResults.some(run => run.evidence.godotAndroid?.bundle)) ?
+        `<fieldset class="scope-actions"><legend>Google Play publication</legend>
+          <label><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the production release before publishing on Discover</label>
+        </fieldset>` : ''}
+      ${godotBuilds.length || portableResults.some(run => run.evidence.artifacts.length && !run.evidence.godotAndroid && !isPrivateIOSPackage(run.evidence)) ? `<fieldset class="scope-actions"><legend>Optional package hosting</legend>
         <label><input type="checkbox" name="hostedPackage" value="yes"> Offer the reviewed package on Discover after publication</label>
       </fieldset><p class="muted">Choose a completed portable build or Godot desktop build, select Download, and leave the destination URL empty.</p>` : ''}
       ${completed.length ? `<label>Completed mission<select name="missionId">
@@ -3803,6 +3808,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.portable.godotWeb ? `<p>Godot Web preset ${e(edit.portable.godotWeb.preset)}</p>` : ''}
       ${edit.portable.godotDesktop ? `<p>Godot desktop preset ${e(edit.portable.godotDesktop.preset)} · ${e(edit.portable.godotDesktop.architecture)}</p>
         <p>Headless startup${edit.portable.godotDesktop.headlessXrOff ? ' with XR disabled' : ''} must report <code>${e(edit.portable.godotDesktop.startupMarker)}</code>.</p>` : ''}
+      ${edit.portable.godotAndroid ? `<p>Signed Android ${edit.portable.godotAndroid.format === 'apk' ? 'APK' : 'App Bundle'} · Preset <code>${e(edit.portable.godotAndroid.preset)}</code> · <code>${e(edit.portable.godotAndroid.applicationId)}</code></p>
+        <p>Signing certificate SHA-256 <code class="preview-hash">${e(edit.portable.godotAndroid.certificateSha256)}</code></p>` : ''}
       ${edit.portable.iosSimulator ? `<p>iOS Simulator · ${e(edit.portable.iosSimulator.device.name)} · iOS ${e(edit.portable.iosSimulator.runtime.version)} · ${e(edit.portable.iosSimulator.architecture)}</p>
         <p>Shared scheme <code>${e(edit.portable.iosSimulator.scheme)}</code> · Bundle <code>${e(edit.portable.iosSimulator.bundleId)}</code></p>` : ''}
       ${edit.portable.iosSimulator?.simulatorTests ? `<p>Required iOS Simulator playtests</p><ul>${edit.portable.iosSimulator.simulatorTests.map(test => `<li><code>${e(test)}</code></li>`).join('')}</ul>` : ''}

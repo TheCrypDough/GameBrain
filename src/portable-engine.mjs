@@ -4,6 +4,8 @@ import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, r
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
+import { checkMappedAndroidReceipt } from './godot-android-receipt.mjs';
+import { buildGodotAndroidRelease, draftMappedAndroidRelease } from './godot-android-release.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
 import { godotMacAppBundle, inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
@@ -348,6 +350,7 @@ async function logTail(path) {
 }
 
 export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate,
+  androidRelease,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -358,7 +361,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const registered = {};
     for (const name of names) {
       const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
-        : plan.godotWeb || plan.godotDesktop || plan.godotIOS ? godotEditor : tools.get(name);
+        : plan.godotWeb || plan.godotDesktop || plan.godotIOS || plan.godotAndroid ? godotEditor : tools.get(name);
       const path = await registeredToolPath(configured, name, plan.unrealDesktop ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
@@ -512,6 +515,38 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     return draftGodotIOS(workspace, studioState, preset, godot, godotIOSTemplate);
   }
 
+  async function draftMappedGodotAndroid(workspace, profile) {
+    if (!godotEditor || !studioState || !androidRelease) {
+      throw new StudioError('Configure Godot and Android release signing on the build worker.', 409);
+    }
+    const { godot } = await registeredTools({ godotAndroid: true, probe: { tool: 'godot' }, commands: {} });
+    return draftMappedAndroidRelease(workspace, studioState, profile, godot, androidRelease);
+  }
+
+  async function runMappedGodotAndroid(job, approved) {
+    if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
+      throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
+    }
+    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(outputRoot);
+    const staging = await mkdtemp(join(root, 'pending-android-'));
+    try {
+      const output = join(staging, 'build');
+      const godotAndroid = await buildGodotAndroidRelease({ directory: job.workspace, outputDirectory: output,
+        ...approved.godotAndroid, executable: approved.selectedTools.godot.path, ...androidRelease, approved });
+      const artifacts = await collectFiles(output, undefined, true);
+      const { engine, version, platform, configSha256, inputs } = approved;
+      const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts, godotAndroid };
+      checkMappedAndroidReceipt(evidence, approved);
+      const final = join(root, job.id);
+      await rename(staging, final);
+      return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
+        answer: `Godot ${version} passed the project smoke test and signed ${godotAndroid.application.applicationId} for Android.` };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+
   async function confirmTestedEditor(workspace, approved, tested) {
     const engine = approved.unityDesktop ? 'unity' : approved.unrealDesktop ? 'unreal' : null;
     const { report, recipe } = tested;
@@ -553,6 +588,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     if (approved.godotDesktop) return runMappedGodotDesktop(job, approved);
+    if (approved.godotAndroid) return runMappedGodotAndroid(job, approved);
     if (approved.iosSimulator || approved.iosArchive) return runMappedIOSBuild(job, approved);
     if (approved.godotWeb) {
       if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
@@ -702,7 +738,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       if (!retained) await rm(staging, { recursive: true, force: true });
     }
   }
-  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftMappedGodotIOS, draftTestedEditor,
+  return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftMappedGodotIOS,
+    draftMappedGodotAndroid, draftTestedEditor,
     draftMappedIOSBuild: (workspace, simulator) => draftIOSBuild(workspace, studioState, simulator),
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     canBuildWeb: Boolean(webBuilds && tools.size),

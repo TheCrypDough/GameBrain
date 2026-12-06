@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
+import { isMappedAndroidProfile } from './godot-android-receipt.mjs';
 import { godotRepairFile } from './godot-web.mjs';
 import { limitedBody } from './provider-http.mjs';
 import { validateSourceChange } from './source-changes.mjs';
@@ -79,10 +80,13 @@ export function readBuildProjects(json) {
   }
   return new Map(Object.entries(value).map(([key, project]) => {
     if (!workspaceKeyPattern.test(key) || !record(project) || typeof project.directory !== 'string' ||
-      !isAbsolute(project.directory) || !['portable', 'unity', 'unreal', 'godot-web', 'godot-desktop', 'godot-ios', 'ios-simulator', 'ios-device-archive'].includes(project.pipeline)) {
-      throw new Error('Give each build workspace an absolute directory and a portable, unity, unreal, godot-web, godot-desktop, godot-ios, ios-simulator or ios-device-archive pipeline.');
+      !isAbsolute(project.directory) || !['portable', 'unity', 'unreal', 'godot-web', 'godot-desktop', 'godot-ios', 'godot-android-release', 'ios-simulator', 'ios-device-archive'].includes(project.pipeline)) {
+      throw new Error('Give each build workspace an absolute directory and a supported pipeline.');
     }
-    if (['godot-web', 'godot-desktop', 'godot-ios'].includes(project.pipeline) && project.preset !== undefined &&
+    if (project.pipeline === 'godot-android-release' && !isMappedAndroidProfile({ format: 'apk', ...project })) {
+      throw new Error('Set the Android release format, application ID and lowercase signing certificate SHA-256 for the mapped project.');
+    }
+    if (['godot-web', 'godot-desktop', 'godot-ios', 'godot-android-release'].includes(project.pipeline) && project.preset !== undefined &&
       (typeof project.preset !== 'string' || !project.preset.trim() || project.preset.length > 100 || /[\u0000-\u001f\u007f]/u.test(project.preset))) {
       throw new Error('Give the Godot pipeline a preset name on one line, up to 100 characters.');
     }

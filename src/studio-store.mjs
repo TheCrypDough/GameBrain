@@ -688,6 +688,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return { version, revisionNotes: saved.notes, media, build: webBuild(revisionId), nativeBuild,
         editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
         desktopTests: listDesktopStartupChecks(db, projectId, revisionId, nativeBuild).slice(0, 3),
+        androidTests: listAndroidStartupChecks(db, projectId, revisionId, nativeBuild).slice(0, 3),
         audienceNotes, findings: workbench.recentForCouncil(revisionId), comparisons: comparisons.forCouncil(projectId, revisionId) };
     },
     revisionWebBuild(projectId, revisionId, { optional = false } = {}) {

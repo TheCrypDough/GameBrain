@@ -18,9 +18,10 @@ for (const format of ['apk', 'bundle']) test(`checks exact Android ${format} rev
   const ext = bundle ? 'aab' : 'apk';
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-android-startup-'));
   const storageDirectory = join(root, 'managed');
+  const workerPackageDirectory = join(root, 'portable-packages');
   const store = openStudio(join(root, 'studio.sqlite'));
-  const apks = createAndroidApks({ storageDirectory });
-  const bundles = createAndroidBundles({ storageDirectory });
+  const apks = createAndroidApks({ storageDirectory, workerPackageDirectory });
+  const bundles = createAndroidBundles({ storageDirectory, workerPackageDirectory });
   const artifact = Buffer.from('Exact reviewed package for the ADB protocol fixture');
   const id = randomUUID();
   const artifactPath = join(storageDirectory, id + '.' + ext);
@@ -194,9 +195,13 @@ for (const format of ['apk', 'bundle']) test(`checks exact Android ${format} rev
   assert.equal(store.projectDetails(project).revisions.find(x => x.id === revision).androidStartupChecks.length, 2);
 
   async function candidate(label, bytes, overrides = {}, owner = project) {
-    const id = randomUUID();
-    await writeFile(join(storageDirectory, id + '.' + ext), bytes);
+    const id = createHash('sha256').update(label).digest('hex');
+    const output = join(workerPackageDirectory, id, 'build');
+    const file = 'game.' + ext;
+    await mkdir(output, { recursive: true });
+    await writeFile(join(output, file), bytes);
     return store.addRevision(owner, { ...revisionFields, label }, { ...evidence,
+      networkBuild: { worker: 'android', file },
       [format]: { id, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, ...overrides });
   }
   const stillBrokenBytes = Buffer.from('Signed APK with the launch issue still present');
