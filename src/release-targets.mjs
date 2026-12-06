@@ -1,4 +1,4 @@
-import { hasRevisionPackage } from './revision-package.mjs';
+import { hasRevisionPackage, revisionPackageArchitecture } from './revision-package.mjs';
 import { releasePlatforms } from './release-details.mjs';
 
 export const releaseDownloadSchema = `
@@ -49,7 +49,7 @@ export const releaseRestoreSchema = `
 export function releasePackageTarget(evidence) {
   if (!evidence?.hostedPackage || !hasRevisionPackage(evidence) || !['windows', 'linux', 'macos'].includes(evidence.platform)) return null;
   const platform = evidence.platform;
-  const architecture = evidence.architecture ?? evidence.desktopLauncher?.architecture ?? evidence.unityDesktop?.architecture ?? '';
+  const architecture = revisionPackageArchitecture(evidence) ?? '';
   const label = [releasePlatforms[platform], architecture].filter(Boolean).join(' · ');
   return { platform, architecture, label };
 }

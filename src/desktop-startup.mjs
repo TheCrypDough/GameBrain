@@ -50,7 +50,8 @@ export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
   if (!scope?.agents.includes(agentId) || !scope.actions.includes('test') ||
       !canCheckDesktopRecipe(input, platform)) return null;
   const profile = godotPackage ? 'godot' : portableStartupProfile(portable);
-  return { agentId, target: { platform, profile, ...(portable?.runtimeStartup && { runtimeStartup: portable.runtimeStartup }) } };
+  return { agentId, target: { platform, profile, ...(portable?.godotDesktop && { architecture: portable.godotDesktop.architecture }),
+    ...(portable?.runtimeStartup && { runtimeStartup: portable.runtimeStartup }) } };
 }
 
 export function desktopStartupTarget(evidence, platform, nativeArchitecture) {

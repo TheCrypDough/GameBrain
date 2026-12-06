@@ -83,16 +83,17 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset };
   }
   async function draft({ workspace, pipeline, preset }, actions, sharedSource = false) {
-    if (typeof sharedSource !== 'boolean' || (sharedSource && (pipeline !== 'portable' || actions.length !== 2))) {
-      throw new StudioError('A shared source check requires a portable Test then build profile on this worker.', 409);
+    const supportsSourceTests = pipeline === 'portable' || pipeline === 'godot-desktop';
+    if (typeof sharedSource !== 'boolean' || (sharedSource && (!supportsSourceTests || actions.length !== 2))) {
+      throw new StudioError('A shared source check requires a portable or Godot desktop Test then build profile on this worker.', 409);
     }
-    if (actions.includes('test') && pipeline !== 'portable') {
-      throw new StudioError('Remote Test requires a portable pipeline with a test profile on this worker.', 409);
+    if (actions.includes('test') && !supportsSourceTests) {
+      throw new StudioError('Remote Test requires a portable test profile or a Godot desktop pipeline on this worker.', 409);
     }
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset);
-    if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset);
+    if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
     return engine.draft(workspace, actions, { sharedSource });
   }

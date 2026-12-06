@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, r
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
-import { freezeGodotPackage, runGodotPackageCheck } from './godot-package-check.mjs';
+import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
@@ -407,7 +407,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       probe: { ...probe, line: godotWeb.expectedVersion }, commands, godotWeb, webExport: true };
   }
 
-  async function draftMappedGodotDesktop(workspace, preset) {
+  async function draftMappedGodotDesktop(workspace, preset, actions, sharedSource) {
     const desktopLauncher = godotWorkerLaunchers[platform];
     const architecture = { x64: 'x86_64', arm64: 'arm64' }[process.arch];
     if (!godotEditor || !studioState || !desktopLauncher || !architecture) {
@@ -419,32 +419,43 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       scratchRoot: join(studioState, 'godot-desktop-work'), architecture });
     const godotDesktop = { ...frozen, architecture: process.arch };
     const command = (...args) => ({ tool: 'godot', args: [...godotHeadlessArguments(frozen.headlessXrOff), '--path', '{project}', ...args] });
-    const commands = { build: [command('--import'), command('--script', 'res://' + frozen.script.replaceAll('\\', '/')),
-      command('--export-release', frozen.preset, '{output}/' + desktopLauncher)] };
+    const smoke = [command('--import'), command('--script', 'res://' + frozen.script.replaceAll('\\', '/'))];
+    const commands = Object.fromEntries(actions.map(action => [action, action === 'test' ? smoke
+      : [...smoke, command('--export-release', frozen.preset, '{output}/' + desktopLauncher)]]));
     return { platform, engine: 'godot', version: frozen.expectedVersion,
       configSha256: digest(JSON.stringify([frozen.settingsHash, frozen.presetHash, frozen.preset])),
-      inputs: { sha256: frozen.sourceSha256, count: frozen.sourceFiles }, inputPaths: ['.'], selectedTools,
+      inputs: { sha256: frozen.sourceSha256, count: frozen.sourceFiles, ...(sharedSource && { contentSha256: frozen.sourceSha256 }) },
+      inputPaths: ['.'], selectedTools,
       probe: { ...probe, line: frozen.expectedVersion }, commands, desktopLauncher, godotDesktop };
   }
 
-  async function buildMappedGodotDesktop(job, approved) {
+  async function runMappedGodotDesktop(job, approved) {
     if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
       throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
+    }
+    const { engine, version, configSha256, inputs } = approved;
+    const options = { workspace: job.workspace, platform, plan: approved.godotDesktop, executable: approved.selectedTools.godot.path,
+      studioState, scratchRoot: join(studioState, 'godot-desktop-work') };
+    if (job.action === 'test') {
+      const { resource, importLog, output } = await runGodotSourceCheck(options);
+      const record = value => ({ tool: 'godot', outputSha256: digest(value) });
+      const evidence = { kind: 'portable-engine', action: 'test', engine, version, platform, configSha256, inputs,
+        probe: { ...record(version), line: version }, checks: [record(importLog), record(output)], artifacts: [] };
+      return { status: 'completed', data: { portableEngine: evidence },
+        answer: `Godot ${version} passed ${resource} on ${approved.godotDesktop.architecture}.` };
     }
     await mkdir(outputRoot, { recursive: true, mode: 0o700 });
     const root = await realpath(outputRoot);
     const staging = await mkdtemp(join(root, 'pending-'));
     try {
       const output = join(staging, 'build');
-      const { result, manifest } = await runGodotPackageCheck({ workspace: job.workspace, platform, plan: approved.godotDesktop,
-        executable: approved.selectedTools.godot.path, studioState, scratchRoot: join(studioState, 'godot-desktop-work'), outputDirectory: output });
+      const { result, manifest } = await runGodotPackageCheck({ ...options, outputDirectory: output });
       if (!manifest || result.outcome !== 'passed') throw new Error('The packaged Godot startup did not report its reviewed startup line.');
       if (manifest.architecture !== approved.godotDesktop.architecture || manifest.executable !== approved.desktopLauncher) {
         throw new Error('Godot exported a different launcher or architecture than the approved build.');
       }
       const final = join(root, job.id);
       const artifacts = await collectFiles(output);
-      const { engine, version, configSha256, inputs } = approved;
       const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts,
         desktopLauncher: { path: manifest.executable, architecture: manifest.architecture },
         godotDesktop: godotDesktopReceipt(manifest, approved.godotDesktop.presetHash) };
@@ -496,7 +507,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const { testedEditor, ...approved } = job.input.portable;
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
-    if (approved.godotDesktop) return buildMappedGodotDesktop(job, approved);
+    if (approved.godotDesktop) return runMappedGodotDesktop(job, approved);
     if (approved.godotWeb) {
       if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
         throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);

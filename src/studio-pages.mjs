@@ -3056,7 +3056,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           <fieldset class="scope-actions"><legend>Mapped workers</legend>
             ${networkBuildOptions.map(worker => `<label><input type="checkbox" name="target-${e(worker.id)}" value="yes"> ${e(worker.name)}</label>`).join('')}
           </fieldset>
-          <p>Choose workers for different platforms. Every source test must pass before packaging starts.</p>
+          <p>Choose workers for different platforms or Godot architectures. Every source test must pass before packaging starts.</p>
           <label>Expected packaged startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
           <p class="muted">Each selected worker needs a desktop startup target and checks its own package.</p>
           <button class="action">Draft release candidate</button>

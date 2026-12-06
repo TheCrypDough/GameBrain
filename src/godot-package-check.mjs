@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildGodotAndroid, readAndroidEmulator } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
-import { godotHeadlessArguments } from './godot-smoke.mjs';
+import { godotHeadlessArguments, runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
 import { describeWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
@@ -61,15 +61,11 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
   }
 }
 
-class PackagedCheckFailed extends Error {}
-
-export async function runGodotPackageCheck({ workspace, platform, plan, candidate, executable, scratchRoot, studioState, outputDirectory, android }) {
-  if (plan.platform !== platform && !(plan.platform === 'android' && android)) throw new Error('This packaged check needs its configured platform.');
+async function withStagedGodotProject({ workspace, plan, candidate, executable, scratchRoot, studioState }, check) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-package-'));
   try {
     const project = join(scratch, 'project');
-    const output = join(scratch, 'export');
     const files = await stageWorkspace(workspace, project, await realpath(studioState), omit);
     const digest = path => files.find(file => file.path === path)?.sha256;
     if (digest('gamebrain-godot.json') !== plan.settingsHash || digest('export_presets.cfg') !== plan.presetHash) {
@@ -77,15 +73,37 @@ export async function runGodotPackageCheck({ workspace, platform, plan, candidat
     }
     const sourceSha256 = sourceFilesDigest(files);
     if (plan.sourceSha256 && sourceSha256 !== plan.sourceSha256) {
-      throw new Error('The Godot source changed after the production roundtable was started. Start a new roundtable.');
+      throw new Error('The Godot source changed after review. Draft a new build or test.');
     }
     const version = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
-    if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the production roundtable.');
+    if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the reviewed plan.');
     if (!version || (candidate && version !== candidate.expectedVersion)) {
       throw new Error('The installed Godot version differs from the packaged repair baseline.');
     }
     const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
-    await runGodot(executable, [...godotHeadlessArguments(plan.headlessXrOff), '--path', project, '--import'], project, 5 * 60_000);
+    const importLog = await runGodot(executable, [...godotHeadlessArguments(plan.headlessXrOff), '--path', project, '--import'], project, 5 * 60_000);
+    return await check({ project, scratch, files, sourceSha256, version, stagedChange, importLog });
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+export function runGodotSourceCheck(options) {
+  const { plan, executable } = options;
+  return withStagedGodotProject(options, async ({ project, version, importLog }) => {
+    const smoke = await runGodotSmoke({ directory: project, entry: plan.script, headlessXrOff: plan.headlessXrOff, executable });
+    if (smoke.version !== version) throw new Error('The Godot version changed during the source check.');
+    return { ...smoke, importLog };
+  });
+}
+
+class PackagedCheckFailed extends Error {}
+
+export async function runGodotPackageCheck(options) {
+  const { platform, plan, candidate, executable, outputDirectory, android } = options;
+  if (plan.platform !== platform && !(plan.platform === 'android' && android)) throw new Error('This packaged check needs its configured platform.');
+  return withStagedGodotProject(options, async ({ project, scratch, files, sourceSha256, version, stagedChange }) => {
+    const output = join(scratch, 'export');
     let result;
     let manifest;
     try {
@@ -110,7 +128,5 @@ export async function runGodotPackageCheck({ workspace, platform, plan, candidat
     if (manifest.version !== version) throw new Error('The Godot version changed during the packaged check.');
     await rename(output, outputDirectory);
     return { result, manifest };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
+  });
 }

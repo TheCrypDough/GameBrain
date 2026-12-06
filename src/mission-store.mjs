@@ -899,7 +899,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
     const label = input.portableCheckScopeId ? evidence.engine + ' desktop build' : input.editorBatchStartup ? 'Editor regression desktop build'
-      : input.networkMatrix ? `Release candidate · ${evidence.platform}`
+      : input.networkMatrix ? ['Release candidate', evidence.platform, evidence.godotDesktop && plan.target.architecture].filter(Boolean).join(' · ')
       : input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
     const notes = input.portableCheckScopeId ? 'Built with the reviewed portable pipeline and checked against the reviewed startup log line.'
       : input.editorBatchStartup ? 'Built from the passing editor retests and checked against the reviewed startup log line.'
@@ -1549,8 +1549,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.portable.inputs.contentSha256 !== contentSha256 || input.portable.inputs.count !== baseline.inputs.count)) {
           throw new StudioError('The workers must have the same declared source files and engine version.', 409);
         }
-        if (new Set(plans.map(input => input.portable.platform)).size !== plans.length) {
-          throw new StudioError('Choose workers for different package platforms.', 409);
+        const targets = plans.map(({ portable }) => ({ platform: portable.platform, architecture: portable.godotDesktop?.architecture }));
+        if (targets.some((target, index) => targets.slice(0, index).some(other => target.platform === other.platform &&
+          (!target.architecture || !other.architecture || target.architecture === other.architecture)))) {
+          throw new StudioError('Choose workers for different package platforms or distinct Godot architectures on the same platform.', 409);
         }
         const { startupMarker, findingId } = fields;
         const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
@@ -1563,6 +1565,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               const { portable, networkBuild } = plans[index];
               const { target } = startupAssignments[index];
               return portable.engine !== engine || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
+                (target.architecture && target.architecture !== expectedTarget.architecture) ||
                 !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup) ||
                 ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]);
             }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
@@ -1573,10 +1576,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const checkedBuilds = [];
         for (const action of ['test', 'build']) {
           for (const [index, input] of plans.entries()) {
-            const { engine, version, platform } = input.portable;
+            const { engine, version, platform, godotDesktop } = input.portable;
+            const target = [platform, godotDesktop?.architecture].filter(Boolean).join(' ');
             const task = { specialist: action === 'test' ? 'Network test worker' : 'Network build worker',
               agentId: input.networkBuild.agentId, action,
-              instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + platform + ' from the reviewed release candidate.' };
+              instructions: (action === 'test' ? 'Test ' : 'Build ') + engine + ' ' + version + ' on ' + target + ' from the reviewed release candidate.' };
             validateTask(task, input);
             const startup = action === 'build' && startupAssignments[index];
             const revisionId = startup && randomUUID();
