@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { verifyEditorReport } from './editor-tests.mjs';
 import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { fileParts, verifyPortableResult } from './portable-engine.mjs';
+import { fileParts, portableRuntimeCommand, resolvePortableRuntime, verifyPortableResult } from './portable-engine.mjs';
 import { isManagedGodotDesktop, verifyManagedGodotDesktop } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
@@ -32,7 +32,15 @@ export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
   if (!platform) return false;
   if (godotPackage) return godotPackage.platform === platform && Boolean(godotPackage.expectedVersion && godotPackage.sourceSha256);
   return Boolean(portable?.platform === platform && !portable.webExport && portable.commands?.build?.length &&
-    (portable.desktopLauncher || portable.unityDesktop || portable.unrealDesktop));
+    (portable.desktopLauncher || portable.runtimeStartup || portable.unityDesktop || portable.unrealDesktop));
+}
+
+export const portableStartupProfile = portable => portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity'
+  : portable.runtimeStartup ? 'registered-runtime' : 'portable';
+
+export function runtimeStartupIdentity(target) {
+  const runtime = target.runtimeStartup;
+  return runtime && { tool: runtime.tool, sha256: runtime.sha256 };
 }
 
 export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
@@ -41,8 +49,8 @@ export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
   const platform = networkBuild ? portable?.platform : studioPlatform;
   if (!scope?.agents.includes(agentId) || !scope.actions.includes('test') ||
       !['linux', 'windows'].includes(platform) || !canCheckDesktopRecipe(input, platform)) return null;
-  const profile = godotPackage ? 'godot' : portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity' : 'portable';
-  return { agentId, target: { platform, profile } };
+  const profile = godotPackage ? 'godot' : portableStartupProfile(portable);
+  return { agentId, target: { platform, profile, ...(portable?.runtimeStartup && { runtimeStartup: portable.runtimeStartup }) } };
 }
 
 export function desktopStartupTarget(evidence, platform) {
@@ -51,6 +59,19 @@ export function desktopStartupTarget(evidence, platform) {
     return { path: evidence.executable, architecture: evidence.architecture, profile: 'godot' };
   }
   if (evidence.kind !== 'portable-engine' || evidence.action !== 'build') return null;
+  const runtime = evidence.runtimeStartup;
+  if (runtime) {
+    if (!['linux', 'windows'].includes(platform) || evidence.desktopLauncher || evidence.unityDesktop || evidence.unrealDesktop ||
+        typeof runtime.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(runtime.sha256)) return null;
+    try {
+      const command = portableRuntimeCommand(runtime);
+      if (!evidence.artifacts?.some(file => file.path === command.entry && file.bytes > 0)) return null;
+      return { path: command.entry, profile: 'registered-runtime', runtimeStartup: { ...command, sha256: runtime.sha256 } };
+    } catch (error) {
+      if (error instanceof StudioError) return null;
+      throw error;
+    }
+  }
   const unreal = evidence.unrealDesktop;
   const unity = evidence.unityDesktop;
   const profile = unreal ? 'unreal' : unity ? 'unity' : 'portable';
@@ -163,7 +184,7 @@ function sawMarker(text, marker, profile) {
 
 export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog, platform = desktopStartupPlatform }) {
   const target = desktopStartupTarget(evidence, platform);
-  if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a native player for this host.', 409);
+  if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a startup target for this host.', 409);
   const marker = desktopStartupMarker(expectedLog);
   return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence ?? evidence,
     ...(run.manifest_hash && { manifest_hash: run.manifest_hash }) }, revisionId, marker, target,
@@ -176,14 +197,15 @@ export async function draftDesktopStartup(options) {
   return plan;
 }
 
-export function createDesktopStartupRunner({ jobs, studioState, execute = launchPlayer, timeoutMs = timeout, clock } = {}) {
+export function createDesktopStartupRunner({ jobs, studioState, tools = new Map(), execute = launchPlayer, timeoutMs = timeout, clock } = {}) {
   if (!desktopStartupPlatform) return undefined;
   return { ...createLocalWorker({ jobs, clock, async perform(job) {
     const plan = job.input.desktopStartup;
     if (job.action !== 'test' || !plan) throw new Error('Run an approved desktop startup check.');
-    if (!plan.run) throw new Error('The preceding desktop build has no verified native launcher for this host.');
+    if (!plan.run) throw new Error('The preceding desktop build has no verified startup target for this host.');
     const { run, revisionId, marker, target, packageSha256, editorReports = [] } = plan;
     const { evidence } = run;
+    if (!isDeepStrictEqual(target, desktopStartupTarget(evidence, desktopStartupPlatform))) throw new Error('The reviewed startup target changed.');
     for (const entry of editorReports) await verifyEditorReport(entry.reportDirectory, entry.report);
     await verifyDesktopStartupPackage(run);
     const state = await realpath(studioState);
@@ -200,12 +222,17 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
         }
       }
       const player = join(staged, ...fileParts(target.path));
-      if (await inspectDesktopLauncher(evidence.platform, player) !== target.architecture) throw new Error('The staged player architecture changed.');
+      const registered = target.runtimeStartup;
+      if (!registered && await inspectDesktopLauncher(evidence.platform, player) !== target.architecture) {
+        throw new Error('The staged player architecture changed.');
+      }
       const log = join(scratch, 'player.log');
       const profile = join(scratch, 'profile');
       await mkdir(profile, { mode: 0o700 });
       const cwd = target.profile === 'unreal' ? dirname(join(staged, ...fileParts(evidence.desktopLauncher.path))) : dirname(player);
-      const runtime = await execute(player, profileArguments(target.profile, log), {
+      const executable = registered ? await resolvePortableRuntime(tools, registered) : player;
+      const args = registered ? registered.args.map(arg => arg === '{package}' ? player : arg) : profileArguments(target.profile, log);
+      const runtime = await execute(executable, args, {
         cwd, env: isolatedEnvironment(profile), timeoutMs
       });
       for (const entry of editorReports) await verifyEditorReport(entry.reportDirectory, entry.report);
@@ -216,6 +243,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
         target.profile === 'godot' && godotDesktopHasError(text) ? 'Godot reported a runtime error' :
         !observed ? 'expected line was absent' : null);
       const result = { revisionId, buildId: run.id, launcher: target.path, profile: target.profile, packageSha256, marker,
+        ...(registered && { runtime: runtimeStartupIdentity(target) }),
         ...(editorReports.length && { editorReportSha256s: editorReports.map(entry => entry.report.sha256) }),
         outcome: reason ? 'failed' : 'passed', observed, exitCode: runtime.code, reason, log: text.trim().slice(-2000) };
       return { status: 'completed', answer: reason ? `Desktop startup check failed. ${reason}.`
@@ -239,11 +267,14 @@ export function listDesktopStartupChecks(db, projectId, revisionId, evidence) {
       AND json_extract(j.result, '$.desktopStartup.packageSha256') = ?
       AND json_extract(j.result, '$.desktopStartup.launcher') = ?
       AND json_extract(j.result, '$.desktopStartup.profile') = ?
+      AND json_extract(j.result, '$.desktopStartup.runtime.tool') IS ?
+      AND json_extract(j.result, '$.desktopStartup.runtime.sha256') IS ?
       AND json_extract(j.result, '$.desktopStartup.marker') = json_extract(j.input, '$.desktopStartup.marker')
       AND json_extract(j.result, '$.desktopStartup.outcome') IN ('passed', 'failed')
       AND (j.provider = 'desktop-startup' OR json_extract(j.result, '$.desktopStartup.worker') = ?)
     ORDER BY j.created_at DESC, j.rowid DESC LIMIT 5`)
-    .all(projectId, revisionId, evidence.jobId, packageSha256, target.path, target.profile, evidence.networkBuild?.worker ?? null)
+    .all(projectId, revisionId, evidence.jobId, packageSha256, target.path, target.profile,
+      target.runtimeStartup?.tool ?? null, target.runtimeStartup?.sha256 ?? null, evidence.networkBuild?.worker ?? null)
     .map(row => ({ ...JSON.parse(row.result), missionId: row.mission_id, taskId: row.task_id,
       platform: evidence.platform, architecture: target.architecture }));
 }

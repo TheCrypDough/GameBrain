@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -24,22 +24,29 @@ const marker = 'Mapped player ready';
 const repairedMarker = 'Rebuilt player ready';
 
 test('the original mapped worker checks the exact packaged player and keeps private startup evidence',
-  { timeout: 60_000, skip: !desktopStartupPlatform }, async t => {
+  { timeout: 60_000, skip: !desktopStartupPlatform }, t => exercise(t, false));
+
+test('a mapped runtime launches the exact portable entry and keeps its startup evidence',
+  { timeout: 90_000, skip: !desktopStartupPlatform }, t => exercise(t, true));
+
+async function exercise(t, registeredRuntime) {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-startup-')));
     const local = join(root, 'studio-project');
     const remote = join(root, 'worker-project');
     const workerDirectory = join(root, 'worker');
     const stateDirectory = join(root, 'studio');
-    const externalOrigin = process.env.GAMEBRAIN_TEST_STARTUP_WORKER_ORIGIN;
+    const externalOrigin = !registeredRuntime && process.env.GAMEBRAIN_TEST_STARTUP_WORKER_ORIGIN || undefined;
     const keyFile = externalOrigin ? process.env.GAMEBRAIN_TEST_STARTUP_WORKER_KEY_FILE : join(root, 'worker.key');
     const key = 'gamebrain-mapped-startup-fixture-worker-key';
     const accessKey = 'gamebrain-mapped-startup-fixture-studio-key';
     const projectKey = 'startup-player';
     const platform = externalOrigin ? 'linux' : desktopStartupPlatform;
-    const launcher = platform === 'windows' ? 'relay.exe' : 'relay';
-    const native = process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
+    const launcher = registeredRuntime ? 'relay.mjs' : platform === 'windows' ? 'relay.exe' : 'relay';
+    const native = registeredRuntime || process.env.GAMEBRAIN_TEST_DESKTOP_STARTUP === '1';
     const startupLine = join(remote, 'startup.txt');
-    const executable = join(remote, platform === 'windows' ? 'player.exe' : 'player');
+    const executable = join(remote, registeredRuntime ? 'player.mjs' : platform === 'windows' ? 'player.exe' : 'player');
+    const tools = new Map([['node', process.execPath]]);
+    const runtime = registeredRuntime && { tool: 'node', entry: launcher, args: ['{package}', '--verify'] };
     let ran = 0;
     let worker, store, runner, server, missionWorker, browser;
     t.after(async () => {
@@ -54,7 +61,13 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     await Promise.all([local, remote, stateDirectory].map(path => mkdir(path)));
     if (!externalOrigin) {
       await writeFile(startupLine, marker + '\n');
-      if (native && platform === 'windows') {
+      if (registeredRuntime) {
+        await writeFile(executable, `import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          assert.deepEqual(process.argv.slice(2), ['--verify']);
+          assert.equal(process.env.GAMEBRAIN_BUILD_WORKER_KEY_FILE, undefined);
+          process.stdout.write(await readFile('startup.txt', 'utf8'));`);
+      } else if (native && platform === 'windows') {
         const source = join(root, 'Player.cs');
         await writeFile(source, `using System; class Player { static int Main(string[] args) {
           if (args.Length != 1 || args[0] != "--gamebrain-startup-check") return 2;
@@ -99,10 +112,11 @@ test('the original mapped worker checks the exact packaged player and keeps priv
         await copyFile('startup.txt', join(process.argv[2], 'startup.txt'));
         await chmod(file, 0o755);`);
       await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Desktop Relay', version: process.versions.node,
-        inputs: [basename(executable), 'package.mjs', 'startup.txt'], profiles: { [platform]: { desktopLauncher: launcher,
+        inputs: [basename(executable), 'package.mjs', 'startup.txt'], profiles: { [platform]: {
+          ...(runtime ? { runtimeStartup: runtime } : { desktopLauncher: launcher }),
           probe: { tool: 'node', args: ['--version'], line: process.version },
           build: [{ tool: 'node', args: ['package.mjs', '{output}'] }] } } }));
-      worker = await startBuildWorker({ directory: workerDirectory, accessKey: key, tools: new Map([['node', process.execPath]]),
+      worker = await startBuildWorker({ directory: workerDirectory, accessKey: key, tools,
         projects: new Map([[projectKey, { directory: remote, pipeline: 'portable' }]]),
         ...(!native && { async startupExecute(file, args, { cwd }) {
           assert.equal(basename(file), launcher);
@@ -137,7 +151,10 @@ test('the original mapped worker checks the exact packaged player and keeps priv
           }
         } else if (forged) {
           const receipt = await response.json();
-          if (receipt.result) receipt.result.packageSha256 = '1'.repeat(64);
+          if (receipt.result) {
+            if (runtime) receipt.result.runtime.sha256 = '1'.repeat(64);
+            else receipt.result.packageSha256 = '1'.repeat(64);
+          }
           return Response.json(receipt);
         }
         return response;
@@ -210,6 +227,8 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     const buildId = details(build).tasks[0].delivery_id;
     const packageResult = store.portableEngines.get(project, buildId);
     assert.equal(packageResult.evidence.platform, platform);
+    if (runtime) assert.deepEqual(packageResult.evidence.runtimeStartup,
+      { ...runtime, sha256: createHash('sha256').update(await readFile(process.execPath)).digest('hex') });
     await post(base + '/revisions', { label: 'Mapped player', destination: 'download', hostedPackage: 'yes',
       notes: 'Review the mapped launcher.', portableResultId: buildId });
     const [revision] = store.projectDetails(project).revisions;
@@ -250,6 +269,20 @@ test('the original mapped worker checks the exact packaged player and keeps priv
       await writeFile(remoteFile, bytes);
       await chmod(remoteFile, 0o755);
 
+      if (runtime) {
+        const changedRuntime = await post(route, fields);
+        const replacement = join(root, platform === 'windows' ? 'different.exe' : 'different');
+        await writeFile(replacement, 'A different runtime binary');
+        tools.set('node', replacement);
+        try {
+          await authorize(changedRuntime);
+          await until(() => details(changedRuntime).tasks[0].run_state === 'failed');
+          assert.match(details(changedRuntime).tasks[0].answer, /runtime differs from the reviewed executable/u);
+        } finally {
+          tools.set('node', process.execPath);
+        }
+      }
+
       const unverified = await post(route, fields);
       forged = true;
       await authorize(unverified);
@@ -284,6 +317,7 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     if (worker && !native) assert.equal(ran, before + 1);
     const result = JSON.parse(details(passing).tasks[0].desktop_startup);
     assert.deepEqual([result.buildId, result.revisionId, result.worker, result.outcome, result.log], [buildId, revision.id, 'target', 'passed', marker]);
+    if (runtime) assert.deepEqual(result.runtime, { tool: runtime.tool, sha256: packageResult.evidence.runtimeStartup.sha256 });
     assert.ok((await (await send(base)).text()).includes('Desktop startup · Passed'));
 
     const rebuildRoute = finding + '/desktop-rebuild';
@@ -422,4 +456,4 @@ test('the original mapped worker checks the exact packaged player and keeps priv
     const [release] = store.catalog();
     assert.doesNotMatch(await (await fetch(origin + '/releases/' + release.id + '/export')).text(), /Mapped player ready|Rebuilt player ready/u);
     assert.equal((await fetch(origin + '/releases/' + release.id + '/download')).status, 200);
-  });
+}

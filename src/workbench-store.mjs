@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { desktopStartupTarget } from './desktop-startup.mjs';
 import { androidStartupReceipts, supportsAndroidEmulator } from './android-startup.mjs';
@@ -80,6 +81,8 @@ const desktopReceipts = `
     AND json_extract(j.result, '$.desktopStartup.revisionId') = v.id
     AND json_extract(j.result, '$.desktopStartup.buildId') = json_extract(j.input, '$.desktopStartup.run.id')
     AND json_extract(j.result, '$.desktopStartup.packageSha256') = json_extract(j.input, '$.desktopStartup.packageSha256')
+    AND json_extract(j.result, '$.desktopStartup.runtime.tool') IS json_extract(j.input, '$.desktopStartup.target.runtimeStartup.tool')
+    AND json_extract(j.result, '$.desktopStartup.runtime.sha256') IS json_extract(j.input, '$.desktopStartup.target.runtimeStartup.sha256')
     AND json_extract(j.result, '$.desktopStartup.marker') = json_extract(t.input, '$.desktopStartup.marker')
     AND json_extract(j.result, '$.desktopStartup.outcome') IN ('passed', 'failed')
 `;
@@ -149,6 +152,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     const plan = JSON.parse(source.plan);
     return { id: source.id, missionId: source.mission_id, taskId: source.task_id, revisionId: source.revision_id,
       marker: plan.marker, platform: plan.run.evidence.platform, profile: plan.target.profile, architecture: plan.target.architecture,
+      ...(plan.target.runtimeStartup && { runtimeStartup: plan.target.runtimeStartup }),
       buildId: plan.run.id, engine: plan.run.evidence.engine, worker: JSON.parse(source.report).worker };
   }
 
@@ -159,7 +163,8 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       ORDER BY rowid DESC`).all(projectId, baseline.revisionId, revisionId ?? null, revisionId ?? null)
       .filter(row => {
         const target = desktopStartupTarget(JSON.parse(row.build_evidence), platform);
-        return target?.profile === baseline.profile && target.architecture === baseline.architecture;
+        return target?.profile === baseline.profile && target.architecture === baseline.architecture &&
+          isDeepStrictEqual(target.runtimeStartup, baseline.runtimeStartup);
       }).map(({ id, label }) => ({ id, label }));
   }
 
