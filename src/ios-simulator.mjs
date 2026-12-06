@@ -210,10 +210,12 @@ async function simulatorTestRun(derivedData, app, tests) {
   if (manifests.length !== 1) throw new Error('Xcode must build one test run manifest for the shared scheme.');
   const path = join(products, manifests[0]);
   const manifest = await readPlist(path);
-  const configurations = manifest.TestConfigurations ?? [];
-  const targets = configurations.flatMap(config => config.TestTargets ?? []);
+  const targets = Array.isArray(manifest.TestConfigurations)
+    ? manifest.TestConfigurations.filter(config => config.IsEnabled !== false).flatMap(config => config.TestTargets ?? [])
+    : Object.entries(manifest).filter(([, value]) => typeof value?.UITargetAppPath === 'string')
+      .map(([name, value]) => ({ ...value, BlueprintName: value.BlueprintName ?? name }));
   for (const target of new Set(tests.map(test => test.split('/')[0]))) {
-    const matches = targets.filter(item => item.BlueprintName === target && item.IsUITestBundle === true);
+    const matches = targets.filter(item => item.BlueprintName === target && typeof item.UITargetAppPath === 'string');
     const targetApp = matches[0]?.UITargetAppPath;
     if (matches.length !== 1 || typeof targetApp !== 'string' ||
         await realpath(targetApp.replace(/^__TESTROOT__(?=\/)/u, products)).catch(() => null) !== app) {
