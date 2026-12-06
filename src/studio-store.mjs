@@ -632,7 +632,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           json_extract(v.build_evidence, '$.platform') AS platform
         FROM revision v JOIN review w ON w.revision_id = v.id
         WHERE v.project_id = ? AND w.decision = 'accepted' AND ${activeHold('v.id')} IS NULL
-          AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux')
+          AND json_extract(v.build_evidence, '$.platform') IN ('windows', 'linux', 'macos')
           AND ((json_extract(v.build_evidence, '$.engine') = 'godot' AND json_extract(v.build_evidence, '$.kind') IS NULL)
             OR (json_extract(v.build_evidence, '$.kind') = 'portable-engine'
               AND json_extract(v.build_evidence, '$.action') = 'build'

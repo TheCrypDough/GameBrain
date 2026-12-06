@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
@@ -529,6 +530,16 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         const architecture = await inspectDesktopLauncher(platform, join(output, ...fileParts(path))).catch(() => null);
         if (!architecture) throw new Error('The declared desktop launcher must be a valid native executable for the build platform.');
         desktopLauncher = { path, architecture };
+        const bundle = platform === 'macos' && macOSAppBundlePath(path);
+        if (bundle) {
+          const plist = bundle + '/Contents/Info.plist';
+          const entry = artifacts.find(file => file.path === plist && file.symbolicLink === undefined);
+          if (entry) {
+            const { stdout } = await runFile('/usr/bin/plutil', ['-extract', 'CFBundleExecutable', 'raw', '-expect', 'string', '-o', '-',
+              join(output, ...fileParts(plist))], { env, timeout: 10_000, maxBuffer: 16 * 1024 }).catch(() => ({ stdout: '' }));
+            if (stdout.replace(/\r?\n$/u, '') === basename(path)) desktopLauncher.appBundle = bundle;
+          }
+        }
       }
       const runtimeStartup = job.action === 'build' && approved.runtimeStartup;
       if (runtimeStartup && !artifacts.some(file => file.path === runtimeStartup.entry && file.bytes > 0 && file.symbolicLink === undefined)) {

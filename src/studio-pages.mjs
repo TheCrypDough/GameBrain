@@ -2687,7 +2687,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
       ${fields ? `<form method="post" action="${path}/steam">
         <label>Steam app ID<input name="appId" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10" required></label>
         ${fields}<button class="action">Download preview kit</button></form>` :
-      `<p><a href="${projectPath(project.id)}#revisions">Accept a verified Windows or Linux revision</a> to prepare a depot.</p>`}
+      `<p><a href="${projectPath(project.id)}#revisions">Accept a verified desktop revision</a> to prepare a depot.</p>`}
       <p class="muted">GameBrain prepares the ZIP locally. The scripts enable SteamPipe preview mode for your review in Steamworks.</p>
     </section>
     <section class="panel feedback" id="install-checks"><h2>Check a Steam installation</h2>

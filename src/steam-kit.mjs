@@ -5,13 +5,14 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ZipFile } from 'yazl';
 import { inspectDesktopLauncher } from './godot-release.mjs';
+import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { verifyPortableResult } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { StudioError } from './studio-fields.mjs';
-import { assertPortablePaths } from './studio-files.mjs';
+import { assertPortablePaths, packageZipMode } from './studio-files.mjs';
 
-export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux' });
+export const steamPlatforms = Object.freeze({ windows: 'Windows', linux: 'Linux', macos: 'macOS' });
 const streamFile = createPrivateStreamer();
 
 export function steamId(value, label) {
@@ -75,17 +76,22 @@ export async function prepareSteamDepot(selection, revision, job) {
   if (!evidence.artifacts.some(file => file.path === binary)) throw new StudioError('The launcher binary is missing from the accepted package.', 409);
   const architecture = await inspectDesktopLauncher(platform, join(directory, ...binary.split('/'))).catch(() => null);
   if (architecture !== expectedArchitecture) throw new StudioError('The launcher does not match the accepted architecture.', 409);
+  const appBundle = platform === 'macos' && evidence.desktopLauncher?.appBundle;
+  if (appBundle && (appBundle !== macOSAppBundlePath(executable) ||
+      !evidence.artifacts.some(file => file.path === appBundle + '/Contents/Info.plist' && file.bytes && file.symbolicLink === undefined))) {
+    throw new StudioError('The macOS launch bundle differs from the reviewed launcher.', 409);
+  }
   const files = [];
   for (const file of evidence.artifacts) {
     const source = join(directory, ...file.path.split('/'));
     const info = await lstat(source).catch(() => null);
     if (!info?.isFile()) throw new StudioError('An accepted build file is unavailable.', 409);
     const canExecute = file.path === executable || (file.executable ?? ((info.mode & 0o111) !== 0));
-    const mode = platform === 'linux' && canExecute ? 0o100755 : 0o100644;
+    const mode = packageZipMode(file, platform !== 'windows' && canExecute);
     files.push({ ...file, source, mode });
   }
   return { id: depotId, platform, architecture, engine: evidence.engine, engineVersion: evidence.version,
-    revision: { id: revision.id, label: revision.label }, executable, files };
+    revision: { id: revision.id, label: revision.label }, executable, ...(appBundle && { launchOption: appBundle }), files };
 }
 
 function appScript(appId, depots) {
@@ -126,7 +132,7 @@ export async function downloadSteamKit(response, appId, depots) {
   const script = `scripts/app_build_${appId}.vdf`;
   const manifest = { appId, preview: true, appScript: script, depots: depots.map(({ files, ...depot }) => ({
     ...depot, content: `content/${depot.platform}`, script: `scripts/depot_build_${depot.id}.vdf`,
-    files: files.map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 }))
+    files: files.map(({ path, bytes, sha256, symbolicLink }) => ({ path, bytes, sha256, ...(symbolicLink !== undefined && { symbolicLink }) }))
   })) };
   archive.addBuffer(Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`), 'steam-kit.json');
   archive.addBuffer(Buffer.from(appScript(appId, depots)), script);

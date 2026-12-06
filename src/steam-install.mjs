@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { readlink, realpath, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
+import { verifyPortableLinks } from './portable-engine.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { steamId } from './steam-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -127,17 +128,29 @@ export function createSteamInstallCheck({ steamapps, clock = Date.now }) {
     }
     const files = revision.evidence.artifacts;
     assertPortablePaths(files);
+    verifyPortableLinks(files, revision.platform);
     for (const file of files) {
       const name = join(install, ...file.path.split('/'));
       const actual = await realpath(name).catch(() => null);
       if (!actual || !inside(install, actual)) {
         throw new StudioError('A reviewed file is missing from the Steam install or points outside it.', 409);
       }
+      if (file.symbolicLink !== undefined) {
+        const parent = dirname(name);
+        const target = await readlink(name, { encoding: 'buffer' }).catch(() => null);
+        if (await realpath(parent).catch(() => null) !== parent || !target?.equals(Buffer.from(file.symbolicLink))) {
+          throw new StudioError('An installed macOS symbolic link differs from the accepted revision.', 409);
+        }
+        continue;
+      }
+      if (revision.platform === 'macos' && actual !== name) {
+        throw new StudioError('A reviewed macOS file was replaced by a linked path in the Steam install.', 409);
+      }
       await fileStream.verify({ path: actual, size: file.bytes, digest: file.sha256 });
       if (await realpath(name).catch(() => null) !== actual) throw new StudioError('A Steam install path changed during the check.', 409);
-      if (process.platform === 'linux' && revision.platform === 'linux' &&
+      if (((process.platform === 'linux' && revision.platform === 'linux') || (process.platform === 'darwin' && revision.platform === 'macos')) &&
           (file.executable || file.path === revision.evidence.executable) && !((await stat(actual)).mode & 0o111)) {
-        throw new StudioError('A reviewed Linux program file is missing execute permissions.', 409);
+        throw new StudioError(`A reviewed ${steamInstallPlatforms[revision.platform]} program file is missing execute permissions.`, 409);
       }
     }
     if ((await readManifest(root, selection.appId)).sha256 !== manifest.sha256) {

@@ -7,6 +7,11 @@ import { StudioError } from './studio-fields.mjs';
 
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
+export function packageZipMode(file, executable = file.executable) {
+  if (file.symbolicLink !== undefined) return 0o120777;
+  return executable ? 0o100755 : 0o100644;
+}
+
 export function inside(directory, file) {
   const path = relative(directory, file);
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
