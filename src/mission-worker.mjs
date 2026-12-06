@@ -39,7 +39,12 @@ export function createMissionWorker({ missions, runner, clock = Date.now, interv
       update(claim, { state: 'sending' });
       return;
     }
-    const receipt = await dispatchTask(missions.dispatchInput(claim), runner);
+    const input = missions.dispatchInput(claim);
+    if (input.blockedReason) {
+      update(claim, { state: 'failed', error: input.blockedReason });
+      return;
+    }
+    const receipt = await dispatchTask(input, runner);
     update(claim, { state: 'queued', deliveryId: receipt.deliveryId, requestId: receipt.requestId });
   }
 

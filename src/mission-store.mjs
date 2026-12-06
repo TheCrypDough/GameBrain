@@ -195,7 +195,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         COALESCE(json_extract(j.result, '$.godotPackage'), json_extract(j.result, '$.godotDesktop')) AS desktop_check,
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
         json_extract(j.result, '$.editorCheck') AS editor_check,
-        json_extract(j.result, '$.desktopStartup') AS desktop_startup, d.finding_id AS desktop_finding_id,
+        json_extract(j.result, '$.desktopStartup') AS desktop_startup,
+        COALESCE(d.finding_id, (SELECT found.finding_id FROM workbench_desktop_finding found
+          WHERE j.provider = 'network-build' AND found.report_id = json_extract(t.input, '$.desktopStartupBaselineReport')))
+          AS desktop_finding_id,
         (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.roundtableAndroidRevision'))
           AS android_roundtable_revision,
         (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.roundtableFilmRevision'))
@@ -293,15 +296,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { current, source, replay };
   }
 
-  function repeatedBrowserRebuild(projectId, findingId, scopeId, requestId) {
-    if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the finding to draft a browser rebuild.', 409);
-    const previous = db.prepare(`SELECT m.id, w.finding_id, json_extract(t.input, '$.browserRebuild.scopeId') AS scope_id
+  function repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, metadata) {
+    if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the finding to draft a rebuild.', 409);
+    const previous = db.prepare(`SELECT m.id, w.finding_id, json_extract(t.input, ?) AS scope_id
       FROM mission m JOIN workbench_mission w ON w.mission_id = m.id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-      WHERE m.project_id = ? AND json_extract(t.input, '$.browserRebuild.requestId') = ?`).get(projectId, requestId);
+      WHERE m.project_id = ? AND json_extract(t.input, ?) = ?`)
+      .get(`$.${metadata}.scopeId`, projectId, `$.${metadata}.requestId`, requestId);
     if (previous && (previous.finding_id !== findingId || previous.scope_id !== scopeId)) {
       throw new StudioError('Reopen the finding before submitting a different rebuild.', 409);
     }
     return previous?.id;
+  }
+
+  function mappedDesktopRebuild(projectId, findingId, current) {
+    const baseline = workbench.desktopBaseline(projectId, findingId);
+    const source = baseline?.worker && portableResults.networkSource(projectId, baseline.buildId);
+    if (!source || current?.workspace !== source.workspace || !current.agents.includes(source.mapping.agentId) ||
+        !['build', 'test'].every(action => current.actions.includes(action))) return null;
+    return { baseline, source };
+  }
+
+  function requireMappedDesktopRebuild(projectId, findingId, scopeId) {
+    const current = scope(projectId);
+    const rebuild = current?.id === scopeId && mappedDesktopRebuild(projectId, findingId, current);
+    if (!rebuild) throw new StudioError('Reopen the finding and allow Build and Test for the original worker in the original workspace.', 409);
+    return { ...rebuild, current };
   }
 
   function networkMatrixRequest(projectId, { requestId, scopeId, workers }) {
@@ -667,17 +686,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       requestId: claim.id, godotWeb, viteBuild, sourceReport: reportId });
   }
 
-  function roundtableDesktopPlan(projectId, missionId, { desktopStartup, roundtableDesktop }) {
+  function precedingDesktopPlan(projectId, missionId, { desktopStartup, roundtableDesktop, networkBuild }) {
     const { revisionId, marker } = desktopStartup;
     const find = results => results.roundtableBuild(projectId, missionId, roundtableDesktop.buildTaskId, revisionId);
     const run = find(portableResults) ?? find(godotBuilds);
-    if (!run?.output_directory || !desktopStartupTarget(run.evidence, desktopStartupPlatform)) return null;
-    return prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker });
+    const expected = desktopStartup.expectedTarget;
+    const platform = expected?.platform ?? desktopStartupPlatform;
+    if (!run?.output_directory) return null;
+    const target = desktopStartupTarget(run.evidence, platform);
+    if (!target || (networkBuild && (run.evidence.networkBuild?.worker !== roundtableDesktop.worker ||
+        target.architecture !== expected.architecture || target.profile !== expected.profile))) return null;
+    return prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker, platform });
   }
 
-  function finishRoundtableDesktop(claim, input) {
-    const plan = roundtableDesktopPlan(claim.project_id, claim.mission_id, input);
-    const report = repairResult(claim.mission_id, claim.id, 'desktop-startup')?.desktopStartup;
+  function saveCheckedDesktopRevision(claim, input) {
+    const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
+    const report = repairResult(claim.mission_id, claim.id, input.networkBuild ? 'network-build' : 'desktop-startup')?.desktopStartup;
     if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
         report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome)) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
@@ -685,11 +709,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
+    const label = input.networkBuild ? 'Mapped desktop retest' : 'Roundtable desktop build';
+    const notes = input.networkBuild ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
+      : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
       VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
-      .run(plan.revisionId, claim.project_id, `Roundtable desktop build · ${plan.revisionId}`,
-        'Native desktop build from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
-    if (report.outcome === 'failed') workbench.recordDesktopFinding(claim.project_id, claim.mission_id, claim.id);
+      .run(plan.revisionId, claim.project_id, `${label} · ${plan.revisionId}`,
+        notes, now(), claim.mission_id, JSON.stringify(evidence));
+    if (report.outcome === 'failed' && !input.desktopStartupBaselineReport) {
+      workbench.recordDesktopFinding(claim.project_id, claim.mission_id, claim.id);
+    }
   }
 
   function finishRoundtableAndroid(claim, { roundtableAndroidRevision: revisionId, godotPackage }) {
@@ -872,6 +901,40 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         addDesktopStartup(missionId, 1, current, plan, { ...extra, ...(networkBuild && { networkBuild }) });
         if (retest) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, retest.findingId);
         return missionId;
+      });
+    },
+    mappedDesktopRebuild,
+    prepareMappedDesktopRebuild(projectId, findingId, { scopeId, requestId }) {
+      const existing = repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, 'desktopRebuild');
+      return existing ? { existing } : requireMappedDesktopRebuild(projectId, findingId, scopeId);
+    },
+    draftMappedDesktopRebuild(projectId, findingId, { scopeId, requestId }, input, validateTask) {
+      return write(() => {
+        const existing = repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, 'desktopRebuild');
+        if (existing) return existing;
+        const { baseline, source, current } = requireMappedDesktopRebuild(projectId, findingId, scopeId);
+        const { portable, networkBuild } = input;
+        const profile = portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity' : 'portable';
+        if (input.workspace !== current.workspace || !networkBuild ||
+            ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== source.mapping[key]) ||
+            portable.engine !== baseline.engine || portable.webExport || profile !== baseline.profile ||
+            !canCheckDesktopRecipe(input, baseline.platform)) {
+          throw new StudioError('Rebuild with the original engine, desktop profile, platform, and worker mapping.', 409);
+        }
+        const id = create(projectId, { title: 'Rebuild mapped desktop package and retest',
+          goal: 'Build the reviewed source on the original worker and replay the original startup assertion on the new package.' });
+        const build = { specialist: 'Network build worker', agentId: networkBuild.agentId, action: 'build',
+          instructions: 'Package the reviewed source on the original worker for its native desktop target.' };
+        validateTask(build, input);
+        const revisionId = randomUUID();
+        const buildTaskId = insertTask(id, 1, build, { ...input, roundtableDesktopRevision: revisionId,
+          desktopRebuild: { requestId, scopeId } });
+        const { platform, architecture, worker } = baseline;
+        addDesktopStartup(id, 2, current, { revisionId, marker: baseline.marker, expectedTarget: { platform, architecture, profile } },
+          { networkBuild, desktopStartupBaselineReport: baseline.id,
+            roundtableDesktop: { buildTaskId, worker } });
+        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+        return id;
       });
     },
     draftComparisonStartup(projectId, comparisonId, { requestId, scopeId, plans }) {
@@ -1353,12 +1416,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     prepareBrowserRebuild(projectId, findingId, { scopeId, requestId }) {
-      const existing = repeatedBrowserRebuild(projectId, findingId, scopeId, requestId);
+      const existing = repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, 'browserRebuild');
       return existing ? { existing } : portableBrowserRebuild(projectId, findingId, scopeId);
     },
     draftBrowserRebuild(projectId, findingId, { scopeId, requestId }, input, validateTask) {
       return write(() => {
-        const existing = repeatedBrowserRebuild(projectId, findingId, scopeId, requestId);
+        const existing = repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, 'browserRebuild');
         if (existing) return existing;
         const { current, source, replay } = portableBrowserRebuild(projectId, findingId, scopeId);
         const { portable, networkBuild } = input;
@@ -2025,8 +2088,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
       if (input?.roundtableDesktop) {
-        const plan = roundtableDesktopPlan(claim.project_id, claim.mission_id, input);
+        const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
         if (plan) input.desktopStartup = plan;
+        else if (input.networkBuild) {
+          return { blockedReason: 'The rebuilt package has no verified player for the original platform, CPU architecture, and startup profile.' };
+        }
       }
       if (input?.repairBuild) {
         const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion } = input.repairBuild;
@@ -2116,7 +2182,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       `).run(state, deliveryId ?? null, requestId ?? null, answer ?? null, attentionCount ?? null,
         error ?? null, nextAt, at, claim.id, claim.token).changes);
       const roundtable = claim.agent_id === studioLead.id && JSON.parse(claim.input);
-      const desktop = claim.agent_id === desktopStartupSpecialist.id && JSON.parse(claim.input);
+      const desktop = claim.action === 'test' && claim.input && JSON.parse(claim.input);
       const android = claim.agent_id === godotSpecialist.id && claim.input && JSON.parse(claim.input);
       const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
       const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
@@ -2127,7 +2193,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const saved = save();
         if (!saved) return false;
         if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
-        else if (desktop?.roundtableDesktop) finishRoundtableDesktop(claim, desktop);
+        else if (desktop?.roundtableDesktop) saveCheckedDesktopRevision(claim, desktop);
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) finishRoundtableFilm(claim, film);
         else if (launch?.channel) {

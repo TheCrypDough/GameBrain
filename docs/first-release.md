@@ -427,6 +427,10 @@ Godot 4.7.2 exported the original and repaired *Weather Signal* on Windows and U
 
 Save a completed failed desktop startup report as a private Workbench finding. It links to the exact original revision and mission task, including the recorded assertion. Use Source Review or a follow-up mission to investigate. A desktop retest selects a later saved package for the same platform, CPU architecture and startup profile. It checks the original log line under the current execution scope. Both reports remain available for release review.
 
+For a mapped worker failure, **Draft worker rebuild and retest** reviews the current source snapshot on the original mapped checkout. The mission requires Build and Test in the same project scope. It packages the reviewed source first, then sends the exact rebuilt package and original log assertion to the same worker for a startup check. Studio retains the checked package as a private revision and links its result to the original finding. A package with an incompatible launcher stops before startup and requires another build.
+
+Phone-width Windows Chrome drafted the worker rebuild. Native Windows and Ubuntu WSL players failed the original assertion and passed it after the fixture source changed. The test checked that a second failure reused the same finding, that a passing result pointed to the rebuilt revision and its package digest, and that an incompatible architecture never reached startup. [Mapped rebuild and retest verification](../test/network-startup.test.mjs)
+
 Windows Chrome at 390 CSS pixels drafted a retest from the failed portable baseline of a mixed desktop comparison. The baseline emitted the line and exited unsuccessfully. The later portable build passed the same assertion. The test rejected older and incompatible packages, repeated submissions with altered scope, private writes from a signed-out session, and a stale approval. [Desktop finding and retest verification](../test/desktop-startup.test.mjs)
 
 ### Unreal desktop builds
