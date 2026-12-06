@@ -1925,7 +1925,8 @@ export function musicPage(project, ready, cues, scope) {
     </section></div>`, 'studio');
 }
 
-export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders) {
+export function cutPage(project, { cut, clips, sources, audioSources, narration, audioCues, captions }, renders,
+  { voices = [], references = [], scopeId } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -1956,6 +1957,17 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
         ${options(narrationOptions, narration?.version_id)}</select></label>
         <button class="quiet">Save narration</button></form>`
         : `<p>Pin an MP3 or WAV from the Library, or <a href="${base}/content/voice">create a voice take</a>.</p>`}
+      ${voices.length ? `<details><summary>Record a script and render this cut</summary>
+        <form method="post" action="${path}/narrated-render">
+          <input type="hidden" name="scopeId" value="${e(scopeId)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <label>Library script<select name="referenceId">${options(Object.fromEntries(references.map(version =>
+            [version.id, `${version.title} · ${version.label}`])))}</select></label>
+          <label>Voice<select name="voice">${options(Object.fromEntries(voices.map(voice =>
+            [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`])))}</select></label>
+          <p>Review the saved timeline and the new voice take together in one mission.</p>
+          <button class="action">Draft narrated cut</button>
+        </form></details>` : ''}
     </section>
     <section class="panel feedback" id="audio-cues"><h2>Music and sound effects</h2>
       <p><a href="${base}/content/music">Generate music</a></p>
@@ -1985,6 +1997,7 @@ export function cutPage(project, { cut, clips, sources, audioSources, narration,
       ${captionDownload(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}
       <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
       ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
+      ${latest.generatedNarration ? `<p><a href="${base}/missions/${e(latest.mission_id)}#task-${e(latest.generatedNarration.taskId)}">Open narration task</a></p>` : ''}
       ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
@@ -2876,6 +2889,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
+      ${edit.narratedCut ? `<p><a href="#task-${e(edit.narratedCut.voiceTaskId)}">Narration from the preceding voice task</a></p>` : ''}
       ${edit.audioCues?.length ? `<h5>Music and sound effects</h5><ol>${edit.audioCues.map(cue => `<li>
         ${audioCueEvidence(cue)}<p>SHA-256 <code class="preview-hash">${e(cue.sha256)}</code></p></li>`).join('')}</ol>` : ''}
       ${edit.captions ? `<details><summary>Review caption track · ${e(edit.captions.label)}</summary>
@@ -2941,7 +2955,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -2993,7 +3007,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

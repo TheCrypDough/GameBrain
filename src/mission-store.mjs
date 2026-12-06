@@ -414,6 +414,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.desktopStartup') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new desktop startup check to change its package or assertion.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.narratedCut') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new narrated cut to change its script, voice, or timeline.', 409);
+    }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
     }
@@ -784,20 +787,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         'Verified debug APK from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
   }
 
-  function finishRoundtableFilm(claim, recipe) {
+  function narrationForCut(missionId, taskId) {
+    const { audio, durationSeconds } = repairResult(missionId, taskId, 'voice') ?? {};
+    return audio?.type === 'audio/mpeg' && audio.id && Number.isSafeInteger(audio.size) && audio.size > 0 &&
+      /^[a-f0-9]{64}$/u.test(audio.sha256) && Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? { taskId, audio, durationSeconds } : null;
+  }
+
+  function saveFilmRevision(claim, recipe) {
     const revisionId = recipe.roundtableFilmRevision;
     const report = repairResult(claim.mission_id, claim.id, 'ffmpeg');
     const preview = report?.preview;
+    const narration = recipe.narratedCut && narrationForCut(claim.mission_id, recipe.narratedCut.voiceTaskId);
     if (preview?.type !== 'video/mp4' || !preview.id || !Number.isSafeInteger(preview.size) || preview.size <= 0 ||
         !/^[a-f0-9]{64}$/u.test(preview.sha256) || report.title !== recipe.title || report.format !== recipe.format ||
-        report.clipCount !== recipe.clips.length || !(report.durationSeconds > 0) || !isDeepStrictEqual(report.captions, recipe.captions)) {
+        report.clipCount !== recipe.clips.length || !(report.durationSeconds > 0) || !isDeepStrictEqual(report.captions, recipe.captions) ||
+        (recipe.narratedCut && (!narration || !isDeepStrictEqual(report.generatedNarration, narration)))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
       return;
     }
+    const label = recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
+    const notes = recipe.narratedCut ? 'Verified cut with narration recorded in the same mission.' : 'Verified render from a saved Content Studio cut.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'watch', '', ?, ?, ?)`)
-      .run(revisionId, claim.project_id, `Roundtable cut · ${revisionId}`, 'Verified render from a saved Content Studio cut.', now(), claim.mission_id);
+      .run(revisionId, claim.project_id, label, notes, now(), claim.mission_id);
     db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, 1)')
       .run(revisionId, preview.id, preview.type, preview.size, preview.sha256);
     if (recipe.captions) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(revisionId, JSON.stringify(recipe.captions));
@@ -1821,6 +1835,33 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftNarratedCut(projectId, { scopeId, requestId }, recipe, voiceTake) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the cut to draft its narrated preview.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canRenderCut(current) || !current.agents.includes(voiceSpecialist.id)) {
+          throw new StudioError('Reopen the cut with Render allowed for both Voice and Narration and local FFmpeg.', 409);
+        }
+        const signature = createHash('sha256')
+          .update(JSON.stringify([scopeId, recipe.cutId, voiceTake.provider, voiceTake.id, voiceTake.scriptSource.id])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.narratedCut.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.narratedCut.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the cut to change the selected script or voice.', 409);
+          return existing.id;
+        }
+        const draft = create(projectId, { title: `Narrate and render ${recipe.title}`,
+          goal: 'Record the approved Library script and mix the exact verified take into the saved cut for private review.' });
+        const voiceTaskId = insertTask(draft, 1, { specialist: voiceSpecialist.name, agentId: voiceSpecialist.id, action: 'render',
+          instructions: 'Record the pinned script with the reviewed voice and verify the private MP3.' },
+        { workspace: current.workspace, voiceTake, narratedCut: { scopeId, requestId, signature } });
+        insertTask(draft, 2, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+          instructions: 'Mix the exact preceding voice take into the reviewed cut and verify the preview.' },
+        { ...recipe, workspace: current.workspace, narratedCut: { scopeId, voiceTaskId }, roundtableFilmRevision: randomUUID() });
+        return draft;
+      });
+    },
     draftMusicCue(projectId, musicCue) {
       return write(() => {
         const current = scope(projectId);
@@ -1941,6 +1982,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
+        narratedCut: Boolean(firstInput?.narratedCut),
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
         browserRepair: repair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
@@ -2013,6 +2055,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
+          }
+          if (input?.narratedCut && input.narratedCut.scopeId !== current.id) {
+            throw new StudioError('Draft another narrated cut under the current scope.', 409);
           }
           if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
             throw new StudioError('Draft another browser rebuild under the current scope.', 409);
@@ -2163,6 +2208,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.narratedCut?.voiceTaskId) {
+        const narration = narrationForCut(claim.mission_id, input.narratedCut.voiceTaskId);
+        if (!narration) return { blockedReason: 'No verified voice take was available from the preceding task.' };
+        const cutDurationMs = input.clips.reduce((duration, clip) => duration + clip.end_ms - clip.start_ms, 0);
+        if (narration.durationSeconds * 1000 > cutDurationMs + 40) {
+          return { blockedReason: 'The recorded narration is longer than the reviewed cut. Open the finished take and extend the cut or use a shorter script.' };
+        }
+        input.generatedNarration = narration;
+      }
       if (input?.roundtableDesktop) {
         const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
         if (plan) input.desktopStartup = plan;
@@ -2274,7 +2328,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
         else if (desktop?.roundtableDesktop) saveCheckedDesktopRevision(claim, desktop);
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
-        else if (film?.roundtableFilmRevision) finishRoundtableFilm(claim, film);
+        else if (film?.roundtableFilmRevision) saveFilmRevision(claim, film);
         else if (launch?.channel) {
           const copy = repairResult(claim.mission_id, claim.id, 'ollama')?.launchCopy;
           if (copy) marketing.recordLaunchCopy(claim.project_id, launch.revision.id, claim.id, { ...copy, channel: launch.channel });
