@@ -218,7 +218,7 @@ async function compileStagedUnreal(workspace, plan, settings, execute, options) 
   const host = windows ? 'Win64' : process.platform === 'darwin' ? 'Mac' : 'Linux';
   const script = join(dirname(plan.versionFile), 'BatchFiles', windows ? 'Build.bat' : join(host, 'Build.sh'));
   const command = unrealInvocation(platform, script, [target, host, 'Development',
-    `-Project=${join(workspace, plan.descriptor)}`, '-NoHotReloadFromIDE'], process.env);
+    `-Project=${join(workspace, plan.descriptor)}`, '-NoHotReloadFromIDE'], options.env ?? process.env);
   await execute(command.file, command.args, { ...options, windowsVerbatimArguments: command.windowsVerbatimArguments });
 }
 
@@ -251,7 +251,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
   }
   const settingsName = `gamebrain-${engine}.json`;
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-  async function performTest(job, workspace, editor, folder, files, settingsSha256) {
+  async function performTest(job, workspace, editor, folder, files, settingsSha256, env) {
     const settings = await readJson(join(workspace, settingsName), settingsName, 4096);
     const recipe = job.input.editorCheck;
     const original = recipe?.baseline;
@@ -268,7 +268,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
       throw new Error('The editor version or test suite differs from the original run.');
     }
     const stagedChange = candidate && await stageSourceReplacement(workspace, files, candidate, nativeArtifactLimits);
-    const options = { cwd: workspace, windowsHide: true, timeout: 20 * 60_000, maxBuffer: 4 * 1024 * 1024 };
+    const options = { cwd: workspace, windowsHide: true, timeout: 20 * 60_000, maxBuffer: 4 * 1024 * 1024, ...(env && { env }) };
     if (recipe && engine === 'unity') await validateUnityPackages(workspace, false);
     if (recipe && engine === 'unreal') {
       for (const folder of unrealProjectFolders(plan.project)) {
@@ -338,6 +338,11 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
   }
   return { ...createLocalWorker({ jobs, perform, clock }), async ready() { await installedEditor(); return true; },
     canStage: Boolean(studioState),
+    async testStaged(workspace, folder, files, recipe, env) {
+      const settingsSha256 = files.find(file => file.path === settingsName)?.sha256;
+      return (await performTest({ input: { editorCheck: recipe } }, workspace, await installedEditor(), folder,
+        files, settingsSha256, env)).data.editorCheck;
+    },
     async draft(workspace, { freezeSource = false } = {}) {
       try {
         const editor = await installedEditor();

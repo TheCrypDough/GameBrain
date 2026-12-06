@@ -57,7 +57,7 @@ function openBuildWorkerStore(filename) {
 
 export async function startBuildWorker({ directory, projects, accessKey, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate,
   androidRelease, port = 0,
-  clock = Date.now, startupExecute }) {
+  clock = Date.now, startupExecute, engineExecute }) {
   if (!buildKeyPattern.test(accessKey ?? '')) throw new Error('Use a dedicated build worker access key.');
   const expectedAuthorization = tokenDigest('Bearer ' + accessKey);
   const registeredProjects = new Map(await Promise.all([...projects].map(async ([key, project]) =>
@@ -72,7 +72,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   let engine;
   try {
     engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), studioState: state,
-      webBuilds, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate, androidRelease, clock });
+      webBuilds, tools, unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate, androidRelease, clock, execute: engineExecute });
   } catch (error) {
     engineStore.close();
     throw error;
@@ -85,15 +85,15 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     return { workspace: project.directory, pipeline: project.pipeline, preset: project.preset, project };
   }
   async function draft({ workspace, pipeline, preset, project }, actions, sharedSource = false) {
-    const supportsSourceTests = ['portable', 'godot-desktop', 'godot-web', 'godot-android-release', 'godot-ios'].includes(pipeline);
+    const supportsSourceTests = !['ios-simulator', 'ios-device-archive'].includes(pipeline);
     if (typeof sharedSource !== 'boolean' || (sharedSource && (!supportsSourceTests || actions.length !== 2))) {
-      throw new StudioError('A shared source check requires a portable or Godot Test then build profile on this worker.', 409);
+      throw new StudioError('A shared source check requires a Test then build profile on this worker.', 409);
     }
     if (actions.includes('test') && !supportsSourceTests) {
-      throw new StudioError('Remote Test requires a portable test profile or a Godot pipeline on this worker.', 409);
+      throw new StudioError('This mapped profile does not offer a separate source test.', 409);
     }
-    if (pipeline === 'unity') return engine.draftUnity(workspace);
-    if (pipeline === 'unreal') return engine.draftUnreal(workspace);
+    if (pipeline === 'unity') return engine.draftUnity(workspace, actions, sharedSource);
+    if (pipeline === 'unreal') return engine.draftUnreal(workspace, actions, sharedSource);
     if (pipeline === 'godot-web') return engine.draftMappedGodotWeb(workspace, preset, actions, sharedSource);
     if (pipeline === 'godot-desktop') return engine.draftMappedGodotDesktop(workspace, preset, actions, sharedSource);
     if (pipeline === 'godot-ios') return engine.draftMappedGodotIOS(workspace, preset, actions, sharedSource);

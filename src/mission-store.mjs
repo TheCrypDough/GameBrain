@@ -245,6 +245,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         COALESCE(json_extract(j.result, '$.godotPackage'), json_extract(j.result, '$.godotDesktop')) AS desktop_check,
         json_extract(j.result, '$.editorCheck.outcome') AS editor_outcome,
         json_extract(j.result, '$.editorCheck') AS editor_check,
+        CASE WHEN j.provider = 'network-build' AND r.state = 'completed'
+          THEN json_extract(j.result, '$.portableEngine.editorTest') END AS network_editor_test,
         json_extract(j.result, '$.desktopStartup') AS desktop_startup,
         json_extract(j.result, '$.androidStartup') AS android_startup,
         (SELECT finding_id FROM workbench_mission WHERE mission_id = t.mission_id AND j.provider = 'android-startup') AS android_startup_finding,

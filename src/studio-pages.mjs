@@ -3765,6 +3765,13 @@ function runtimeStartupDetails({ tool, entry, args, sha256 }) {
     <pre class="prose">${e(JSON.stringify(args))}</pre><p>Runtime SHA-256 <code class="preview-hash">${e(sha256)}</code></p>`;
 }
 
+function mappedEditorReceipt({ passed, warnings, reportSha256, testsSha256 }) {
+  return `<details class="review"><summary>Verified editor test receipt</summary>
+    <p>${e(passed)} passed · ${e(warnings)} with warnings</p>
+    <p>Report SHA-256 <code class="preview-hash">${e(reportSha256)}</code></p>
+    <p>Executed test set SHA-256 <code class="preview-hash">${e(testsSha256)}</code></p></details>`;
+}
+
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
@@ -3798,7 +3805,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>Shared source SHA-256 <code class="preview-hash">${e(edit.roundtableRecipes[0].input.releaseCandidate.plans[0].portable.inputs.contentSha256)}</code></p>
       <ul class="index">${edit.roundtableRecipes[0].input.releaseCandidate.plans.map(({ portable, networkBuild }) => `
         <li>${e(networkBuild.agentId.replace(/^gamebrain-worker-/u, ''))} · ${e(portable.engine)} ${e(portable.version)} ·
-          ${e(portable.webExport ? 'Web' : [portable.platform, portable.godotAndroid?.format, portable.godotDesktop?.architecture].filter(Boolean).join(' '))}</li>`).join('')}</ul>
+          ${e(portable.webExport ? 'Web' : [portable.platform, portable.godotAndroid?.format, portable.godotDesktop?.architecture].filter(Boolean).join(' '))}
+          ${portable.editorTest ? ` · ${e(portable.editorTest.mode)} · <code>${e(portable.editorTest.suite)}</code>` : ''}</li>`).join('')}</ul>
     </details>` : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
@@ -3847,6 +3855,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
         <code>${e(edit.portable.unrealDesktop.versionSha256)}</code></p>` : ''}
+      ${edit.portable.editorTest ? `<p>Required editor suite <code>${e(edit.portable.editorTest.suite)}</code> · ${e(edit.portable.editorTest.mode)}</p>` : ''}
       ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
       ${task.action === 'build' && edit.portable.runtimeStartup ? runtimeStartupDetails(edit.portable.runtimeStartup) : ''}
       <details><summary>Declared source paths</summary><ul class="artifact-list">
@@ -3860,6 +3869,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
+    ${task.network_editor_test ? mappedEditorReceipt(JSON.parse(task.network_editor_test)) : ''}
     ${edit?.specialistModel && !edit.artInspection ? `<details class="review"><summary>${e(specialistModelName(edit.specialistModel))}</summary>
       <p>Model SHA-256 <code class="preview-hash">${e(edit.specialistModel.digest)}</code></p></details>`
       : task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
