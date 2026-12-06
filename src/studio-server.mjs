@@ -266,10 +266,11 @@ function releaseDelivery(store, release, origin) {
   const targets = store.releaseTargets(release.id);
   const downloads = targets.filter(item => item.kind === 'download');
   const storefronts = targets.filter(item => item.kind === 'store');
-  const apk = release.hasHostedPackage && releaseTarget({ destination: release.destination, url: release.url,
+  const primaryPackage = release.hasHostedPackage && releaseTarget({ destination: release.destination, url: release.url,
     evidence: store.revisionBuildEvidence(release.project_id, release.revision_id) });
   return { destination: { type: release.destination, url: releaseDestination(release, origin),
-      ...(apk?.platform === 'android' && { platform: 'android', ...androidDownloadDetails(apk) }),
+      ...(primaryPackage?.kind === 'download' && { platform: primaryPackage.platform,
+        ...(primaryPackage.architecture && { architecture: primaryPackage.architecture }), ...androidDownloadDetails(primaryPackage) }),
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.releaseDetails && { releaseDetails: release.releaseDetails }),

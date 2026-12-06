@@ -13,6 +13,9 @@ import { assertPortablePaths, packageZipMode } from './studio-files.mjs';
 const streamFile = createPrivateStreamer();
 const zipTimestamp = new Date('2000-01-01T00:00:00.000Z');
 
+export const revisionPackageArchitecture = evidence =>
+  evidence.desktopLauncher?.architecture ?? evidence.unityDesktop?.architecture ?? evidence.architecture;
+
 export function hasRevisionPackage(evidence) {
   return isManagedGodotDesktop(evidence) ||
     Boolean(evidence?.kind === 'portable-engine' && evidence.jobId && evidence.artifacts?.length);
@@ -24,7 +27,8 @@ export async function verifyRevisionPackage(store, projectId, evidence) {
     const run = store.portableEngines.get(projectId, evidence.jobId);
     await verifyPortableResult(run, evidence);
     const { engine, version, platform, artifacts } = evidence;
-    return { run, manifest: { engine, version, platform, artifacts }, files: artifacts };
+    const architecture = revisionPackageArchitecture(evidence);
+    return { run, manifest: { engine, version, platform, ...(architecture && { architecture }), artifacts }, files: artifacts };
   }
   const run = store.godotJobs.build(projectId, evidence.jobId);
   const manifest = await verifyManagedGodotDesktop(run, evidence);

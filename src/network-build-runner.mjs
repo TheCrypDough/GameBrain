@@ -30,7 +30,7 @@ function checkPlan(plan, actions, fingerprint) {
     !actions.every(action => Array.isArray(commands[action]) && commands[action].length) ||
     ![plan.probe, ...actions.flatMap(action => commands[action])].filter(Boolean).every(command =>
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
-    (actions.includes('test') && (!plan.probe?.line || !commands.test.at(-1)?.line || plan.unityDesktop || plan.unrealDesktop)) ||
+    (actions.includes('test') && (!plan.probe?.line || (!desktop && !commands.test.at(-1)?.line) || plan.unityDesktop || plan.unrealDesktop)) ||
     (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || runtime || plan.unityDesktop || plan.unrealDesktop)) ||
     (runtime && (!actions.includes('build') || plan.desktopLauncher ||
       plan.unityDesktop || plan.unrealDesktop || typeof plan.selectedTools?.[runtime.tool]?.path !== 'string' ||
@@ -39,12 +39,13 @@ function checkPlan(plan, actions, fingerprint) {
       typeof godot.script !== 'string' || typeof godot.preset !== 'string' || !buildDigestPattern.test(godot.presetHash ?? '') ||
       godot.sourceSha256 !== plan.inputs.sha256 || godot.sourceFiles !== plan.inputs.count || godot.expectedVersion !== plan.version)) ||
     (desktop && (plan.engine !== 'godot' || plan.webExport || runtime || plan.unityDesktop || plan.unrealDesktop ||
-      actions.join() !== 'build' || !godotWorkerLaunchers[plan.platform] || plan.desktopLauncher !== godotWorkerLaunchers[plan.platform] ||
+      !godotWorkerLaunchers[plan.platform] || plan.desktopLauncher !== godotWorkerLaunchers[plan.platform] ||
       desktop.platform !== plan.platform || !['x64', 'arm64'].includes(desktop.architecture) ||
       typeof desktop.script !== 'string' || typeof desktop.preset !== 'string' || !buildDigestPattern.test(desktop.presetHash ?? '') ||
       typeof desktop.startupMarker !== 'string' || desktop.expectedLog !== desktop.startupMarker ||
       (desktop.headlessXrOff !== undefined && desktop.headlessXrOff !== true) ||
-      desktop.sourceSha256 !== plan.inputs.sha256 || desktop.sourceFiles !== plan.inputs.count || desktop.expectedVersion !== plan.version)) ||
+      desktop.sourceSha256 !== plan.inputs.sha256 || desktop.sourceFiles !== plan.inputs.count || desktop.expectedVersion !== plan.version ||
+      (plan.inputs.contentSha256 !== undefined && plan.inputs.contentSha256 !== plan.inputs.sha256))) ||
     !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
@@ -216,7 +217,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     if (input.browserCandidate) validateMappedGodotCandidate(input.portable, input.browserCandidate);
     if (approved.sharedSource && (actions.length !== 2 || input.portable.webExport ||
         !buildDigestPattern.test(input.portable.inputs.contentSha256 ?? ''))) {
-      throw new StudioError('Configure an updated portable worker that can test and package the shared desktop source.', 409);
+      throw new StudioError('Configure a portable or Godot desktop worker that can test and package the shared source.', 409);
     }
     if (actions.includes('build') && input.portable.webExport && !webBuilds) {
       throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);
