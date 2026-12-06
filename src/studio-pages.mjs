@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { iosChannels } from './apple-distribution.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
+import { feedbackUpdateLimit } from './feedback-followup-store.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
@@ -392,6 +393,9 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
         ${area('note', 'What did you notice?', feedbackLimits.note)}
         <label>Steps to repeat or where it happened (optional)<textarea name="steps" maxlength="${feedbackLimits.steps}" rows="3"></textarea></label>
         <label>What did you expect? (optional)<textarea name="expected" maxlength="${feedbackLimits.expected}" rows="3"></textarea></label>
+        ${viewer ? `<div class="scope-actions"><label><input type="checkbox" name="updates" value="yes">
+          Save to <span>My feedback</span> for private creator updates</label></div>` :
+          `<p><a href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to receive private updates</a></p>`}
         <button class="action">Send feedback</button></form>
     </section>
     <section class="panel feedback" id="report">
@@ -417,12 +421,55 @@ export function communityPage(viewer, returnTo) {
     <h1>Community</h1></div>
     ${viewer ? `<section class="panel"><h2>${e(viewer.handle)}</h2>
       ${returnTo ? `<p><a href="${e(returnTo)}">Continue</a></p>` : ''}
+      <p><a href="/community/feedback">My feedback</a></p>
       <form method="post" action="/community/sign-out"><button class="quiet">Sign out of Community</button></form></section>`
     : `<div class="detail-grid studio-grid">
       <section class="panel"><h2>Sign in</h2>${form('sign-in', 'Sign in to Community', 'current-password')}</section>
       <section class="panel"><h2>Create account</h2>
         <p>Choose a handle and a password of at least 15 characters to follow creators, vote or report a release.</p>
         ${form('join', 'Create community account', 'new-password')}</section></div>`}`, 'community');
+}
+
+export function feedbackInboxPage({ threads, page, hasNext }) {
+  const path = '/community/feedback';
+  return layout('My feedback', `<div class="hero"><a class="back" href="/community">← Community</a>
+    <h1>My feedback</h1></div>
+    <section class="panel">${threads.length ? `<ul class="index">${threads.map(thread => `<li class="device-row">
+      <div><a href="${path}/${e(thread.id)}">${e(thread.title)} · ${e(thread.revision)}</a>
+        <p class="muted">${e(formatPostTime.format(new Date(thread.updated_at ?? thread.created_at)))}</p></div>
+      <span class="type">${thread.updated_at ? 'Creator replied' : 'Awaiting update'}</span></li>`).join('')}</ul>`
+      : '<p>No feedback on this page.</p>'}
+      ${page > 1 || hasNext ? `<div class="row">
+        ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer feedback</a>` : ''}
+        ${hasNext ? `<a href="${path}?page=${page + 1}">Older feedback</a>` : ''}
+      </div>` : ''}</section>`, 'community');
+}
+
+export function feedbackThreadPage({ thread, updates, releases }, studio) {
+  return layout('Feedback for ' + thread.title, `<div class="hero">
+    <a class="back" href="${e(studio?.back ?? '/community/feedback')}">← ${studio ? 'Audience feedback' : 'My feedback'}</a>
+    <h1>${e(thread.title)}</h1><p>Private feedback · ${e(thread.revision)}
+      ${thread.release_available ? ` · <a href="${releasePath(thread.release_id)}">Open reported release</a>` : ''}</p></div>
+    <section class="panel"><h2>Original feedback</h2><p class="prose">${e(thread.note)}</p>
+      ${thread.steps ? `<div class="review"><h3>Steps or location</h3><p class="prose">${e(thread.steps)}</p></div>` : ''}
+      ${thread.expected ? `<div class="review"><h3>Expected result</h3><p class="prose">${e(thread.expected)}</p></div>` : ''}
+      ${studio && thread.finding_id ? `<p><a href="${projectPath(thread.project_id)}/workbench/${e(thread.finding_id)}">Open Workbench finding</a></p>` : ''}
+    </section>
+    <section class="panel feedback"><h2>Creator updates</h2>
+      ${updates.length ? `<ul class="index">${updates.map(update => `<li class="review" id="update-${e(update.id)}">
+        <time datetime="${e(update.created_at)}">${e(formatPostTime.format(new Date(update.created_at)))}</time>
+        <p class="prose">${e(update.note)}</p>
+        ${update.release_available ? `<p><a href="${releasePath(update.release_id)}">Open ${e(update.revision)}</a></p>`
+          : update.release_id ? '<p class="muted">The linked release is unavailable.</p>' : ''}
+      </li>`).join('')}</ul>` : '<p>No creator updates yet.</p>'}
+      ${studio ? `<form class="review" method="post" action="${e(studio.path)}">
+        <input type="hidden" name="id" value="${randomUUID()}">
+        ${area('note', 'Private update', feedbackUpdateLimit)}
+        ${releases.length ? `<label>Link a later published revision (optional)<select name="releaseId">
+          <option value="">Choose a release</option>${options(Object.fromEntries(releases.map(item => [item.id, item.label])))}
+        </select></label>` : ''}
+        <button class="action">Post private update</button></form>` : ''}
+    </section>`, studio ? 'studio' : 'community');
 }
 
 export function signInPage(message = '') {
@@ -1440,6 +1487,7 @@ function audienceFeedbackRow(base, item) {
     <div class="review"><p class="prose">${e(item.note)}</p>
       ${item.steps ? `<div><h3>Steps or location</h3><p class="prose">${e(item.steps)}</p></div>` : ''}
       ${item.expected ? `<div><h3>Audience expectation</h3><p class="prose">${e(item.expected)}</p></div>` : ''}
+      ${item.followed ? `<p><a href="${base}/feedback/${id}/updates">Open private feedback thread</a></p>` : ''}
       ${item.finding_id ? `<a href="${base}/workbench/${e(item.finding_id)}">Open Workbench finding</a>` :
         `<details><summary>Save as Workbench finding</summary><form class="review" method="post" action="${base}/feedback/${id}/finding">
           ${input('title', 'Finding title', findingLimits.title)}

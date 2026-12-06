@@ -65,7 +65,9 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   t.after(() => { if (keeper.isOpen) keeper.close(); });
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
-  let project, revision, release, asset, mission;
+  let project, revision, release, asset, mission, trackedFeedback;
+  const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
+  const reply = 'The captured frame will help us reproduce this.';
   const brief = 'Recover this project brief and the exact pinned assets.';
   try {
     project = store.createProject({ title: 'Recovery fixture', media: 'game', creator: 'Fixture director', description: 'A saved project.' });
@@ -79,6 +81,11 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     store.review(project, revision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Validated the test build.' });
     release = store.publish(project, revision);
     store.addFeedback(release, 'Original private audience note.');
+    const seedOrigin = 'http://127.0.0.1';
+    const session = await store.community.register(player, seedOrigin);
+    const viewer = store.community.viewer(seedOrigin, session.split(';')[0]);
+    trackedFeedback = store.addFeedback(release, { note: 'The radio paused here.', updates: 'yes' }, viewer.id);
+    store.feedbackFollowups.send(project, trackedFeedback, { id: randomUUID(), note: reply });
     store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: ['fixture-qa'], actions: ['test'] });
     mission = store.missions.create(project, { title: 'Retest the station', goal: 'Verify the exact archived revision.' });
     store.missions.addTask(project, mission, { specialist: 'QA', agentId: 'fixture-qa', action: 'test', instructions: 'Inspect the result.' });
@@ -163,6 +170,14 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.match(await (await get('/studio')).text(), /Mission dispatch is held/u);
   const page = await (await get('/studio/projects/' + project)).text();
   assert.ok(page.includes(brief) && page.includes('Original private audience note.'));
+  const playerLogin = await fetch(origin + '/community/sign-in', { method: 'POST', redirect: 'manual',
+    headers: { Origin: origin }, body: new URLSearchParams(player) });
+  assert.equal(playerLogin.status, 303);
+  const threadUrl = origin + '/community/feedback/' + trackedFeedback;
+  const playerCookie = playerLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(threadUrl, { redirect: 'manual' })).status, 303);
+  const thread = await (await fetch(threadUrl, { headers: { Cookie: playerCookie } })).text();
+  assert.ok(thread.includes('The radio paused here.') && thread.includes(reply));
   const document = `/studio/library/assets/${asset.assetId}/versions/${asset.versionId}/download`;
   assert.equal((await get(document, false)).status, 401);
   assert.equal(await (await get(document)).text(), gdd);

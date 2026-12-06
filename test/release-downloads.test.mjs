@@ -278,6 +278,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
+      DROP TABLE feedback_update;
+      DROP TABLE feedback_followup;
       DROP TABLE project_follow;
       DROP TABLE project_announcement;`);
   } finally { previous.close(); }

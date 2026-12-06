@@ -63,6 +63,8 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     CREATE TABLE release (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision_id TEXT NOT NULL, created_at TEXT NOT NULL,
       withdrawn_at TEXT, FOREIGN KEY (project_id, revision_id) REFERENCES revision(project_id, id), UNIQUE(project_id, id));
     INSERT INTO release (id, project_id, revision_id, created_at) VALUES ('legacy-release', 'legacy-project', 'legacy-revision', '2026-12-04');
+    CREATE TABLE feedback (id TEXT PRIMARY KEY, release_id TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL);
+    INSERT INTO feedback VALUES ('legacy-feedback', 'legacy-release', 'Legacy note', '2026-12-04');
     PRAGMA user_version = 1;
   `);
   legacy.close();
@@ -80,7 +82,9 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(revision.mission_id, null);
     assert.equal(revision.web_download, 0);
     assert.equal(migrated.prepare('SELECT revision_id FROM release WHERE id = ?').get('legacy-release').revision_id, 'legacy-revision');
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 48);
+    assert.equal(migrated.prepare("SELECT note FROM feedback WHERE id = 'legacy-feedback'").get().note, 'Legacy note');
+    assert.equal(migrated.prepare('SELECT count(*) AS count FROM feedback_followup').get().count, 0);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 49);
   } finally {
     migrated.close();
   }

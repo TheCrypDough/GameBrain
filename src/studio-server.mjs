@@ -68,7 +68,8 @@ import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
-  filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
+  feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage,
+  releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -81,7 +82,8 @@ const playableFilmForm = await readFile(new URL('./playable-film-form.js', impor
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|download|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
-const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/projects/${uuid}|/spotlight/${uuid}|/creators/${uuid}|/following)$`);
+const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
+const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/projects/${uuid}|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
 const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
 const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
@@ -113,6 +115,7 @@ const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playab
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
+const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
@@ -691,12 +694,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'POST' && operation === 'feedback') {
           const { campaign, ...feedback } = await formData(request);
-          store.addFeedback(id, feedback);
+          const viewer = feedback.updates ? store.community.viewer(origin, request.headers.cookie) : null;
+          const feedbackId = store.addFeedback(id, feedback, viewer?.id);
+          if (feedback.updates === 'yes') return redirect(response, '/community/feedback/' + feedbackId);
           const source = store.audience.campaign(id, campaign);
           return redirect(response, `${back}?${new URLSearchParams({ feedback: 'sent', ...(source && { campaign: source }) })}`);
         }
       }
 
+      const communityFeedback = path.match(communityFeedbackRoute);
+      if (method === 'GET' && communityFeedback) {
+        const [, feedbackId] = communityFeedback;
+        back = '/community/feedback';
+        const viewer = store.community.viewer(origin, request.headers.cookie);
+        if (!viewer) return redirect(response, '/community?' + new URLSearchParams({ returnTo: path }));
+        return page(response, feedbackId
+          ? feedbackThreadPage(store.feedbackFollowups.viewerThread(viewer.id, feedbackId))
+          : feedbackInboxPage(store.feedbackFollowups.inbox(viewer.id, Number(url.searchParams.get('page') ?? 1))));
+      }
       const community = path.match(communityRoute);
       if (community) {
         back = '/community';
@@ -1079,6 +1094,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const review = await runner.draftSourceReview(workspace, input);
           const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId);
           return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+        }
+        const feedbackUpdate = path.match(feedbackUpdateRoute);
+        if (feedbackUpdate) {
+          const [, projectId, feedbackId] = feedbackUpdate;
+          back = `/studio/projects/${projectId}#feedback-${feedbackId}`;
+          if (method === 'GET') return page(response, feedbackThreadPage(store.feedbackFollowups.ownerThread(projectId, feedbackId), { back, path }));
+          const id = store.feedbackFollowups.send(projectId, feedbackId, await formData(request, 16 * 1024));
+          return redirect(response, path + '#update-' + id);
         }
         const feedbackFinding = path.match(feedbackFindingRoute);
         if (method === 'POST' && feedbackFinding) {

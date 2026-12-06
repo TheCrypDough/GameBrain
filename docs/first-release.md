@@ -643,6 +643,10 @@ The HTTP regression posted friction feedback to an older release while a newer r
 
 Windows Chrome at 390 CSS pixels submitted the public form, opened the resulting report through Marketing and saved it as a finding on the original revision without horizontal overflow. A separate automated run built and published the Vite Weather Signal fixture, submitted feedback, and completed a linked Chromium playtest. After a five-step replay passed on an updated build, the test explicitly accepted and published that revision. The original release still opened and its note stayed on the original build. The run used fixture specialist responses. [Browser build and QA regression](../test/browser-build-runner.test.mjs)
 
+#### Private feedback updates
+
+On December 6, 2026, phone-width Windows Chrome opted in to private updates on an earlier *Lighthouse Relay* release. Studio promoted the report to a Workbench finding and sent the reporting account a reply with an exact later release link. The server authorized thread access against the reporting account. A moderation hold suspended the link, and restoration reopened that same release. The tests covered consent, duplicate replies, public data isolation and project boundaries. Ubuntu WSL migrated synthetic schema 48 data to 49 and kept the original anonymous note. In a recovery test, the original account signed in to read its restored thread and reply while mission dispatch stayed held. [Community verification](../test/community.test.mjs) · [Recovery verification](../test/studio-recovery.test.mjs)
+
 ### Browser regression retests
 
 A 390-pixel Chrome session saved a failed *Weather Signal* playtest as a Workbench finding. Studio verified and reused the original report’s screenshot. The creator drafted the same five steps and phone profile on later saved revisions. Chromium failed against the unchanged build and passed on a separate Vite build that started on channel 7 and restored the signal after three pulses. The original failure and both retests remained available after reopening Studio. [Browser mission tests](../test/browser-build-runner.test.mjs)
