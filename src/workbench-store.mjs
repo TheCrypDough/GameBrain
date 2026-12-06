@@ -89,7 +89,8 @@ const retestHistory = `
   UNION ALL
   SELECT j.id, f.finding_id, json_extract(j.input, '$.browserQa.revisionId'),
     json_extract(j.result, '$.browserQa.outcome'),
-    printf('%d of %d steps passed.', json_extract(j.result, '$.browserQa.passed'), json_extract(j.result, '$.browserQa.total')),
+    printf('%d of %d %s passed.', json_extract(j.result, '$.browserQa.passed'), json_extract(j.result, '$.browserQa.total'),
+      CASE WHEN json_extract(j.input, '$.browserQa.film') = 1 THEN 'scene and choice checks' ELSE 'steps' END),
     strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at / 1000.0, 'unixepoch'), j.id, r.rowid, 'browser', NULL, NULL
   FROM workbench_browser_finding f
   JOIN mission_task t ON json_extract(t.input, '$.browserQa.baselineReport') = f.report_id
@@ -151,22 +152,25 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
 
   function recordBrowserFinding(projectId, reportId) {
     const report = browserQa.get(projectId, reportId);
-    if (report.outcome !== 'failed' || !report.image || !report.steps.length) {
-      throw new StudioError('Choose a failed browser report with saved steps and a final frame.', 409);
+    if (report.outcome !== 'failed' || !report.image || !(report.steps.length || report.film?.failure)) {
+      throw new StudioError('Choose a failed browser report with a recorded check and a final frame.', 409);
     }
     if (report.finding_id) return report.finding_id;
     const observedRevision = revision(projectId, report.revisionId);
     const failedStep = report.firstFailed && browserQaStep(report.firstFailed);
-    const title = ('Browser QA · ' + (report.firstFailed?.selector ?? observedRevision.label)).slice(0, findingLimits.title);
+    const title = (`${report.film ? 'Playable film QA' : 'Browser QA'} · ` +
+      (report.firstFailed?.selector ?? observedRevision.label)).slice(0, findingLimits.title);
+    const unit = report.film ? 'scene and choice checks' : 'steps';
     const observed = [
-      `The playtest completed ${report.passed} of ${report.total} steps on Chromium ${report.browserVersion}.`,
+      `The playtest completed ${report.passed} of ${report.total} ${unit} on Chromium ${report.browserVersion}.`,
+      report.film?.failure && 'First unfinished check: ' + report.film.failure,
       failedStep && 'First unfinished step: ' + failedStep + '.',
       report.errors?.[0] && 'Browser error: ' + report.errors[0]
     ].filter(Boolean).join('\n');
     const id = randomUUID();
     db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, ?, ?)')
       .run(id, observedRevision.id, title, observed.slice(0, findingLimits.observed),
-        failedStep ? 'Complete this step: ' + failedStep : 'Complete every saved step without browser errors.',
+        report.film ? report.film.failure : failedStep ? 'Complete this step: ' + failedStep : 'Complete every saved step without browser errors.',
         JSON.stringify(report.image), now());
     db.prepare('INSERT INTO workbench_browser_finding (finding_id, report_id) VALUES (?, ?)').run(id, report.id);
     return id;
@@ -202,8 +206,12 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       return db.prepare(`
         SELECT f.id, f.title, f.expected, v.label AS revision_label ${fromFinding}
         JOIN workbench_browser_finding b ON b.finding_id = f.id
+        JOIN local_job report ON report.id = b.report_id
         JOIN revision target ON target.id = ? AND target.project_id = v.project_id
-        WHERE v.project_id = ? AND v.rowid < target.rowid ORDER BY f.rowid DESC
+        JOIN revision_web_build target_build ON target_build.revision_id = target.id
+        WHERE v.project_id = ? AND v.rowid < target.rowid AND
+          (coalesce(json_extract(report.input, '$.browserQa.film'), 0) = 0 OR json_extract(target_build.build, '$.playableFilm') IS NOT NULL)
+        ORDER BY f.rowid DESC
       `).all(revisionId, projectId);
     },
     addFeedbackFinding(projectId, feedbackId, input) {

@@ -1163,7 +1163,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
         && scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') ? `
         <form method="post" action="${path}/browser-retest">
           <label>Browser revision<select name="revisionId">${options(Object.fromEntries(browserRevisions.map(candidate => [candidate.id, candidate.label])))}</select></label>
-          <p>Replay the original steps using ${e(browserQaProfiles[baseline.profile])}.</p>
+          <p>${baseline.film ? 'Check every scene and choice' : 'Replay the original steps'} using ${e(browserQaProfiles[baseline.profile])}.</p>
           <button class="action">Draft browser retest</button></form>` : ''}
       ${desktopRevisions.length && scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test') ? `
         <form method="post" action="${path}/desktop-retest">
@@ -1211,9 +1211,13 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
       <form method="get" action="${path}">${findingField}<label>Revision<select name="revision">${options(Object.fromEntries(candidates.map(item => [item.id, item.label])), selected.id)}</select></label>
       <button class="quiet">Open revision checks</button></form>
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
-        <h4>QA ${e(report.outcome)} · ${report.passed} of ${report.total} steps</h4>
+        <h4>${report.film ? 'Playable film QA' : 'QA'} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
+        ${report.film?.failure ? `<p>First unfinished check: ${e(report.film.failure)}</p>` : ''}
+        ${report.film?.coverage.length ? `<details><summary>Checked scenes and choices</summary><ul>
+          ${report.film.coverage.map(check => `<li>${e(check.scene)}${check.choice ? ` · ${e(check.choice)} → ${e(check.target)}` : ''}</li>`).join('')}
+          </ul></details>` : ''}
         ${report.pixels?.length ? `<details><summary>Measured canvas pixels</summary><ul>
           ${report.pixels.map(pixel => `<li>Step ${e(pixel.step)} · <code>${e(pixel.color)}</code></li>`).join('')}
           </ul></details>` : ''}
@@ -1223,6 +1227,11 @@ export function browserQaPage(project, { candidates, selected, finding, reports,
             `<form method="post" action="${path}/${e(report.id)}/finding"><button class="quiet">Save as Workbench finding</button></form>` : ''}</div>
       </li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
+      ${configured && scoped && selected.playable_film && !finding ? `<form class="review" method="post" action="${path}">
+        <input type="hidden" name="revisionId" value="${e(selected.id)}">
+        <label>Film screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
+        <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene.</p>
+        <button class="action" name="intent" value="film">Review playable film checks</button></form>` : ''}
       ${canPlan ? `<form method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
         ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
@@ -2630,8 +2639,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
       <code>${e(edit.qaPlanning.modelRef.digest.slice(0, 12))}</code></p>` : ''}
-    ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
+    ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
+      ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The playtest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}

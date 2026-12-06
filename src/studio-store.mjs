@@ -546,11 +546,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         ORDER BY v.rowid DESC`)
         .all(projectId).map(({ id, label, platform, build_evidence }) => ({ id, label, platform, evidence: JSON.parse(build_evidence) }));
     },
-    browserQaRevisions(projectId, finding) {
+    browserQaRevisions(projectId, finding, filmOnly = false) {
       project(projectId);
-      return db.prepare(`SELECT v.id, v.label FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
-        WHERE v.project_id = ? AND (? IS NULL OR v.rowid > (SELECT rowid FROM revision WHERE id = ?)) ORDER BY v.rowid DESC`)
-        .all(projectId, finding?.revision_id ?? null, finding?.revision_id ?? null);
+      return db.prepare(`SELECT v.id, v.label, json_extract(b.build, '$.playableFilm') IS NOT NULL AS playable_film
+        FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+        WHERE v.project_id = ? AND (? IS NULL OR v.rowid > (SELECT rowid FROM revision WHERE id = ?))
+          AND (NOT ? OR json_extract(b.build, '$.playableFilm') IS NOT NULL) ORDER BY v.rowid DESC`)
+        .all(projectId, finding?.revision_id ?? null, finding?.revision_id ?? null, filmOnly ? 1 : 0);
     },
     revisionPreview(projectId, revisionId) {
       const revisionData = revision(projectId, revisionId);

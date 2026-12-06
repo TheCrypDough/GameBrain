@@ -331,6 +331,8 @@ The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/
 
 In **Content Studio → Playable film**, select a finished render for each scene and set the opening. Add choices that link to other scenes, and leave the choices empty on endings. Save the draft to keep editing, or create a private revision to play and review the exact film. A film can contain up to 16 scenes and three choices per scene. Every scene needs a path from the opening and a path to an ending.
 
+With Chromium or Chrome configured and **Test** allowed for the **Browser Playtest Specialist**, open the revision’s **Browser QA → Review playable film checks**. The mission checks whether each scene plays, its caption track loads, each choice plays its intended scene and each ending can restart the film. A failed check can become a Workbench finding and be retested on a later playable film revision.
+
 Accept and publish the reviewed revision to make it playable in Discover. The private player offers a ZIP containing the browser player, the exact scenes and their caption tracks. Extract it and serve the folder as a static site with `index.html` as the entry point. A playable film browser build can contain up to 512 MiB. [Playable film verification](docs/first-release.md#playable-films)
 
 With `ffmpeg` and `ffprobe` available, render and verify an original picture, audio and captions fixture with `node fixtures/film/no-light-on-channel-five/render.mjs <new-output-directory>`. Use `npm run inspect-media -- <media-file>` for a local delivery manifest.

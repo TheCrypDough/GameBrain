@@ -50,6 +50,10 @@ A Library reference is a pinned document version that the creator selects for a 
 
 A timed excerpt of a specific recording placed on a cut as music or a sound effect. Its position in the cut is independent of the picture clips.
 
+### Playable film
+
+A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.
+
 ### Tool
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.
