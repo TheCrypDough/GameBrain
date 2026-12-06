@@ -25,8 +25,9 @@ export function canScreenFilm(scope) {
   return canRunBrowserQa(scope) && scope.agents.includes(filmAssemblySpecialist.id) && scope.actions.includes('build');
 }
 
-export function filmScreeningIdentity({ version, graph, renders }) {
-  return { draftVersion: version, sourceSha256: createHash('sha256').update(JSON.stringify({ graph, renders })).digest('hex') };
+export function filmScreeningIdentity({ version, graph, renders, baselineReport }) {
+  return { draftVersion: version, sourceSha256: createHash('sha256').update(JSON.stringify({ graph, renders })).digest('hex'),
+    ...(baselineReport && { baselineReport }) };
 }
 
 function optional(value, label, max) {

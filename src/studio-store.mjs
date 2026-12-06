@@ -390,6 +390,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ? AND hosted = 1').get(revisionId);
   }
 
+  function filmScreeningStatus(projectId, revisionId, build) {
+    const screening = build?.playableFilm?.screening;
+    if (!screening) return null;
+    return { version: screening.draftVersion, retest: Boolean(screening.baselineReport),
+      passed: browserQa.passedFilm(projectId, revisionId, webBuildFingerprint(build), screening.baselineReport) };
+  }
+
   function publication(projectId, revisionId) {
     const saved = revision(projectId, revisionId);
     if (db.prepare(`SELECT ${activeHold('?')} AS id`).get(revisionId).id) {
@@ -400,8 +407,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     }
     const evidence = saved.build_evidence && JSON.parse(saved.build_evidence);
     const build = webBuild(revisionId);
-    if (build?.playableFilm?.screening && !browserQa.passedFilm(projectId, revisionId, webBuildFingerprint(build))) {
-      throw new StudioError('Complete a passing film screening on this revision before publishing.', 409);
+    const screening = filmScreeningStatus(projectId, revisionId, build);
+    if (screening && !screening.passed) {
+      throw new StudioError(screening.retest ? 'Pass the original film retest on this revision before publishing.'
+        : 'Complete a passing film screening on this revision before publishing.', 409);
     }
     if (isPrivateIOSPackage(evidence)) throw new StudioError('Add a separate App Store Connect revision for distribution.', 409);
     if (evidence?.kind === 'android-bundle' && saved.url) checkedDestination(saved.url, evidence);
@@ -1027,8 +1036,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),
             ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
             ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }),
-            ...(screened_draft !== null && { filmScreening: { version: screened_draft,
-              passed: browserQa.passedFilm(id, revision.id, webBuildFingerprint(webBuild(revision.id))) } }),
+            ...(screened_draft !== null && { filmScreening: filmScreeningStatus(id, revision.id, webBuild(revision.id)) }),
             ...(automatic_council && { automaticCouncil: JSON.parse(automatic_council) }) };
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held

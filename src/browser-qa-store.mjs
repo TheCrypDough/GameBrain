@@ -14,7 +14,7 @@ const record = ({ report, steps, ...row }) => ({ ...row, ...JSON.parse(report), 
 
 export function createBrowserQaStore(db) {
   return {
-    passedFilm(projectId, revisionId, manifestSha256) {
+    passedFilm(projectId, revisionId, manifestSha256, baselineReport = null) {
       return Boolean(db.prepare(`${reports}
         AND json_extract(j.input, '$.browserQa.film') = 1
         AND json_extract(j.input, '$.browserQa.revisionId') = ?
@@ -25,7 +25,10 @@ export function createBrowserQaStore(db) {
         AND json_type(j.result, '$.browserQa.film') = 'object'
         AND json_extract(j.result, '$.browserQa.total') > 0
         AND json_extract(j.result, '$.browserQa.passed') = json_extract(j.result, '$.browserQa.total')
-        LIMIT 1`).get(projectId, revisionId, revisionId, manifestSha256, manifestSha256));
+        AND (? IS NULL OR (json_extract(t.input, '$.browserQa.baselineReport') = ?
+          AND json_extract(j.input, '$.browserQa.baselineReport') = ?
+          AND json_type(j.result, '$.browserQa.film.originalCheck') = 'text'))
+        LIMIT 1`).get(projectId, revisionId, revisionId, manifestSha256, manifestSha256, baselineReport, baselineReport, baselineReport));
     },
     list(projectId, revisionId) {
       return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?

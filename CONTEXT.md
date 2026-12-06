@@ -80,7 +80,7 @@ A film with an opening scene, choices that lead to other scenes, and endings. A 
 
 ### Film screening mission
 
-One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release.
+One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.
 
 ### Tool
 
