@@ -9,6 +9,7 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { checkGodotIOSReceipt } from './godot-ios.mjs';
+import { godotMacAppBundle } from './godot-release.mjs';
 import { checkIOSArchiveReceipt, checkIOSSimulatorReceipt, iosBundleId, isIOSArchivePlan, verifyIOSArchivePackage,
   validIOSSimulatorTests, verifyIOSSimulatorPackage } from './ios-simulator.mjs';
 import { createLocalWorker } from './local-worker.mjs';
@@ -21,6 +22,15 @@ import { unityDesktopTargets } from './unity-desktop.mjs';
 
 const states = new Set(['queued', 'running', 'completed', 'failed', 'interrupted']);
 const platforms = new Set(portableBuildPlatforms);
+
+function reviewedGodotLauncher(plan, desktop) {
+  if (plan.platform !== 'macos') return !desktop.macOS && Boolean(godotWorkerLaunchers[plan.platform]) &&
+    plan.desktopLauncher === godotWorkerLaunchers[plan.platform] && ['x64', 'arm64'].includes(desktop.architecture);
+  const mac = desktop.macOS;
+  return mac?.appBundle === godotMacAppBundle && typeof mac.launcher === 'string' && plan.desktopLauncher === mac.launcher && macOSAppBundlePath(mac.launcher) === mac.appBundle &&
+    mac.architecture === desktop.architecture && ['x64', 'arm64', 'universal'].includes(mac.architecture) &&
+    iosBundleId.test(mac.bundleId ?? '') && buildDigestPattern.test(mac.template?.sha256 ?? '');
+}
 
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
@@ -46,8 +56,7 @@ function checkPlan(plan, actions, fingerprint) {
       typeof godot.script !== 'string' || typeof godot.preset !== 'string' || !buildDigestPattern.test(godot.presetHash ?? '') ||
       godot.sourceSha256 !== plan.inputs.sha256 || godot.sourceFiles !== plan.inputs.count || godot.expectedVersion !== plan.version)) ||
     (desktop && (plan.engine !== 'godot' || plan.webExport || runtime || plan.unityDesktop || plan.unrealDesktop ||
-      !godotWorkerLaunchers[plan.platform] || plan.desktopLauncher !== godotWorkerLaunchers[plan.platform] ||
-      desktop.platform !== plan.platform || !['x64', 'arm64'].includes(desktop.architecture) ||
+      desktop.platform !== plan.platform || !reviewedGodotLauncher(plan, desktop) ||
       typeof desktop.script !== 'string' || typeof desktop.preset !== 'string' || !buildDigestPattern.test(desktop.presetHash ?? '') ||
       typeof desktop.startupMarker !== 'string' || desktop.expectedLog !== desktop.startupMarker ||
       (desktop.headlessXrOff !== undefined && desktop.headlessXrOff !== true) ||
@@ -116,8 +125,11 @@ function checkEvidence(evidence, plan) {
   }
   const desktop = plan.godotDesktop;
   const receipt = evidence.godotDesktop;
+  const mac = desktop?.macOS;
+  const reviewedMac = mac && { appBundle: mac.appBundle, bundleId: mac.bundleId, templateSha256: mac.template.sha256, signing: 'ad-hoc' };
   if (Boolean(desktop) !== Boolean(receipt) || (desktop && (
       evidence.desktopLauncher.architecture !== desktop.architecture || !desktopStartupTarget(evidence, plan.platform) ||
+      !isDeepStrictEqual(receipt.macOS, reviewedMac) || (mac && appBundle !== mac.appBundle) ||
       receipt.preset !== desktop.preset || receipt.presetSha256 !== desktop.presetHash ||
       receipt.smoke !== 'res://' + posix.normalize(desktop.script.replaceAll('\\', '/')) ||
       receipt.boot?.passed !== true || receipt.boot.headless !== true || receipt.boot.marker !== desktop.startupMarker ||

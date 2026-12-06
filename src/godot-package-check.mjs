@@ -1,18 +1,38 @@
 import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildGodotAndroid, readAndroidEmulator } from './godot-android.mjs';
-import { buildGodotDesktopRelease } from './godot-release.mjs';
+import { godotAppleTemplate, godotAppleTemplatePath } from './godot-apple-template.mjs';
+import { buildGodotDesktopRelease, godotMacAppBundle } from './godot-release.mjs';
 import { godotHeadlessArguments, runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
+import { appleWorkerEnvironment, iosBundleId } from './ios-simulator.mjs';
 import { describeWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
 export const packageCheckLogLimit = 300;
 const omit = omitBrowserBuildSource('godot');
-const packagePresets = { windows: 'Windows Desktop', linux: 'Linux Desktop', android: 'Android' };
-const presetPlatforms = { windows: 'Windows Desktop', linux: 'Linux', android: 'Android' };
+const packagePresets = { windows: 'Windows Desktop', linux: 'Linux Desktop', macos: 'macOS', android: 'Android' };
+const presetPlatforms = { windows: 'Windows Desktop', linux: 'Linux', macos: 'macOS', android: 'Android' };
+const macIdentityPrefix = 'GameBrain macOS export identity: ';
+
+async function readMacExport(executable, scratch, project, preset, nativeArchitecture, env, stagedTemplate) {
+  const log = await checkGodotExportPreset(executable, scratch, project, preset, 'macOS', nativeArchitecture, env, stagedTemplate);
+  const line = log.split(/\r?\n/u).find(value => value.startsWith(macIdentityPrefix));
+  const { bundleId, title, architecture } = line ? JSON.parse(line.slice(macIdentityPrefix.length)) : {};
+  if (!iosBundleId.test(bundleId ?? '') || bundleId.length > 255 || typeof title !== 'string' || !['arm64', 'x86_64', 'universal'].includes(architecture)) {
+    throw new Error('Choose a valid macOS bundle identifier and Godot project name.');
+  }
+  // Match Godot's safe application filename for the inner executable.
+  const trimmed = (title || 'Unnamed').trim();
+  const executableName = trimmed === '.' ? 'dot' : trimmed === '..' ? 'twodots' : trimmed.replace(/[\/:*?"<>|\\]/gu, '-').replace(/\.+$/u, '');
+  if (!executableName || executableName.length > 255 || /[\x00-\x1f\x7f]| $/u.test(executableName)) {
+    throw new Error('Use a Godot project name that produces a usable macOS executable filename.');
+  }
+  return { bundleId, appBundle: godotMacAppBundle, launcher: `${godotMacAppBundle}/Contents/MacOS/${executableName}`,
+    architecture: architecture === 'x86_64' ? 'x64' : architecture };
+}
 
 export function godotPackageLogLine(input, label) {
   const line = required(input, label, packageCheckLogLimit);
@@ -34,7 +54,7 @@ export async function draftGodotPackageCheck(workspace, platform, { preset, expe
   return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: godotPackageLogLine(expectedLog, 'Expected packaged log line') };
 }
 
-export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android, architecture }) {
+export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android, architecture, macOSTemplate }) {
   const plan = await godotPackagePlan(workspace, platform, preset);
   const mobile = platform === 'android';
   const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
@@ -45,17 +65,25 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
   try {
     let expectedVersion;
     let plannedEmulator;
+    let macOS;
     try {
-      expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
+      const env = platform === 'macos' ? appleWorkerEnvironment() : undefined;
+      expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000, env)).trim();
       if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
-      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform], architecture);
+      if (platform === 'macos') {
+        const identity = await readMacExport(executable, scratch, workspace, plan.preset, architecture, env);
+        const path = godotAppleTemplatePath(expectedVersion, 'macos', macOSTemplate);
+        macOS = { ...identity, nativeArchitecture: architecture, template: { path, ...await godotAppleTemplate(path, 'macOS') } };
+      } else {
+        await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform], architecture);
+      }
       if (mobile) plannedEmulator = await readAndroidEmulator(android);
     } catch (error) {
       throw new StudioError(`Godot ${mobile ? 'Android' : 'desktop'} export is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
     const { sha256: sourceSha256, count: sourceFiles } = await describeWorkspace(workspace, await realpath(studioState), omit);
     return { ...plan, expectedLog: mobile ? godotPackageLogLine(expectedLog, 'Expected packaged log line') : plan.startupMarker,
-      expectedVersion, sourceSha256, sourceFiles, ...(plannedEmulator && { plannedEmulator }) };
+      expectedVersion, sourceSha256, sourceFiles, ...(plannedEmulator && { plannedEmulator }), ...(macOS && { macOS }) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -75,14 +103,15 @@ async function withStagedGodotProject({ workspace, plan, candidate, executable, 
     if (plan.sourceSha256 && sourceSha256 !== plan.sourceSha256) {
       throw new Error('The Godot source changed after review. Draft a new build or test.');
     }
-    const version = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
+    const env = plan.macOS ? appleWorkerEnvironment() : undefined;
+    const version = (await runGodot(executable, ['--version'], scratch, 30_000, env)).trim();
     if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the reviewed plan.');
     if (!version || (candidate && version !== candidate.expectedVersion)) {
       throw new Error('The installed Godot version differs from the packaged repair baseline.');
     }
     const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
-    const importLog = await runGodot(executable, [...godotHeadlessArguments(plan.headlessXrOff), '--path', project, '--import'], project, 5 * 60_000);
-    return await check({ project, scratch, files, sourceSha256, version, stagedChange, importLog });
+    const importLog = await runGodot(executable, [...godotHeadlessArguments(plan.headlessXrOff), '--path', project, '--import'], project, 5 * 60_000, env);
+    return await check({ project, scratch, files, sourceSha256, version, stagedChange, importLog, env });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -90,8 +119,8 @@ async function withStagedGodotProject({ workspace, plan, candidate, executable, 
 
 export function runGodotSourceCheck(options) {
   const { plan, executable } = options;
-  return withStagedGodotProject(options, async ({ project, version, importLog }) => {
-    const smoke = await runGodotSmoke({ directory: project, entry: plan.script, headlessXrOff: plan.headlessXrOff, executable });
+  return withStagedGodotProject(options, async ({ project, version, importLog, env }) => {
+    const smoke = await runGodotSmoke({ directory: project, entry: plan.script, headlessXrOff: plan.headlessXrOff, executable, env });
     if (smoke.version !== version) throw new Error('The Godot version changed during the source check.');
     return { ...smoke, importLog };
   });
@@ -102,13 +131,22 @@ class PackagedCheckFailed extends Error {}
 export async function runGodotPackageCheck(options) {
   const { platform, plan, candidate, executable, outputDirectory, android } = options;
   if (plan.platform !== platform && !(plan.platform === 'android' && android)) throw new Error('This packaged check needs its configured platform.');
-  return withStagedGodotProject(options, async ({ project, scratch, files, sourceSha256, version, stagedChange }) => {
+  return withStagedGodotProject(options, async ({ project, scratch, files, sourceSha256, version, stagedChange, env }) => {
     const output = join(scratch, 'export');
     let result;
     let manifest;
     try {
+      if (plan.macOS) {
+        const stagedTemplate = join(scratch, 'macos.zip');
+        const template = await godotAppleTemplate(plan.macOS.template.path, 'macOS', stagedTemplate);
+        if (template.sha256 !== plan.macOS.template.sha256 || template.size !== plan.macOS.template.size) {
+          throw new Error('The macOS Godot template changed after review.');
+        }
+        const identity = await readMacExport(executable, scratch, project, plan.preset, plan.macOS.nativeArchitecture, env, stagedTemplate);
+        if (Object.entries(identity).some(([key, value]) => plan.macOS[key] !== value)) throw new Error('The staged macOS identity changed.');
+      }
       const check = { directory: project, entry: plan.script, outputDirectory: output,
-        readyMarker: plan.startupMarker, preset: plan.preset, executable, headlessXrOff: plan.headlessXrOff,
+        readyMarker: plan.startupMarker, preset: plan.preset, executable, headlessXrOff: plan.headlessXrOff, macOS: plan.macOS, env,
         inspectBoot({ text, ready, errors, device }) {
           const lines = text.split(/\r?\n/u);
           const observed = lines.includes(plan.expectedLog);

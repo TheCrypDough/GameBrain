@@ -34,14 +34,14 @@ export function validIOSSimulatorTests(tests) {
       /^[A-Za-z_][\w.-]*\/[A-Za-z_]\w*\/test\w+$/u.test(test));
 }
 
-export function iosWorkerEnvironment() {
+export function appleWorkerEnvironment() {
   return Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'DEVELOPER_DIR']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
 }
 
 async function run(file, args, { cwd, timeout = 30_000 } = {}) {
   try {
-    const result = await runFile(file, args, { cwd, timeout, env: iosWorkerEnvironment(), maxBuffer: reportLimit });
+    const result = await runFile(file, args, { cwd, timeout, env: appleWorkerEnvironment(), maxBuffer: reportLimit });
     return result.stdout.trim();
   } catch (error) {
     const detail = String(error.stderr || error.stdout || error.message).trim().slice(-1800);

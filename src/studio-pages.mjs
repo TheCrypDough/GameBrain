@@ -1040,6 +1040,8 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
         <p>Smoke test <code>${e(archive.godot.smoke)}</code> passed. Packed game SHA-256 <code class="preview-hash">${e(archive.godot.packSha256)}</code></p>` : ''}
       ${build.godotDesktop ? `<p>${e(build.godotDesktop.preset)} · ${e(build.desktopLauncher.architecture)} · Headless startup passed${build.godotDesktop.boot.xrMode === 'off' ? ' with XR disabled' : ''}.</p>
         <p>Smoke test <code>${e(build.godotDesktop.smoke)}</code> and startup marker <code>${e(build.godotDesktop.boot.marker)}</code></p>` : ''}
+      ${build.godotDesktop?.macOS ? `<p>Ad hoc signature verified · Bundle <code>${e(build.godotDesktop.macOS.bundleId)}</code></p>
+        <p>macOS template SHA-256 <code class="preview-hash">${e(build.godotDesktop.macOS.templateSha256)}</code></p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
       <p>Source SHA-256 <code class="preview-hash">${e(build.inputs.sha256)}</code></p>
       ${build.inputs.contentSha256 ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(build.inputs.contentSha256)}</code></p>` : ''}
@@ -3808,6 +3810,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p>Shared scheme <code>${e(edit.portable.iosArchive.scheme)}</code> · Bundle <code>${e(edit.portable.iosArchive.bundleId)}</code></p>` : ''}
       ${edit.portable.godotIOS ? `<p>Godot preset <code>${e(edit.portable.godotIOS.preset)}</code> · Xcode ${e(edit.portable.iosArchive.version)}</p>
         <p>iOS template SHA-256 <code class="preview-hash">${e(edit.portable.godotIOS.template.sha256)}</code></p>` : ''}
+      ${edit.portable.godotDesktop?.macOS ? `<p>Godot macOS preset <code>${e(edit.portable.godotDesktop.preset)}</code> · ${e(edit.portable.godotDesktop.architecture)} · Ad hoc signing</p>
+        <p>macOS template SHA-256 <code class="preview-hash">${e(edit.portable.godotDesktop.macOS.template.sha256)}</code></p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.editorBatchBuild ? `<p>Reviewed editor source SHA-256 <code class="preview-hash">${e(edit.editorBatchBuild.sourceSha256)}</code></p>` : ''}

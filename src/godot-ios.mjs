@@ -1,32 +1,19 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { isAbsolute, join, posix } from 'node:path';
+import { join, posix } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { godotAppleTemplate, godotAppleTemplatePath } from './godot-apple-template.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
-import { archiveIOSProject, freezeIOSDeviceArchive, iosArchiveCommand, iosBundleId, iosWorkerEnvironment, xcrunPath } from './ios-simulator.mjs';
-import { fingerprintFile, saveSnapshot } from './private-media.mjs';
+import { appleWorkerEnvironment, archiveIOSProject, freezeIOSDeviceArchive, iosArchiveCommand, iosBundleId, xcrunPath } from './ios-simulator.mjs';
+import { fingerprintFile } from './private-media.mjs';
 import { describeWorkspace, nativeArtifactLimits, omitBrowserBuildSource, sourceFilesDigest, stageWorkspace } from './staged-workspace.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
 const omit = omitBrowserBuildSource('godot');
-const templateLimit = 2 * 1024 ** 3;
 const identityPrefix = 'GameBrain iOS export identity: ';
 const digest = /^[a-f0-9]{64}$/u;
-
-async function templateFile(path, stagedPath) {
-  if (!isAbsolute(path)) throw new Error('Use an absolute path for the worker’s iOS template.');
-  const file = await regularFile(path).catch(() => null);
-  if (!file) throw new Error('Install the matching Godot iOS export template or configure GAMEBRAIN_GODOT_IOS_TEMPLATE.');
-  try {
-    if (!file.info.size || file.info.size > templateLimit) throw new Error('Use a nonempty iOS template of up to 2 GiB.');
-    return stagedPath ? await saveSnapshot(file.handle, file.info, stagedPath) : await fingerprintFile(file.handle, file.info);
-  } finally {
-    await file.handle.close();
-  }
-}
 
 async function checkPreset(executable, scratch, project, preset, env, template) {
   const log = await checkGodotExportPreset(executable, scratch, project, preset, 'iOS', 'project-only', env, template);
@@ -53,13 +40,11 @@ export async function draftGodotIOS(workspace, studioState, preset, godot, templ
   const settings = await readGodotExportPlan(workspace, preset ?? 'iOS');
   const scratch = await makeScratch(studioState);
   try {
-    const env = iosWorkerEnvironment();
+    const env = appleWorkerEnvironment();
     const version = (await runGodot(godot.path, ['--version'], scratch, 30_000, env)).trim();
-    const release = /^4\.\d+(?:\.\d+)?\.[a-z0-9]+(?:\.mono)?/u.exec(version)?.[0];
-    if (!release) throw new Error('Use a Godot 4 editor with a matching iOS export template.');
-    const path = templateOverride ?? join(homedir(), 'Library', 'Application Support', 'Godot', 'export_templates', release, 'ios.zip');
+    const path = godotAppleTemplatePath(version, 'ios', templateOverride);
     const identity = await checkPreset(godot.path, scratch, workspace, settings.preset, env);
-    const template = await templateFile(path);
+    const template = await godotAppleTemplate(path, 'iOS');
     const inputs = await describeWorkspace(workspace, await realpath(studioState), omit, nativeArtifactLimits);
     const iosArchive = await freezeIOSDeviceArchive(identity);
     const godotIOS = { ...settings, template: { path, ...template } };
@@ -100,12 +85,12 @@ export async function buildGodotIOS(workspace, studioState, plan, output, curren
     if (sourceFilesDigest(files) !== plan.inputs.sha256 || hash('export_presets.cfg') !== godotIOS.presetHash ||
         hash('gamebrain-godot.json') !== godotIOS.settingsHash) throw new Error('The staged Godot source differs from the approved iOS build.');
     const pinnedTemplate = join(scratch, 'ios.zip');
-    const template = await templateFile(godotIOS.template.path, pinnedTemplate);
+    const template = await godotAppleTemplate(godotIOS.template.path, 'iOS', pinnedTemplate);
     if (template.sha256 !== godotIOS.template.sha256 || template.size !== godotIOS.template.size) {
       throw new Error('The Godot iOS template changed after review.');
     }
     const executable = selectedTools.godot.path;
-    const env = iosWorkerEnvironment();
+    const env = appleWorkerEnvironment();
     const identity = await checkPreset(executable, scratch, project, godotIOS.preset, env, pinnedTemplate);
     if (Object.entries(identity).some(([key, value]) => iosArchive[key] !== value)) throw new Error('The staged iOS identity changed.');
     await runGodot(executable, ['--headless', '--path', project, '--import'], project, 5 * 60_000, env);
