@@ -503,6 +503,8 @@ On December 6, 2026, Android SDK Build Tools 35.0.1 and JDK 21 built and signed 
 
 GameBrain stages a Godot project, checks the selected unsigned Android APK preset, and runs its headless project smoke test. The Android SDK aligns the release APK for 16 KiB native library packaging and signs it with the creator’s configured keystore. The same signature, application ID and standalone manifest checks used by Studio APK intake verify the result. The receipt records the editor version, preset, staged source digest, application identity and exact APK SHA-256. The original workspace stays in place, and the signing tools receive the key and password file paths after the engine exits.
 
+When the Android SDK summary omits a launcher declared through an activity alias, Studio checks the signed manifest for an enabled alias, its declared target activity and a complete launcher intent filter.
+
 The native release test builds the original Weather Signal game with Godot and an ephemeral signing key. It uploads the signed APK through Studio’s review route, exercises the acceptance gate and compares the published Discover download with the receipt. Emulator and physical playtesting are separate checks after attachment. [Native export and publication test](../test/godot-android-release.test.mjs) · [Godot Android export](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html) · [Android APK signing](https://developer.android.com/tools/apksigner)
 
 ### Signed Android startup missions

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createAndroidApks } from '../src/android-apk.mjs';
+import { createAndroidApks, hasAndroidLauncherAlias } from '../src/android-apk.mjs';
 import { androidReleaseReceiptName } from '../src/godot-android-release.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -17,6 +17,29 @@ const execute = promisify(execFile);
 const toolSuffix = process.platform === 'win32' ? '.exe' : '';
 const applicationId = 'dev.gamebrain.weathersignal';
 const digest = buffer => createHash('sha256').update(buffer).digest('hex');
+
+test('APK intake recognizes an enabled launcher alias with a declared target and one complete intent filter', () => {
+  const manifest = `  E: manifest (line=1)
+    E: application (line=8)
+      E: activity (line=9)
+        A: android:name(0x01010003)="dev.gamebrain.weathersignal.Main" (Raw: "dev.gamebrain.weathersignal.Main")
+      E: activity-alias (line=16)
+        A: android:name(0x01010003)=".Launcher" (Raw: ".Launcher")
+        A: android:targetActivity(0x01010202)=".Main" (Raw: ".Main")
+        A: android:exported(0x01010010)=(type 0x12)0xffffffff
+        E: intent-filter (line=21)
+          E: action (line=22)
+            A: android:name(0x01010003)="android.intent.action.MAIN" (Raw: "android.intent.action.MAIN")
+          E: category (line=23)
+            A: android:name(0x01010003)="android.intent.category.LAUNCHER" (Raw: "android.intent.category.LAUNCHER")`;
+  assert.equal(hasAndroidLauncherAlias(manifest, applicationId, 36), true);
+  assert.equal(hasAndroidLauncherAlias(manifest.replaceAll('".Main"', '".Missing"'), applicationId, 36), false);
+  assert.equal(hasAndroidLauncherAlias(manifest.replace('0xffffffff', '0x0'), applicationId, 36), false);
+  assert.equal(hasAndroidLauncherAlias(manifest.replace('          E: category', '        E: intent-filter (line=23)\n          E: category'),
+    applicationId, 36), false);
+  assert.equal(hasAndroidLauncherAlias(manifest.replace('      E: activity-alias', '        A: android:enabled=(type 0x12)0x0\n      E: activity-alias'),
+    applicationId, 36), false);
+});
 
 test('exports and signs a real Godot release and publishes the accepted APK byte for byte', {
   skip: !process.env.GAMEBRAIN_TEST_GODOT_ANDROID_RELEASE && 'Configure Godot, its Android release template, and Android SDK Build Tools.',
