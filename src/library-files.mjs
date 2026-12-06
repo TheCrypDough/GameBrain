@@ -3,6 +3,7 @@ import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
+import { maxInspectionImageBytes, rasterImageTypes } from './raster-image.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -38,6 +39,19 @@ export function libraryReferenceLoader(library, files) {
     const version = library.reference(expected.projectId, expected.id);
     if (version.sha256 !== expected.sha256) throw new StudioError('The Library reference changed after review.', 409);
     return files.readReference(version);
+  };
+}
+
+export function canInspectLibraryImage(version) {
+  return rasterImageTypes.has(version.preview) && Number.isSafeInteger(version.size) &&
+    version.size >= 16 && version.size <= maxInspectionImageBytes;
+}
+
+export function libraryImageLoader(artDirection, files) {
+  return expected => {
+    const version = artDirection.pinnedImage(expected.projectId, expected.versionId);
+    if (version.sha256 !== expected.sha256) throw new StudioError('The Library image changed after review.', 409);
+    return files.readImage(version);
   };
 }
 
@@ -202,6 +216,18 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
         catch { throw new StudioError('The Library reference must use UTF-8 text.'); }
       });
+    },
+    async readImage(version) {
+      if (!snapshotId.test(version.id) || !canInspectLibraryImage(version)) {
+        throw new StudioError('Choose a PNG, JPEG or WebP Library version up to 4 MiB.');
+      }
+      const parts = [];
+      for await (const chunk of stream.verifiedChunks({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 })) {
+        parts.push(chunk);
+      }
+      const bytes = Buffer.concat(parts);
+      if (!rasterImageTypes.get(version.preview)(bytes)) throw new StudioError('The Library image does not match its file format.');
+      return bytes;
     },
     async serve(request, response, version, preview) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);

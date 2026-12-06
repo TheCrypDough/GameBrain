@@ -18,6 +18,7 @@ export const artDirectionSchema = `
 
 export const artDecisions = { approved: 'Approved', changes: 'Changes requested' };
 export const artNoteLimit = 1000;
+export const artQuestionLimit = 800;
 const artTeam = specialistTeams.find(team => team.name === 'Art & Assets');
 export const artReviewSpecialists = [artTeam.lead, ...artTeam.specialists];
 const pageSize = 25;

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { artDecisions, artNoteLimit, artReviewSpecialists } from './art-direction-store.mjs';
+import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
 import { feedbackUpdateLimit } from './feedback-followup-store.mjs';
@@ -19,7 +19,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { roundtableTeam } from './lead-review.mjs';
-import { assetKinds } from './library-files.mjs';
+import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
@@ -714,13 +714,15 @@ export function artDirectionPage(project, history) {
     </section>`, 'studio');
 }
 
-export function artReviewPage(project, { asset, history }, { canInspect, canDraft }) {
+export function artReviewPage(project, { asset, history }, { canInspect, canDraft, visionConfigured, inspections }) {
   const projectUrl = projectPath(project.id);
   const index = `${projectUrl}/art-direction`;
   const path = `${index}/${e(asset.id)}`;
   const library = assetPath(asset.asset_id);
   const mission = id => `${projectUrl}/missions/${e(id)}`;
   const ready = asset.pinned && canInspect;
+  const artRoles = options(Object.fromEntries(artReviewSpecialists.map(role => [role.id, role.name])), 'concept-artist');
+  const eligible = canInspectLibraryImage(asset);
   return layout(asset.title, `
     <div class="hero"><a class="back" href="${index}">← Art Direction</a>
       <h1>${e(asset.title)}</h1><p>${e(asset.label)} · ${e(artDecisions[asset.decision] ?? 'Awaiting review')}${asset.pinned ? '' : ' · Unpinned'}</p>
@@ -744,13 +746,26 @@ export function artReviewPage(project, { asset, history }, { canInspect, canDraf
           ${canDraft ? `<form method="post" action="${path}/draft">
             <input type="hidden" name="decisionId" value="${e(asset.decision_id)}">
             <label>Art &amp; Assets specialist<select name="roleId">
-              ${options(Object.fromEntries(artReviewSpecialists.map(role => [role.id, role.name])), 'concept-artist')}
+              ${artRoles}
             </select></label>
             <p class="muted">The draft gives the specialist your review note and the exact Library version. The planning agent receives text.</p>
             <button class="action">Draft art revision mission</button>
           </form>` : `<p>Allow Plan for Local specialist conversations in <a href="${projectUrl}/missions">Missions</a> to draft the next version.</p>`}` : ''}
       </section>
     </div>
+    ${ready || inspections.length ? `<section class="panel"><h2>Specialist image review</h2>
+      ${ready && eligible && visionConfigured && canDraft ? `<form method="post" action="${path}/inspect">
+        <label>Review specialist<select name="roleId">${artRoles}</select></label>
+        ${area('question', 'What should the specialist look for?', artQuestionLimit)}
+        <p class="muted">After approval, the configured local Ollama vision model sees this exact image.</p>
+        <button class="action">Draft image review</button>
+      </form>` : ready ? `<p>${!eligible ? 'Specialist image review accepts PNG, JPEG or WebP versions up to 4 MiB.'
+        : !visionConfigured ? 'Enable a local Ollama vision model to draft an image review.'
+          : `Allow Plan for Local specialist conversations in <a href="${projectUrl}/missions">Missions</a>.`}</p>` : ''}
+      ${inspections.length ? `<h3>Recent image reviews</h3><ul class="index">${inspections.map(item => `<li>
+        <a href="${mission(item.id)}">${e(item.goal)}</a>
+        <p class="muted">${e(item.specialist)} · ${e(item.outcome ?? item.state)}</p></li>`).join('')}</ul>` : ''}
+    </section>` : ''}
     <section class="panel"><h2>Decision history</h2>
       ${history.rows.length ? `<ol class="index">${history.rows.map(item => `<li id="decision-${e(item.id)}">
         <h3>${e(artDecisions[item.decision])}</h3><time class="muted" datetime="${e(item.created_at)}">${e(item.created_at.slice(0, 10))}</time>
@@ -3168,6 +3183,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
       <code>${e(edit.qaPlanning.modelRef.digest.slice(0, 12))}</code></p>` : ''}
+    ${edit?.artInspection ? `<p>Local vision model ${e(edit.artInspection.modelRef.model)} ·
+      <code>${e(edit.artInspection.modelRef.digest.slice(0, 12))}</code></p>
+      <p>Image SHA-256 <code class="preview-hash">${e(edit.artInspection.image.sha256)}</code></p>` : ''}
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
@@ -3257,7 +3275,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.artDecision && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3289,6 +3307,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
       ${mission.artDecision ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artDecision.version_id)}#decision-${e(mission.artDecision.id)}">Original art decision</a></p>` : ''}
+      ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
+        ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
         : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
@@ -3310,7 +3330,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.artDecision && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

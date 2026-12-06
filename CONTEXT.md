@@ -50,6 +50,10 @@ A Library reference is a pinned document version that the creator selects for a 
 
 A project's approval or request for changes on one image version. The owner's note records what they saw. A request can lead to a specialist mission for the next version.
 
+### Specialist image review
+
+A private specialist report grounded in one saved image version and the owner's question about it.
+
 ### Audio cue
 
 A timed excerpt of a specific recording placed on a cut as music or a sound effect. Its position in the cut is independent of the picture clips.

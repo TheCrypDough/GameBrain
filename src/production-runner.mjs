@@ -198,6 +198,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     draftAndroidStartup: androidStartup?.draft,
     canPlanCanvas: Boolean(localText?.canPlanCanvas),
     async canvasQaModel() { return localText.canvasModel(); },
+    canInspectArt: Boolean(localText?.canInspectArt),
+    async artVisionModel() { return localText.artVisionModel(); },
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),
     canBuildUnreal: Boolean(portableEngine?.canBuildUnreal),

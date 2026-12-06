@@ -84,7 +84,13 @@ On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, 
 
 Open a project’s **Art Direction** to inspect a pinned image and save approval or request changes. A change request can draft a Plan mission for a named Art & Assets specialist. The reviewed version, file digest and owner note stay with that mission. The local text task proposes changes and review criteria. Import and pin a new Library version for the next review. Unpinning an image keeps its decision history.
 
-On December 6, 2026, Windows Chrome at 390 CSS pixels opened the exact pinned image and saved a change request. The Studio regression upgraded a schema 50 workspace, verified the image bytes, and confirmed that separate projects and versions have independent decisions. It rejected a stale review, a replaced file and approval of a superseded draft. An approved Concept Artist mission completed through the local runner with a fixture model response. Image-aware model review and native Omarchy acceptance remain open. [Art review test](../test/art-direction.test.mjs)
+On December 6, 2026, Windows Chrome at 390 CSS pixels opened the exact pinned image and saved a change request. The Studio regression upgraded a schema 50 workspace, verified the image bytes, and confirmed that separate projects and versions have independent decisions. It rejected a stale review, a replaced file and approval of a superseded draft. An approved Concept Artist mission completed through the local runner with a fixture model response. [Art review test](../test/art-direction.test.mjs)
+
+#### Specialist image review
+
+The owner can ask a named Art & Assets specialist to inspect an exact pinned image before or after recording an art decision. The private mission records the image digest, Ollama model fingerprint and question. It passes the verified image bytes to the configured local model after authorization. The report is linked from that image. Owner decisions stay in the Art Direction history. [Ollama vision API](https://docs.ollama.com/capabilities/vision)
+
+On December 6, 2026, Windows Chrome at 390 CSS pixels drafted a Concept Artist review. The loopback Ollama contract test verified the exact image payload, the saved Canvas brief, and rejection of an unapproved request, a mismatched format, a different project, a changed model, altered bytes, and an unpinned image. The contract runner used a fixture response. Live model assessment and native Omarchy acceptance remain open. [Specialist image review test](../test/art-vision.test.mjs)
 
 ### Content Studio cuts
 
