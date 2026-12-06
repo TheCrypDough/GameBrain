@@ -12,7 +12,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
-import { createGitHubToolSearch, toolReviewReport } from '../src/tool-search.mjs';
+import { createGitHubToolSearch, toolReviewReport, toolSearchPlanReport } from '../src/tool-search.mjs';
 
 test('public tool search feeds a project-scoped research and evidence review without sending the private brief to GitHub', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-tool-search-')));
@@ -38,9 +38,16 @@ test('public tool search feeds a project-scoped research and evidence review wit
     return [{ id: 'fixture-build', name: 'Fixture build worker', actions: ['build', 'test'] }, { id: 'other-host', name: 'Other host', actions: ['build'] }];
   } }, localText: createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
     provider: 'ollama', model: 'tool-review-fixture', async installedDigest() { return 'a'.repeat(64); },
-    async complete({ messages, format }) {
+    async complete({ messages, format, structured }) {
       const packet = JSON.parse(messages[1].content);
-      completions.push({ packet, format, instruction: messages[0].content });
+      completions.push({ packet, format, structured, instruction: messages[0].content });
+      if (format.properties.suggestions) {
+        const suggestions = [
+          { keywords: 'Godot test replay', reason: 'Give the LANTERN relay a repeatable playtest.' },
+          { keywords: 'JavaScript game input recording', reason: 'Record input timings for this prototype.' }
+        ];
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({ suggestions }) } };
+      }
       const review = { recommendation: 1, reason: 'Verify the Godot support claimed in the metadata.',
         checks: [{ candidate: 1, fit: 'Potential Godot workflow.', verify: 'Check the license and open an original test project.' },
           { candidate: 2, fit: 'Potential browser test coverage.', verify: 'Verify advertised engine compatibility.' }] };
@@ -75,7 +82,7 @@ test('public tool search feeds a project-scoped research and evidence review wit
   const project = store.createProject(projectFields);
   const other = store.createProject({ ...projectFields, title: 'Other project' });
   const brief = 'Private trial mechanics belong to the LANTERN codename.';
-  store.postBrief(project, { id: randomUUID(), brief });
+  const briefId = store.postBrief(project, { id: randomUUID(), brief });
   const base = `/studio/projects/${project}`;
   const path = base + '/tools';
   const searchFields = { id: randomUUID(), keywords: 'godot replay checks' };
@@ -156,6 +163,84 @@ test('public tool search feeds a project-scoped research and evidence review wit
   const peer = openStudio(db);
   try { assert.deepEqual(peer.toolSearch.get(project, searchFields.id).results.map(repo => repo.id), ['21', '22']); }
   finally { peer.close(); }
+
+  const suggest = path + '/suggest';
+  const approvalScope = { workspace, agentIds: [specialistConsultant.id], actions: ['plan'], mode: 'mission' };
+  const scopeId = missions.saveScope(project, approvalScope);
+  const planFields = { briefId, scopeId, toolRequestId: randomUUID() };
+  const canvas = await (await send(base)).text();
+  assert.match(canvas, /Suggest tool searches/u);
+  assert.equal((await send(suggest, { ...planFields, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(suggest, { ...planFields, briefId: randomUUID() })).status, 404);
+  const planMission = await post(suggest, planFields);
+  assert.equal(await post(suggest, planFields), planMission);
+  const planId = planMission.split('/').at(-1);
+  const planDraft = missions.details(project, planId);
+  assert.equal(planDraft.state, 'draft');
+  assert.equal(planDraft.brief.id, briefId);
+  assert.equal((await send(`${planMission}/tasks/${planDraft.tasks[0].id}/remove`, {})).status, 409);
+  const preview = `${path}?from=${planId}&option=1`;
+  assert.equal((await send(preview)).status, 404);
+  assert.equal(await worker.tick(), false);
+  await post(planMission + '/authorize', { mode: 'mission', reviewed: planDraft.reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  assert.equal(missions.details(project, planId).complete, true);
+  assert.equal((await send(preview.replace(project, other))).status, 404);
+  assert.equal((await send(preview.replace('option=1', 'option=3'))).status, 404);
+  assert.equal((await send(preview.replace('option=1', 'option=-1'))).status, 404);
+  assert.equal(completions[2].structured, true);
+  assert.equal(completions[2].packet.canvasBrief, brief);
+  assert.ok(!JSON.stringify(completions[2]).includes(planFields.toolRequestId));
+  assert.match(await (await send(base)).text(), /Give the LANTERN relay a repeatable playtest/u);
+  assert.equal(requests.length, 2);
+
+  let resultsPath;
+  if (executable) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + planMission);
+      await page.getByRole('link', { name: 'Review keywords for Godot test replay' }).tap();
+      const keywords = page.getByLabel('Public search keywords');
+      assert.equal(await keywords.inputValue(), 'Godot test replay');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      assert.equal(requests.length, 2);
+      await keywords.fill('Godot test replay parser');
+      await page.getByRole('button', { name: 'Find tools' }).tap();
+      await page.getByRole('link', { name: fakeRepo.full_name }).waitFor();
+      resultsPath = new URL(page.url()).pathname;
+      await page.goto(origin + base);
+      await page.locator(`#brief-${briefId}`).getByRole('button', { name: 'Suggest tool searches' }).tap();
+      await page.getByRole('heading', { name: 'Suggest tool searches' }).waitFor();
+      assert.match(new URL(page.url()).pathname, /\/missions\/[a-f0-9-]+$/u);
+    } finally { await browser.close(); }
+  } else {
+    const previewHtml = await (await send(preview)).text();
+    assert.match(previewHtml, /name="keywords"[^>]+value="Godot test replay"/u);
+    assert.match(previewHtml, /Give the LANTERN relay a repeatable playtest/u);
+    assert.equal(requests.length, 2);
+    resultsPath = await post(path, { id: randomUUID(), keywords: 'Godot test replay parser' });
+  }
+  assert.match(resultsPath, /\/tools\/[a-f0-9-]+$/u);
+  assert.equal(requests.length, 3);
+  assert.equal(new URL(requests[2].url).searchParams.get('q'), 'Godot test replay parser archived:false fork:false is:public');
+  assert.ok(!JSON.stringify(requests).includes('LANTERN'));
+
+  const autoScopeId = missions.saveScope(project, { ...approvalScope, mode: 'yolo' });
+  const autoPlan = await post(suggest, { briefId, scopeId: autoScopeId, toolRequestId: randomUUID() });
+  assert.equal(missions.details(project, autoPlan.split('/').at(-1)).state, 'ready');
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  assert.equal(missions.details(project, autoPlan.split('/').at(-1)).complete, true);
+  assert.equal(requests.length, 3);
 });
 
 test('a tool report can only recommend and assess the selected candidates', () => {
@@ -163,4 +248,13 @@ test('a tool report can only recommend and assess the selected candidates', () =
   const first = { candidate: 1, fit: 'Potential fit.', verify: 'Inspect the release documentation.' };
   assert.throws(() => toolReviewReport(research, JSON.stringify({ recommendation: 7, reason: 'Not in the list', checks: [first, first] })), /selected repository/u);
   assert.throws(() => toolReviewReport(research, JSON.stringify({ recommendation: 0, reason: 'Duplicate review', checks: [first, first] })), /selected repository/u);
+});
+
+test('a proposed public search uses short plain keywords and supports finding no tool need', () => {
+  const suggestion = { keywords: 'C# Godot 4 test runner', reason: 'Run the recorded scenario against a new build.' };
+  assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion] })).data.toolSearchPlan, [suggestion]);
+  assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [] })).data.toolSearchPlan, []);
+  for (const keywords of ['language:javascript game tests', 'https://example.test', 'Godot\nrestart', 'c#  godot 4 test runner']) {
+    assert.throws(() => toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion, { ...suggestion, keywords }] })), /public keyword suggestions/u);
+  }
 });

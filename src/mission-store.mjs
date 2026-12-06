@@ -34,7 +34,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
-import { toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
+import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -228,6 +228,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.tripoTask.id') AS tripo_task, json_extract(j.result, '$.credits') AS tripo_credits,
         json_extract(j.result, '$.higgsfieldRequest.id') AS higgsfield_request,
         json_extract(j.result, '$.sorceressJob.id') AS sorceress_job,
+        json_extract(j.result, '$.toolSearchPlan') AS tool_search_plan,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
         CASE WHEN json_extract(t.input, '$.specialistWork.launch.channel') IS NOT NULL THEN
@@ -446,8 +447,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.specialistWork.toolResearch') IS NOT NULL").get(missionId)) {
-      throw new StudioError('Draft another tool review to change the candidates or review assignments.', 409);
+    if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ?
+      AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan')) IS NOT NULL`).get(missionId)) {
+      throw new StudioError('Start another tool mission to change the brief, candidates or assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
@@ -946,6 +948,45 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftToolSearchPlan(projectId, { briefId, scopeId, requestId }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the brief before asking for tool searches.');
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for local specialist conversations and review the current project scope.', 409);
+        }
+        const brief = projectBrief(projectId, briefId);
+        const existing = db.prepare(`SELECT m.id, m.brief_id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.specialistWork.toolSearchPlan.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.brief_id !== brief.id) throw new StudioError('This form was submitted for a different brief.', 409);
+          return existing.id;
+        }
+        const role = findSpecialist(toolResearchRoleId);
+        const input = specialistWork(projectId, brief.id, role, current);
+        input.specialistWork.toolSearchPlan = { requestId };
+        const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+          instructions: 'Identify useful public tool searches for this milestone and explain what each search might help the studio do.' };
+        validateTask(task, input);
+        const id = create(projectId, { briefId: brief.id, title: 'Suggest tool searches',
+          goal: 'Propose public search keywords for relevant tools. Give private reasons for the creator to review.' });
+        insertTask(id, 1, task, input);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    toolSearchSuggestion(projectId, missionId, option) {
+      const index = Number(option) - 1;
+      if (!/^\d$/u.test(option ?? '') || index < 0 || index >= toolSearchPlanLimit) {
+        throw new StudioError('Choose a saved tool search suggestion.', 404);
+      }
+      mission(projectId, missionId);
+      const step = tasks(missionId).find(task => task.position === 1 && task.agent_id === specialistConsultant.id &&
+        task.run_state === 'completed' && task.tool_search_plan && JSON.parse(task.input)?.specialistWork?.toolSearchPlan);
+      const suggestion = step && JSON.parse(step.tool_search_plan)[index];
+      if (!suggestion) throw new StudioError('Choose a saved tool search suggestion.', 404);
+      return { ...suggestion, missionId };
+    },
     draftToolReview(projectId, searchId, { candidates, question, availableWorkers, scopeId }, validateTask) {
       const objective = required(question, 'Tool evaluation question', toolQuestionLimit);
       return write(() => {
@@ -2349,6 +2390,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         slicePlan: Boolean(firstInput?.slicePlan),
         storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard,
         storyboardReview: Boolean(firstInput?.storyboardReview),
+        toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
         toolResearch: firstInput?.specialistWork?.toolResearch,
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },

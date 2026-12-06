@@ -120,6 +120,38 @@ export function createToolSearchStore(db, write, project) {
 
 const evidenceText = { type: 'string', minLength: 1, maxLength: 360 };
 
+export const toolSearchPlanLimit = 3;
+const suggestedKeywordsLimit = 96;
+const keywordPattern = /^[\p{L}\p{N}][\p{L}\p{N} .+#-]*$/u;
+
+export const toolSearchPlanFormat = { type: 'object', additionalProperties: false, required: ['suggestions'], properties: {
+  suggestions: { type: 'array', maxItems: toolSearchPlanLimit, items: {
+    type: 'object', additionalProperties: false, required: ['keywords', 'reason'], properties: {
+      keywords: { type: 'string', minLength: 1, maxLength: suggestedKeywordsLimit }, reason: evidenceText
+    }
+  } }
+} };
+
+export function toolSearchPlanReport(answer) {
+  try {
+    const { suggestions } = JSON.parse(answer);
+    if (!Array.isArray(suggestions) || suggestions.length > toolSearchPlanLimit) throw new Error();
+    const seen = new Set();
+    const plan = suggestions.map(suggestion => {
+      const keywords = required(suggestion?.keywords, 'Suggested keywords', suggestedKeywordsLimit);
+      const normalized = keywords.normalize('NFKC').toLowerCase().replace(/ +/gu, ' ');
+      if (!keywordPattern.test(keywords) || seen.has(normalized)) throw new Error();
+      seen.add(normalized);
+      return { keywords, reason: required(suggestion?.reason, 'Reason for the search', evidenceText.maxLength) };
+    });
+    return { status: 'completed', data: { toolSearchPlan: plan },
+      answer: plan.length ? plan.map(item => `${item.keywords}\n${item.reason}`).join('\n\n')
+        : 'This brief did not surface a need for a new tool search.' };
+  } catch {
+    throw new Error('The specialist did not return distinct public keyword suggestions. Try a new tool search plan.');
+  }
+}
+
 export function toolReviewFormat(research) {
   const numbers = research.candidates.map((_, index) => index + 1);
   return { type: 'object', additionalProperties: false, required: ['recommendation', 'reason', 'checks'], properties: {
