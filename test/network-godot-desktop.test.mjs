@@ -37,7 +37,7 @@ test('mapped Godot desktop registration validates the optional preset', () => {
 test('Studio reviews, retests and ships a Godot OpenXR build from its mapped ARM64 worker', {
   skip: !externalOrigin && (!godotEditor || process.platform !== 'linux' || process.arch !== 'arm64') &&
     'Configure a mapped Frame Relay worker or install native ARM64 Godot and its export template.',
-  timeout: 240_000
+  timeout: 330_000
 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-mapped-frame-')));
   const workspace = join(root, 'studio-project');
@@ -116,7 +116,7 @@ test('Studio reviews, retests and ships a Godot OpenXR build from its mapped ARM
   const details = path => store.missions.details(project, path.split('/').at(-1));
   async function run(path) {
     await post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
-    const deadline = Date.now() + 90_000;
+    const deadline = Date.now() + (x64Origin ? 240_000 : 45_000);
     while (Date.now() < deadline) {
       await missions.tick();
       await runner.stop();
@@ -126,7 +126,9 @@ test('Studio reviews, retests and ships a Godot OpenXR build from its mapped ARM
       if (failure || mission.complete) return failure ?? mission.tasks.at(-1);
       await delay(100);
     }
-    assert.fail('The mapped mission did not reach a result.');
+    const tasks = details(path).tasks.map(({ agent_id, action, run_state, answer, last_error }) =>
+      ({ agent: agent_id, action, state: run_state, answer: answer?.slice(0, 300), error: last_error }));
+    assert.fail('The mapped mission did not reach a result. ' + JSON.stringify(tasks));
   }
   const sourceOnly = await post(home + '/missions/network-build', { worker: agentId, plan: 'test' });
   const sourceResult = await run(sourceOnly);
