@@ -23,7 +23,8 @@ import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './so
 import { releaseTarget } from './release-targets.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { roundtableTeam } from './lead-review.mjs';
+import { canConveneLeads, roundtableTeam } from './lead-review.mjs';
+import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
@@ -3763,6 +3764,38 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   </li>`;
 }
 
+function debriefEvidence(project, evidence) {
+  const base = projectPath(project.id);
+  const source = `${base}/missions/${e(evidence.missionId)}`;
+  return `<p><a href="${source}">${e(evidence.title)}</a> · ${e(evidence.outcome)}</p>
+    <p class="prose">${e(evidence.goal)}</p>
+    ${evidence.question ? `<p class="prose"><strong>Debrief focus</strong><br>${e(evidence.question)}</p>` : ''}
+    <ol class="index">${evidence.tasks.map(task => `<li>
+      <a href="${source}#task-${e(task.taskId)}">${e(task.specialist)}</a> · ${e(task.action)} · ${e(task.state)}
+      ${task.checks.length ? `<ul>${task.checks.map(check => `<li>${e(check.name)} · ${e(check.outcome)}</li>`).join('')}</ul>` : ''}
+      ${task.report ? `<p class="prose">${e(task.report)}</p>` : ''}</li>`).join('')}</ol>
+    ${evidence.revisions.length ? `<h3>Saved revisions</h3><ul class="index">${evidence.revisions.map(revision =>
+      `<li><a href="${base}#revision-${e(revision.id)}">${e(revision.label)}</a> · ${e(revision.review)}</li>`).join('')}</ul>` : ''}`;
+}
+
+export function productionDebriefPage(project, { evidence, reviewKey }, scope) {
+  const base = projectPath(project.id);
+  const source = `${base}/missions/${e(evidence.missionId)}`;
+  return layout('Production debrief', `<div class="hero"><a class="back" href="${source}">← Source mission</a><h1>Production debrief</h1></div>
+    <div class="detail-grid studio-grid">
+      <section class="panel"><h2>Recorded results</h2>${debriefEvidence(project, evidence)}</section>
+      <section class="panel"><h2>Ask the studio leads</h2>
+        ${canConveneLeads(scope, true) ? `<form method="post" action="${source}/debrief">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="reviewed" value="${e(reviewKey)}">
+          ${area('question', 'Debrief focus', debriefQuestionLimit, defaultDebriefQuestion)}
+          <button class="action">${scope.mode === 'yolo' ? 'Convene debrief' : 'Draft debrief'}</button>
+        </form>` : `<p><a href="${base}/missions?agents=1#scope">Set roundtable permissions</a> to ask the leads.</p>`}
+      </section>
+    </div>`, 'studio');
+}
+
 export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -3802,6 +3835,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.projectDecisions?.length ? `<details><summary>Decisions used for this mission</summary>
         <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
         <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}
+      ${mission.productionDebrief ? `<details><summary>Source production evidence</summary>${debriefEvidence(project, mission.productionDebrief)}</details>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
@@ -3890,6 +3924,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <button class="quiet">${paused ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
       ${mission.complete && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+      ${mission.canDebrief ? `<p><a href="${path}/debrief">Debrief this work</a></p>` : ''}
     </section></div>`, 'studio');
 }
 

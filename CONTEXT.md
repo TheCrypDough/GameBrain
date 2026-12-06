@@ -36,6 +36,10 @@ The shared project conversation among the owner, main studio agent, Project Lead
 
 A leadership review of an owner post in the Studio group chat. Department heads can nominate specialists from their teams. The Main Studio Agent uses the reports and eligible assignments to propose work for the owner's review.
 
+### Production debrief
+
+A lead review of one settled mission’s recorded task outcomes, report excerpts and linked revisions. The creator sets the focus. The reviewed results stay with the debrief and its chosen follow-up mission.
+
 ### Specialist conversation
 
 A project-specific thread with one roster role. The thread keeps its own questions and replies. The owner can share a completed reply with the Studio group chat.

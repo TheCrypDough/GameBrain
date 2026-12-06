@@ -34,6 +34,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
+import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
@@ -157,6 +158,34 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return row;
   }
 
+  function debriefSource(projectId, missionId) {
+    const source = mission(projectId, missionId);
+    const originalTasks = tasks(missionId);
+    if (!canDebrief(originalTasks)) throw new StudioError('Choose completed or stopped work with a recorded result to debrief.', 409);
+    const revisions = db.prepare(`SELECT v.id, v.label, w.decision AS review FROM revision v LEFT JOIN review w ON w.revision_id = v.id
+      WHERE v.project_id = ? AND v.mission_id = ? ORDER BY v.rowid DESC LIMIT 6`).all(projectId, missionId);
+    return { briefId: source.brief_id, ...productionDebrief(source, originalTasks, revisions) };
+  }
+
+  function reviewedDebrief(projectId, { missionId, requestId, reviewed, question }, scopeId) {
+    if (!batchIdPattern.test(requestId ?? '') || !/^[a-f0-9]{64}$/u.test(reviewed ?? '')) {
+      throw new StudioError('Reopen the production debrief to review its evidence.');
+    }
+    const focus = question?.trim() ? required(question, 'Debrief focus', debriefQuestionLimit) : defaultDebriefQuestion;
+    const previous = db.prepare(`SELECT m.id, first.input FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+      WHERE m.project_id = ? AND json_extract(first.input, '$.debriefRequest.id') = ?`).get(projectId, requestId);
+    if (previous) {
+      const { debriefRequest, productionDebrief: saved } = JSON.parse(previous.input);
+      if (saved.missionId !== missionId || debriefRequest.reviewKey !== reviewed || debriefRequest.scopeId !== scopeId || saved.question !== focus) {
+        throw new StudioError('This debrief form already saved a different request. Reopen the source mission.', 409);
+      }
+      return { existing: previous.id };
+    }
+    const source = debriefSource(projectId, missionId);
+    if (source.reviewKey !== reviewed) throw new StudioError('The saved production evidence changed. Reopen the debrief to review it.', 409);
+    return { briefId: source.briefId, snapshot: { ...source.evidence, question: focus }, request: { id: requestId, reviewKey: reviewed, scopeId } };
+  }
+
   function proposalSelection(projectId, missionId, taskId, option) {
     const source = mission(projectId, missionId);
     const step = tasks(missionId).find(task => task.id === taskId && [studioLead.id, councilSpecialist.id].includes(task.agent_id)
@@ -185,7 +214,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Allow Test for the saved desktop startup assignment to use this option.', 409);
     }
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair,
-      reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [] };
+      reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [],
+      debrief: sourceInput?.productionDebrief };
   }
 
   function tasks(missionId) {
@@ -714,12 +744,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       .run(current.id, current.mode === 'mission' || explicitApproval ? 'Studio operator' : null, now(), missionId);
   }
 
-  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId, { designVersion, decisions }) {
+  function saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker, scopeId, { designVersion, decisions, debrief }) {
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = { ...inputs[taskIndex], ...(designVersion && { gameDesignVersion: designVersion }),
-        ...(decisions?.length && { projectDecisions: decisions }) };
+        ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }) };
       if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
         insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
         continue;
@@ -2238,13 +2268,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     productionRoundtable,
+    debriefSource,
     draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair, startupMarker,
-      desktopPreset, androidCheck, filmCut }) {
+      desktopPreset, androidCheck, filmCut, debrief }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
           throw new StudioError(leadScopeMessage(roundtable), 409);
         }
+        const priorWork = debrief && reviewedDebrief(projectId, debrief, scopeId);
+        if (priorWork?.existing) return priorWork.existing;
+        if (priorWork) briefId = priorWork.briefId;
         if (recipes) {
           if (!roundtable || current.mode !== 'yolo') {
             throw new StudioError('Open the brief under the current Scoped YOLO settings to start a production roundtable.', 409);
@@ -2278,7 +2312,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Source Review and a browser build and playtest under this scope.', 409);
         }
         if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed next mission.', 409);
-        const brief = projectBrief(projectId, briefId);
+        const brief = briefId ? projectBrief(projectId, briefId) : null;
+        if (!brief && !priorWork) throw new StudioError('Choose a brief from this project.', 404);
         const { title, media, description } = requireProject(projectId);
         const design = gameDesign.latest(projectId);
         const decisions = projectDecisions.context(projectId);
@@ -2286,8 +2321,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
           ORDER BY rowid DESC LIMIT 3`
         ).all(projectId, briefId).reverse().map(post => post.body.slice(0, 380)) : [];
-        const draft = create(projectId, { briefId, title: recipes ? 'Production roundtable' : roundtable ? 'Project lead roundtable' : 'Review the next milestone',
-          goal: 'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
+        const draft = create(projectId, { briefId, title: priorWork ? 'Production debrief' : recipes ? 'Production roundtable' :
+          roundtable ? 'Project lead roundtable' : 'Review the next milestone', goal: priorWork?.snapshot.question ??
+          'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
         for (const [index, role] of reviewTeam(roundtable).entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
@@ -2304,7 +2340,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
-              leadReview: { project: { title, media, description }, brief: brief.body, ...(design && { gameDesign: design }),
+              ...(priorWork && { productionDebrief: priorWork.snapshot, ...(index === 0 && { debriefRequest: priorWork.request }) }),
+              leadReview: { project: { title, media, description }, brief: priorWork?.snapshot.question ?? brief.body,
+              ...(priorWork && brief && { originalBrief: brief.body }), ...(design && { gameDesign: design }),
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(role.roleId && { roleId: role.roleId }),
               ...(role.nominate && { nominate: true }),
@@ -2320,7 +2358,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign, reviewedDecisions } =
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign, reviewedDecisions, debrief } =
           proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
@@ -2335,7 +2373,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return metadata;
         });
         return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
-          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions });
+          current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief });
       });
     },
     draftRender(projectId, recipe) {
@@ -2561,6 +2599,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         total: editorRetests.length
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+        canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
         projectDecisions: firstInput?.projectDecisions,
