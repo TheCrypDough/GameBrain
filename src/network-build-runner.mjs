@@ -21,9 +21,20 @@ function checkPlan(plan, fingerprint) {
     !Array.isArray(plan.commands?.build) || !plan.commands.build.length ||
     ![plan.probe, ...plan.commands.build].filter(Boolean).every(command =>
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
+    (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || plan.unityDesktop || plan.unrealDesktop)) ||
     fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
+}
+
+function checkBrowserEvidence(evidence, plan) {
+  const provenance = evidence?.provenance;
+  if (evidence?.kind !== 'portable-web' || provenance?.tool !== 'portable' ||
+      provenance.sourceSha256 !== plan.inputs.sha256 || provenance.sourceFiles !== plan.inputs.count ||
+      ['platform', 'engine', 'version', 'configSha256'].some(key => provenance[key] !== plan[key])) {
+    throw new StudioError('The worker browser export differs from the approved build plan.', 409);
+  }
+  return provenance;
 }
 
 function checkEvidence(evidence, plan) {
@@ -79,7 +90,7 @@ async function storeArtifact(body, destination, file) {
   if (process.platform !== 'win32' && file.executable) await chmod(destination, 0o700);
 }
 
-export function createNetworkBuildRunner({ workers, jobs, outputRoot, request, clock = Date.now }) {
+export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds, request, clock = Date.now }) {
   const clients = new Map([...workers].map(([id, config]) => [id, createBuildClient(config, request)]));
 
   function target(agentId, workspace) {
@@ -99,6 +110,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, request, c
       throw new StudioError('The build worker mapping changed after review. Draft a new mission.', 409);
     }
     checkPlan(input.portable, approved.fingerprint);
+    if (input.portable.webExport && !webBuilds) throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);
     return clients.get(agentId);
   }
 
@@ -108,9 +120,17 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, request, c
     try {
       const remote = deliveryStatus(await client.status(job.id), job.id);
       if (remote.status !== 'completed') throw new BuildNetworkUnavailable('The remote package is not ready to download.');
+      const worker = workers.get(job.input.networkBuild.agentId).id;
+      if (job.input.portable.webExport) {
+        const provenance = checkBrowserEvidence(remote.evidence, job.input.portable);
+        const browserBuild = await webBuilds.receiveWorkerExport(remote.evidence.artifacts, index => client.file(job.id, index),
+          build => ({ ...build, provenance: { ...provenance, networkBuild: { worker } } }));
+        return { status: 'completed', data: { browserBuild },
+          answer: `Received and verified ${browserBuild.files.length} browser files from ${worker}.\n${remote.answer ?? ''}`.slice(0, 8000) };
+      }
       checkEvidence(remote.evidence, job.input.portable);
       const evidence = { ...remote.evidence, networkBuild: {
-        worker: workers.get(job.input.networkBuild.agentId).id, storagePlatform: process.platform
+        worker, storagePlatform: process.platform
       } };
       await mkdir(outputRoot, { recursive: true, mode: 0o700 });
       const root = await realpath(outputRoot);
@@ -148,6 +168,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, request, c
   } });
 
   return {
+    canBuildWeb: Boolean(webBuilds),
     specialists: [...workers.values()].map(config => ({ id: config.agentId, name: 'Build worker ' + config.id, actions: ['build'] })),
     options(workspace, agents) {
       return [...workers.values()].filter(config => agents?.includes(config.agentId) && config.workspaces.has(workspace))
@@ -156,8 +177,9 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, request, c
     async draft(agentId, workspace) {
       const config = target(agentId, workspace);
       const { plan, fingerprint } = await clients.get(agentId).draft(config.key);
-      checkPlan(plan, fingerprint);
-      return { workspace, portable: plan, networkBuild: { ...config, fingerprint } };
+      const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint } };
+      validate(agentId, 'build', input);
+      return input;
     },
     validate,
     async queue({ agentId, requestId, taskId, workspace, action, input }) {

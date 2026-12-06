@@ -190,6 +190,8 @@ After configuring the relay, run `npm run check:omarchy -- --private-origin http
 
 On the machine with the engine and project checkout, install the GameBrain dependencies with `npm ci`. Configure the named checkout and a dedicated owner-only build-worker key file, then run `npm run worker:build`. The worker listens on loopback port 4391 by default. A project can select the `portable`, `unity`, or `unreal` pipeline. Register the corresponding `GAMEBRAIN_PORTABLE_TOOLS`, `GAMEBRAIN_UNITY_EDITOR`, or `GAMEBRAIN_UNREAL_EDITOR` there.
 
+For a browser export, register the project as `portable` and set `"webExport": true` in its build profile on the worker. Studio receives the checked export as a **Completed browser build**. With **Test** allowed for the Browser Playtest Specialist, choose **Playtest the browser build** in the Production roundtable to review the remote export with its playtest report. [Network browser export verification](docs/first-release.md#network-browser-exports)
+
 ```text
 GAMEBRAIN_BUILD_WORKER_PROJECTS='{"relay":{"directory":"C:/Projects/Relay","pipeline":"unreal"}}'
 GAMEBRAIN_BUILD_WORKER_KEY_FILE=C:/GameBrainSecrets/worker.key

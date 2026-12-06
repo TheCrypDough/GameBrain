@@ -46,6 +46,12 @@ In a separate Windows Chrome run, the normal Studio form imported the rendered t
 
 On December 5, 2026, Windows Studio dispatched an approved build to a separate Ubuntu WSL process on thekitchen. The worker used native Linux Node 24.19.0 and its own checkout. Windows Studio retained a byte-checked copy, recorded worker provenance, and published the accepted download. This rehearsal used the WSL loopback bridge and a portable pipeline. Tests cover stale worker sources, receipt loss, a worker restart, an interrupted transfer and a corrupted file. Phone-width Chrome drafted the worker mission. Private HTTPS on separate physical machines, an Unreal or Unity SDK build across that network, and native Omarchy acceptance remain open. [Worker setup](../README.md#run-builds-on-another-machine) · [Network build test](../test/network-build.test.mjs)
 
+#### Network browser exports
+
+A mapped portable build worker can return a static browser export. Studio verifies the file manifest against the approved plan, checks each transferred file’s size and SHA-256, and stores the verified export for private browser review. A Production roundtable can run the saved browser playtest in Studio after the transfer. Creator acceptance and publication govern the exact snapshot in Discover.
+
+Windows Studio and a native Ubuntu WSL worker rehearsed this with *Signal Room*. An interrupted transfer resumed for the same build, and a corrupted file failed before review. The roundtable’s two Chrome checks passed at phone width. A fresh session played the accepted local release, and its HTML matched the verified file hash. The loopback test also restarted a worker between transfer attempts. Roundtable replies used model fixtures. Separate physical hosts and native Omarchy remain open. [Network browser export verification](../test/network-build.test.mjs)
+
 ### Library asset versions
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
