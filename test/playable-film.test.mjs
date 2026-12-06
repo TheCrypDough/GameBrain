@@ -756,7 +756,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     const zipPath = join(root, 'teaser-press-kit.zip');
     await writeFile(zipPath, Buffer.from(await kit.arrayBuffer()));
     const archive = new Map();
-    for await (const file of zipWebFiles(zipPath, 3, parts => parts.length <= 2)) {
+    for await (const file of zipWebFiles(zipPath, 8, parts => parts.length <= 2)) {
       const chunks = [];
       for await (const chunk of file.chunks()) chunks.push(chunk);
       archive.set(file.path, Buffer.concat(chunks));
