@@ -253,8 +253,139 @@ test('a tool report can only recommend and assess the selected candidates', () =
 test('a proposed public search uses short plain keywords and supports finding no tool need', () => {
   const suggestion = { keywords: 'C# Godot 4 test runner', reason: 'Run the recorded scenario against a new build.' };
   assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion] })).data.toolSearchPlan, [suggestion]);
-  assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [] })).data.toolSearchPlan, []);
-  for (const keywords of ['language:javascript game tests', 'https://example.test', 'Godot\nrestart', 'c#  godot 4 test runner']) {
+  const noSearch = toolSearchPlanReport(JSON.stringify({ suggestions: [{ keywords: '', reason: 'The existing inspector already covers the requested check.' }] }));
+  assert.deepEqual(noSearch.data.toolSearchPlan, []);
+  assert.match(noSearch.answer, /existing inspector already covers the requested check/u);
+  assert.throws(() => toolSearchPlanReport(JSON.stringify({ suggestions: [] })), /public keyword suggestions/u);
+  for (const keywords of ['', 'language:javascript game tests', 'https://example.test', 'Godot\nrestart', 'c#  godot 4 test runner']) {
     assert.throws(() => toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion, { ...suggestion, keywords }] })), /public keyword suggestions/u);
   }
+});
+
+test('new Canvas briefs prepare one automatic local tool plan under the saved execution scope', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-auto-tool-plan-')));
+  const db = join(workspace, 'studio.sqlite');
+  const store = openStudio(db);
+  const { missions } = store;
+  const prompts = [];
+  let searched = 0;
+  let at = Date.now();
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+      provider: 'ollama', model: 'automatic-tool-plan-fixture', async installedDigest() { return 'b'.repeat(64); },
+      async complete({ messages }) {
+        prompts.push(JSON.parse(messages[1].content));
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({ suggestions: [
+          { keywords: 'Godot dialogue editor', reason: 'Give the writer a way to review dialogue choices.' }
+        ] }) } };
+      }
+    } }) });
+  const accessKey = 'gamebrain-automatic-tool-plan-key';
+  const server = createStudioServer({ store, runner, accessKey, async githubToolSearch() {
+    searched++;
+    return { results: [], incomplete: false };
+  } }).listen(0, '127.0.0.1');
+  const worker = createMissionWorker({ missions, runner, clock: () => at });
+  t.after(async () => {
+    await worker.stop();
+    await runner.stop();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const auth = await fetch(origin + '/studio/sign-in', { method: 'POST', body: new URLSearchParams({ key: accessKey }),
+    headers: { Origin: origin }, redirect: 'manual' });
+  const cookie = auth.headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Hidden Harbor', media: 'game', creator: 'Creator', description: 'Private adventure.' });
+  const base = `/studio/projects/${project}`;
+  const scopePath = base + '/missions/scope';
+  const postPath = base + '/conversation';
+  const send = (path, fields) => fetch(origin + path, { method: fields ? 'POST' : 'GET', body: fields && new URLSearchParams(fields),
+    headers: { Origin: origin, Cookie: cookie }, redirect: 'manual' });
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const savedScope = { workspace, agents: specialistConsultant.id, mode: 'mission', 'allow-plan': 'yes' };
+  const optedIn = { ...savedScope, automaticToolSearch: 'yes' };
+  await post(scopePath, savedScope);
+  const old = { id: randomUUID(), brief: 'This brief came before automatic suggestions.' };
+  await post(postPath, old);
+  assert.deepEqual(missions.list(project), []);
+  assert.equal((await send(scopePath, { ...optedIn, agents: 'other-agent' })).status, 400);
+
+  const first = { id: randomUUID(), brief: 'Find a dialogue editor for the private KESTREL language.' };
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + base + '/missions#scope');
+      await page.getByLabel('Suggest tool searches for new Canvas briefs').check();
+      await page.getByRole('button', { name: 'Save execution scope' }).tap();
+      await page.getByLabel('Suggest tool searches for new Canvas briefs').waitFor();
+      assert.equal(await page.getByLabel('Suggest tool searches for new Canvas briefs').isChecked(), true);
+      await page.goto(origin + base);
+      first.id = await page.locator('.conversation-composer input[name=id]').inputValue();
+      await page.getByLabel('Brief or direction').fill(first.brief);
+      await page.getByRole('button', { name: 'Post to project' }).tap();
+      await page.locator(`#brief-${first.id}`).getByRole('link', { name: 'Open automatic tool search plan' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally { await browser.close(); }
+  } else {
+    await post(scopePath, optedIn);
+    await post(postPath, first);
+  }
+  await post(postPath, old);
+  await Promise.all([post(postPath, first), post(postPath, first)]);
+  assert.equal((await send(postPath, { ...first, brief: 'Overwritten direction' })).status, 409);
+  assert.equal(missions.list(project).length, 1);
+  const [draft] = missions.list(project);
+  const originalPlan = missions.details(project, draft.id);
+  assert.equal(originalPlan.state, 'draft');
+  assert.equal(originalPlan.automaticToolSearchScopeId, missions.scope(project).id);
+  assert.equal(await worker.tick(), false);
+  const yolo = { ...optedIn, mode: 'yolo' };
+  await post(scopePath, yolo);
+  const replacedDraft = missions.details(project, draft.id);
+  const draftPath = `${base}/missions/${draft.id}`;
+  assert.equal((await send(draftPath + '/authorize', { mode: 'yolo', reviewed: replacedDraft.reviewKey })).status, 409);
+  assert.match(await (await send(draftPath)).text(), /scope changed after this tool search plan was drafted/u);
+
+  const cancelled = { id: randomUUID(), brief: 'This ready plan loses its scope.' };
+  await post(postPath, cancelled);
+  const held = missions.list(project).find(row => row.state === 'ready');
+  assert.ok(held);
+  const disabled = { ...savedScope, mode: 'yolo' };
+  await post(scopePath, disabled);
+  await post(postPath, { id: randomUUID(), brief: 'This brief was saved with the policy off.' });
+  assert.equal(missions.list(project).length, 2);
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(prompts, []);
+
+  await post(scopePath, yolo);
+  const fresh = { id: randomUUID(), brief: 'Plan support for the private KESTREL dialogue.' };
+  await post(postPath, fresh);
+  const planned = store.conversation(project).recent.find(row => row.id === fresh.id).automatic_tool_search_mission;
+  assert.equal(missions.details(project, planned).state, 'ready');
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  at += 4000;
+  assert.equal(await worker.tick(), true);
+  assert.equal(missions.details(project, planned).complete, true);
+  assert.deepEqual(prompts.map(packet => packet.canvasBrief), [fresh.brief]);
+  assert.match(await (await send(`${base}/tools?from=${planned}&option=1`)).text(), /value="Godot dialogue editor"/u);
+  assert.equal(searched, 0);
+  const peer = openStudio(db);
+  try {
+    assert.equal(peer.missions.scope(project).automaticToolSearch, true);
+    assert.equal(peer.conversation(project).recent.find(row => row.id === fresh.id).automatic_tool_search_mission, planned);
+    assert.equal(peer.missions.details(project, planned).complete, true);
+  } finally { peer.close(); }
 });

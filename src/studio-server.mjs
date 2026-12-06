@@ -2191,7 +2191,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             const workspace = await resolveWorkspace(fields.workspace);
             missions.saveScope(projectId, { workspace, mode: fields.mode, agentIds: (fields.agents ?? '').split(/[\s,]+/u).filter(Boolean),
-              actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes'), automaticCouncil: fields.automaticCouncil === 'yes' });
+              actions: productionActions.filter(action => fields[`allow-${action}`] === 'yes'), automaticCouncil: fields.automaticCouncil === 'yes',
+              automaticToolSearch: fields.automaticToolSearch === 'yes' });
             return redirect(response, index);
           }
           if (method === 'POST' && resource === 'godot-android') {

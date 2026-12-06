@@ -11,7 +11,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
-import { createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
+import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
 import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
@@ -234,7 +234,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 58) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 59) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -296,6 +296,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 55) db.exec(automaticCouncilSchema);
       if (version <= 56) db.exec(specialistModelSchema);
       if (version <= 57) db.exec(toolSearchSchema);
+      if (version <= 58) db.exec(automaticToolSearchSchema);
     });
   } catch (error) {
     db.close();
@@ -688,6 +689,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (!result.changes && projectBrief(projectId, id).body !== body) {
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
+        if (result.changes) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },
@@ -698,13 +700,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
-          NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold
+          NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
+          (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission
         FROM project_brief WHERE project_id = ?
         UNION ALL
         SELECT t.id, r.answer, strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(c.shared_at, r.updated_at) / 1000.0, 'unixepoch'),
           'handoff', t.specialist, m.id, m.title, json_extract(j.result, '$.leadProposal'), c.role_id, c.id,
           (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id),
-          CASE WHEN json_extract(t.input, '$.roundtableRequestId') IS NOT NULL THEN r.last_error END
+          CASE WHEN json_extract(t.input, '$.roundtableRequestId') IS NOT NULL THEN r.last_error END, NULL
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

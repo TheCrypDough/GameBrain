@@ -1766,6 +1766,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions)}
           </details>` : ''}
           ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
+            ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
               <input type="hidden" name="briefId" value="${e(post.id)}">
@@ -3020,6 +3021,9 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
         <label><input type="checkbox" name="automaticCouncil" value="yes" ${scope?.automaticCouncil ? 'checked' : ''}>
           Review new revisions automatically</label>
         <p class="muted">Allow Plan for the local review council. Mission approval prepares a draft. Scoped YOLO starts the review.</p>
+        <label><input type="checkbox" name="automaticToolSearch" value="yes" ${scope?.automaticToolSearch ? 'checked' : ''}>
+          Suggest tool searches for new Canvas briefs</label>
+        <p class="muted">Allow Plan for Local specialist conversations. Mission approval prepares a draft. Scoped YOLO starts the local specialist.</p>
         <button class="quiet">Save execution scope</button>
       </form>
     </section>`, 'studio');
@@ -3634,6 +3638,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const heldByRoundtable = mission.roundtable?.state === 'paused';
   const paused = mission.state === 'paused';
   const councilScopeChanged = mission.automaticCouncilScopeId && mission.automaticCouncilScopeId !== scope?.id;
+  const toolPlanScopeChanged = mission.automaticToolSearchScopeId && mission.automaticToolSearchScopeId !== scope?.id;
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
@@ -3704,6 +3709,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}
       ${mission.higgsfieldCredits && mission.approved_by ? '<p>One Higgsfield generation was authorized for this mission.</p>' : ''}
       ${mission.state === 'draft' && councilScopeChanged ? '<p class="error">The scope changed after this automatic review was drafted. Open the revision to start another review.</p>'
+        : mission.state === 'draft' && toolPlanScopeChanged ? '<p class="error">The scope changed after this tool search plan was drafted. Open the brief to start another plan.</p>'
         : scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
         <form class="review" method="post" action="${path}/authorize">

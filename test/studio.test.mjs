@@ -62,6 +62,8 @@ test('upgrading Studio preserves review, release history and version-bound legac
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
+      DROP TABLE brief_tool_search_plan;
+      DROP TABLE automatic_tool_search_scope;
       DROP TABLE project_tool_search;
       DROP TABLE specialist_model;
       DROP TRIGGER automatic_council_after_revision;
@@ -294,6 +296,8 @@ async function checkRevisionBuild(t, { platform, label, launcher }) {
     DROP TABLE release_destination_daily;
     DROP TABLE release_restore;
     DROP TABLE launch_placement;
+    DROP TABLE brief_tool_search_plan;
+    DROP TABLE automatic_tool_search_scope;
     DROP TABLE project_tool_search;
     DROP TABLE specialist_model;
     DROP TRIGGER automatic_council_after_revision;
