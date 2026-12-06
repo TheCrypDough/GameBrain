@@ -228,9 +228,9 @@ export function createLibraryStore(db, write, project, revision) {
     videoSources(projectId) {
       return db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') ORDER BY a.title, v.rowid DESC`).all(projectId);
     },
-    videoSource(projectId, versionId) {
+    videoSource(projectId, versionId, { optional = false } = {}) {
       const asset = db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') AND v.id = ?`).get(projectId, versionId ?? '');
-      if (!asset) throw new StudioError('Choose a video version pinned to this project.', 409);
+      if (!asset && !optional) throw new StudioError('Choose a video version pinned to this project.', 409);
       return asset;
     },
     browserAssets(projectId) {

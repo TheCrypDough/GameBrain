@@ -20,6 +20,7 @@ import { roundtableTeam } from './lead-review.mjs';
 import { assetKinds } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
+import { announcementLimits } from './project-announcement-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { steamPlatforms } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
@@ -51,6 +52,7 @@ import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } fr
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
 const projectPath = id => `/studio/projects/${encodeURIComponent(id)}`;
+const announcementPath = id => `/projects/${encodeURIComponent(id)}`;
 const releasePath = id => `/releases/${encodeURIComponent(id)}`;
 const spotlightPath = id => `/spotlight/${encodeURIComponent(id)}`;
 const assetPath = id => `/studio/library/assets/${encodeURIComponent(id)}`;
@@ -123,6 +125,15 @@ function creatorFollowForm(id, selected, followedName) {
     <button class="quiet"${followedName ? ` aria-label="Unfollow ${e(followedName)}"` : ''}>${selected ? 'Unfollow' : 'Follow'}</button></form>`;
 }
 
+function projectFollowForm(id, selected, { name, releaseId, campaign } = {}) {
+  return `<form method="post" action="${announcementPath(id)}/follow">
+    <input type="hidden" name="intent" value="${selected ? 'remove' : 'add'}">
+    ${name ? `<input type="hidden" name="from" value="following">` : ''}
+    ${releaseId ? `<input type="hidden" name="releaseId" value="${e(releaseId)}">` : ''}
+    ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
+    <button class="quiet"${name ? ` aria-label="Unfollow ${e(name)}"` : ''}>${selected ? 'Unfollow project' : 'Follow project'}</button></form>`;
+}
+
 function creatorProfileHeader(profile, origin, viewer, followers) {
   const path = creatorPath(profile.id);
   return `<a class="back" href="/">← Discover</a><h1>${e(profile.name)}</h1>
@@ -143,7 +154,7 @@ export function creatorEditPage(profile, saved) {
     <h1>${e(profile.name)}</h1></div>
     <section class="panel"><h2>Creator profile</h2>
       ${saved ? '<p class="notice" role="status">Creator profile saved.</p>' : ''}
-      ${profile.visible ? `<p><a href="${path}">Open public profile ↗</a></p>` : '<p>The profile becomes visible when this creator has a published release in Discover.</p>'}
+      ${profile.visible ? `<p><a href="${path}">Open public profile ↗</a></p>` : '<p>The profile becomes visible when this creator publishes an announcement or a release.</p>'}
       <form class="review" action="/studio${path}" method="post">
         <label>Public bio<textarea name="bio" maxlength="${creatorProfileLimits.bio}" rows="4">${e(profile.bio)}</textarea></label>
         <label>Website<input name="website" type="url" maxlength="${creatorProfileLimits.link}" value="${e(profile.website)}"></label>
@@ -153,7 +164,7 @@ export function creatorEditPage(profile, saved) {
 }
 
 export function catalogPage(entries, { filter = '', search = '', genre = '', platform = '', sort = 'newest',
-  featured, profile, origin, viewer, followers, followed } = {}) {
+  featured, profile, origin, viewer, followers, followed, followedProjects = [], upcoming = [] } = {}) {
   const title = profile?.name ?? (followed ? 'Following' : 'Discover');
   const action = profile ? creatorPath(profile.id) : followed ? '/following' : '/';
   function catalogLink(type, order) {
@@ -170,11 +181,13 @@ export function catalogPage(entries, { filter = '', search = '', genre = '', pla
   return layout(title, `
     <div class="hero">${profile ? creatorProfileHeader(profile, origin, viewer, followers)
       : followed ? `<a class="back" href="/">← Discover</a><h1>Following</h1>
-        <p>Published releases from creators you follow.</p>
+        <p>Announcements and releases from projects and creators you follow.</p>
         ${followed.length ? `<details><summary>Creators you follow</summary>
           <ul class="index">${followed.map(item => `<li class="device-row">
             ${item.visible ? `<a href="${creatorPath(item.id)}">${e(item.name)}</a>` : `<span>${e(item.name)}</span>`}
-            ${creatorFollowForm(item.id, true, item.name)}</li>`).join('')}</ul></details>` : ''}`
+            ${creatorFollowForm(item.id, true, item.name)}</li>`).join('')}</ul></details>` : ''}
+        ${followedProjects.length ? `<details><summary>Projects you follow</summary><ul class="index">${followedProjects.map(item =>
+          `<li class="device-row"><span>${e(item.title)}</span>${projectFollowForm(item.id, true, { name: item.title })}</li>`).join('')}</ul></details>` : ''}`
       : `<h1>Discover</h1><p>Find games to play, films to watch, and new work from independent creators.</p>
         <div class="row"><a class="quiet" href="/spotlight">Community Spotlight</a>
           <a class="quiet" href="/following">Following</a><a class="quiet" href="/leaderboard">Creator leaderboard</a></div>`}
@@ -204,10 +217,17 @@ export function catalogPage(entries, { filter = '', search = '', genre = '', pla
       ${entries.length ? `<ul class="index">${entries.map(releaseRow).join('')}</ul>` : `
         <div class="empty"><h2>${sort === 'trending' ? 'No trending releases here' : search || genre || platform ? 'No matching releases' : 'No releases here yet'}</h2>
         <p>${sort === 'trending' ? `<a href="${e(catalogLink(filter, 'newest'))}">Browse newest releases</a>` : search || filter || genre || platform ? 'Try a different search or filter.' :
-          followed?.length ? 'No current releases from creators you follow.' :
-          followed ? 'Follow a creator from their Discover profile to see their work here.' :
+          followed?.length || followedProjects.length ? 'No current releases from projects or creators you follow.' :
+          followed ? 'Follow a project or creator to see their releases here.' :
           'Published games, films and other work appear here.'}</p></div>`}
-    </section>`, 'discovery');
+    </section>
+    ${upcoming.length ? `<section class="feedback" aria-labelledby="upcoming-title"><h2 id="upcoming-title">Coming soon</h2>
+      <ul class="index">${upcoming.map(item => `<li class="release-row">
+        <span class="type">${e(mediaTypes[item.media])}</span>
+        <div><h3><a href="${announcementPath(item.id)}">${e(item.title)}</a></h3>
+          <p class="muted"><a href="${creatorPath(item.creator_id)}">${e(item.creator)}</a>${item.window ? ' · ' + e(item.window) : ''}</p></div>
+        <a class="open" href="${announcementPath(item.id)}" aria-label="View announcement for ${e(item.title)}">View announcement ↗</a></li>`).join('')}</ul>
+    </section>` : ''}`, 'discovery');
 }
 
 export function creatorLeaderboardPage(entries) {
@@ -323,7 +343,7 @@ function storefrontAction({ label, channel }) {
   return label === 'App Store' ? 'View on the App Store' : `View on ${label}`;
 }
 
-export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, target, targets, parent }) {
+export function publicRelease(entry, origin, submitted, campaign, { viewer, vote, reported, target, targets, parent, projectFollowed }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
@@ -344,7 +364,9 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
         ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
         <button class="quiet">${vote.selected ? 'Remove upvote' : 'Upvote project'}</button></form>`
-        : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to upvote</a>`}</div>
+        : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to upvote</a>`}
+        ${viewer ? projectFollowForm(entry.project_id, projectFollowed, { releaseId: entry.id, campaign })
+          : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to follow project</a>`}</div>
     </section>
     <section class="panel"><h2>Share this release</h2>
       <label>Release link<input readonly value="${e(origin + path)}"></label>
@@ -2048,6 +2070,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
+      <a class="quiet" href="${path}/announcement">Project announcement</a>
       <a class="quiet" href="${path}/launch">Launch plan</a>
       <a class="quiet" href="${path}/audience">Audience activity</a>
       <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
@@ -2106,6 +2129,59 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     <section class="feedback" id="release-copy"><h2>Release copy</h2>
       ${assets.length ? assets.map(asset => marketingAsset(asset, path, link)).join('') : '<p>No release copy saved yet.</p>'}
     </section>`, 'studio');
+}
+
+export function announcementPage(item, origin, { viewer, following, showTrailer }) {
+  const path = announcementPath(item.id);
+  return layout(item.title, `
+    <div class="hero"><a class="back" href="/">← Discover</a><h1>${e(item.title)}</h1>
+      <p><a href="${creatorPath(item.creator_id)}">${e(item.creator)}</a> · ${e(mediaTypes[item.media])}${!item.has_released ? ' · Coming soon' : ''}</p></div>
+    <div class="detail-grid"><section class="panel"><h2>About the project</h2>
+      <p class="prose">${e(item.pitch)}</p>
+      ${item.window && !item.has_released ? `<p>Target release window · ${e(item.window)}</p>` : ''}
+      ${showTrailer && item.trailer ? `<h3>Trailer</h3><video class="review-video" controls playsinline preload="metadata"
+        aria-label="Project trailer" src="${path}/trailer/${e(item.trailer.id)}"></video>
+        ${item.trailer.credit ? `<p>Credit · ${e(item.trailer.credit)}</p>` : ''}` : ''}
+      ${item.release_id ? `<p><a class="action" href="${releasePath(item.release_id)}">View current release</a></p>` : ''}</section>
+    <section class="panel"><h2>Follow this project</h2><p>Find its announcements and releases in your Following feed.</p>
+      ${viewer ? projectFollowForm(item.id, following) :
+        `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo: path }))}">Sign in to follow project</a>`}
+      <label>Announcement link<input readonly value="${e(origin + path)}"></label>
+    </section></div>`, 'discovery');
+}
+
+export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers) {
+  const marketing = `${projectPath(project.id)}/marketing`;
+  const path = `${marketing}/announcement`;
+  const publicPath = announcementPath(project.id);
+  const teaser = trailers.find(item => item.version_id === draft?.trailerId);
+  const trailerMissing = draft?.trailerId && !teaser;
+  const differs = JSON.stringify(draft) !== JSON.stringify(published);
+  const versionInput = `<input type="hidden" name="version" value="${e(version)}">`;
+  return layout(`${project.title} announcement`, `
+    <div class="hero"><a class="back" href="${marketing}">← Marketing</a><h1>Project announcement</h1>
+      <p>${e(project.title)} · ${formatBytes.format(followers)} ${followers === 1 ? 'project follower' : 'project followers'}</p>
+      ${published ? `<a href="${publicPath}">View published announcement</a>` : ''}</div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Edit announcement</h2>
+      <form method="post" action="${path}/save">${versionInput}
+        ${area('pitch', 'Public pitch', announcementLimits.pitch, draft?.pitch)}
+        <label>Target release window (optional)<input name="window" maxlength="${announcementLimits.window}" value="${e(draft?.window)}"></label>
+        <label>Pinned trailer (optional)<select name="trailerId"><option value="">No trailer</option>
+          ${options(Object.fromEntries(trailers.map(item => [item.version_id, `${item.title} · ${item.label}`])), draft?.trailerId)}</select></label>
+        <button class="action">Save announcement draft</button></form></section>
+    <section class="panel"><h2>Review saved announcement</h2>
+      ${draft ? `<p class="prose">${e(draft.pitch)}</p>${draft.window ? `<p>Target release window · ${e(draft.window)}</p>` : ''}
+        ${teaser ? `<h3>Trailer</h3><video class="review-video" controls playsinline preload="metadata" aria-label="Draft trailer"
+          src="${assetPath(teaser.asset_id)}/versions/${e(teaser.version_id)}/preview"></video>
+          ${teaser.credit ? `<p>Credit · ${e(teaser.credit)}</p>` : ''}
+          ${teaser.rights ? `<p>Usage rights · ${e(teaser.rights)}</p>` : ''}` : ''}
+        ${trailerMissing ? '<p>Pin the selected trailer again or save a new trailer selection.</p>' : ''}
+        ${!trailerMissing && (!published || differs) ? `<form method="post" action="${path}/publish">${versionInput}
+          <button class="action">${published ? 'Publish announcement update' : 'Publish announcement'}</button></form>` : ''}`
+        : '<p>Save a draft to review the public pitch and trailer.</p>'}
+      ${published ? `<div class="review"><label>Published announcement link<input readonly value="${e(origin + publicPath)}"></label>
+        <form method="post" action="${path}/withdraw">${versionInput}<button class="quiet">Withdraw announcement</button></form></div>` : ''}
+    </section></div>`, 'studio');
 }
 
 function launchPlacement(item, releases, base, origin) {

@@ -67,7 +67,8 @@ import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
+import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
+  gameplayPage, higgsfieldShotsPage, launchPlanPage, modelTrialPage, musicPage, releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 
@@ -80,7 +81,7 @@ const playableFilmForm = await readFile(new URL('./playable-film-form.js', impor
 const uuid = '[a-f0-9-]{36}';
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|report|export|play|download|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
-const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid}|/creators/${uuid}|/following)$`);
+const communityReturn = new RegExp(`^(?:/releases/${uuid}(?:\\?campaign=${uuid})?|/projects/${uuid}|/spotlight/${uuid}|/creators/${uuid}|/following)$`);
 const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
 const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
@@ -121,6 +122,8 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
+const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow)|/trailer/(${uuid}))?$`);
+const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
 const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|deliver|cancel))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
@@ -384,6 +387,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return await webBuilds.serve(request, response, build, file, origin, `/play-assets/${id}/`, ancestors);
       }
       const release = path.match(releaseRoute);
+      const announcement = path.match(announcementRoute);
       const preview = path.match(previewRoute);
       const androidApk = path.match(androidApkRoute);
       const androidBundle = path.match(androidBundleRoute);
@@ -405,7 +409,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
-      const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]);
+      const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
       if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
         throw new StudioError('Method not allowed.', 405);
       }
@@ -440,6 +444,35 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       }
       if (method === 'GET' && path === '/leaderboard') {
         return page(response, creatorLeaderboardPage(store.creatorLeaderboard()));
+      }
+      if (announcement) {
+        const [, projectId, follow, versionId] = announcement;
+        const publicPath = `/projects/${projectId}`;
+        if (versionId && ['GET', 'HEAD'].includes(method)) {
+          if (!libraryFiles) throw new StudioError('This trailer is unavailable.', 404);
+          return await libraryFiles.serve(request, response, store.announcements.publicTrailer(projectId, versionId), true);
+        }
+        const viewer = store.community.viewer(origin, request.headers.cookie);
+        if (method === 'GET' && !follow && !versionId) {
+          const entry = store.announcements.publicAnnouncement(projectId);
+          if (libraryFiles && entry.trailer) response.setHeader('Content-Security-Policy',
+            `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+          return page(response, announcementPage(entry, origin, { viewer,
+            following: viewer && store.announcements.isFollowing(projectId, viewer.id), showTrailer: Boolean(libraryFiles) }));
+        }
+        if (method === 'POST' && follow) {
+          if (!viewer) throw new StudioError('Sign in to Community to follow projects.', 401);
+          const { intent, from, releaseId, campaign } = await formData(request);
+          back = from === 'following' ? '/following' : publicPath;
+          if (releaseId) {
+            const source = store.release(releaseId);
+            if (source.project_id !== projectId) throw new StudioError('Choose the release of this project.', 404);
+            back = campaignReleasePath(source.id, store.audience.campaign(source.id, campaign));
+          } else if (from !== 'following') store.announcements.publicAnnouncement(projectId);
+          store.announcements.follow(projectId, viewer.id, intent);
+          return redirect(response, back);
+        }
+        throw new StudioError('Method not allowed.', 405);
       }
       const creatorTarget = path.match(creatorRoute);
       if (method === 'POST' && creatorTarget?.[2]) {
@@ -476,6 +509,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return page(response, catalogPage(store.catalog(filters), { ...filters, origin, profile, viewer,
           followers: profile && store.creators.followers(profile.id, viewer?.id),
           followed: following ? store.creators.followed(viewer.id) : null,
+          followedProjects: following ? store.announcements.followed(viewer.id) : [],
+          upcoming: filters.sort === 'newest' && !filters.genre && !filters.platform ? store.announcements.upcoming(filters) : [],
           featured: path === '/' && store.spotlight.featured() }));
       }
 
@@ -557,7 +592,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             releaseTarget({ evidence: store.revisionBuildEvidence(entry.project_id, entry.revision_id), destination: entry.destination, url: entry.url });
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
             url.searchParams.get('feedback') === 'sent', campaign,
-            { viewer, vote, reported, target, targets, parent: store.releaseParent(id) }));
+            { viewer, vote, reported, target, targets, parent: store.releaseParent(id),
+              projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id) }));
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
@@ -1373,6 +1409,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (method === 'POST' && path === '/studio/projects') {
           const id = store.createProject(await formData(request));
           return redirect(response, `/studio/projects/${id}`);
+        }
+        const announcementEdit = path.match(announcementEditRoute);
+        if (announcementEdit) {
+          const [, projectId, action] = announcementEdit;
+          back = `/studio/projects/${projectId}/marketing/announcement`;
+          if (method === 'GET' && !action) {
+            const details = store.announcements.details(projectId);
+            const trailers = libraryFiles ? store.library.videoSources(projectId) : [];
+            if (trailers.length) response.setHeader('Content-Security-Policy',
+              `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            return page(response, announcementEditPage(details, origin, trailers));
+          }
+          if (method !== 'POST' || !action) throw new StudioError('Method not allowed.', 405);
+          const fields = await formData(request);
+          if (action === 'save') store.announcements.save(projectId, fields);
+          if (action === 'withdraw') store.announcements.withdraw(projectId, fields.version);
+          if (action === 'publish') {
+            const { trailer } = store.announcements.publicationPlan(projectId, fields.version);
+            if (trailer) {
+              if (!libraryFiles) throw new StudioError('The selected trailer is unavailable on this host.', 409);
+              await libraryFiles.verify(trailer);
+            }
+            store.announcements.publish(projectId, fields.version);
+          }
+          return redirect(response, back);
         }
         const launchTarget = path.match(launchPlanRoute);
         if (launchTarget) {
