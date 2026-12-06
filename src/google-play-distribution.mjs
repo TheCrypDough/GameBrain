@@ -8,8 +8,10 @@ const publisher = 'https://androidpublisher.googleapis.com/androidpublisher/v3';
 const tokenUrl = 'https://oauth2.googleapis.com/token';
 const scope = 'https://www.googleapis.com/auth/androidpublisher';
 const storeUrl = 'https://play.google.com/store/apps/details';
+const testingUrl = 'https://play.google.com/apps/testing/';
 const packageName = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/u;
 const digest = /^[a-f0-9]{64}$/iu;
+const testingTrack = /^(?:(?:wear|automotive|tv|android_xr|google_play_games_pc):)?[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u;
 const signedJson = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 export function googlePlayDestination(value, applicationId) {
@@ -20,6 +22,29 @@ export function googlePlayDestination(value, applicationId) {
     throw new StudioError('Use the Google Play storefront URL for this Android package.');
   }
   return storeUrl + '?id=' + applicationId;
+}
+
+export function googlePlayTestingTrack(value) {
+  const track = required(value, 'Google Play testing track', 86);
+  if (!testingTrack.test(track) || /(?:^|:)production$/iu.test(track)) {
+    throw new StudioError('Enter a Google Play testing track identifier, such as qa.');
+  }
+  return track;
+}
+
+export function googlePlayOptInUrl(value, applicationId) {
+  if (!value?.trim()) return null;
+  const url = URL.parse(required(value, 'Google Play tester opt-in link', 2048));
+  const expected = testingUrl + applicationId;
+  if (!packageName.test(applicationId ?? '') || !url || url.username || url.password || url.origin + url.pathname !== expected) {
+    throw new StudioError('Use the Google Play tester opt-in link for this Android package.');
+  }
+  return expected;
+}
+
+export function isGooglePlayOptInUrl(value) {
+  const url = URL.parse(value);
+  return url?.origin === 'https://play.google.com' && url.pathname.startsWith('/apps/testing/');
 }
 
 async function accountKey(file) {
@@ -87,48 +112,60 @@ export function createGooglePlayDistribution({ keyFile, request = fetch, clock =
     return response.access_token;
   }
 
+  async function checkTrack(evidence, track) {
+    const { applicationId, versionCode, bundle } = evidence;
+    if (evidence.kind !== 'android-bundle' || !packageName.test(applicationId ?? '') || !Number.isSafeInteger(versionCode) ||
+        versionCode < 1 || !digest.test(bundle?.sha256 ?? '')) {
+      throw new StudioError('Attach a signed Android App Bundle with its version code and SHA-256.', 409);
+    }
+    const label = track === 'production' ? 'production' : `testing (${track})`;
+    const segment = encodeURIComponent(track);
+    if (checking.has(applicationId)) throw new StudioError('A Google Play check is already running for this app.', 429);
+    checking.add(applicationId);
+    try {
+      const token = await accessToken();
+      const app = publisher + '/applications/' + applicationId;
+      const published = await exchange(app + '/tracks/' + segment + '/releases', 'GET', { token });
+      if (!Array.isArray(published?.releases) || !published.releases.some(release =>
+        release?.track === track && release.releaseLifecycleState === 'RELEASE_LIFECYCLE_STATE_PUBLISHED' &&
+        Array.isArray(release.activeArtifacts) && release.activeArtifacts.some(file => file?.versionCode === versionCode))) {
+        throw new StudioError(`Google Play has not published this version code on the ${label} track.`, 409);
+      }
+      const edit = await exchange(app + '/edits', 'POST', { token, body: '{}' });
+      if (typeof edit?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/u.test(edit.id)) {
+        throw new StudioError('Google Play did not provide a usable inspection session.', 502);
+      }
+      const snapshot = app + '/edits/' + edit.id;
+      try {
+        const rollout = await exchange(snapshot + '/tracks/' + segment, 'GET', { token });
+        if (rollout?.track !== track || !Array.isArray(rollout.releases) || !rollout.releases.some(release =>
+          release?.status === 'completed' && Array.isArray(release.versionCodes) && release.versionCodes.includes(String(versionCode)))) {
+          throw new StudioError(`Wait until this Android version has completed its ${label} rollout on Google Play.`, 409);
+        }
+        const upload = await exchange(snapshot + '/bundles', 'GET', { token });
+        const matches = Array.isArray(upload?.bundles) && upload.bundles.filter(item => item?.versionCode === versionCode);
+        if (!matches || matches.length !== 1 || typeof matches[0].sha256 !== 'string' ||
+          matches[0].sha256.toLowerCase() !== bundle.sha256) {
+          throw new StudioError('Google Play’s uploaded bundle SHA-256 differs from the reviewed Android App Bundle.', 409);
+        }
+      } finally {
+        await exchange(snapshot, 'DELETE', { token });
+      }
+      return { applicationId, versionCode, sha256: bundle.sha256, track, checkedAt: new Date(clock()).toISOString() };
+    } finally {
+      checking.delete(applicationId);
+    }
+  }
+
   return {
     async checkPublication(evidence, destination) {
-      const { applicationId, versionCode, bundle } = evidence;
-      const url = googlePlayDestination(destination, applicationId);
-      if (!Number.isSafeInteger(versionCode) || versionCode < 1 || !digest.test(bundle?.sha256 ?? '')) {
-        throw new StudioError('Attach a signed Android App Bundle with its version code and SHA-256.', 409);
-      }
-      if (checking.has(applicationId)) throw new StudioError('A Google Play check is already running for this app.', 429);
-      checking.add(applicationId);
-      try {
-        const token = await accessToken();
-        const app = publisher + '/applications/' + applicationId;
-        const published = await exchange(app + '/tracks/production/releases', 'GET', { token });
-        if (!Array.isArray(published?.releases) || !published.releases.some(release =>
-          release?.track === 'production' && release.releaseLifecycleState === 'RELEASE_LIFECYCLE_STATE_PUBLISHED' &&
-          Array.isArray(release.activeArtifacts) && release.activeArtifacts.some(file => file?.versionCode === versionCode))) {
-          throw new StudioError('Google Play has not published this version code on the production track.', 409);
-        }
-        const edit = await exchange(app + '/edits', 'POST', { token, body: '{}' });
-        if (typeof edit?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/u.test(edit.id)) {
-          throw new StudioError('Google Play did not provide a usable inspection session.', 502);
-        }
-        const snapshot = app + '/edits/' + edit.id;
-        try {
-          const track = await exchange(snapshot + '/tracks/production', 'GET', { token });
-          if (track?.track !== 'production' || !Array.isArray(track.releases) || !track.releases.some(release =>
-            release?.status === 'completed' && Array.isArray(release.versionCodes) && release.versionCodes.includes(String(versionCode)))) {
-            throw new StudioError('Wait until this Android version has completed its production rollout on Google Play.', 409);
-          }
-          const upload = await exchange(snapshot + '/bundles', 'GET', { token });
-          const matches = Array.isArray(upload?.bundles) && upload.bundles.filter(item => item?.versionCode === versionCode);
-          if (!matches || matches.length !== 1 || typeof matches[0].sha256 !== 'string' ||
-            matches[0].sha256.toLowerCase() !== bundle.sha256) {
-            throw new StudioError('Google Play’s uploaded bundle SHA-256 differs from the reviewed Android App Bundle.', 409);
-          }
-        } finally {
-          await exchange(snapshot, 'DELETE', { token });
-        }
-        return { applicationId, versionCode, sha256: bundle.sha256, track: 'production', url, checkedAt: new Date(clock()).toISOString() };
-      } finally {
-        checking.delete(applicationId);
-      }
+      const url = googlePlayDestination(destination, evidence.applicationId);
+      return { ...await checkTrack(evidence, 'production'), url };
+    },
+    async checkTesting(evidence, fields) {
+      const track = googlePlayTestingTrack(fields.track);
+      const optInUrl = googlePlayOptInUrl(fields.optInUrl, evidence.applicationId);
+      return { ...await checkTrack(evidence, track), optInUrl };
     }
   };
 }
