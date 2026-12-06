@@ -8,6 +8,7 @@ import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from '.
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
+import { buildIOSSimulator, checkIOSSimulatorReceipt, draftIOSSimulator } from './ios-simulator.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
@@ -200,7 +201,7 @@ function packageLinkParts(target) {
 export function verifyPortableLinks(artifacts, platform) {
   const links = artifacts.filter(file => file.symbolicLink !== undefined);
   if (!links.length) return links;
-  if (platform !== 'macos') throw new StudioError('Symbolic links are supported in macOS desktop packages.', 409);
+  if (!['macos', 'ios'].includes(platform)) throw new StudioError('Symbolic links are supported in Apple app packages.', 409);
   assertPortablePaths(artifacts);
   const directories = new Set(['']);
   const files = new Set();
@@ -467,6 +468,27 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     }
   }
 
+  async function runMappedIOSSimulator(job, approved) {
+    await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(outputRoot);
+    const staging = await mkdtemp(join(root, 'pending-ios-'));
+    try {
+      const output = join(staging, 'build');
+      const iosSimulator = await buildIOSSimulator(job.workspace, studioState, approved, output);
+      const artifacts = await collectFiles(output, undefined, true);
+      const { engine, version, platform, configSha256, inputs } = approved;
+      const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts, iosSimulator };
+      checkIOSSimulatorReceipt(evidence, approved.iosSimulator);
+      await stagePortableLinkPayloads(output, artifacts, platform);
+      const final = join(root, job.id);
+      await rename(staging, final);
+      return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
+        answer: `Xcode ${version} built ${iosSimulator.bundleId} and verified startup on ${iosSimulator.device.name}, iOS ${iosSimulator.runtime.version}.` };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+
   async function confirmTestedEditor(workspace, approved, tested) {
     const engine = approved.unityDesktop ? 'unity' : approved.unrealDesktop ? 'unreal' : null;
     const { report, recipe } = tested;
@@ -508,6 +530,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     if (approved.godotDesktop) return runMappedGodotDesktop(job, approved);
+    if (approved.iosSimulator) return runMappedIOSSimulator(job, approved);
     if (approved.godotWeb) {
       if (!isDeepStrictEqual(await registeredTools(approved), approved.selectedTools)) {
         throw new StudioError('The registered Godot editor changed after review. Draft a new build.', 409);
@@ -657,6 +680,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     }
   }
   return { ...createLocalWorker({ jobs, perform, clock }), draft, draftUnity, draftUnreal, draftMappedGodotWeb, draftMappedGodotDesktop, draftTestedEditor,
+    draftMappedIOSSimulator: workspace => draftIOSSimulator(workspace, studioState),
     canBuildTestedEditor: Boolean(studioState), checkProposal, canBuildUnity, canBuildUnreal,
     canBuildWeb: Boolean(webBuilds && tools.size),
     hasPortableTools: tools.size > 0 };
