@@ -56,7 +56,7 @@ test('rates a released revision once per account across publication links, moder
 
   await close();
   const v49 = new DatabaseSync(database);
-  try { v49.exec('DROP TABLE release_rating; PRAGMA user_version = 49;'); }
+  try { v49.exec('DROP TABLE art_decision; DROP TABLE release_rating; PRAGMA user_version = 49;'); }
   finally { v49.close(); }
   await open();
   const studio = cookieOf(await send('/studio/sign-in', { key: accessKey }));

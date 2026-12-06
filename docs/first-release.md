@@ -80,6 +80,12 @@ From a startup finding, **Draft candidate rebuild and retest** uses the original
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
 
+### Art Direction
+
+Open a project’s **Art Direction** to inspect a pinned image and save approval or request changes. A change request can draft a Plan mission for a named Art & Assets specialist. The reviewed version, file digest and owner note stay with that mission. The local text task proposes changes and review criteria. Import and pin a new Library version for the next review. Unpinning an image keeps its decision history.
+
+On December 6, 2026, Windows Chrome at 390 CSS pixels opened the exact pinned image and saved a change request. The Studio regression upgraded a schema 50 workspace, verified the image bytes, and confirmed that separate projects and versions have independent decisions. It rejected a stale review, a replaced file and approval of a superseded draft. An approved Concept Artist mission completed through the local runner with a fixture model response. Image-aware model review and native Omarchy acceptance remain open. [Art review test](../test/art-direction.test.mjs)
+
 ### Content Studio cuts
 
 On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. External creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)

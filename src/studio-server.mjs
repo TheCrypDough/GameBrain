@@ -69,7 +69,7 @@ import { createAndroidApks } from './android-apk.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
-import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
+import { announcementEditPage, announcementPage, artDirectionPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
@@ -95,6 +95,7 @@ const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisio
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
+const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(/draft)?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
@@ -905,6 +906,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { projectId = '' } = await formData(request);
             store.library.pin(projectId, assetId, versionId);
             return redirect(response, `${back}#version-${versionId}`);
+          }
+        }
+        const artTarget = path.match(artDirectionRoute);
+        if (artTarget) {
+          const [, projectId, versionId, draft] = artTarget;
+          const project = store.project(projectId);
+          const index = `/studio/projects/${projectId}/art-direction`;
+          back = versionId ? `${index}/${versionId}` : index;
+          if (method === 'GET' && !draft) {
+            const number = Number(url.searchParams.get('page') ?? 1);
+            if (!versionId) return page(response, artDirectionPage(project, store.artDirection.list(projectId, number)));
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, artReviewPage(project, store.artDirection.details(projectId, versionId, number),
+              { canInspect: Boolean(libraryFiles), canDraft: canConsultSpecialists(store.missions.scope(projectId)) }));
+          }
+          if (method === 'POST' && versionId) {
+            if (!libraryFiles) throw new StudioError('Image storage is unavailable on this host.', 409);
+            const fields = await formData(request);
+            await libraryFiles.verify(store.artDirection.pinnedImage(projectId, versionId));
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving art decisions.', 401);
+            if (draft) {
+              if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
+              const missionId = store.missions.draftArtRevision(projectId, versionId, fields, (task, input) => runner.validateTask(task, input));
+              return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
+            }
+            const id = store.artDirection.decide(projectId, versionId, fields);
+            return redirect(response, `${back}#decision-${id}`);
           }
         }
         if (method === 'GET' && studioPlay && webBuilds) {
