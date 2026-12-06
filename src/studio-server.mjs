@@ -2479,7 +2479,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 });
                 if (startupMarker) {
                   const startup = desktopRecipeStartupAssignment(scope, recipe.input, runner.desktopStartupPlatform);
-                  if (!startup) throw new StudioError('Configure a Windows or Linux build with a reviewed startup launcher and Test assignment.', 409);
+                  if (!startup) throw new StudioError('Configure a Windows or Linux build with a reviewed startup target and Test assignment.', 409);
                   recipe.input.desktopStartupAssignment = startup;
                 }
                 if (repairSettings) {
@@ -3106,17 +3106,17 @@ async function start() {
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
-  const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS;
+  const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS && readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS);
   const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
   const unrealEditor = process.env.GAMEBRAIN_UNREAL_EDITOR;
   const portableEngine = portableTools || unityEditor || unrealEditor ? createPortableEngineRunner({ jobs: store.portableEngines,
     outputRoot: join(directory, 'portable-packages'), studioState: directory, webBuilds,
-    tools: portableTools ? readPortableTools(portableTools) : undefined, unityEditor,
+    tools: portableTools || undefined, unityEditor,
     unrealEditor }) : undefined;
   const workerConfig = process.env.GAMEBRAIN_BUILD_WORKERS;
   const networkBuild = workerConfig ? createNetworkBuildRunner({ workers: readBuildWorkers(workerConfig), jobs: store.networkBuildJobs,
     outputRoot: join(directory, 'portable-packages'), webBuilds }) : undefined;
-  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory });
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: directory, tools: portableTools || undefined });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     adbPath: process.env.GAMEBRAIN_ANDROID_ADB, serial: process.env.GAMEBRAIN_ANDROID_EMULATOR });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, blender, blenderModel, desktopStartup, androidStartup,

@@ -163,7 +163,7 @@ test('a mapped release candidate tests every target against shared source before
     simulateDistinctPlatform = true;
     const needsLauncher = await send(route, { ...fields(), startupLog: startupMarker });
     assert.equal(needsLauncher.status, 409);
-    assert.match(await needsLauncher.text(), /launcher on every selected worker/u);
+    assert.match(await needsLauncher.text(), /startup target on every selected worker/u);
     const relay = join(second.project, 'relay.txt');
     const source = await readFile(relay);
     await writeFile(relay, 'A different checkout.');

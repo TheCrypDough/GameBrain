@@ -1209,6 +1209,7 @@ function desktopStartupPanel(revision, path, target, platform, canRun, mappedWor
     ${checks.length ? `<ul class="artifact-list">${checks.map(check => `<li>
       <a href="${path}/missions/${e(check.missionId)}">${check.outcome === 'passed' ? 'Passed' : 'Failed'} startup check</a>
       · <code class="preview-hash">${e(check.marker)}</code>
+      ${check.runtime ? ` · ${e(check.runtime.tool)}` : ''}
       ${check.worker ? ` · ${e(check.worker)}` : ''}
       ${check.reason ? `<p>${e(check.reason)}</p>` : ''}</li>`).join('')}</ul>` : ''}
     ${eligible && canRun ? `<form method="post" action="${target}/desktop-startup">
@@ -3045,7 +3046,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
           </fieldset>
           <p>Choose workers for different platforms. Every source test must pass before packaging starts.</p>
           <label>Expected packaged startup line <span class="muted">Optional</span><input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
-          <p class="muted">Requires a Windows or Linux launcher on every selected worker. Each worker checks its own package.</p>
+          <p class="muted">Requires a Windows or Linux startup target on every selected worker. Each worker checks its own package.</p>
           <button class="action">Draft release candidate</button>
         </form>
       </section>` : ''}
@@ -3439,10 +3440,12 @@ function androidStartupCard(task, plan, project) {
 function desktopStartupCard(task, plan, project, missionPath) {
   const result = task.desktop_startup && JSON.parse(task.desktop_startup);
   const launcher = plan.target?.path ?? result?.launcher;
+  const runtime = plan.target?.runtimeStartup ?? plan.expectedTarget?.runtimeStartup;
   const packageSha256 = plan.packageSha256 ?? result?.packageSha256;
   return `<div class="review"><h4>Desktop startup check</h4>
     ${launcher ? `<p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(launcher)}</code></p>` :
-      '<p>Check the native launcher from the preceding build.</p>'}
+      '<p>Check the startup target from the preceding build.</p>'}
+    ${runtime ? runtimeStartupDetails(runtime) : ''}
     ${packageSha256 ? `<p>Package SHA-256 <code class="preview-hash">${e(packageSha256)}</code></p>` : ''}
     ${plan.expectedTarget ? `<p>Startup target ${e([plan.expectedTarget.platform, plan.expectedTarget.architecture, plan.expectedTarget.profile].filter(Boolean).join(' · '))}</p>` : ''}
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
@@ -3454,6 +3457,11 @@ function desktopStartupCard(task, plan, project, missionPath) {
         : task.run_state === 'completed' && result.outcome === 'failed' ? `<form method="post" action="${missionPath}/tasks/${e(task.id)}/desktop-finding">
           <button class="quiet">Save as Workbench finding</button></form>` : ''}` : ''}
   </div>`;
+}
+
+function runtimeStartupDetails({ tool, entry, args, sha256 }) {
+  return `<p>Registered runtime <code>${e(tool)}</code> · Package entry <code>${e(entry)}</code></p>
+    <pre class="prose">${e(JSON.stringify(args))}</pre><p>Runtime SHA-256 <code class="preview-hash">${e(sha256)}</code></p>`;
 }
 
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
@@ -3520,6 +3528,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
         <code>${e(edit.portable.unrealDesktop.versionSha256)}</code></p>` : ''}
       ${task.action === 'build' && edit.portable.desktopLauncher ? `<p>Desktop launcher <code>${e(edit.portable.desktopLauncher)}</code></p>` : ''}
+      ${task.action === 'build' && edit.portable.runtimeStartup ? runtimeStartupDetails(edit.portable.runtimeStartup) : ''}
       <details><summary>Declared source paths</summary><ul class="artifact-list">
         ${edit.portable.inputPaths.map(name => `<li><code>${e(name)}</code></li>`).join('')}</ul></details>
       <ol class="artifact-list">${[edit.portable.probe, ...edit.portable.commands[task.action]].filter(Boolean).map(command => `<li>

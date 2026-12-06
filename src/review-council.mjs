@@ -93,8 +93,8 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     if (source.desktopTests?.length) {
       await verifyDesktopPackage(nativeBuild);
       desktopStartup = source.desktopTests.map(({ missionId, taskId, platform, architecture, worker, launcher, profile,
-        marker, observed, exitCode, outcome, reason, packageSha256 }) =>
-        ({ missionId, taskId, platform, architecture, ...(worker && { worker }), launcher, profile, marker, observed, exitCode,
+        runtime, marker, observed, exitCode, outcome, reason, packageSha256 }) =>
+        ({ missionId, taskId, platform, architecture, ...(worker && { worker }), launcher, profile, ...(runtime && { runtime }), marker, observed, exitCode,
           outcome, ...(reason && { reason }), packageSha256 }));
     }
     artifacts.push({ kind: nativeBuild.kind === 'portable-engine' ? 'Recorded portable engine evidence' : 'Recorded native build manifest',

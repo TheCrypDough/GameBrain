@@ -229,6 +229,10 @@ The portable rehearsal used the registered Node executable and a small custom br
 
 The portable pipeline can include its source tests, Build, and one package check in a single reviewed mission. Browser exports run the creator’s steps and browser profile against the exact saved export. Windows and Linux desktop packages run their declared launcher against an expected startup line. A failed source test stops packaging. A completed package check keeps the exact build and private report together. Failed package checks create a Workbench finding that preserves the original evidence. Creator acceptance and publication remain separate steps. [Browser pipeline regression](../test/roundtable-web.test.mjs) · [Desktop pipeline regression](../test/desktop-startup.test.mjs)
 
+#### Runtime-dependent desktop packages
+
+The portable profile can bind a package member to a registered Windows or Linux runtime and an argument list. The startup task records the runtime executable’s SHA-256, verifies the original package and the temporary copy, and records the exit code and expected log line. Local Studio and mapped build workers use the same package check. A downloadable runtime-dependent package still requires the runtime on the player’s machine. The SteamPipe kit requires a native launcher in the package. [LÖVE and Python regression](../test/portable-engine.test.mjs) · [Mapped runtime regression](../test/network-startup.test.mjs)
+
 #### Workbench rebuild and retest
 
 Portable browser findings can draft a new Build and Test mission for the original local or mapped worker. The draft captures current source and commands. The replay uses the original steps and browser profile, records the exact new export, and links the private result to the original failure. Studio checks the workspace mapping before contacting the worker. If the source changes after review, the build fails before the replay starts.

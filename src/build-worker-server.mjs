@@ -66,7 +66,7 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
   const { jobs } = engineStore;
   const webDirectory = join(state, 'web-builds');
   const webBuilds = createWebBuilds({ storageDirectory: webDirectory });
-  const startup = createDesktopStartupRunner({ jobs, studioState: state, execute: startupExecute, clock });
+  const startup = createDesktopStartupRunner({ jobs, studioState: state, tools, execute: startupExecute, clock });
   let engine;
   try {
     engine = createPortableEngineRunner({ jobs, outputRoot: join(state, 'portable-packages'), studioState: state,

@@ -5,6 +5,7 @@
   "profiles": {
     "windows": {
       "probe": { "tool": "love", "args": ["--version"], "line": "LOVE 11.5 (Mysterious Mysteries)" },
+      "runtimeStartup": { "tool": "love", "entry": "signal-garden.love", "args": ["{package}", "--verify"] },
       "test": [{ "tool": "love", "args": [".", "--verify"], "line": "Signal Garden: the relay route passed." }],
       "build": [
         { "tool": "python", "args": ["package.py", "{output}/signal-garden.love"] },
@@ -13,6 +14,7 @@
     },
     "linux": {
       "probe": { "tool": "love", "args": ["--version"], "line": "LOVE 11.5 (Mysterious Mysteries)" },
+      "runtimeStartup": { "tool": "love", "entry": "signal-garden.love", "args": ["{package}", "--verify"] },
       "test": [{ "tool": "love", "args": [".", "--verify"], "line": "Signal Garden: the relay route passed." }],
       "build": [
         { "tool": "python", "args": ["package.py", "{output}/signal-garden.love"] },

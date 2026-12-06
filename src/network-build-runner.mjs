@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions,
   validateMappedGodotCandidate } from './build-network.mjs';
-import { desktopStartupMarker, desktopStartupTarget } from './desktop-startup.mjs';
+import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -20,6 +20,7 @@ const platforms = new Set(['linux', 'windows', 'macos']);
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
   const godot = plan?.godotWeb;
+  const runtime = plan?.runtimeStartup;
   if (!platforms.has(plan?.platform) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
@@ -27,7 +28,10 @@ function checkPlan(plan, actions, fingerprint) {
     ![plan.probe, ...actions.flatMap(action => commands[action])].filter(Boolean).every(command =>
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
     (actions.includes('test') && (!plan.probe?.line || !commands.test.at(-1)?.line || plan.unityDesktop || plan.unrealDesktop)) ||
-    (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || plan.unityDesktop || plan.unrealDesktop)) ||
+    (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || runtime || plan.unityDesktop || plan.unrealDesktop)) ||
+    (runtime && (!actions.includes('build') || !['linux', 'windows'].includes(plan.platform) || plan.desktopLauncher ||
+      plan.unityDesktop || plan.unrealDesktop || typeof plan.selectedTools?.[runtime.tool]?.path !== 'string' ||
+      !buildDigestPattern.test(runtime.sha256 ?? ''))) ||
     (godot && (plan.engine !== 'godot' || !plan.webExport || actions.join() !== 'build' ||
       typeof godot.script !== 'string' || typeof godot.preset !== 'string' || !buildDigestPattern.test(godot.presetHash ?? '') ||
       godot.sourceSha256 !== plan.inputs.sha256 || godot.sourceFiles !== plan.inputs.count || godot.expectedVersion !== plan.version)) ||
@@ -73,6 +77,8 @@ function checkEvidence(evidence, plan) {
   const unreal = plan.unrealDesktop && { project: plan.unrealDesktop.project, versionSha256: plan.unrealDesktop.versionSha256 };
   const unity = plan.unityDesktop ? { launcher: unityDesktopTargets[plan.platform]?.launcher, architecture: 'x64' } : undefined;
   if (!isDeepStrictEqual(evidence.unityDesktop, unity) || !isDeepStrictEqual(evidence.unrealDesktop, unreal) ||
+      !isDeepStrictEqual(evidence.runtimeStartup, plan.runtimeStartup) ||
+      (plan.runtimeStartup && !desktopStartupTarget(evidence, plan.platform)) ||
       Boolean(evidence.desktopLauncher) !== Boolean(plan.desktopLauncher || unreal) ||
       (plan.desktopLauncher && evidence.desktopLauncher?.path !== plan.desktopLauncher)) {
     throw new StudioError('The worker launcher differs from its approved build plan.', 409);
@@ -110,6 +116,7 @@ function checkTestEvidence(evidence, plan) {
 function checkStartupResult(result, plan, worker) {
   if (result?.revisionId !== plan.revisionId || result.buildId !== plan.run.id || result.launcher !== plan.target.path ||
       result.profile !== plan.target.profile || result.packageSha256 !== plan.packageSha256 || result.marker !== plan.marker ||
+      !isDeepStrictEqual(result.runtime, runtimeStartupIdentity(plan.target)) ||
       !['passed', 'failed'].includes(result.outcome) || typeof result.observed !== 'boolean' ||
       (result.exitCode !== null && !Number.isInteger(result.exitCode)) || typeof result.log !== 'string' ||
       (result.outcome === 'passed' ? (!result.observed || result.exitCode !== 0 || result.reason !== null)
@@ -118,6 +125,7 @@ function checkStartupResult(result, plan, worker) {
   }
   const { revisionId, buildId, launcher, profile, packageSha256, marker, outcome, observed, exitCode, reason, log } = result;
   return { revisionId, buildId, launcher, profile, packageSha256, marker, outcome, observed, exitCode,
+    ...(result.runtime && { runtime: result.runtime }),
     reason: reason?.slice(0, 200) ?? null, log: log.slice(-2000), worker };
 }
 

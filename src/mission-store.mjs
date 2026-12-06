@@ -15,7 +15,7 @@ import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
 import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
-  prepareDesktopStartup } from './desktop-startup.mjs';
+  portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { androidStartupSpecialist, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
@@ -411,7 +411,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const target = run && desktopStartupTarget(run.evidence, original.desktopStartup.expectedTarget?.platform);
       if (!target || !run.evidence.networkBuild?.worker || original.networkBuild?.agentId !== agentId) return null;
       targets.push({ mapping: original.networkBuild, engine: run.evidence.engine, worker: run.evidence.networkBuild.worker,
-        expectedTarget: { platform: run.evidence.platform, profile: target.profile, architecture: target.architecture },
+        expectedTarget: { platform: run.evidence.platform, profile: target.profile, architecture: target.architecture,
+          ...(target.runtimeStartup && { runtimeStartup: target.runtimeStartup }) },
         baselineReport: original.desktopStartupBaselineReport ?? (check.task.desktop_finding_id ? check.task.delivery_id : null) });
     }
     return { targets, workers: matrix.workers, startupMarker: matrix.startupMarker };
@@ -863,6 +864,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const target = desktopStartupTarget(run.evidence, platform);
     if (!target || (expected && target.profile !== expected.profile) ||
         (expected?.architecture && target.architecture !== expected.architecture) ||
+        (expected && !isDeepStrictEqual(target.runtimeStartup, expected.runtimeStartup)) ||
         (roundtableDesktop.worker && run.evidence.networkBuild?.worker !== roundtableDesktop.worker)) return null;
     if (networkBuild && !run.evidence.networkBuild?.worker) return null;
     const plan = prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker, platform });
@@ -887,6 +889,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const report = repairResult(claim.mission_id, claim.id, input.networkBuild ? 'network-build' : 'desktop-startup')?.desktopStartup;
     if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
         report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome) ||
+        !isDeepStrictEqual(report.runtime, runtimeStartupIdentity(plan.target)) ||
         ((input.editorBatchStartup || input.portableCheckScopeId) &&
           (report.launcher !== plan.target.path || report.profile !== plan.target.profile)) ||
         (input.editorBatchStartup && !isDeepStrictEqual(report.editorReportSha256s, plan.editorReports.map(entry => entry.report.sha256)))) {
@@ -1393,10 +1396,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (existing) return existing;
         const { baseline, source, current } = requireMappedDesktopRebuild(projectId, findingId, scopeId);
         const { portable, networkBuild } = input;
-        const profile = portable.unrealDesktop ? 'unreal' : portable.unityDesktop ? 'unity' : 'portable';
+        const profile = portableStartupProfile(portable);
         if (input.workspace !== current.workspace || !networkBuild ||
             ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== source.mapping[key]) ||
             portable.engine !== baseline.engine || portable.webExport || profile !== baseline.profile ||
+            !isDeepStrictEqual(portable.runtimeStartup, baseline.runtimeStartup) ||
             !canCheckDesktopRecipe(input, baseline.platform)) {
           throw new StudioError('Rebuild with the original engine, desktop profile, platform, and worker mapping.', 409);
         }
@@ -1409,7 +1413,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const buildTaskId = insertTask(id, 1, build, { ...input, roundtableDesktopRevision: revisionId,
           desktopRebuild: { requestId, scopeId } });
         const { platform, architecture, worker } = baseline;
-        addDesktopStartup(id, 2, current, { revisionId, marker: baseline.marker, expectedTarget: { platform, architecture, profile } },
+        addDesktopStartup(id, 2, current, { revisionId, marker: baseline.marker,
+          expectedTarget: { platform, architecture, profile, ...(baseline.runtimeStartup && { runtimeStartup: baseline.runtimeStartup }) } },
           { networkBuild, desktopStartupBaselineReport: baseline.id,
             roundtableDesktop: { buildTaskId, worker } });
         db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
@@ -1466,7 +1471,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const startup = startupMarker && desktopRecipeStartupAssignment(current, { portable }, desktopPlatform);
         if (startupMarker && !startup) {
-          throw new StudioError('Declare a desktopLauncher for the current Windows or Linux build and allow the desktop startup tester.', 409);
+          throw new StudioError('Declare a desktopLauncher or runtimeStartup for the current Windows or Linux build and allow the desktop startup tester.', 409);
         }
         const revisionId = (playtest || startup) && randomUUID();
         const id = create(projectId, { title: portable.engine + (revisionId ? ' checked pipeline' : portable.testedEditor ? ' tested desktop build'
@@ -1550,7 +1555,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { startupMarker, findingId } = fields;
         const startupAssignments = startupMarker ? plans.map(input => desktopRecipeStartupAssignment(current, input)) : [];
         if (startupAssignments.some(assignment => !assignment)) {
-          throw new StudioError('A packaged startup check needs a Windows or Linux launcher on every selected worker.', 409);
+          throw new StudioError('A packaged startup check needs a Windows or Linux startup target on every selected worker.', 409);
         }
         const original = findingId ? requireDesktopCandidateRebuild(projectId, findingId, current) : null;
         if (original && (original.startupMarker !== startupMarker || original.targets.length !== plans.length ||
@@ -1558,6 +1563,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               const { portable, networkBuild } = plans[index];
               const { target } = startupAssignments[index];
               return portable.engine !== engine || target.platform !== expectedTarget.platform || target.profile !== expectedTarget.profile ||
+                !isDeepStrictEqual(target.runtimeStartup, expectedTarget.runtimeStartup) ||
                 ['agentId', 'key', 'origin'].some(key => mapping[key] !== networkBuild[key]);
             }))) throw new StudioError('Rebuild the candidate with its original engine, target profiles and worker mappings.', 409);
         const id = create(projectId, { title: original ? 'Rebuild and retest release candidate' : 'Multiplatform release candidate',
@@ -2878,7 +2884,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'Desktop startup requires a verified package from the passing editor retests.' };
         }
         else if (input.portableCheckScopeId) {
-          return { blockedReason: 'Desktop startup requires the verified launcher from this portable build.' };
+          return { blockedReason: 'Desktop startup requires the verified startup target from this portable build.' };
         }
         else if (input.networkBuild) {
           const blockedReason = input.desktopStartupBaselineReport

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner, readPortableTools, verifyPortableResult } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -82,7 +83,8 @@ async function exercise(t, live) {
   let store = openStudio(join(state, 'studio.sqlite'), { stateDirectory: state });
   let clock = Date.now();
   const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, tools, clock: () => clock });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine });
+  const desktopStartup = live ? createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state, tools, clock: () => clock }) : undefined;
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine, desktopStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'portable-engine-fixture-local-key';
   const steamapps = join(temp, 'steamapps');
@@ -115,7 +117,8 @@ async function exercise(t, live) {
   const draft = index + '/portable-engine';
   assert.equal((await send(draft, { plan: 'test-build' }, false)).status, 401);
   assert.equal((await send(draft, { plan: 'test-build' })).status, 409);
-  await post(index + '/scope', { workspace, mode: 'mission', agents: 'gamebrain-portable-engine', 'allow-test': 'yes', 'allow-build': 'yes' });
+  await post(index + '/scope', { workspace, mode: 'mission',
+    agents: ['gamebrain-portable-engine', ...(live ? [desktopStartupSpecialist.id] : [])].join('\n'), 'allow-test': 'yes', 'allow-build': 'yes' });
   assert.match(await (await send(index)).text(), /Draft portable pipeline/u);
 
   async function authorize(path, ticks) {
@@ -176,17 +179,20 @@ async function exercise(t, live) {
     await Promise.all([page.waitForURL('**/studio'), page.getByRole('button', { name: 'Open Studio' }).click()]);
     await page.goto(origin + index);
     await page.getByLabel('Pipeline actions').selectOption('test-build');
+    await page.getByText('Check the finished package', { exact: true }).click();
+    await page.getByLabel('Expected desktop startup line').fill(marker);
     await Promise.all([page.waitForURL('**/missions/*'), page.getByRole('button', { name: 'Draft portable pipeline' }).click()]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     missionPath = new URL(page.url()).pathname;
   } else {
-    missionPath = await post(draft, { plan: 'test-build' });
+    missionPath = await post(draft, { plan: 'test-build', ...(live && { startupLog: marker }) });
   }
   const approvalPage = await (await send(missionPath)).text();
   assert.match(approvalPage, /Review pipeline commands and inputs/u);
   assert.match(approvalPage, /--version/u);
   if (desktop) assert.match(approvalPage, /Desktop launcher/u);
-  const completed = await authorize(missionPath, 4);
+  if (live) assert.match(approvalPage, /Registered runtime [\s\S]*Runtime SHA-256/u);
+  const completed = await authorize(missionPath, live ? 6 : 4);
   assert.equal(completed.complete, true, JSON.stringify(completed.tasks.map(task => task.answer)));
   const results = store.portableEngines.list(project);
   const build = results.find(run => run.action === 'build');
@@ -206,8 +212,16 @@ async function exercise(t, live) {
     portableResultId: build.id, hostedPackage: 'yes' };
   assert.equal((await send('/studio/projects/' + other + '/revisions', revisionFields)).status, 404);
   assert.equal((await send(base + '/revisions', { ...revisionFields, portableResultId: checked.id })).status, 400);
-  await post(base + '/revisions', revisionFields);
+  if (!live) await post(base + '/revisions', revisionFields);
   const [revision] = store.projectDetails(project).revisions;
+  if (live) {
+    const report = JSON.parse(completed.tasks[2].desktop_startup);
+    const runtime = { tool: 'love', sha256: createHash('sha256').update(await readFile(love)).digest('hex') };
+    assert.deepEqual([report.outcome, report.marker, report.buildId, report.launcher, report.runtime],
+      ['passed', marker, build.id, artifactPath, runtime]);
+    assert.equal(revision.desktopStartupChecks[0].packageSha256, report.packageSha256);
+    assert.deepEqual(revision.desktopStartupChecks[0].runtime, runtime);
+  }
   assert.equal(revision.buildEvidence.engine, engine);
   assert.equal(revision.mission_id, build.mission_id);
   assert.deepEqual(store.steamRevisions(project), []);
@@ -230,7 +244,7 @@ async function exercise(t, live) {
 
   assert.equal((await send(target + '/publish', {})).status, 409);
   await post(target + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the exact package.' });
-  assert.match(await (await send(base)).text(), /Publish First release/u);
+  assert.match(await (await send(base)).text(), live ? /Publish LÖVE desktop build/u : /Publish First release/u);
   const install = join(steamapps, 'common', 'Signal Garden');
   await mkdir(install, { recursive: true });
   const installedArtifact = join(install, artifactPath);

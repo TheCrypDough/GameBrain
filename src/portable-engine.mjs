@@ -85,6 +85,16 @@ function step(value, needsCheck = false) {
   return { tool: value.tool, args: value.args, ...(line && { line }) };
 }
 
+export function portableRuntimeCommand(value) {
+  const { tool, args } = step(value);
+  const entry = fileParts(value.entry).join('/');
+  if (typeof tool !== 'string' || args.filter(arg => arg === '{package}').length !== 1 ||
+      args.some(arg => arg !== '{package}' && arg.includes('{package}'))) {
+    throw new StudioError('Pass the packaged file as one {package} argument to the registered runtime.');
+  }
+  return { tool, entry, args };
+}
+
 function selectedPlan(settings, platform, actions) {
   const { engine, version, inputs, profiles } = settings;
   if (!Array.isArray(inputs) || !inputs.length || inputs.length > fileLimit ||
@@ -108,8 +118,8 @@ function selectedPlan(settings, platform, actions) {
     throw new StudioError('Set webExport to true for a browser export profile.');
   }
   const webExport = Boolean(commands.build && profile.webExport);
-  if (webExport && profile.desktopLauncher !== undefined) {
-    throw new StudioError('Choose a browser export or a desktop launcher for this build profile.');
+  if (commands.build && [webExport, profile.desktopLauncher !== undefined, profile.runtimeStartup !== undefined].filter(Boolean).length > 1) {
+    throw new StudioError('Choose a browser export, a desktop launcher, or a runtime startup command for this build profile.');
   }
   let desktopLauncher;
   if (commands.build && profile.desktopLauncher !== undefined) {
@@ -119,8 +129,13 @@ function selectedPlan(settings, platform, actions) {
       throw new StudioError('Use the path to a Windows .exe for the desktop launcher.');
     }
   }
+  let runtimeStartup;
+  if (commands.build && profile.runtimeStartup !== undefined) {
+    if (!['windows', 'linux'].includes(platform)) throw new StudioError('Declare a runtime startup command on a Windows or Linux profile.');
+    runtimeStartup = portableRuntimeCommand(profile.runtimeStartup);
+  }
   return { engine: required(engine, 'Engine name', 100), version: expectedVersion, inputs, probe, commands,
-    ...(desktopLauncher && { desktopLauncher }), ...(webExport && { webExport }) };
+    ...(desktopLauncher && { desktopLauncher }), ...(runtimeStartup && { runtimeStartup }), ...(webExport && { webExport }) };
 }
 
 async function fileRecord(path, name, available = artifactLimit) {
@@ -137,6 +152,22 @@ async function fileRecord(path, name, available = artifactLimit) {
   } finally {
     await handle.close();
   }
+}
+
+async function registeredToolPath(configured, name, extension = '.exe') {
+  const path = configured && isAbsolute(configured) && await realpath(configured).catch(() => null);
+  if (!path || (process.platform === 'win32' && !path.toLowerCase().endsWith(extension))) {
+    throw new StudioError('Register an installed executable for tool ' + name + ' on this Studio host.', 409);
+  }
+  return path;
+}
+
+export async function resolvePortableRuntime(tools, { tool, sha256 }) {
+  const path = await registeredToolPath(tools.get(tool), tool);
+  if ((await fileRecord(path, tool)).sha256 !== sha256) {
+    throw new StudioError('The registered runtime differs from the reviewed executable.', 409);
+  }
+  return path;
 }
 
 async function collectFiles(root, paths) {
@@ -215,15 +246,11 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   const canBuildUnity = Boolean(unityEditor && Object.hasOwn(unityDesktopTargets, platform));
   const canBuildUnreal = Boolean(unrealEditor && ['windows', 'linux'].includes(platform));
   async function registeredTools(plan) {
-    const names = new Set([plan.probe, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
+    const names = new Set([plan.probe, plan.runtimeStartup, ...Object.values(plan.commands).flat()].filter(Boolean).map(command => command.tool));
     const registered = {};
     for (const name of names) {
       const configured = plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable : plan.godotWeb ? godotEditor : tools.get(name);
-      const path = configured && await realpath(configured).catch(() => null);
-      const extension = plan.unrealDesktop ? '.bat' : '.exe';
-      if (!path || !isAbsolute(configured) || (platform === 'windows' && !path.toLowerCase().endsWith(extension))) {
-        throw new StudioError('Register an installed executable for tool ' + name + ' on this Studio host.', 409);
-      }
+      const path = await registeredToolPath(configured, name, plan.unrealDesktop ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
       registered[name] = { path, versionKey: [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':') };
@@ -236,10 +263,13 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     if (!files.length) throw new StudioError('Declare at least one existing source file for the pipeline.');
     const inputs = { count: files.length, sha256: digest(JSON.stringify(files)),
       ...(sharedSource && { contentSha256: digest(JSON.stringify(files.map(({ executable, ...file }) => file))) }) };
+    const runtime = plan.runtimeStartup;
+    const runtimeStartup = runtime && { ...runtime, sha256: (await fileRecord(selectedTools[runtime.tool].path, runtime.tool)).sha256 };
     return { platform, configSha256, inputs, inputPaths: plan.inputs, selectedTools, engine: plan.engine,
       version: plan.version, probe: plan.probe, commands: plan.commands, ...(plan.unityDesktop && { unityDesktop: true }),
       ...(plan.unrealDesktop && { unrealDesktop: plan.unrealDesktop }),
-      ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }), ...(plan.webExport && { webExport: true }) };
+      ...(plan.desktopLauncher && { desktopLauncher: plan.desktopLauncher }), ...(runtimeStartup && { runtimeStartup }),
+      ...(plan.webExport && { webExport: true }) };
   }
   async function draft(workspace, actions, { sharedSource } = {}) {
     const settings = await readPipeline(workspace);
@@ -414,8 +444,13 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         if (!architecture) throw new Error('The declared desktop launcher must be a valid native executable for the build platform.');
         desktopLauncher = { path, architecture };
       }
+      const runtimeStartup = job.action === 'build' && approved.runtimeStartup;
+      if (runtimeStartup && !artifacts.some(file => file.path === runtimeStartup.entry && file.bytes > 0)) {
+        throw new StudioError('The declared runtime entry is missing or empty in the package.', 409);
+      }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
         inputs, configSha256: approved.configSha256, probe, checks, artifacts, ...(desktopLauncher && { desktopLauncher }),
+        ...(runtimeStartup && { runtimeStartup }),
         ...(testedEditor && { testedEditor: testedEditor.reference }),
         ...(testedEditor?.batch && { testedEditorBatch: [testedEditor.reference, ...testedEditor.batch.map(member => member.reference)] }),
         ...(approved.unrealDesktop && { unrealDesktop: { project: approved.unrealDesktop.project, versionSha256: approved.unrealDesktop.versionSha256 } }),
