@@ -162,8 +162,10 @@ test('allows one signed-in upvote per account and project across release updates
         await owner.getByText(reply, { exact: true }).waitFor();
         await page.reload();
         await page.getByText(reply, { exact: true }).waitFor();
-        assert.equal(await page.getByRole('link', { name: 'Open 2.0' }).getAttribute('href'), newPage);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await page.getByRole('link', { name: 'Open 2.0', exact: true }).click();
+        await page.waitForURL(origin + newPage);
+        await page.getByRole('heading', { name: 'Lighthouse Relay', exact: true }).waitFor();
       } else {
         assert.equal((await send(updates, failed, { cookie: studio })).status, 303);
       }
