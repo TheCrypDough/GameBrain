@@ -327,19 +327,114 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(chosen.proposal.mission_id, reviewId);
   assert.equal(await worker.tick(), false);
   assert.equal(dispatched.length, 0);
-  await post(`${chosenPath}/authorize`, { mode: 'mission', reviewed: chosen.reviewKey });
-  assert.equal(await worker.tick(), true);
-  assert.equal(dispatched.length, 1);
 
-  missions.saveScope(project, { ...roundtableScope, mode: 'yolo' });
+  const noAutomatic = { briefId, group: 'production-roundtable', requestId: randomUUID(), expectedScopeId: missions.scope(project).id };
+  assert.equal((await send(reviewRoute, noAutomatic)).status, 409);
+  const yoloScope = { ...roundtableScope, mode: 'yolo' };
+  const scopeId = missions.saveScope(project, yoloScope);
   const automatic = (await post(reviewRoute, { briefId })).split('/').at(-1);
   const nextReview = missions.details(project, automatic);
   assert.equal(nextReview.state, 'ready');
   assert.equal(nextReview.approved_by, null);
   const automaticRoundtable = (await post(reviewRoute, { briefId, group: 'roundtable' })).split('/').at(-1);
   assert.equal(missions.details(project, automaticRoundtable).state, 'ready');
+  await post(`${base}/missions/${automatic}/pause`, {});
+  await post(`${base}/missions/${automaticRoundtable}/pause`, {});
   const alternate = (await post(proposalPath, { option: '1' })).split('/').at(-1);
   assert.equal(missions.details(project, alternate).state, 'draft');
+
+  const production = { ...noAutomatic, expectedScopeId: scopeId };
+  assert.equal((await send(reviewRoute, noAutomatic)).status, 409);
+  assert.equal((await send(reviewRoute, { ...production, requestId: 'invalid' })).status, 409);
+  let productionPath;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await page.goto(origin + base);
+      const productionForm = page.locator(`#brief-${briefId} details`).filter({ hasText: 'Production roundtable' });
+      await productionForm.getByText('Production roundtable', { exact: true }).click();
+      production.requestId = await productionForm.locator('[name="requestId"]').inputValue();
+      await productionForm.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+      await page.waitForURL(url => url.pathname.startsWith(base + '/missions/'));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      productionPath = new URL(page.url()).pathname;
+    } finally {
+      await browser.close();
+    }
+  } else {
+    productionPath = await post(reviewRoute, production);
+  }
+  assert.equal(await post(reviewRoute, production), productionPath);
+  const productionId = productionPath.split('/').at(-1);
+  const advance = async (steps, activeWorker = worker) => {
+    for (let index = 0; index < steps; index++) {
+      assert.equal(await activeWorker.tick(), true);
+      await runner.stop();
+      at += 4000;
+    }
+  };
+  await advance(roundtableTeam.length * 2 - 1);
+  const lead = missions.details(project, productionId).tasks.at(-1);
+  assert.deepEqual(JSON.parse(lead.proposal_missions), {});
+  const productionReview = JSON.parse(modelRequests.at(-1).messages[1].content);
+  assert.deepEqual(productionReview.assignments.map(({ agentId, actions }) => [agentId, actions]), [[portableSpecialist.id, ['build', 'test']]]);
+  assert.doesNotMatch(JSON.stringify(productionReview), /relay\.mjs|source\.txt/u);
+  await advance(1, createMissionWorker({ missions, runner, clock: () => at }));
+  const productionLead = missions.details(project, productionId).tasks.at(-1);
+  const [followUp] = Object.values(JSON.parse(productionLead.proposal_missions));
+  const followUpPath = `${base}/missions/${followUp}`;
+  assert.equal(await post(`${productionPath}/tasks/${productionLead.id}/proposal`, { option: '0' }), followUpPath);
+  assert.match(await (await send(base)).text(), new RegExp(`href="${followUpPath}">Open mission`, 'u'));
+  const followUpWork = missions.details(project, followUp);
+  assert.equal(followUpWork.state, 'ready');
+  assert.equal(followUpWork.proposal.mission_id, productionId);
+  assert.equal(followUpWork.approved_by, null);
+  assert.deepEqual(followUpWork.tasks.map(task => task.action), ['test', 'build']);
+  const [autoTest, autoBuild] = followUpWork.tasks.map(task => JSON.parse(task.input).portable);
+  assert.deepEqual(autoTest, autoBuild);
+  assert.deepEqual(autoBuild.commands.build, profile.build);
+  await advance(4);
+  assert.equal(missions.details(project, followUp).complete, true);
+  const packageId = missions.details(project, followUp).tasks[1].delivery_id;
+  const newPackage = store.portableEngines.list(project).find(result => result.id === packageId);
+  assert.equal(await readFile(join(newPackage.output_directory, 'relay.dat'), 'utf8'), 'Updated after review');
+  assert.deepEqual(store.catalog(), []);
+  assert.equal(dispatched.length, 0);
+
+  for (const stop of ['pause', 'scope change']) {
+    const activeScopeId = missions.saveScope(project, yoloScope);
+    const heldPath = await post(reviewRoute, { ...production, requestId: randomUUID(), expectedScopeId: activeScopeId });
+    await advance(roundtableTeam.length * 2 - 1);
+    if (stop === 'pause') await post(`${heldPath}/pause`, {});
+    else missions.saveScope(project, roundtableScope);
+    await advance(1);
+    const heldLead = missions.details(project, heldPath.split('/').at(-1)).tasks.at(-1);
+    assert.equal(heldLead.run_state, 'completed');
+    assert.match(heldLead.last_error, /Automatic handoff held/u);
+    assert.deepEqual(JSON.parse(heldLead.proposal_missions), {});
+  }
+
+  const staleScopeId = missions.saveScope(project, yoloScope);
+  const staleProduction = { ...production, requestId: randomUUID(), expectedScopeId: staleScopeId };
+  const staleProductionPath = await post(reviewRoute, staleProduction);
+  await writeFile(join(workspace, 'source.txt'), 'Changed after opting into the roundtable');
+  assert.equal(await post(reviewRoute, staleProduction), staleProductionPath);
+  await advance(roundtableTeam.length * 2);
+  const staleProductionLead = missions.details(project, staleProductionPath.split('/').at(-1)).tasks.at(-1);
+  const staleFollowUp = JSON.parse(staleProductionLead.proposal_missions)['0'];
+  await advance(2);
+  assert.equal(missions.details(project, staleFollowUp).tasks[0].run_state, 'failed');
+  assert.match(missions.details(project, staleFollowUp).tasks[0].answer, /changed after review/u);
+  assert.equal(missions.details(project, staleFollowUp).tasks[1].run_state, null);
+  assert.equal(await worker.tick(), false);
+
+  missions.saveScope(project, roundtableScope);
+  await post(`${chosenPath}/authorize`, { mode: 'mission', reviewed: missions.details(project, chosenId).reviewKey });
+  assert.equal(await worker.tick(), true);
+  assert.equal(dispatched.length, 1);
 });
 
 test('model output cannot add tasks outside its numbered assignment and action pairs', () => {

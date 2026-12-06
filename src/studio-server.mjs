@@ -149,9 +149,10 @@ function redirect(response, location) {
   response.end();
 }
 
-function scopedAssignments(runner, agents, scope) {
+function scopedAssignments(runner, agents, scope, localPipeline = false) {
   return reviewAssignments(agents, scope, async task => {
     try {
+      if (localPipeline && !runner.roundtablePipelineAgent?.(task)) return false;
       if (!await runner.canPrepareProposalTask?.(task, scope.workspace)) runner.validateTask(task);
       return true;
     } catch (error) {
@@ -1662,13 +1663,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId, group } = await formData(request);
-            if (group !== undefined && group !== 'roundtable') throw new StudioError('Choose a studio review group.');
-            const roundtable = group === 'roundtable';
+            const { briefId, group, expectedScopeId, requestId } = await formData(request);
+            if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
+            const roundtable = group !== undefined;
+            const automatic = group === 'production-roundtable';
             store.projectBrief(projectId, briefId ?? '');
             const scope = missions.scope(projectId);
             if (!canConveneLeads(scope, roundtable)) {
               throw new StudioError(leadScopeMessage(roundtable), 409);
+            }
+            if (automatic && (scope.mode !== 'yolo' || scope.id !== expectedScopeId)) {
+              throw new StudioError('Review the current Scoped YOLO settings before starting a production roundtable.', 409);
+            }
+            if (automatic) {
+              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId });
+              if (existing) return redirect(response, `${index}/${existing}`);
             }
             if (typeof runner.validateTask !== 'function') {
               throw new StudioError('The local lead team is unavailable. Start Studio with a configured local text model.', 409);
@@ -1677,8 +1686,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
-            const assignments = await scopedAssignments(runner, agents, scope);
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable });
+            const assignments = await scopedAssignments(runner, agents, scope, automatic);
+            if (automatic && !assignments.length) throw new StudioError('Configure a scoped local build or test pipeline for the production roundtable.', 409);
+            const recipes = automatic ? await Promise.all(assignments.map(assignment => runner.freezeRoundtablePipeline(assignment, scope.workspace))) : undefined;
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -1813,6 +1824,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
+              productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && scope.agents.some(agentId =>
+                scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }))) ? scope.id : undefined,
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,
