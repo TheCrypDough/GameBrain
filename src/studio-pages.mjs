@@ -995,6 +995,7 @@ export function councilPage(project, source, runs, scope) {
       <p>Two judges read the same evidence independently. The Improvement Council compares their findings and proposes a retest. Acceptance remains a separate creator decision.</p>
       ${source.comparisons?.length ? `<p>Creator comparisons included in the next review</p>
         ${creatorComparisons(source.comparisons, base)}` : ''}
+      ${source.desktopTests?.length ? `<h3>Recorded desktop startup checks</h3>${councilDesktopReports(source.desktopTests, base)}` : ''}
       ${canConveneCouncil(scope) ? `<form class="review" method="post" action="${revision}/council">
         ${area('observations', 'Playtest or screening observations', councilNotesLimit)}
         <p class="muted">Include what you saw, how to reproduce it and what you could verify.</p>
@@ -2607,12 +2608,22 @@ function creatorComparisons(comparisons, base) {
     <p class="prose">${e(comparison.observations)}</p></li>`).join('')}</ul>`;
 }
 
+function councilDesktopReports(checks, base) {
+  return `<ul class="artifact-list">${checks.map(check => `<li>
+    <a href="${base}/missions/${e(check.missionId)}#task-${e(check.taskId)}">${check.outcome === 'passed' ? 'Passed' : 'Failed'} startup report</a>
+    · ${e(releasePlatforms[check.platform] ?? check.platform)} ${e(check.architecture)}
+    ${check.worker ? ` · ${e(check.worker)}` : ''}
+    <div>Expected log line <code class="preview-hash">${e(check.marker)}</code></div>
+  </li>`).join('')}</ul>`;
+}
+
 function councilEvidence(packet, base) {
   return `<details class="review"><summary>Saved evidence for revision ${e(packet.revision.label)}</summary>
     <p class="prose">${e(packet.observations)}</p>
     <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
     ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
+    ${packet.qa?.desktopStartup?.length ? `<h4>Desktop startup checks</h4>${councilDesktopReports(packet.qa.desktopStartup, base)}` : ''}
     ${packet.qa?.browser?.length ? `<ul>${packet.qa.browser.map(check => `<li>Browser QA ${e(check.outcome)} · ${check.passed} of ${check.total} steps</li>`).join('')}</ul>` : ''}</details>`;
 }
 

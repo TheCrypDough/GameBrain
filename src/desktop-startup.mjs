@@ -58,7 +58,7 @@ function profileArguments(profile, log) {
   return ['--gamebrain-startup-check'];
 }
 
-async function verifyStartupPackage(run, evidence = run.evidence, directory = run.output_directory) {
+export async function verifyDesktopStartupPackage(run, evidence = run.evidence, directory = run.output_directory) {
   if (evidence.kind === 'portable-engine') return verifyPortableResult({ ...run, output_directory: directory }, evidence);
   return verifyManagedGodotDesktop(run, evidence, directory);
 }
@@ -161,7 +161,7 @@ export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog, 
 
 export async function draftDesktopStartup(options) {
   const plan = prepareDesktopStartup(options);
-  await verifyStartupPackage(options.run, options.evidence);
+  await verifyDesktopStartupPackage(options.run, options.evidence);
   return plan;
 }
 
@@ -173,7 +173,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
     if (!plan.run) throw new Error('The preceding desktop build has no verified native launcher for this host.');
     const { run, revisionId, marker, target, packageSha256 } = plan;
     const { evidence } = run;
-    await verifyStartupPackage(run);
+    await verifyDesktopStartupPackage(run);
     const state = await realpath(studioState);
     const work = join(state, 'desktop-startup-work');
     await mkdir(work, { recursive: true, mode: 0o700 });
@@ -181,7 +181,7 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
     try {
       const staged = join(scratch, 'package');
       await stageWorkspace(await realpath(run.output_directory), staged, state, () => false, nativeArtifactLimits);
-      await verifyStartupPackage(run, evidence, staged);
+      await verifyDesktopStartupPackage(run, evidence, staged);
       if (evidence.platform === 'linux' && evidence.networkBuild?.storagePlatform === 'win32') {
         for (const file of evidence.artifacts.filter(file => file.executable)) {
           await chmod(join(staged, ...fileParts(file.path)), 0o700);
@@ -212,12 +212,24 @@ export function createDesktopStartupRunner({ jobs, studioState, execute = launch
   } }), platform: desktopStartupPlatform };
 }
 
-export function listDesktopStartupChecks(db, projectId, revisionId) {
-  return db.prepare(`SELECT m.id AS mission_id, json_extract(j.result, '$.desktopStartup') AS result
+export function listDesktopStartupChecks(db, projectId, revisionId, evidence) {
+  const target = desktopStartupTarget(evidence, evidence?.platform);
+  if (!target || !evidence.jobId) return [];
+  const packageSha256 = createHash('sha256').update(JSON.stringify(evidence.artifacts)).digest('hex');
+  return db.prepare(`SELECT m.id AS mission_id, t.id AS task_id, json_extract(j.result, '$.desktopStartup') AS result
     FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
     WHERE m.project_id = ? AND j.provider IN ('desktop-startup', 'network-build') AND j.status = 'completed'
       AND json_extract(j.result, '$.desktopStartup.revisionId') = ?
-    ORDER BY j.created_at DESC, j.rowid DESC LIMIT 5`).all(projectId, revisionId)
-    .map(row => ({ missionId: row.mission_id, ...JSON.parse(row.result) }));
+      AND json_extract(j.result, '$.desktopStartup.buildId') = ?
+      AND json_extract(j.result, '$.desktopStartup.packageSha256') = ?
+      AND json_extract(j.result, '$.desktopStartup.launcher') = ?
+      AND json_extract(j.result, '$.desktopStartup.profile') = ?
+      AND json_extract(j.result, '$.desktopStartup.marker') = json_extract(j.input, '$.desktopStartup.marker')
+      AND json_extract(j.result, '$.desktopStartup.outcome') IN ('passed', 'failed')
+      AND (j.provider = 'desktop-startup' OR json_extract(j.result, '$.desktopStartup.worker') = ?)
+    ORDER BY j.created_at DESC, j.rowid DESC LIMIT 5`)
+    .all(projectId, revisionId, evidence.jobId, packageSha256, target.path, target.profile, evidence.networkBuild?.worker ?? null)
+    .map(row => ({ ...JSON.parse(row.result), missionId: row.mission_id, taskId: row.task_id,
+      platform: evidence.platform, architecture: target.architecture }));
 }

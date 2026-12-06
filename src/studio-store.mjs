@@ -519,12 +519,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       const version = { id: saved.id, label: saved.label, media: project(projectId).media };
       const media = db.prepare('SELECT id, type, size, sha256 FROM revision_preview WHERE revision_id = ?').get(revisionId);
       const test = db.prepare('SELECT evidence FROM revision_editor_test WHERE revision_id = ?').get(revisionId);
+      const nativeBuild = JSON.parse(saved.build_evidence);
       const audienceNotes = db.prepare(`
         SELECT f.note FROM feedback f JOIN release r ON r.id = f.release_id
         WHERE r.revision_id = ? ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
-      return { version, media, build: webBuild(revisionId), nativeBuild: saved.build_evidence && JSON.parse(saved.build_evidence),
+      return { version, media, build: webBuild(revisionId), nativeBuild,
         editorTest: test && JSON.parse(test.evidence), captions: captions(revisionId), browserTests: browserQa.list(projectId, revisionId).slice(0, 3),
+        desktopTests: listDesktopStartupChecks(db, projectId, revisionId, nativeBuild).slice(0, 3),
         audienceNotes, findings: workbench.recentForCouncil(revisionId), comparisons: comparisons.forCouncil(projectId, revisionId) };
     },
     revisionWebBuild(projectId, revisionId, { optional = false } = {}) {
@@ -662,7 +664,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
-              { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id) }),
+              { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),
             ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
             ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }) };
         }),

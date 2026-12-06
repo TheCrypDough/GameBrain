@@ -15,7 +15,7 @@ import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, verifyEditorReport } from './editor-tests.mjs';
 import { canCheckDesktopRecipe, canRunDesktopStartup, createDesktopStartupRunner, desktopStartupMarker, desktopStartupSpecialist,
-  desktopStartupTarget, draftDesktopStartup } from './desktop-startup.mjs';
+  desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -254,12 +254,17 @@ function httpsOrigin(value, setting, example) {
   throw new Error(`Set ${setting} to an HTTPS origin without a path, such as ${example}.`);
 }
 
-function desktopStartupPlan(store, projectId, revisionId, expectedLog, platform) {
-  const evidence = store.revisionBuildEvidence(projectId, revisionId);
+function desktopStartupBuild(store, projectId, evidence) {
   if (!evidence?.jobId) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
   const run = evidence.kind === 'portable-engine' ? store.portableEngines.get(projectId, evidence.jobId)
     : !evidence.kind && evidence.engine === 'godot' ? store.godotJobs.build(projectId, evidence.jobId) : null;
   if (!run) throw new StudioError('Choose a revision with a verified managed desktop package.', 409);
+  return run;
+}
+
+function desktopStartupPlan(store, projectId, revisionId, expectedLog, platform) {
+  const evidence = store.revisionBuildEvidence(projectId, revisionId);
+  const run = desktopStartupBuild(store, projectId, evidence);
   return draftDesktopStartup({ run, evidence, revisionId, expectedLog, platform });
 }
 
@@ -1616,7 +1621,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('The local review council is unavailable. Check the configured local text model.', 409);
           }
           const assignments = await scopedAssignments(runner, agents, scope);
-          const packet = await councilPacket(source, observations, { reviewMedia, webBuilds });
+          const packet = await councilPacket(source, observations, { reviewMedia, webBuilds,
+            verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
