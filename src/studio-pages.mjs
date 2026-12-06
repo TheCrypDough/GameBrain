@@ -714,7 +714,7 @@ export function artDirectionPage(project, history) {
     </section>`, 'studio');
 }
 
-export function artReviewPage(project, { asset, history }, { canInspect, canDraft, visionConfigured, inspections }) {
+export function artReviewPage(project, { asset, history, original, replacements }, { canInspect, canDraft, visionConfigured, inspections }) {
   const projectUrl = projectPath(project.id);
   const index = `${projectUrl}/art-direction`;
   const path = `${index}/${e(asset.id)}`;
@@ -723,18 +723,29 @@ export function artReviewPage(project, { asset, history }, { canInspect, canDraf
   const ready = asset.pinned && canInspect;
   const artRoles = options(Object.fromEntries(artReviewSpecialists.map(role => [role.id, role.name])), 'concept-artist');
   const eligible = canInspectLibraryImage(asset);
+  const completeReviews = inspections.filter(item => item.outcome === 'completed');
+  const preview = item => assetPreview(asset, item, `${assetPath(item.asset_id)}/versions/${e(item.id)}`);
   return layout(asset.title, `
     <div class="hero"><a class="back" href="${index}">← Art Direction</a>
       <h1>${e(asset.title)}</h1><p>${e(asset.label)} · ${e(artDecisions[asset.decision] ?? 'Awaiting review')}${asset.pinned ? '' : ' · Unpinned'}</p>
       <a href="${library}#version-${e(asset.id)}">Open this Library version</a>
     </div>
+    ${original ? `<section class="panel"><h2>Compare original and replacement</h2>
+      ${canInspect ? `<div class="detail-grid comparison-grid">
+        <section><h3>Original · ${e(original.label)}</h3>${preview(original)}</section>
+        <section><h3>Replacement · ${e(asset.label)}</h3>${preview(asset)}</section>
+      </div>` : '<p>Image storage is unavailable on this host.</p>'}
+      <p class="prose">${e(original.note)}</p>
+      <div class="row"><a href="${index}/${e(original.id)}#decision-${e(original.decision_id)}">Open original change request</a>
+      ${original.mission_id ? `<a href="${mission(original.mission_id)}">Open art revision mission</a>` : ''}</div>
+    </section>` : ''}
     <div class="detail-grid studio-grid">
-      <section class="panel"><h2>Image under review</h2>
-        ${canInspect ? assetPreview(asset, asset, `${library}/versions/${e(asset.id)}`) : '<p>Image storage is unavailable on this host.</p>'}
+      ${!original || asset.credit || asset.rights ? `<section class="panel"><h2>${original ? 'Replacement credits' : 'Image under review'}</h2>
+        ${original ? '' : canInspect ? preview(asset) : '<p>Image storage is unavailable on this host.</p>'}
         ${asset.credit || asset.rights ? `<dl class="asset-metadata">
           ${asset.credit ? `<dt>Credit</dt><dd>${e(asset.credit)}</dd>` : ''}
           ${asset.rights ? `<dt>Usage rights</dt><dd>${e(asset.rights)}</dd>` : ''}</dl>` : ''}
-      </section>
+      </section>` : ''}
       <section class="panel"><h2>Art decision</h2>
         ${ready ? `<form method="post" action="${path}">
           <input type="hidden" name="previous" value="${e(asset.decision_id ?? '')}">
@@ -748,11 +759,32 @@ export function artReviewPage(project, { asset, history }, { canInspect, canDraf
             <label>Art &amp; Assets specialist<select name="roleId">
               ${artRoles}
             </select></label>
+            ${completeReviews.length ? `<label>Completed image review<select name="inspectionId">
+              <option value="">Use my change request</option>
+              ${completeReviews.map(item => `<option value="${e(item.id)}">${e(item.specialist)} · ${e(item.goal)}</option>`).join('')}
+            </select></label>` : ''}
             <p class="muted">The draft gives the specialist your review note and the exact Library version. The planning agent receives text.</p>
             <button class="action">Draft art revision mission</button>
           </form>` : `<p>Allow Plan for Local specialist conversations in <a href="${projectUrl}/missions">Missions</a> to draft the next version.</p>`}` : ''}
       </section>
     </div>
+    ${(ready && asset.decision === 'changes') || replacements.length ? `<section class="panel"><h2>Replacement images</h2>
+      ${ready && asset.decision === 'changes' ? `<form method="post" action="${path}/replace" enctype="multipart/form-data">
+        <input type="hidden" name="decisionId" value="${e(asset.decision_id)}">
+        ${input('label', 'Version label', 80)}
+        <label>Replacement image<input type="file" name="image" accept=".png,.jpg,.jpeg,.webp" required></label>
+        <p class="muted">Upload a PNG, JPEG or WebP up to 4 MiB to review alongside this image.</p>
+        <details><summary>Credits and source</summary>
+          <label>Credit<input name="credit" maxlength="200"></label>
+          <label>Usage rights<input name="rights" maxlength="400"></label>
+          <label>Source tool<input name="tool" maxlength="100"></label>
+          <label>Source URL<input name="source" type="url" maxlength="2048"></label>
+        </details>
+        <button class="action">Upload replacement for review</button>
+      </form>` : ''}
+      ${replacements.length ? `<h3>Recent replacements</h3>
+        <ul class="index">${replacements.map(item => `<li><a href="${index}/${e(item.id)}">${e(item.label)}</a></li>`).join('')}</ul>` : ''}
+    </section>` : ''}
     ${ready || inspections.length ? `<section class="panel"><h2>Specialist image review</h2>
       ${ready && eligible && visionConfigured && canDraft ? `<form method="post" action="${path}/inspect">
         <label>Review specialist<select name="roleId">${artRoles}</select></label>
@@ -783,6 +815,7 @@ function assetVersion(asset, version, projects, pins) {
     <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
+    ${version.art_project_id ? `<p><a href="${projectPath(version.art_project_id)}/art-direction/${e(version.id)}">Open Art Direction comparison</a></p>` : ''}
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission' })[version.source_kind]
@@ -3260,6 +3293,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>
       <a href="${assetPath(edit.specialistWork.reference.assetId)}#version-${e(edit.specialistWork.reference.id)}">${e(edit.specialistWork.reference.title)} · ${e(edit.specialistWork.reference.label)}</a>
       <p>SHA-256 <code class="preview-hash">${e(edit.specialistWork.reference.sha256)}</code></p></div>` : ''}
+    ${edit?.specialistWork?.artReview ? `<details class="review"><summary>Source image review · ${e(edit.specialistWork.artReview.specialist)}</summary>
+      <p class="prose">${e(edit.specialistWork.artReview.answer)}</p>
+      <a href="${project}/missions/${e(edit.specialistWork.artReview.missionId)}#task-${e(edit.specialistWork.artReview.taskId)}">Open specialist review</a>
+    </details>` : ''}
     ${edit?.specialistGuides?.length ? `<div class="review"><h4>Specialist guide versions</h4><ul>
       ${edit.specialistGuides.map(guide => `<li>
         <a href="${assetPath(guide.assetId)}#version-${e(guide.id)}">${e(guide.title)} · ${e(guide.label)}</a>

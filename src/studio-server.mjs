@@ -25,6 +25,7 @@ import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from
 import { assetKinds, createLibraryFiles, libraryImageLoader, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
+import { readMultipartForm } from './multipart-form.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { createOmarchyModel } from './omarchy-model.mjs';
@@ -74,6 +75,7 @@ import { announcementEditPage, announcementPage, artDirectionPage, artReviewPage
   releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
+import { maxInspectionImageBytes } from './raster-image.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
@@ -95,7 +97,7 @@ const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisio
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
-const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect))?)?$`);
+const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
@@ -148,6 +150,22 @@ async function formData(request, limit = 64 * 1024) {
     chunks.push(chunk);
   }
   return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+}
+
+async function artReplacementForm(request) {
+  const form = await readMultipartForm(request, { fileLimit: maxInspectionImageBytes, wrongForm: 'Use the replacement image form.',
+    tooLarge: 'Replacement images can be up to 4 MiB.', unreadable: 'The replacement image form could not be read.' });
+  const fields = {};
+  for (const name of ['decisionId', 'label', 'credit', 'rights', 'tool', 'source']) {
+    const values = form.getAll(name);
+    if (values.length > 1 || (values.length === 1 && typeof values[0] !== 'string')) {
+      throw new StudioError('Enter one text value per replacement image field.');
+    }
+    fields[name] = values[0] ?? '';
+  }
+  const images = form.getAll('image');
+  if (images.length !== 1) throw new StudioError('Choose one replacement image.');
+  return { fields, file: images[0] };
 }
 
 function page(response, body, status = 200) {
@@ -925,6 +943,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && versionId) {
             if (!libraryFiles) throw new StudioError('Image storage is unavailable on this host.', 409);
+            if (operation === 'replace') {
+              const { fields, file } = await artReplacementForm(request);
+              const source = store.artDirection.revisionRequest(projectId, versionId, fields.decisionId);
+              await libraryFiles.verify(source);
+              const saved = await libraryFiles.retainArtReplacement(file, snapshot => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                  throw new StudioError('Sign in again before saving an image replacement.', 401);
+                }
+                return store.library.saveArtReplacement(projectId, versionId, fields, snapshot);
+              });
+              await libraryFiles.verify(store.library.version(saved.assetId, saved.versionId));
+              return redirect(response, `${index}/${saved.versionId}`);
+            }
             const fields = await formData(request);
             const image = store.artDirection.pinnedImage(projectId, versionId);
             const scope = store.missions.scope(projectId);

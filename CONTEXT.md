@@ -54,6 +54,10 @@ A project's approval or request for changes on one image version. The owner's no
 
 A private specialist report grounded in one saved image version and the owner's question about it.
 
+### Art replacement
+
+A candidate image version created in response to a specific art change request. It retains the original for comparison and receives its own art decision.
+
 ### Audio cue
 
 A timed excerpt of a specific recording placed on a cut as music or a sound effect. Its position in the cut is independent of the picture clips.

@@ -92,6 +92,12 @@ The owner can ask a named Art & Assets specialist to inspect an exact pinned ima
 
 On December 6, 2026, Windows Chrome at 390 CSS pixels drafted a Concept Artist review. The loopback Ollama contract test verified the exact image payload, the saved Canvas brief, and rejection of an unapproved request, a mismatched format, a different project, a changed model, altered bytes, and an unpinned image. The contract runner used a fixture response. Live model assessment and native Omarchy acceptance remain open. [Specialist image review test](../test/art-vision.test.mjs)
 
+#### Art replacements
+
+When drafting the revision plan, the owner can select a completed specialist review that matches the exact original image. The draft keeps the report and its source separate from the owner's change request. Upload a replacement image from the request to create a new private Library version pinned to that project. The comparison displays the original and candidate, links back to the source decision, and leaves the candidate awaiting review.
+
+On December 6, 2026, Windows Chrome at 390 CSS pixels uploaded a distinct PNG, decoded both images in the comparison, and approved the candidate. The regression checked schema 51 migration, preserved original bytes, exact candidate download, repeated and concurrent submissions, project isolation, size and format validation, stale requests, and history after restart and unpinning. A separate loopback regression verified that the completed image review reached the revision specialist and that an unfinished review could not be selected. Live vision output and native Omarchy acceptance remain open. [Replacement review test](../test/art-replacement.test.mjs) · [Specialist handoff test](../test/art-vision.test.mjs)
+
 ### Content Studio cuts
 
 On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. External creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)

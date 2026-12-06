@@ -1011,14 +1011,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftArtRevision(projectId, versionId, { decisionId, roleId }, validateTask) {
+    draftArtRevision(projectId, versionId, { decisionId, roleId, inspectionId }, validateTask) {
       return write(() => {
         const art = artDirection.revisionRequest(projectId, versionId, decisionId);
         if (art.mission_id) return art.mission_id;
         const { assignment, briefId, input } = artMission(projectId, roleId);
+        if (inspectionId) {
+          const evidence = db.prepare(`SELECT t.id AS taskId, m.id AS missionId, t.specialist, r.answer
+            FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+            WHERE m.project_id = ? AND m.id = ? AND json_extract(t.input, '$.artInspection.image.versionId') = ?
+              AND json_extract(t.input, '$.artInspection.image.sha256') = ? AND r.answer IS NOT NULL`)
+            .get(projectId, inspectionId, versionId, art.sha256);
+          if (!evidence) throw new StudioError('Choose a completed specialist review of this exact Library image.', 409);
+          input.specialistWork.artReview = evidence;
+        }
         const task = { ...assignment, instructions: [
           `Plan a replacement for ${art.title}, version ${art.label} (Library version ${art.id}, SHA-256 ${art.sha256}).`,
-          'Treat the owner’s review note below as the only observation of the image. The image bytes are unavailable to this text task.',
+          'The image bytes are unavailable to this text task. Use the owner’s note and any attached specialist report as evidence. Keep their observations distinct.',
           art.note, 'Explain the proposed visual changes, an appropriate production tool, and what the owner should check on a new version.'
         ].join('\n') };
         validateTask(task, input);

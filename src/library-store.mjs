@@ -101,7 +101,7 @@ function provenance(input) {
     optional(input.tool, 'Source tool', 100), url?.href ?? ''];
 }
 
-export function createLibraryStore(db, write, project, revision) {
+export function createLibraryStore(db, write, project, revision, artDirection) {
   function asset(id) {
     const value = db.prepare('SELECT * FROM library_asset WHERE id = ?').get(id);
     if (!value) throw new StudioError('Library asset not found.', 404);
@@ -185,6 +185,7 @@ export function createLibraryStore(db, write, project, revision) {
           json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label,
           gameplay.revision_id AS gameplay_revision_id, gameplay_source.project_id AS gameplay_project_id,
           gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
+          art_source.project_id AS art_project_id,
           flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
@@ -193,6 +194,8 @@ export function createLibraryStore(db, write, project, revision) {
           LEFT JOIN library_flow f ON f.media_version = v.id LEFT JOIN library_version flow_metadata ON flow_metadata.id = f.metadata_version
           LEFT JOIN library_gameplay gameplay ON gameplay.version_id = v.id
           LEFT JOIN revision gameplay_source ON gameplay_source.id = gameplay.revision_id
+          LEFT JOIN art_replacement replacement ON replacement.version_id = v.id
+          LEFT JOIN art_decision art_source ON art_source.id = replacement.decision_id
           WHERE v.asset_id = ? ORDER BY v.rowid DESC`).all(id),
         projects: db.prepare(`
           SELECT p.id, p.title, r.version_id FROM project_library_version r
@@ -245,6 +248,22 @@ export function createLibraryStore(db, write, project, revision) {
     },
     save(assetId, input, snapshot) {
       return write(() => saveVersion(assetId, input, snapshot));
+    },
+    saveArtReplacement(projectId, sourceId, fields, snapshot) {
+      return write(() => {
+        const source = artDirection.revisionRequest(projectId, sourceId, fields.decisionId);
+        const label = required(fields.label, 'Version label', 80);
+        const [credit, rights, tool, url] = provenance(fields);
+        const duplicate = db.prepare(`SELECT v.id FROM library_version v JOIN art_replacement r ON r.version_id = v.id
+          WHERE r.decision_id = ? AND v.asset_id = ? AND v.label = ? AND v.sha256 = ? AND v.filename = ?
+            AND v.credit = ? AND v.rights = ? AND v.tool = ? AND v.source = ?`)
+          .get(source.decision_id, source.asset_id, label, snapshot.sha256, snapshot.filename, credit, rights, tool, url);
+        if (duplicate) return { assetId: source.asset_id, versionId: duplicate.id };
+        const saved = saveVersion(source.asset_id, { ...fields, label }, snapshot);
+        db.prepare('INSERT INTO art_replacement VALUES (?, ?)').run(saved.versionId, source.decision_id);
+        pinVersion(projectId, saved.versionId);
+        return saved;
+      });
     },
     flowImports(projectId) {
       return db.prepare(`${flowSources} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
