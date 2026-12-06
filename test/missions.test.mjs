@@ -178,6 +178,7 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   const staleKey = store.missions.details(projectId, missionId).reviewKey;
   assert.equal((await post(`${missionPath}/tasks`, { agentId: 'builder', action: 'build', specialist: 'Engineering', instructions: 'Build the cue.' })).status, 303);
   assert.equal((await post(`${missionPath}/tasks`, { agentId: 'reviewer', action: 'test', specialist: 'QA', instructions: 'Test the exact build independently.' })).status, 303);
+  assert.match(await markup('/studio'), /Needs attention[\s\S]*Mission draft/u);
   let worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   assert.equal(await worker.tick(), false);
   assert.equal((await post(`${missionPath}/authorize`, { mode: 'mission', reviewed: staleKey })).status, 409);
@@ -185,10 +186,19 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   assert.equal((await post(`${missionPath}/authorize`, { mode: 'mission', reviewed })).status, 303);
   assert.equal((await post(`${missionPath}/tasks`, taskFields)).status, 409);
   await worker.tick();
+  const [delivery] = store.studioOverview().active.rows;
+  assert.equal(delivery.item_id, missionId);
+  assert.equal(delivery.delivery_state, 'queued');
+  assert.match(await markup('/studio'), /Active deliveries[\s\S]*Queued/u);
   at += 4000;
   await worker.tick();
   assert.deepEqual(outbound.map(({ agent }) => agent), ['planner']);
   assert.match(await markup(missionPath), /2 pending request/);
+  assert.equal(store.studioOverview().active.rows.length, 0);
+  const inbox = await markup('/studio?view=attention');
+  assert.ok(inbox.includes(`href="${missionPath}#task-${delivery.task_id}"`));
+  assert.match(inbox, /Specialist requests/u);
+  assert.doesNotMatch(await markup('/studio?view=attention&q=Another'), /Specialist requests/u);
 
   // The first delivery stays on record across reopening the database.
   await stop(servers.pop());
@@ -198,6 +208,7 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   await signIn();
   worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   assert.equal(store.missions.details(projectId, missionId).tasks[0].delivery_id, 'delivery-planner');
+  assert.equal(store.studioOverview().attention.rows[0].kind, 'requests');
   status = 'completed';
   for (let count = 0; count < 5; count++) {
     at += 4000;
@@ -207,6 +218,7 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   assert.match(outbound[1].text, /Previous specialist report \(JSON string\): "Playtest the channel cue\."/u);
   assert.match(outbound[2].text, /Build v0\.2 contains the cue\./u);
   assert.equal(store.missions.details(projectId, missionId).complete, true);
+  assert.equal(store.studioOverview().attention.rows.length, 0);
   const canvas = await markup(project);
   assert.match(canvas, /Improve the tuning cue without replacing the first level/);
   assert.match(canvas, /The cue passed revision 0.2 QA\./);
@@ -217,6 +229,9 @@ test('runs producer-to-engineering-to-QA through Studio and a local OpenBot cont
   assert.equal(store.projectDetails(projectId).revisions[0].mission_id, missionId);
   assert.match(await markup(project), /Open latest revision/);
   assert.throws(() => store.publish(projectId, revision), { status: 409 });
+  assert.ok((await markup('/studio')).includes(`href="${project}#revision-${revision}"`));
+  store.review(projectId, revision, { decision: 'accepted', reviewer: 'QA', evidence: 'Checked the saved revision.' });
+  assert.equal(store.studioOverview().attention.rows.length, 0);
 });
 
 test('scoped YOLO respects pause, competing agent deliveries and an updated scope', async t => {
@@ -238,6 +253,7 @@ test('scoped YOLO respects pause, competing agent deliveries and an updated scop
   missions.record(sent, { state: 'completed', answer: 'Plan.', nextAt: at + 8000 }, at + 4000);
   const held = missions.claim(at + 5000);
   assert.equal(held.mission_id, second);
+  assert.equal(store.studioOverview().active.rows.length, 0);
   missions.saveScope(projectId, { workspace, mode: 'mission', agentIds: ['planner'], actions: ['plan'] });
   assert.equal(missions.confirmSend(held, at + 5100), false);
   assert.throws(() => missions.setPaused(projectId, first, false), { status: 409 });
@@ -269,8 +285,10 @@ test('retries the same request key after receipt loss and stops inside the OpenB
   assert.equal(keys.length, 2);
   const task = missions.details(projectId, id).tasks[0];
   assert.equal(task.run_state, 'uncertain');
+  assert.equal(store.studioOverview().attention.rows[0].kind, 'unconfirmed');
   missions.closeUnconfirmed(projectId, id, task.id);
   assert.equal(missions.details(projectId, id).tasks[0].run_state, 'closed-unconfirmed');
+  assert.equal(store.studioOverview().attention.rows.length, 0);
 });
 
 test('only independent workspaces can dispatch concurrently and an empty report holds the handoff', async t => {
@@ -319,9 +337,11 @@ test('only independent workspaces can dispatch concurrently and an empty report 
   await worker.tick();
   const task = missions.details(projectId, first).tasks[0];
   assert.equal(task.run_state, 'needs-evidence');
+  assert.equal(store.studioOverview().attention.rows[0].kind, 'evidence');
   assert.equal(missions.details(projectId, first).complete, false);
   missions.resolveHandoff(projectId, first, task.id, 'Verified the recorded build in OpenBot.');
   assert.equal(missions.details(projectId, first).complete, true);
+  assert.equal(store.studioOverview().attention.rows.length, 0);
   assert.throws(() => missions.resolveHandoff(projectId, first, task.id, 'Replace accepted evidence.'), { status: 409 });
   await worker.tick();
   await worker.tick();

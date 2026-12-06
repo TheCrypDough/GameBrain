@@ -16,6 +16,10 @@ On December 5, 2026, `npm run check:omarchy` verified an active temporary user s
 
 The private relay check connects to the same HTTPS origin a phone will use. In the Linux regression, a local TLS reverse proxy forwarded to a running Studio. The check passed with the trusted test certificate and original headers and failed when certificate verification was unavailable or the proxy rewrote Host or Origin. The Omarchy package and systemd checks used fixtures in that run. Physical phone sign-in and the private network's access rules remain on the host acceptance checklist. [Relay check](../README.md#connect-a-phone-or-laptop) · [Host and HTTPS regression](../test/studio-service.test.mjs)
 
+### Studio work overview
+
+Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
+
 ### Verified Studio backup and restore
 
 The recovery command uses SQLite's backup API and copies the files Studio manages. It records the schema version, SHA-256, size and executable flag in a manifest. Restore verifies the contents in a fresh directory. Studio blocks startup during an incomplete restore and holds mission dispatch after a completed restore until the operator enables it.
