@@ -7,7 +7,7 @@ import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:uti
 import { verifyEditorReport } from './editor-tests.mjs';
 import { godotDesktopBootArguments, godotDesktopHasError, inspectDesktopLauncher } from './godot-release.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { fileParts, portableBuildPlatforms, portableRuntimeCommand, resolvePortableRuntime, verifyPortableResult } from './portable-engine.mjs';
+import { fileParts, portableBuildPlatforms, portableRuntimeCommand, resolvePortableRuntime, restorePortableLinks, verifyPortableResult } from './portable-engine.mjs';
 import { isManagedGodotDesktop, verifyManagedGodotDesktop } from './revision-build-evidence.mjs';
 import { nativeArtifactLimits, stageWorkspace } from './staged-workspace.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
@@ -65,7 +65,7 @@ export function desktopStartupTarget(evidence, platform) {
         typeof runtime.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(runtime.sha256)) return null;
     try {
       const command = portableRuntimeCommand(runtime);
-      if (!evidence.artifacts?.some(file => file.path === command.entry && file.bytes > 0)) return null;
+      if (!evidence.artifacts?.some(file => file.path === command.entry && file.bytes > 0 && file.symbolicLink === undefined)) return null;
       return { path: command.entry, profile: 'registered-runtime', runtimeStartup: { ...command, sha256: runtime.sha256 } };
     } catch (error) {
       if (error instanceof StudioError) return null;
@@ -78,7 +78,7 @@ export function desktopStartupTarget(evidence, platform) {
   const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
   const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
   const file = evidence.artifacts?.find(item => item.path === path);
-  if (!file?.bytes || !architecture || (platform !== 'windows' && !file.executable) ||
+  if (!file?.bytes || file.symbolicLink !== undefined || !architecture || (platform !== 'windows' && !file.executable) ||
       (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) return null;
   return { path, architecture, profile };
 }
@@ -222,6 +222,7 @@ export function createDesktopStartupRunner({ jobs, studioState, tools = new Map(
           await chmod(join(staged, ...fileParts(file.path)), 0o700);
         }
       }
+      if (evidence.kind === 'portable-engine') await restorePortableLinks(staged, evidence);
       const player = join(staged, ...fileParts(target.path));
       const registered = target.runtimeStartup;
       if (!registered && await inspectDesktopLauncher(evidence.platform, player) !== target.architecture) {

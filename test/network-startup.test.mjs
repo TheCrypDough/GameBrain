@@ -105,11 +105,16 @@ async function exercise(t, registeredRuntime) {
       }
       await chmod(executable, 0o755);
       await writeFile(keyFile, key + '\n', { mode: 0o600 });
-      await writeFile(join(remote, 'package.mjs'), `import { copyFile, chmod } from 'node:fs/promises';
+      await writeFile(join(remote, 'package.mjs'), `import { copyFile, chmod, symlink } from 'node:fs/promises';
         import { join } from 'node:path';
         const file = join(process.argv[2], '${launcher}');
         await copyFile('${basename(executable)}', file);
-        await copyFile('startup.txt', join(process.argv[2], 'startup.txt'));
+        if (process.platform === 'darwin') {
+          await copyFile('startup.txt', join(process.argv[2], 'startup-data.txt'));
+          await symlink('startup-data.txt', join(process.argv[2], 'startup.txt'));
+        } else {
+          await copyFile('startup.txt', join(process.argv[2], 'startup.txt'));
+        }
         await chmod(file, 0o755);`);
       await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Desktop Relay', version: process.versions.node,
         inputs: [basename(executable), 'package.mjs', 'startup.txt'], profiles: { [platform]: {
@@ -227,6 +232,10 @@ async function exercise(t, registeredRuntime) {
     const buildId = details(build).tasks[0].delivery_id;
     const packageResult = store.portableEngines.get(project, buildId);
     assert.equal(packageResult.evidence.platform, platform);
+    if (worker && platform === 'macos') {
+      assert.equal(packageResult.evidence.artifacts.find(file => file.path === 'startup.txt').symbolicLink, 'startup-data.txt');
+      assert.equal(await readFile(join(packageResult.output_directory, 'startup.txt'), 'utf8'), 'startup-data.txt');
+    }
     if (runtime) assert.deepEqual(packageResult.evidence.runtimeStartup,
       { ...runtime, sha256: createHash('sha256').update(await readFile(process.execPath)).digest('hex') });
     await post(base + '/revisions', { label: 'Mapped player', destination: 'download', hostedPackage: 'yes',
