@@ -10,6 +10,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
+import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -257,6 +258,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AS android_roundtable_revision,
         (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.roundtableFilmRevision'))
           AS film_roundtable_revision,
+        (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.filmScreening.revisionId'))
+          AS film_screening_revision,
         json_extract(j.input, '$.browserQa.manifestSha256') AS browser_qa_manifest,
         json_extract(j.result, '$.browserQaProposal') AS browser_qa_proposal,
         json_extract(j.result, '$.browserQaInventory.controls') AS browser_qa_controls,
@@ -1118,6 +1121,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, 1)')
       .run(revisionId, preview.id, preview.type, preview.size, preview.sha256);
     if (recipe.captions) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(revisionId, JSON.stringify(recipe.captions));
+  }
+
+  function saveFilmScreening(claim, recipe) {
+    const build = repairResult(claim.mission_id, claim.id, 'playable-film')?.browserBuild;
+    const { revisionId, revisionLabel, graph, renders } = recipe;
+    const metadata = build?.playableFilm;
+    let error;
+    if (!metadata || !Array.isArray(build.files) || metadata.title !== graph.title || metadata.scenes !== graph.scenes.length ||
+        !isDeepStrictEqual(metadata.screening, filmScreeningIdentity(recipe)) ||
+        !isDeepStrictEqual(metadata.sourceRenders, renders.map(render => render.id)) ||
+        !renders.every(({ preview, captions }) => build.files.some(file => file.path === 'media/' + preview.id + '.mp4' &&
+          file.sha256 === preview.sha256 && file.bytes === preview.size) &&
+          (!captions || build.files.some(file => file.path === 'media/' + captions.sha256 + '.vtt' && file.sha256 === captions.sha256)))) {
+      error = 'The assembled film differs from the saved screening plan.';
+    } else if (db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
+      error = 'That revision label is already in use. Draft another screening with a new label.';
+    }
+    if (error) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?").run(error, claim.id);
+      return;
+    }
+    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
+      VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
+      `Playable film assembled from draft ${recipe.version} for screening.`, now(), claim.mission_id);
+    db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
   }
 
   function specialistWork(projectId, briefId, role, current, referenceId, design = gameDesign.latest(projectId),
@@ -2227,6 +2255,41 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftFilmScreening(projectId, { scopeId, requestId, profile, revisionLabel }, source) {
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canScreenFilm(current)) {
+          throw new StudioError('Allow Build for Film Assembly and Test for Browser Playtest in the current scope.', 409);
+        }
+        if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the saved film before drafting a screening.', 409);
+        const label = required(revisionLabel, 'Revision label', 80);
+        const device = choice(profile, browserQaProfiles, 'browser profile');
+        const existing = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND json_extract(t.input, '$.filmScreening.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          const previous = JSON.parse(existing.input).filmScreening;
+          if (previous.scopeId !== scopeId || previous.revisionLabel !== label || previous.profile !== device ||
+              !isDeepStrictEqual(filmScreeningIdentity(previous), filmScreeningIdentity(source))) {
+            throw new StudioError('Reopen the saved film to change the screening inputs.', 409);
+          }
+          return existing.id;
+        }
+        if (db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
+          throw new StudioError('Choose a new label for the screening revision.', 409);
+        }
+        const revisionId = randomUUID();
+        const id = create(projectId, { title: 'Screen film · ' + source.graph.title,
+          goal: 'Assemble the saved branches and verify playback, captions, choices and ending restart controls.' });
+        insertTask(id, 1, { specialist: filmAssemblySpecialist.name, agentId: filmAssemblySpecialist.id, action: 'build',
+          instructions: 'Assemble the exact saved scene graph, video renders and caption tracks for private review.' },
+        { workspace: current.workspace, filmScreening: { ...source, scopeId, requestId, revisionId, revisionLabel: label, profile: device } });
+        insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Screen every scene and exercise each choice and ending in the assembled film.' },
+        { workspace: current.workspace, browserQa: { projectId, revisionId, revisionLabel: label, profile: device, film: true, source: 'film-screening' } });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftBrowserQa(projectId, { revisionId, findingId, profile, steps, film }) {
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
@@ -2969,6 +3032,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
             throw new StudioError('Draft another browser rebuild under the current scope.', 409);
           }
+          if (input?.filmScreening && input.filmScreening.scopeId !== current.id) {
+            throw new StudioError('Draft another film screening under the current scope.', 409);
+          }
           if (input?.networkMatrix && input.networkMatrix.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate under the current scope.', 409);
           }
@@ -3207,6 +3273,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'Browser playtest requires the verified export from this portable build.' };
         }
       }
+      if (input?.browserQa?.source === 'film-screening') {
+        const { revisionId, profile } = input.browserQa;
+        const revision = db.prepare('SELECT mission_id FROM revision WHERE project_id = ? AND id = ?').get(claim.project_id, revisionId);
+        if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'Screening requires the verified film from the assembly task.' };
+        Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, null, profile, true));
+      }
       if (input?.qaPlanning) {
         const row = db.prepare(`
           SELECT json_extract(j.result, '$.browserQaInventory') AS inventory
@@ -3272,8 +3344,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const android = claim.agent_id === godotSpecialist.id && claim.input && JSON.parse(claim.input);
       const apkCheck = claim.agent_id === androidStartupSpecialist.id && claim.input && JSON.parse(claim.input).androidStartup;
       const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
+      const screening = claim.agent_id === filmAssemblySpecialist.id && claim.input && JSON.parse(claim.input).filmScreening;
       const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
-      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision && !launch?.channel &&
+      if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision &&
+        !screening && !launch?.channel &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
@@ -3291,6 +3365,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) saveFilmRevision(claim, film);
+        else if (screening) saveFilmScreening(claim, screening);
         else if (launch?.channel) {
           const copy = repairResult(claim.mission_id, claim.id, 'ollama')?.launchCopy;
           if (copy) marketing.recordLaunchCopy(claim.project_id, launch.revision.id, claim.id, { ...copy, channel: launch.channel });
@@ -3299,7 +3374,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
-          if (['roundtable', 'portable-pipeline'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
+          if (['roundtable', 'portable-pipeline', 'film-screening'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;

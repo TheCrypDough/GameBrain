@@ -78,6 +78,10 @@ A timed excerpt of a specific recording placed on a cut as music or a sound effe
 
 A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.
 
+### Film screening mission
+
+One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release.
+
 ### Tool
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.

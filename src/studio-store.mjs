@@ -399,9 +399,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       throw new StudioError('Record acceptance of this revision before publishing.', 409);
     }
     const evidence = saved.build_evidence && JSON.parse(saved.build_evidence);
+    const build = webBuild(revisionId);
+    if (build?.playableFilm?.screening && !browserQa.passedFilm(projectId, revisionId, webBuildFingerprint(build))) {
+      throw new StudioError('Complete a passing film screening on this revision before publishing.', 409);
+    }
     if (isPrivateIOSPackage(evidence)) throw new StudioError('Add a separate App Store Connect revision for distribution.', 409);
     if (evidence?.kind === 'android-bundle' && saved.url) checkedDestination(saved.url, evidence);
-    if (!saved.url && !webBuild(revisionId) && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
+    if (!saved.url && !build && !hostedVideo(revisionId) && !evidence?.hostedPackage) {
       throw new StudioError('Add a release destination before publishing.', 409);
     }
     return { url: saved.url, evidence, destination: saved.destination };
@@ -788,6 +792,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     higgsfieldJobs: createLocalJobStore(db, write, 'higgsfield', { resumePending: true }),
     sourceReviewJobs: createLocalJobStore(db, write, 'codex-source'),
     browserBuildJobs: { ...createLocalJobStore(db, write, 'vite'), ...browserBuilds },
+    filmAssemblyJobs: createLocalJobStore(db, write, 'playable-film'),
     modelTrialJobs: createLocalJobStore(db, write, 'model-trial'),
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa', { onCompleted: saveBrowserCandidate }), ...browserQa },
     content,
@@ -993,6 +998,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT json_extract(b.build, '$.playableFilm.screening.draftVersion') FROM revision_web_build b WHERE b.revision_id = v.id) AS screened_draft,
             (SELECT json_object('total', count(*), 'average', avg(a.score)) FROM release_rating a
              WHERE a.revision_id = v.id GROUP BY a.revision_id) AS public_rating,
             EXISTS(SELECT 1 FROM revision_preview s WHERE s.revision_id = v.id) AS hasPreview,
@@ -1007,7 +1013,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           LEFT JOIN revision_editor_test t ON t.revision_id = v.id
           LEFT JOIN listing_draft d ON d.revision_id = v.id
           WHERE v.project_id = ? ORDER BY v.created_at DESC, v.rowid DESC
-        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, public_rating, automatic_council, ...revision }) => {
+        `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, screened_draft, public_rating, automatic_council, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
             ...(public_rating && { rating: JSON.parse(public_rating) }),
@@ -1021,6 +1027,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),
             ...(browser_build !== null && { browserBuild: JSON.parse(browser_build) }),
             ...(model_trial !== null && { modelTrial: JSON.parse(model_trial) }),
+            ...(screened_draft !== null && { filmScreening: { version: screened_draft,
+              passed: browserQa.passedFilm(id, revision.id, webBuildFingerprint(webBuild(revision.id))) } }),
             ...(automatic_council && { automaticCouncil: JSON.parse(automatic_council) }) };
         }),
         listing: db.prepare(`SELECT l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held

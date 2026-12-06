@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,7 @@ import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -57,7 +58,15 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   } };
   const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
     jobs: browserJobs, getRevision: store.revisionWebBuild });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, browserQa });
+  let misrouteScreening = false;
+  const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, reviewMedia,
+    webBuilds: { ...webBuilds, assemble(files, save) {
+      const selected = misrouteScreening ? files.map(file => file.path !== 'player.js' ? file : {
+        ...file, content: Buffer.from(file.content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)"))
+      }) : files;
+      return webBuilds.assemble(selected, save);
+    } } });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, filmAssembly, browserQa });
   const key = 'local-playable-film-fixture';
   const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles, workbenchFiles });
   let browser;
@@ -432,5 +441,112 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(retested.film.originalCheck, failed.film.failure);
     assert.match(await (await send(finding)).text(), /7 of 7 scene and choice checks passed/u);
     assert.equal(store.catalog().length, 0);
+  });
+
+  await t.test('screens the frozen film under one approval before publishing it', { skip: !chrome }, async () => {
+    const route = author + '/screen';
+    const scope = { workspace: root, mode: 'mission', agentIds: [filmAssemblySpecialist.id, browserQaSpecialist.id], actions: ['build', 'test'] };
+    const saved = store.playableFilms.draft(project);
+    const scopeId = store.missions.saveScope(project, scope);
+    const fields = { requestId: randomUUID(), version: String(saved.version), scopeId, profile: 'phone', revisionLabel: 'Phone screening' };
+    assert.equal((await send(route)).status, 405);
+    assert.equal((await send(route, fields, { auth: false })).status, 401);
+    assert.equal((await send(route, { ...fields, scopeId: randomUUID() })).status, 409);
+    assert.equal((await send(route, { ...fields, version: '1' })).status, 409);
+    assert.equal((await send(route.replace(project, other), fields)).status, 409);
+    await page.goto(origin + base);
+    await page.getByRole('link', { name: 'Screen saved film' }).click();
+    assert.equal(new URL(page.url()).hash, '#screen-saved-film');
+    const formPanel = page.getByRole('heading', { name: 'Screen saved film' }).locator('..');
+    const pageRequest = await formPanel.locator('[name=requestId]').inputValue();
+    await page.getByLabel('Film title').fill('A title change awaiting save');
+    await formPanel.getByLabel('Screening revision label').fill(fields.revisionLabel);
+    await formPanel.getByRole('button', { name: 'Draft screening mission' }).click();
+    await page.waitForURL('**/missions/*');
+    const path = new URL(page.url()).pathname;
+    assert.equal(await post(route, { ...fields, requestId: pageRequest }), path);
+    assert.equal((await send(route, { ...fields, requestId: pageRequest, profile: 'desktop' })).status, 409);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByText('Saved playable film · Draft ' + saved.version, { exact: true }).click();
+    await page.getByText('Follow the echo → The echo carries', { exact: true }).waitFor();
+    const id = path.split('/').at(-1);
+    const details = () => store.missions.details(project, id);
+    assert.equal(details().state, 'draft');
+    assert.deepEqual(details().tasks.map(task => task.action), ['build', 'test']);
+    const recipe = JSON.parse(details().tasks[0].input).filmScreening;
+    assert.equal(recipe.graph.title, title);
+    assert.equal(await worker.tick(), false);
+    assert.equal((await send(path + '/tasks/' + details().tasks[0].id + '/remove', {})).status, 409);
+    await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    await post(author, { ...form, title: 'Later film draft', version: saved.version, intent: 'save',
+      'scene-s1-target-0': 's3', 'scene-s1-target-1': 's2' });
+
+    async function step() {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      clock += 4000;
+    }
+    await step();
+    await step();
+    const screening = base + '/revisions/' + recipe.revisionId;
+    const built = store.revisionWebBuild(project, recipe.revisionId).build;
+    assert.equal(built.playableFilm.title, title);
+    assert.equal(built.playableFilm.screening.draftVersion, saved.version);
+    assert.deepEqual(built.files, build.files);
+    assert.equal(details().tasks[1].delivery_id, null);
+    await post(screening + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Approved the private cut.' });
+    const tooEarly = await send(screening + '/publish', {});
+    assert.equal(tooEarly.status, 409);
+    assert.match(await tooEarly.text(), /passing film screening/u);
+    assert.equal(store.catalog().length, 0);
+
+    await step();
+    await step();
+    assert.equal(details().complete, true);
+    const report = store.browserQaJobs.get(project, details().tasks[1].delivery_id);
+    assert.equal(report.outcome, 'passed', report.film.failure);
+    assert.equal(report.revisionId, recipe.revisionId);
+    assert.deepEqual([report.passed, report.total], [7, 7]);
+    assert.ok(report.film.coverage.some(check => check.choice === 'Follow the echo' && check.target === story[2].label));
+    await post(screening + '/publish', {});
+    const [released] = store.catalog({ filter: 'film' });
+    assert.equal(released.revision_id, recipe.revisionId);
+    const releasedMedia = await send('/play-assets/' + released.id + '/media/' + renders[0].preview.id + '.mp4', undefined, { auth: false });
+    assert.equal(createHash('sha256').update(Buffer.from(await releasedMedia.arrayBuffer())).digest('hex'), renders[0].preview.sha256);
+
+    const yoloScope = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+    async function yoloDraft(revisionLabel) {
+      const draft = await post(route, { ...fields, scopeId: yoloScope, requestId: randomUUID(),
+        version: store.playableFilms.draft(project).version, revisionLabel });
+      return () => store.missions.details(project, draft.split('/').at(-1));
+    }
+    const brokenPlayer = await yoloDraft('Screening with a misrouted choice');
+    assert.equal(brokenPlayer().state, 'ready');
+    misrouteScreening = true;
+    await step();
+    await step();
+    misrouteScreening = false;
+    await step();
+    await step();
+    const [, failedCheck] = brokenPlayer().tasks;
+    const failed = store.browserQaJobs.get(project, failedCheck.delivery_id);
+    assert.equal(failed.outcome, 'failed');
+    assert.match(failed.film.failure, /Play The echo carries after choosing Restore the beacon/u);
+    assert.ok(failed.finding_id);
+    assert.equal((await send(base + '/workbench/' + failed.finding_id)).status, 200);
+    const failedRevision = base + '/revisions/' + failed.revisionId;
+    await post(failedRevision + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Checked the private clip.' });
+    assert.equal((await send(failedRevision + '/publish', {})).status, 409);
+
+    const yoloDetails = await yoloDraft('Screening with changed media');
+    assert.equal(yoloDetails().state, 'ready');
+    const brokenRecipe = JSON.parse(yoloDetails().tasks[0].input).filmScreening;
+    await writeFile(sourceClip, Buffer.alloc(renders[0].preview.size));
+    await step();
+    await step();
+    assert.equal(yoloDetails().tasks[0].run_state, 'failed');
+    assert.equal(yoloDetails().tasks[1].delivery_id, null);
+    assert.ok(!store.projectDetails(project).revisions.some(entry => entry.id === brokenRecipe.revisionId));
+    await writeFile(sourceClip, after);
   });
 });
