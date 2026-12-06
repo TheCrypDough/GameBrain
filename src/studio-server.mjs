@@ -61,7 +61,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, previewPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -129,6 +129,7 @@ const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid}
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(/rehearse)?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
+const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/([a-f0-9]{64})(?:/(retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
@@ -1331,6 +1332,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `${base}#feedback-${feedbackId}`;
           const finding = store.workbench.addFeedbackFinding(projectId, feedbackId, await formData(request));
           return redirect(response, `${base}/workbench/${finding}`);
+        }
+        const editorRegression = path.match(editorRegressionRoute);
+        if (editorRegression) {
+          const [, projectId, reportId, action] = editorRegression;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}`;
+          const index = base + '/workbench/editor-checks';
+          back = reportId ? `${index}/${reportId}` : index;
+          const original = reportId && store.editorTests.failure(projectId, reportId);
+          const scope = store.missions.scope(projectId);
+          const engine = original?.evidence.engine;
+          const canRetest = original && scope?.workspace === original.workspace && runner.stagedEditors?.includes(engine) &&
+            scope.agents.includes(editorSpecialists[engine]?.id) && scope.actions.includes('test');
+          if (method === 'GET' && !action) {
+            return page(response, editorRegressionPage(project, original ? { original, retests: store.editorTests.retests(projectId, reportId),
+              scopeId: canRetest ? scope.id : undefined } : { failures: store.editorTests.failures(projectId) }));
+          }
+          if (method === 'POST' && action === 'retest') {
+            const { scopeId, requestId } = await formData(request);
+            if (!canRetest || scopeId !== scope.id) {
+              throw new StudioError('Allow the original editor Test worker in this project workspace and refresh the retest.', 409);
+            }
+            await verifyEditorReport(original.output_directory, original.evidence);
+            const plan = await runner.draftEditorCheck(engine, scope.workspace, { freezeSource: true });
+            const missionId = store.missions.draftEditorCheck(projectId, scopeId, plan, { original, requestId });
+            return redirect(response, `${base}/missions/${missionId}`);
+          }
         }
         if (workbenchTarget) {
           const [, projectId, id, action] = workbenchTarget;

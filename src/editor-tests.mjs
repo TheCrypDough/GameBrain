@@ -312,6 +312,13 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     const recipe = job.input.editorCheck;
     if (!recipe) return performTest(job, job.workspace, editor, folder);
     if (!studioState) throw new Error('Configure Studio state for staged editor tests.');
+    if (recipe.baseline?.reportId) {
+      const { reportId, reportFile, sha256: reportSha256 } = recipe.baseline;
+      if (!/^[a-f0-9]{64}$/u.test(reportId)) throw new Error('Choose a saved editor regression report.');
+      const original = join(await realpath(outputRoot), reportId);
+      if (await realpath(original).catch(() => null) !== original) throw new Error('The original editor report is unavailable.');
+      await verifyEditorReport(original, { engine, reportFile, sha256: reportSha256 });
+    }
     const state = await realpath(studioState);
     const scratchRoot = join(state, 'editor-test-work');
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
@@ -319,6 +326,9 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     try {
       const workspace = join(scratch, 'project');
       const files = await stageEditorProject(job.workspace, workspace, state, recipe);
+      if (recipe.sourceSha256 && sourceFilesDigest(files) !== recipe.sourceSha256) {
+        throw new Error('The editor retest source changed after review. Draft a new retest from the current workspace.');
+      }
       const settingsSha256 = files.find(file => file.path === settingsName)?.sha256;
       return await performTest(job, workspace, editor, folder, files, settingsSha256);
     } finally {
@@ -327,7 +337,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
   }
   return { ...createLocalWorker({ jobs, perform, clock }), async ready() { await installedEditor(); return true; },
     canStage: Boolean(studioState),
-    async draft(workspace) {
+    async draft(workspace, { freezeSource = false } = {}) {
       try {
         const editor = await installedEditor();
         const bytes = await boundedRead(join(workspace, settingsName), settingsName, 4096);
@@ -336,7 +346,15 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
           : await unityPlan(workspace, editor, outputRoot, settings, execute);
         const { descriptor, version, versionSha256, descriptorSha256, suite, mode } = plan;
         const additionalFolders = engine === 'unreal' ? unrealProjectFolders(plan.project) : [];
-        return { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
+        const recipe = { engine, editor, settingsSha256: sha(bytes), descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
+        if (freezeSource) {
+          const files = await stageEditorProject(workspace, null, await realpath(studioState), recipe);
+          if (files.find(file => file.path === settingsName)?.sha256 !== recipe.settingsSha256) {
+            throw new Error('The editor test settings changed while reviewing the source.');
+          }
+          recipe.sourceSha256 = sourceFilesDigest(files);
+        }
+        return recipe;
       } catch (error) {
         throw new StudioError('Could not draft the editor check. Confirm the configured editor, project and test suite. ' + error.message, 409);
       }

@@ -469,6 +469,12 @@ The staged editor check records a complete failed suite, then an approved repair
 
 Windows and Ubuntu under WSL exercised the Studio routes with editor and Source Review fixtures. In both engines the three-pulse baseline and five-pulse candidate failed, then the four-pulse candidate passed and attached to revision review. The tests rejected a changed worktree, an altered test list, an Unreal dependency outside the project, and an attempt to apply a failed candidate. An additional Unreal plugin directory inside the project was staged and tested. The original source was preserved. Licensed-editor replay, live-model repair, packaged gameplay and native Omarchy acceptance remain open. [Editor repair verification](../test/editor-tests.test.mjs)
 
+### Editor regression retests
+
+Workbench lists completed failed Unity and Unreal checks as soon as a report is available. A retest draft records the current source fingerprint and links to the original report. After authorization, Studio checks the original report and reviewed source before running the saved editor configuration on a staged copy. It compares the resulting test names with the original suite and records the result alongside the failure. A passing retest can supply the exact source and report for a desktop build.
+
+In the subprocess fixtures for both engines, the unchanged three-pulse source failed again. A creator edit to four pulses passed the original named test and produced a desktop package bound to the new report and source fingerprint. Changed source or report bytes, a substituted test list, a stale scope and access from another project were refused. A 390-pixel Chrome session opened the Unity failure from Workbench and drafted its retest. Licensed-editor replay and native Omarchy verification remain open. [Editor regression verification](../test/editor-tests.test.mjs)
+
 ### Unity and Unreal builds from tested source
 
 Studio can draft an authorized desktop build from a passing staged editor check. It reconstructs the tested source in a clean copy, applies the exact recorded replacement when there is one, checks the tested fingerprint and verifies the saved report. The private package carries that source fingerprint and can enter revision review with the matching report automatically attached.

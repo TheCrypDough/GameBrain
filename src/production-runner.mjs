@@ -191,10 +191,10 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     sourceReviewConfigured: Boolean(sourceReview),
     stagedEditors: [...(unity?.canStage ? ['unity'] : []), ...(unreal?.canStage ? ['unreal'] : [])],
-    draftEditorCheck(engine, workspace) {
+    draftEditorCheck(engine, workspace, options) {
       const editor = engine === 'unity' ? unity : engine === 'unreal' ? unreal : undefined;
       if (!editor?.canStage) throw new StudioError('Configure the selected editor on the Studio host.', 409);
-      return editor.draft(workspace);
+      return editor.draft(workspace, options);
     },
     browserBuildConfigured: Boolean(browserBuild),
     browserQaConfigured: Boolean(browserQa),

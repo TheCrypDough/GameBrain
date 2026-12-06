@@ -1470,7 +1470,8 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
   return layout('Workbench', `<div class="hero"><a class="back" href="${base}">← ${e(project.title)}</a>
     <h1>Workbench</h1><p>Playtest findings and retests</p>
     <div class="row"><a class="quiet" href="${path}/source-review">Review project source</a>
-      <a class="quiet" href="${path}/browser-qa">Browser QA</a></div></div>
+      <a class="quiet" href="${path}/browser-qa">Browser QA</a>
+      <a class="quiet" href="${path}/editor-checks">Editor regressions</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Findings</h2>
       ${revisions.length ? `<form class="search feedback" method="get" action="${path}">
         <label>Revision<select name="revision">
@@ -1491,6 +1492,37 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
         ${findingCaptureForm(project.id, capture.id)}`
         : `<section class="panel"><p><a href="${base}#revisions">Add a revision</a> to record a finding.</p></section>`}
     </div></div>`, 'studio');
+}
+
+export function editorRegressionPage(project, { failures, original, retests, scopeId }) {
+  const base = projectPath(project.id);
+  const path = `${base}/workbench/editor-checks`;
+  if (!original) return layout('Editor regressions', `<div class="hero">
+    <a class="back" href="${base}/workbench">← Workbench</a><h1>Editor regressions</h1></div>
+    <section class="panel">${failures.length ? `<ul class="index">${failures.map(check => `<li>
+      <a href="${path}/${e(check.id)}">${e(editorNames[check.evidence.engine])} · ${e(check.evidence.suite)}</a>
+      <p class="muted">${e(check.evidence.version)} · ${e(check.evidence.failed)} failed</p>
+      <time datetime="${e(new Date(check.created_at).toISOString())}">${e(formatPostTime.format(check.created_at))}</time></li>`).join('')}</ul>`
+      : '<p>No completed editor checks have recorded a failed suite.</p>'}</section>`, 'studio');
+  const { engine, suite, version, failures: cases, sourceSha256 } = original.evidence;
+  const title = `${editorNames[engine]} · ${suite}`;
+  return layout(title, `<div class="hero"><a class="back" href="${path}">← Editor regressions</a><h1>${e(title)}</h1>
+    <p>${e(version)} · ${e(original.evidence.mode)}</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Original failure</h2>
+    <p><a href="${base}/missions/${e(original.mission_id)}#task-${e(original.task_id)}">Open original editor check</a></p>
+    ${sourceSha256 ? `<p>Source SHA-256 <code class="preview-hash">${e(sourceSha256)}</code></p>` : ''}
+    <ul>${cases.map(failure => `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>
+    ${scopeId ? `<form method="post" action="${path}/${e(original.id)}/retest">
+      <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+      <button class="action">Draft retest on current source</button></form>`
+      : `<p><a href="${base}/missions?agents=1#scope">Allow the original editor Test worker in this workspace</a> to retest.</p>`}</section>
+    <section class="panel"><h2>Retests</h2>${retests.length ? `<ul class="index">${retests.map(retest => `<li>
+      <a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open retest</a>
+      <p class="muted">${e(retest.outcome === 'passed' ? 'Passed' : retest.outcome === 'failed' ? 'Still failing' : retest.run_state === 'failed' ? 'Could not verify'
+        : runLabels[retest.run_state] ?? ({ draft: 'Awaiting approval', ready: 'Waiting to start', paused: 'Paused' })[retest.state])}
+        · <time datetime="${e(retest.created_at)}">${e(formatPostTime.format(new Date(retest.created_at)))}</time></p>
+      <code class="preview-hash" title="Source SHA-256">${e(retest.source_sha256)}</code></li>`).join('')}</ul>`
+      : '<p>No retests yet.</p>'}</section></div>`, 'studio');
 }
 
 function browserReportLink(base, revisionId, reportId) {
@@ -3339,11 +3371,15 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   const buildWorker = engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist;
   const canBuild = testedBuildEngines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(buildWorker.id) && scope.actions.includes('build');
+  const regressionId = assignment.editorRetest?.reportId ||
+    (result?.outcome === 'failed' && task.run_state === 'completed' && !assignment.editorRepairBuild && task.delivery_id);
   return `<div class="review"><h4>${name} editor check</h4>
     <p>${baseline ? 'Replay ' : ''}${e(suite)} · ${e(version)}</p>
+    ${assignment.editorCheck.sourceSha256 ? `<p>Reviewed source SHA-256 <code class="preview-hash">${e(assignment.editorCheck.sourceSha256)}</code></p>` : ''}
     ${result ? `<p>${e(result.suite)} · ${e(result.version)} · ${e(result.passed)} passed · ${e(result.failed)} failed</p>
       ${result.failures.length ? `<ul>${result.failures.map(failure =>
         `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>` : ''}` : ''}
+    ${regressionId ? `<p><a href="${project}/workbench/editor-checks/${e(regressionId)}">Open editor regression</a></p>` : ''}
     ${result?.outcome === 'passed' && mission.complete ?
       `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>
         ${canBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
