@@ -253,8 +253,11 @@ test('a tool report can only recommend and assess the selected candidates', () =
 test('a proposed public search uses short plain keywords and supports finding no tool need', () => {
   const suggestion = { keywords: 'C# Godot 4 test runner', reason: 'Run the recorded scenario against a new build.' };
   assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion] })).data.toolSearchPlan, [suggestion]);
-  assert.deepEqual(toolSearchPlanReport(JSON.stringify({ suggestions: [] })).data.toolSearchPlan, []);
-  for (const keywords of ['language:javascript game tests', 'https://example.test', 'Godot\nrestart', 'c#  godot 4 test runner']) {
+  const noSearch = toolSearchPlanReport(JSON.stringify({ suggestions: [{ keywords: '', reason: 'The existing inspector already covers the requested check.' }] }));
+  assert.deepEqual(noSearch.data.toolSearchPlan, []);
+  assert.match(noSearch.answer, /existing inspector already covers the requested check/u);
+  assert.throws(() => toolSearchPlanReport(JSON.stringify({ suggestions: [] })), /public keyword suggestions/u);
+  for (const keywords of ['', 'language:javascript game tests', 'https://example.test', 'Godot\nrestart', 'c#  godot 4 test runner']) {
     assert.throws(() => toolSearchPlanReport(JSON.stringify({ suggestions: [suggestion, { ...suggestion, keywords }] })), /public keyword suggestions/u);
   }
 });

@@ -136,9 +136,9 @@ const suggestedKeywordsLimit = 96;
 const keywordPattern = /^[\p{L}\p{N}][\p{L}\p{N} .+#-]*$/u;
 
 export const toolSearchPlanFormat = { type: 'object', additionalProperties: false, required: ['suggestions'], properties: {
-  suggestions: { type: 'array', maxItems: toolSearchPlanLimit, items: {
+  suggestions: { type: 'array', minItems: 1, maxItems: toolSearchPlanLimit, items: {
     type: 'object', additionalProperties: false, required: ['keywords', 'reason'], properties: {
-      keywords: { type: 'string', minLength: 1, maxLength: suggestedKeywordsLimit }, reason: evidenceText
+      keywords: { type: 'string', maxLength: suggestedKeywordsLimit }, reason: evidenceText
     }
   } }
 } };
@@ -146,7 +146,11 @@ export const toolSearchPlanFormat = { type: 'object', additionalProperties: fals
 export function toolSearchPlanReport(answer) {
   try {
     const { suggestions } = JSON.parse(answer);
-    if (!Array.isArray(suggestions) || suggestions.length > toolSearchPlanLimit) throw new Error();
+    if (!Array.isArray(suggestions) || suggestions.length < 1 || suggestions.length > toolSearchPlanLimit) throw new Error();
+    if (suggestions.length === 1 && suggestions[0]?.keywords === '') {
+      return { status: 'completed', data: { toolSearchPlan: [] },
+        answer: `No tool search suggested\n\n${required(suggestions[0].reason, 'Reason to skip the search', evidenceText.maxLength)}` };
+    }
     const seen = new Set();
     const plan = suggestions.map(suggestion => {
       const keywords = required(suggestion?.keywords, 'Suggested keywords', suggestedKeywordsLimit);
@@ -156,8 +160,7 @@ export function toolSearchPlanReport(answer) {
       return { keywords, reason: required(suggestion?.reason, 'Reason for the search', evidenceText.maxLength) };
     });
     return { status: 'completed', data: { toolSearchPlan: plan },
-      answer: plan.length ? plan.map(item => `${item.keywords}\n${item.reason}`).join('\n\n')
-        : 'This brief did not surface a need for a new tool search.' };
+      answer: plan.map(item => `${item.keywords}\n${item.reason}`).join('\n\n') };
   } catch {
     throw new Error('The specialist did not return distinct public keyword suggestions. Try a new tool search plan.');
   }
