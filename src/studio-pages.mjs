@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { artDecisions, artNoteLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
 import { feedbackUpdateLimit } from './feedback-followup-store.mjs';
@@ -688,6 +689,75 @@ function assetPreview(asset, version, path) {
   if (version.preview?.startsWith('audio/')) return `<audio class="library-audio" controls preload="none" src="${path}/preview"></audio>`;
   if (version.preview?.startsWith('video/')) return `<video class="review-video" controls playsinline preload="metadata" src="${path}/preview"></video>`;
   return '';
+}
+
+function artHistoryNavigation(path, { page, hasNext }) {
+  if (!(page > 1 || hasNext)) return '';
+  return `<nav class="row" aria-label="Art Direction pages">
+    ${page > 1 ? `<a href="${path}?page=${page - 1}">Previous page</a>` : ''}
+    ${hasNext ? `<a href="${path}?page=${page + 1}">Next page</a>` : ''}</nav>`;
+}
+
+export function artDirectionPage(project, history) {
+  const projectUrl = projectPath(project.id);
+  const path = `${projectUrl}/art-direction`;
+  return layout('Art Direction', `
+    <div class="hero"><a class="back" href="${projectUrl}">← ${e(project.title)}</a>
+      <h1>Art Direction</h1><p>Review concept art, textures, storyboards and other pinned images.</p></div>
+    <section class="panel"><h2>Image versions</h2>
+      ${history.rows.length ? `<ul class="index">${history.rows.map(asset => `<li class="device-row"><div>
+        <a href="${path}/${e(asset.id)}">${e(asset.title)} · ${e(asset.label)}</a><p class="muted">${e(asset.filename)}</p>
+      </div><div>${e(artDecisions[asset.decision] ?? 'Awaiting review')}${asset.pinned ? '' : ' · Unpinned'}</div></li>`).join('')}</ul>`
+        : '<p class="empty">Pin an image from Library to start a review.</p>'}
+      ${artHistoryNavigation(path, history)}
+      <p><a href="/studio/library?kind=image">Browse Library images</a></p>
+    </section>`, 'studio');
+}
+
+export function artReviewPage(project, { asset, history }, { canInspect, canDraft }) {
+  const projectUrl = projectPath(project.id);
+  const index = `${projectUrl}/art-direction`;
+  const path = `${index}/${e(asset.id)}`;
+  const library = assetPath(asset.asset_id);
+  const mission = id => `${projectUrl}/missions/${e(id)}`;
+  const ready = asset.pinned && canInspect;
+  return layout(asset.title, `
+    <div class="hero"><a class="back" href="${index}">← Art Direction</a>
+      <h1>${e(asset.title)}</h1><p>${e(asset.label)} · ${e(artDecisions[asset.decision] ?? 'Awaiting review')}${asset.pinned ? '' : ' · Unpinned'}</p>
+      <a href="${library}#version-${e(asset.id)}">Open this Library version</a>
+    </div>
+    <div class="detail-grid studio-grid">
+      <section class="panel"><h2>Image under review</h2>
+        ${canInspect ? assetPreview(asset, asset, `${library}/versions/${e(asset.id)}`) : '<p>Image storage is unavailable on this host.</p>'}
+        ${asset.credit || asset.rights ? `<dl class="asset-metadata">
+          ${asset.credit ? `<dt>Credit</dt><dd>${e(asset.credit)}</dd>` : ''}
+          ${asset.rights ? `<dt>Usage rights</dt><dd>${e(asset.rights)}</dd>` : ''}</dl>` : ''}
+      </section>
+      <section class="panel"><h2>Art decision</h2>
+        ${ready ? `<form method="post" action="${path}">
+          <input type="hidden" name="previous" value="${e(asset.decision_id ?? '')}">
+          ${area('note', 'What works or needs to change?', artNoteLimit)}
+          <div class="row"><button class="action" name="decision" value="approved">Approve this image</button>
+          <button class="quiet" name="decision" value="changes">Request changes</button></div>
+        </form>` : asset.pinned ? '<p>Open Studio on the host that stores this image to review it.</p>' : '<p>Pin this version again to review it.</p>'}
+        ${asset.decision === 'changes' && !asset.mission_id && ready ? `<h3>Plan the next version</h3>
+          ${canDraft ? `<form method="post" action="${path}/draft">
+            <input type="hidden" name="decisionId" value="${e(asset.decision_id)}">
+            <label>Art &amp; Assets specialist<select name="roleId">
+              ${options(Object.fromEntries(artReviewSpecialists.map(role => [role.id, role.name])), 'concept-artist')}
+            </select></label>
+            <p class="muted">The draft gives the specialist your review note and the exact Library version. The planning agent receives text.</p>
+            <button class="action">Draft art revision mission</button>
+          </form>` : `<p>Allow Plan for Local specialist conversations in <a href="${projectUrl}/missions">Missions</a> to draft the next version.</p>`}` : ''}
+      </section>
+    </div>
+    <section class="panel"><h2>Decision history</h2>
+      ${history.rows.length ? `<ol class="index">${history.rows.map(item => `<li id="decision-${e(item.id)}">
+        <h3>${e(artDecisions[item.decision])}</h3><time class="muted" datetime="${e(item.created_at)}">${e(item.created_at.slice(0, 10))}</time>
+        <p class="prose">${e(item.note)}</p>${item.mission_id ? `<a href="${mission(item.mission_id)}">Open art revision mission</a>` : ''}
+      </li>`).join('')}</ol>` : '<p>No decisions saved for this image version.</p>'}
+      ${artHistoryNavigation(path, history)}
+    </section>`, 'studio');
 }
 
 function assetVersion(asset, version, projects, pins) {
@@ -1676,7 +1746,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/content">Content Studio</a>
+      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
       <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>
@@ -3187,7 +3257,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.artDecision && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3218,6 +3288,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${retests ? `<p>${retests.passed + retests.failed} of ${retests.total} retests reported · ${retests.passed} passed · ${retests.failed} failed</p>` : ''}
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
+      ${mission.artDecision ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artDecision.version_id)}#decision-${e(mission.artDecision.id)}">Original art decision</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
         : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
@@ -3239,7 +3310,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.artDecision && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

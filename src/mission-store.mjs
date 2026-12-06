@@ -22,6 +22,7 @@ import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
+import { artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { validateSourceChange } from './source-changes.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -136,7 +137,8 @@ const cutDurationMs = clips => clips.reduce((duration, clip) => duration + clip.
 const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('test') &&
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
-export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds, marketing) {
+export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
+  marketing, artDirection) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -423,6 +425,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (artDirection.fromMission(projectId, missionId)) throw new StudioError('The art revision mission keeps the specialist and review note from its art decision.', 409);
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
     if (db.prepare('SELECT 1 FROM revision_council WHERE mission_id = ?').get(missionId)) {
       throw new StudioError('The review council keeps its judges and improvement handoff in order.', 409);
@@ -966,6 +969,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    draftArtRevision(projectId, versionId, { decisionId, roleId }, validateTask) {
+      return write(() => {
+        const art = artDirection.revisionRequest(projectId, versionId, decisionId);
+        if (art.mission_id) return art.mission_id;
+        const current = scope(projectId);
+        const role = artReviewSpecialists.find(member => member.id === roleId);
+        if (!role || !canConsultSpecialists(current)) {
+          throw new StudioError('Choose an Art & Assets specialist and allow Plan for local specialists in this project’s scope.', 409);
+        }
+        const brief = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId);
+        const input = specialistWork(projectId, brief?.id, role, current);
+        const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: [
+          `Plan a replacement for ${art.title}, version ${art.label} (Library version ${art.id}, SHA-256 ${art.sha256}).`,
+          'Treat the owner’s review note below as the only observation of the image. The image bytes are unavailable to this text task.',
+          art.note, 'Explain the proposed visual changes, an appropriate production tool, and what the owner should check on a new version.'
+        ].join('\n') };
+        validateTask(task, input);
+        const id = create(projectId, { title: `Revise art · ${art.title.slice(0, 107)}`, goal: art.note, briefId: brief?.id });
+        insertTask(id, 1, task, input);
+        artDirection.linkMission(art.decision_id, id);
+        return id;
+      });
+    },
     draftModelTrial(projectId, { scopeId, briefId, refs }) {
       return write(() => {
         const current = scope(projectId);
@@ -2079,6 +2105,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         total: steps.length
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+        artDecision: artDirection.fromMission(projectId, missionId),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
@@ -2158,6 +2185,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (reviewKey(missionId, current.id, steps) !== reviewed) {
           throw new StudioError('The scope or task list changed. Review the mission again before starting.', 409);
         }
+        const artDecision = artDirection.fromMission(projectId, missionId);
+        if (artDecision) artDirection.revisionRequest(projectId, artDecision.version_id, artDecision.id);
         if (!steps.length || steps.some(task => !current.agents.includes(task.agent_id) || !current.actions.includes(task.action))) {
           throw new StudioError('Add tasks whose agents and actions are all allowed by the current project scope.', 409);
         }
