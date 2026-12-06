@@ -302,7 +302,18 @@ test('a mapped release candidate tests every target against shared source before
   const listingDraft = store.listingDraft(project, primary.id);
   assert.deepEqual(listingDraft.targets, [alternate.id]);
   assert.deepEqual(store.catalog(), []);
-  await post(primary.path + '/publish', { ...selection, expectedReleaseId: '', listingReviewKey: draftReviewKey, listingDraftId: listingDraft.id });
+  await post(base + '/marketing/brief', { audience: 'Puzzle players', positioning: 'Restore a relay.', goal: 'Invite preview players.', version: '0' });
+  const launchEvidence = () => store.marketing.launchSnapshot(project, primary.id, '1').revision;
+  assert.deepEqual(launchEvidence().additionalDestinations.planned.map(target => target.platform), [alternate.platform]);
+  await post(primary.path + '/release-details', { instructions: 'Use the arrow keys to move the relay.' });
+  assert.equal(launchEvidence().additionalDestinations, undefined);
+  assert.equal((await send(primary.path + '/publish', { ...selection, expectedReleaseId: '', listingReviewKey: draftReviewKey,
+    listingDraftId: listingDraft.id })).status, 409);
+  const refreshedKey = store.listingPreview(project, primary.id, [alternate.id]).reviewKey;
+  await post(primary.path + '/release-draft', { ...selection, draftReviewKey: refreshedKey, expectedDraftId: listingDraft.id });
+  await post(primary.path + '/publish', { ...selection, expectedReleaseId: '', listingReviewKey: refreshedKey,
+    listingDraftId: store.listingDraft(project, primary.id).id });
+  assert.deepEqual(launchEvidence().additionalDestinations.published.map(target => target.platform), [alternate.platform]);
   const [publicRelease] = store.catalog();
   const [download] = store.releaseDownloads(publicRelease.id);
   assert.equal(download.platform, alternate.platform);

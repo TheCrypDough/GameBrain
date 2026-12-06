@@ -411,6 +411,14 @@ Studio saves one private release draft per main revision and keeps its selected 
 
 Windows Chrome at 390 CSS pixels resumed a draft from a second Studio session, saved the refreshed preview, and published its browser build, Windows and Linux packages, and Steam link. The test also covered stale edits, stale discard requests, changed package bytes and draft privacy. An authenticated backup rehearsal restored a pending draft and the previous public release together. [Release workflow](../test/release-downloads.test.mjs) · [Backup regression](../test/studio-recovery.test.mjs)
 
+### Candidate release review
+
+A completed multiplatform mission can verify all outputs and prepare its missing private revisions together. Existing revisions for the same build are reused, including desktop startup reports. The candidate review shows the saved revisions and their acceptance status. Creators choose the main revision and accepted additional destinations from that candidate, then save the selection through the normal private listing preview. An unsigned iOS archive or an App Bundle without a storefront stays in private review.
+
+The launch team receives the current saved listing draft’s additional destinations as planned. It receives the live listing’s additional destinations as published after publication. Copy and publication still use their existing approval steps. A listing draft whose reviewed selection has changed does not supply planned destinations until it is reviewed and saved again.
+
+On December 6, 2026, Windows Chrome at 390 CSS pixels prepared a portable candidate, reused an existing revision, and rejected an altered artifact before adding any missing revisions. The listing preview rejected an unrelated storefront, and a change to the listing invalidated the saved draft and its planned launch destinations. Native Godot 4.7.2 on Ubuntu then prepared *Weather Signal* for review and published its Web build with the exact Linux and Android APK downloads in a test catalog. The launch team received the two planned destinations before publication. The App Bundle stayed private. On Apple Silicon, the candidate review kept the unsigned iOS archive private and offered the macOS package for the listing. Native Omarchy and production storefront delivery remain open. [Phone-width regression](../test/network-matrix.test.mjs) · [Ubuntu verification](https://github.com/TheCrypDough/GameBrain/actions/runs/47712948982) · [Apple verification](https://github.com/TheCrypDough/GameBrain/actions/runs/47712948959)
+
 ### Discover cover art
 
 The private listing preview can select an approved, pinned Library image up to 4 MiB and save a description for assistive technology. Studio verifies the artwork before publication and locks the exact cover to that revision. The public page, catalog, share metadata, release JSON and private press kit use that version. [Open Graph image metadata](https://ogp.me/#structured)
