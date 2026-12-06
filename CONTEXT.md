@@ -50,6 +50,10 @@ The studio's collection of reusable skills, tools, assets, references, past work
 
 A Library reference is a pinned document version that the creator selects for a specialist task. The task records the version and its file hash for review.
 
+### Project decision
+
+The creator’s accepted direction or rejected option, with the reason they chose it. Revising a decision keeps the previous version in project history. Lead reviews and local specialist work use a snapshot of recent current decisions taken when the work is drafted.
+
 ### Art decision
 
 A project's approval or request for changes on one image version. The owner's note records what they saw. A request can lead to a specialist mission for the next version.

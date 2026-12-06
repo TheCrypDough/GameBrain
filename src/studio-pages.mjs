@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
+import { decisionLimits, decisionOutcomes } from './project-decisions.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
 import { feedbackUpdateLimit } from './feedback-followup-store.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
@@ -1803,6 +1804,38 @@ export function gameDesignPage(project, { current, selected }, { editing, canPla
     </section>` : ''}`, 'studio');
 }
 
+function decisionEntry(decision) {
+  return `<strong>${e(decision.title)}</strong> · ${e(decisionOutcomes[decision.outcome])}
+    <p class="prose">${e(decision.direction)}</p><p class="muted prose">${e(decision.rationale)}</p>`;
+}
+
+function decisionForm(path, decision) {
+  return `<form method="post" action="${path}">
+    <input type="hidden" name="id" value="${randomUUID()}">
+    ${decision ? `<input type="hidden" name="supersedes" value="${e(decision.id)}">` : ''}
+    <label>Decision title<input name="title" maxlength="${decisionLimits.title}" value="${e(decision?.title ?? '')}" required></label>
+    <label>Outcome<select name="outcome" required><option value="">Choose an outcome</option>${options(decisionOutcomes, decision?.outcome)}</select></label>
+    ${area('direction', 'Direction or option', decisionLimits.direction, decision?.direction)}
+    ${area('rationale', 'Reason for deciding', decisionLimits.rationale, decision?.rationale)}
+    <button class="${decision ? 'quiet' : 'action'}">${decision ? 'Save new version' : 'Record decision'}</button>
+  </form>`;
+}
+
+export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
+  const back = projectPath(project.id);
+  const path = back + '/decisions';
+  return layout('Project decisions', `<div class="hero"><a class="back" href="${back}#canvas">← ${e(project.title)}</a>
+    <h1>Project decisions</h1><p>Studio includes up to ${decisionLimits.context} recent current decisions in new lead reviews and local specialist work.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Decision history</h2>
+      ${decisions.length ? `<ol class="index">${decisions.map(item => `<li class="review" id="decision-${e(item.id)}">
+        ${decisionEntry(item)}<p class="muted">${utcTime(item.created_at)} · ${item.replaced_by ? 'Superseded' : 'Current'}${item.prior_title ? ` · Revises ${e(item.prior_title)}` : ''}</p>
+        ${item.replaced_by ? '' : `<details><summary>Revise ${e(item.title)}</summary>${decisionForm(path, item)}</details>`}</li>`).join('')}</ol>` : '<p>Record the first decision for this project.</p>'}
+      ${page > 1 || hasOlder ? `<nav class="row" aria-label="Decision history pages">
+        ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer decisions</a>` : ''}
+        ${hasOlder ? `<a href="${path}?page=${page + 1}">Older decisions</a>` : ''}</nav>` : ''}
+    </section><section class="panel"><h2>Record a decision</h2>${decisionForm(path)}</section></div>`, 'studio');
+}
+
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts }) {
@@ -1810,6 +1843,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
+      <p><a href="${path}/decisions">Project decisions</a></p>
       ${gameProject ? `<p><a href="${path}/game-design">Game Design Document</a></p>` : ''}
       <details class="review"><summary>Project roundtable participants</summary>
         <ul><li>You</li>${roundtableTeam.map(role => `<li>${e(role.name)}</li>`).join('')}</ul>
@@ -3765,6 +3799,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
+      ${mission.projectDecisions?.length ? `<details><summary>Decisions used for this mission</summary>
+        <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
+        <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
