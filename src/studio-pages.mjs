@@ -1375,7 +1375,8 @@ function googlePlayTestingPanel(revision, target, canCheck) {
   </details>`;
 }
 
-function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker, androidStartup) {
+function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker, androidStartup,
+  publicDialogueConfigured) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -1435,6 +1436,13 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         <input type="hidden" name="visibility" value="${revision.web_download ? 'private' : 'public'}">
         <button class="quiet">${revision.web_download ? 'Remove public browser ZIP' : 'Offer browser ZIP on Discover'}</button>
       </form>` : ''}
+    ${revision.publicDialogue || (publicDialogueConfigured && revision.npcCount && revision.hasWebBuild && revision.decision === 'accepted' && !revision.held) ?
+      `<details><summary>Live characters on Discover</summary><form method="post" action="${target}/public-dialogue">
+        <p>${revision.publicDialogue ? 'Public dialogue is enabled for this revision while it is current on Discover.' :
+          'Players can talk to the characters pinned to this revision. The local model may repeat material from the selected character cards.'}</p>
+        <input type="hidden" name="visibility" value="${revision.publicDialogue ? 'private' : 'public'}">
+        <button class="quiet">${revision.publicDialogue ? 'Turn off public dialogue' : 'Enable public dialogue'}</button>
+      </form></details>` : ''}
     ${publishRevisionForm(revision, target, downloads)}
   </article>`;
 }
@@ -1544,10 +1552,11 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails, liveDialogue }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
+      ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
@@ -2149,7 +2158,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
+    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
@@ -2200,7 +2209,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
         desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id),
         { configured: androidStartupConfigured, bundleConfigured: androidBundleStartupAvailable, allowed: canRunAndroidStartup,
-          canCheckPlayTesting })).join('')
+          canCheckPlayTesting }, publicDialogueConfigured)).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
