@@ -15,6 +15,14 @@ const responseLimit = 8 * 1024 * 1024;
 
 export const buildDigest = plan => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
+export function networkPipelineActions(actions = ['build']) {
+  if (!Array.isArray(actions) || actions.some(action => action !== 'test' && action !== 'build') ||
+      !['build', 'test', 'test,build'].includes(actions.join(','))) {
+    throw new StudioError('Choose Test, Build, or Test then build for the mapped worker.');
+  }
+  return actions;
+}
+
 export async function readBuildJson(stream, limit = responseLimit) {
   if (!stream) throw new StudioError('The build service returned an empty request or response.', 400);
   const chunks = [];
@@ -90,7 +98,7 @@ export function createBuildClient(config, request = fetch) {
     return artifact ? response.body : readBuildJson(response.body);
   }
   return {
-    draft: workspace => call('/v1/drafts', 'POST', { workspace }),
+    draft: (workspace, actions = ['build']) => call('/v1/drafts', 'POST', { workspace, ...(actions.includes('test') && { actions }) }),
     queue: (id, input) => call('/v1/builds/' + id, 'POST', input),
     status: id => call('/v1/builds/' + id, 'GET'),
     file: (id, index) => call('/v1/builds/' + id + '/files/' + index, 'GET', undefined, true)

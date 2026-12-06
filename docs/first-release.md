@@ -52,6 +52,12 @@ A mapped portable build worker can return a static browser export. Studio verifi
 
 Windows Studio and a native Ubuntu WSL worker rehearsed this with *Signal Room*. An interrupted transfer resumed for the same build, and a corrupted file failed before review. The roundtable’s two Chrome checks passed at phone width. A fresh session played the accepted local release, and its HTML matched the verified file hash. The loopback test also restarted a worker between transfer attempts. Roundtable replies used model fixtures. Separate physical hosts and native Omarchy remain open. [Network browser export verification](../test/network-build.test.mjs)
 
+#### Network test and build
+
+A mapped portable worker can run a test-only mission or run Test then Build against one approved plan. Studio verifies the worker's test receipt against the selected version probe, assertions and source fingerprint before handing off to Build. A failed test blocks the handoff. A source change between Test and Build invalidates the package step. The checked package follows the existing revision acceptance and publication flow.
+
+Windows Chrome at phone width drafted Test then build for a native Ubuntu WSL worker on thekitchen. The worker's Node test and package receipts matched the same approved source fingerprint. The reviewed package downloaded from local Discover after creator acceptance. A separate Test-only run recorded evidence without transferring a package. The loopback regression covers missing scope, a failed assertion, an altered test receipt, removal of the required Test task, and source edits between steps. Native Omarchy and separate physical hosts remain open. [Mapped pipeline verification](../test/network-build.test.mjs)
+
 ### Library asset versions
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.

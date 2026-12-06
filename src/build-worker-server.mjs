@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import {
-  buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, readBuildJson, readBuildProjects, workspaceKeyPattern
+  buildDigest, buildDigestPattern, buildKeyPattern, buildTaskPattern, networkPipelineActions, readBuildJson, readBuildProjects, workspaceKeyPattern
 } from './build-network.mjs';
 import { createLocalJobStore, localJobTable } from './local-jobs.mjs';
 import { resolveWorkspace } from './mission-worker.mjs';
@@ -76,11 +76,14 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
     if (await resolveWorkspace(project.directory) !== project.directory) throw new StudioError('The build worker workspace has moved.', 409);
     return { workspace: project.directory, pipeline: project.pipeline };
   }
-  async function draft({ workspace, pipeline }) {
+  async function draft({ workspace, pipeline }, actions) {
+    if (actions.includes('test') && pipeline !== 'portable') {
+      throw new StudioError('Remote Test requires a portable pipeline with a test profile on this worker.', 409);
+    }
     if (pipeline === 'unity') return engine.draftUnity(workspace);
     if (pipeline === 'unreal') return engine.draftUnreal(workspace);
     if (!engine.hasPortableTools) throw new StudioError('Register build tools on this worker.', 409);
-    return engine.draft(workspace, ['build']);
+    return engine.draft(workspace, actions);
   }
   async function confirm(job, key) {
     const project = await select(key);
@@ -96,8 +99,8 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       }
       response.setHeader('Cache-Control', 'no-store');
       if (request.method === 'POST' && request.url === '/v1/drafts') {
-        const { workspace } = await readBuildJson(request, 4096) ?? {};
-        const plan = await draft(await select(workspace));
+        const { workspace, actions } = await readBuildJson(request, 4096) ?? {};
+        const plan = await draft(await select(workspace), networkPipelineActions(actions));
         return send(response, 200, { plan, fingerprint: buildDigest(plan) });
       }
       const route = buildRoute.exec(request.url ?? '');
@@ -105,22 +108,23 @@ export async function startBuildWorker({ directory, projects, accessKey, tools, 
       const [, id, index] = route;
       const previous = jobs.status(id, clock());
       if (request.method === 'POST' && index === undefined) {
-        const { taskId, workspace: key, fingerprint } = await readBuildJson(request, 4096) ?? {};
+        const { taskId, workspace: key, fingerprint, actions, action = 'build' } = await readBuildJson(request, 4096) ?? {};
+        const selected = networkPipelineActions(actions);
         if (typeof taskId !== 'string' || !buildTaskPattern.test(taskId) ||
-          typeof fingerprint !== 'string' || !buildDigestPattern.test(fingerprint)) {
+          typeof fingerprint !== 'string' || !buildDigestPattern.test(fingerprint) || !selected.includes(action)) {
           throw new StudioError('Use the approved task and build fingerprint.');
         }
         if (previous) {
           await confirm(previous, key);
-          if (previous.task_id !== taskId || previous.input.networkFingerprint !== fingerprint) {
+          if (previous.task_id !== taskId || previous.input.networkFingerprint !== fingerprint || previous.action !== action) {
             throw new StudioError('This build ID already belongs to another approved task.', 409);
           }
           return send(response, 200, { id, status: previous.status });
         }
         const project = await select(key);
-        const plan = await draft(project);
+        const plan = await draft(project, selected);
         if (buildDigest(plan) !== fingerprint) throw new StudioError('Worker inputs changed after review. Draft the build again.', 409);
-        const queued = engine.queue({ requestId: id, taskId, workspace: project.workspace, action: 'build',
+        const queued = engine.queue({ requestId: id, taskId, workspace: project.workspace, action,
           input: { portable: plan, networkWorkspace: key, networkPipeline: project.pipeline, networkFingerprint: fingerprint } });
         return send(response, 200, { id, status: queued.status });
       }

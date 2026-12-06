@@ -1758,12 +1758,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, index + '/' + id);
           }
           if (method === 'POST' && resource === 'network-build') {
-            const { worker } = await formData(request);
+            const { worker, plan = 'build' } = await formData(request);
+            if (!Object.hasOwn(portablePlans, plan)) throw new StudioError('Choose which pipeline actions to draft.');
+            const actions = portablePlans[plan];
             const scope = missions.scope(projectId);
-            if (!scope?.agents.includes(worker) || !scope.actions.includes('build') || !runner.draftNetworkBuild) {
-              throw new StudioError('Allow Build for the selected worker in this project.', 409);
+            if (!scope?.agents.includes(worker) || !actions.every(action => scope.actions.includes(action)) || !runner.draftNetworkBuild) {
+              throw new StudioError('Allow the selected pipeline actions for the mapped worker in this project.', 409);
             }
-            const input = await runner.draftNetworkBuild(worker, scope.workspace);
+            const input = await runner.draftNetworkBuild(worker, scope.workspace, undefined, actions);
             const id = missions.draftNetworkBuild(projectId, scope.id, input, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, index + '/' + id);
           }

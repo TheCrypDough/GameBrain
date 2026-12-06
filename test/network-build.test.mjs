@@ -397,6 +397,200 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.equal(store.catalog()[0].id, release.id);
 });
 
+test('a mapped portable worker tests the reviewed source before delivering its package', { timeout: 60_000 }, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-test-')));
+  const local = join(root, 'studio-project');
+  const remote = join(root, 'worker-project');
+  const directory = join(root, 'studio');
+  const externalOrigin = process.env.GAMEBRAIN_TEST_PIPELINE_WORKER_ORIGIN;
+  const keyFile = externalOrigin ? process.env.GAMEBRAIN_TEST_PIPELINE_WORKER_KEY_FILE : join(root, 'worker.key');
+  const key = 'gamebrain-mapped-pipeline-test-fixture-key';
+  const projectKey = 'portable-relay-test';
+  await Promise.all([local, remote, directory].map(path => mkdir(path)));
+  const source = join(remote, 'relay.txt');
+  const ready = 'Reviewed relay source';
+  let worker;
+  if (!externalOrigin) {
+    await writeFile(keyFile, key + '\n', { mode: 0o600 });
+    await writeFile(source, ready);
+    await writeFile(join(remote, 'test.mjs'), `import { appendFile, readFile } from 'node:fs/promises';
+      await appendFile('calls', 'test\\n');
+      console.log((await readFile('relay.txt', 'utf8')).trim() === 'Reviewed relay source' ? 'Relay test passed' : 'Relay test failed');`);
+    await writeFile(join(remote, 'build.mjs'), `import { appendFile, copyFile } from 'node:fs/promises';
+      import { join } from 'node:path';
+      await appendFile('calls', 'build\\n');
+      await copyFile('relay.txt', join(process.argv[2], 'relay.dat'));`);
+    const profile = { probe: { tool: 'node', args: ['--version'], line: process.version },
+      test: [{ tool: 'node', args: ['test.mjs'], line: 'Relay test passed' }],
+      build: [{ tool: 'node', args: ['build.mjs', '{output}'] }] };
+    await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Portable Relay', version: process.versions.node,
+      inputs: ['relay.txt', 'test.mjs', 'build.mjs'], profiles: { windows: profile, linux: profile, macos: profile } }));
+    worker = await startBuildWorker({ directory: join(root, 'worker'), projects: new Map([[projectKey, { directory: remote, pipeline: 'portable' }]]),
+      accessKey: key, tools: new Map([['node', process.execPath]]) });
+  }
+  const store = openStudio(join(directory, 'studio.sqlite'), { stateDirectory: directory });
+  const origin = externalOrigin ?? 'http://127.0.0.1:' + worker.port;
+  const workers = readBuildWorkers(JSON.stringify({ testhost: { url: origin, keyFile, workspaces: { [local]: projectKey } } }));
+  let at = Date.now();
+  let tamper = false;
+  let downloaded = 0;
+  const deliveries = [];
+  const networkBuild = createNetworkBuildRunner({ workers, jobs: store.networkBuildJobs, outputRoot: join(directory, 'portable-packages'),
+    clock: () => at, async request(url, options) {
+      const response = await fetch(url, options);
+      if (options.method === 'POST' && url.includes('/v1/builds/')) deliveries.push(JSON.parse(options.body).action ?? 'build');
+      if (url.includes('/files/') && response.ok) downloaded++;
+      if (tamper && options.method === 'GET' && /\/v1\/builds\/[a-f0-9]{64}$/u.test(url) && response.ok) {
+        const report = await response.json();
+        if (report.evidence?.action === 'test') report.evidence.checks[0].line = 'A different assertion';
+        return Response.json(report);
+      }
+      return response;
+    } });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild });
+  const missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  const accessKey = 'gamebrain-mapped-test-studio-fixture';
+  const server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await missionWorker.stop();
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    await worker?.close();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const studio = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  function send(path, fields) {
+    return fetch(studio + path, { method: fields ? 'POST' : 'GET', redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Cookie: cookie, Origin: studio, Connection: 'close' } });
+  }
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Portable Relay', media: 'game', creator: 'Fixture', description: 'Verify before packaging.' });
+  const base = `/studio/projects/${project}`;
+  const index = base + '/missions';
+  const route = index + '/network-build';
+  const agentId = 'gamebrain-worker-testhost';
+  const scope = { workspace: local, mode: 'mission', agentIds: [agentId], actions: ['test', 'build'] };
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const phases = { worker: agentId, plan: 'test-build' };
+  store.missions.saveScope(project, { ...scope, actions: ['build'] });
+  assert.equal((await send(route, phases)).status, 409);
+  store.missions.saveScope(project, scope);
+  const authorize = path => post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
+  async function until(predicate) {
+    for (let count = 0; count < 160; count++) {
+      if (predicate()) return;
+      await missionWorker.tick();
+      await runner.stop();
+      at += 4000;
+      await setTimeout(20);
+    }
+    assert.fail('The mapped pipeline did not reach the expected state.');
+  }
+
+  if (worker) {
+    await writeFile(source, 'Wrong relay data');
+    const failed = await post(route, phases);
+    await authorize(failed);
+    await until(() => details(failed).tasks[0].run_state === 'failed');
+    assert.match(details(failed).tasks[0].answer, /Expected a line.*Relay test passed/u);
+    assert.equal(details(failed).tasks[1].delivery_id, null);
+    assert.deepEqual(deliveries, ['test']);
+    assert.equal(downloaded, 0);
+    assert.equal(store.networkBuildJobs.status(details(failed).tasks[0].delivery_id, at).status, 'failed');
+
+    await writeFile(source, ready);
+    const altered = await post(route, phases);
+    tamper = true;
+    await authorize(altered);
+    await until(() => details(altered).tasks[0].run_state === 'failed');
+    tamper = false;
+    assert.match(details(altered).tasks[0].answer, /test receipt differs/u);
+    assert.equal(details(altered).tasks[1].delivery_id, null);
+    assert.equal(downloaded, 0);
+  }
+
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  let combined;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: studio }]);
+    await page.goto(studio + index);
+    await page.getByLabel('Worker pipeline actions').selectOption('test-build');
+    await page.getByRole('button', { name: 'Draft mapped pipeline' }).tap();
+    await page.waitForURL('**/missions/*');
+    combined = new URL(page.url()).pathname;
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await browser.close();
+    browser = undefined;
+  } else combined = await post(route, phases);
+  const state = details(combined);
+  const [testStep, buildStep] = state.tasks;
+  assert.deepEqual(state.tasks.map(task => task.action), ['test', 'build']);
+  const plan = JSON.parse(testStep.input);
+  assert.deepEqual(plan, JSON.parse(buildStep.input));
+  assert.equal((await send(`${combined}/tasks/${testStep.id}/remove`, {})).status, 409);
+  await authorize(combined);
+  const previous = deliveries.length;
+  await until(() => details(combined).tasks[0].run_state === 'completed');
+  if (worker) {
+    assert.equal(downloaded, 0);
+    const stale = details(combined);
+    await writeFile(source, 'Changed after the passing test');
+    await until(() => details(combined).tasks[1].run_state === 'failed');
+    assert.match(details(combined).tasks[1].answer, /inputs changed/u);
+    assert.equal(await readFile(join(remote, 'calls'), 'utf8'), 'test\ntest\ntest\n');
+    assert.equal(stale.tasks[0].run_state, 'completed');
+    await writeFile(source, ready);
+    combined = await post(route, phases);
+    await authorize(combined);
+  }
+  await until(() => details(combined).complete);
+  assert.deepEqual(deliveries.slice(previous), worker ? ['test', 'build', 'test', 'build'] : ['test', 'build']);
+  const completed = details(combined);
+  const [testResult, buildResult] = completed.tasks.map(task => store.portableEngines.get(project, task.delivery_id));
+  assert.equal(testResult.evidence.networkBuild.worker, 'testhost');
+  assert.equal(testResult.evidence.checks[0].line, 'Relay test passed');
+  assert.deepEqual(testResult.evidence.inputs, buildResult.evidence.inputs);
+  assert.deepEqual(testResult.evidence.artifacts, []);
+  assert.equal(downloaded, 1);
+  assert.equal(await readFile(join(buildResult.output_directory, 'relay.dat'), 'utf8'), ready);
+  assert.deepEqual(store.catalog(), []);
+  if (externalOrigin) assert.equal(testResult.evidence.platform, 'linux');
+
+  await post(base + '/revisions', { label: 'Tested worker build', destination: 'download', hostedPackage: 'yes',
+    notes: 'The mapped worker tested the same source before building.', portableResultId: buildResult.id });
+  const [revision] = store.projectDetails(project).revisions;
+  const target = base + '/revisions/' + revision.id;
+  assert.equal((await send(target + '/publish', {})).status, 409);
+  await post(target + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Verified the exact worker package.' });
+  await post(target + '/publish', {});
+  const [release] = store.catalog();
+  const hosted = await fetch(`${studio}/releases/${release.id}/download`);
+  assert.equal(hosted.status, 200);
+  assert.ok(Buffer.from(await hosted.arrayBuffer()).includes(Buffer.from('build/relay.dat')));
+
+  store.missions.saveScope(project, { ...scope, actions: ['test'] });
+  assert.equal((await send(route, phases)).status, 409);
+  const testing = await post(route, { worker: agentId, plan: 'test' });
+  await authorize(testing);
+  await until(() => details(testing).complete);
+  assert.deepEqual(details(testing).tasks.map(task => task.action), ['test']);
+  assert.equal(downloaded, 1);
+});
+
 test('a worker browser export resumes transfer and runs its saved playtest in Studio', { timeout: 90_000 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-web-')));
   const local = join(root, 'studio-project');

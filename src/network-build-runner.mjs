@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { buildDigest, buildDigestPattern, BuildNetworkUnavailable, createBuildClient } from './build-network.mjs';
+import { buildDigest, buildDigestPattern, BuildNetworkUnavailable, createBuildClient, networkPipelineActions } from './build-network.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { artifactLimit, fileLimit, fileParts, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -15,14 +15,17 @@ import { unityDesktopTargets } from './unity-desktop.mjs';
 const states = new Set(['queued', 'running', 'completed', 'failed', 'interrupted']);
 const platforms = new Set(['linux', 'windows', 'macos']);
 
-function checkPlan(plan, fingerprint) {
+function checkPlan(plan, actions, fingerprint) {
+  const commands = plan?.commands;
   if (!platforms.has(plan?.platform) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
-    !Array.isArray(plan.commands?.build) || !plan.commands.build.length ||
-    ![plan.probe, ...plan.commands.build].filter(Boolean).every(command =>
+    !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
+    !actions.every(action => Array.isArray(commands[action]) && commands[action].length) ||
+    ![plan.probe, ...actions.flatMap(action => commands[action])].filter(Boolean).every(command =>
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
+    (actions.includes('test') && (!plan.probe?.line || !commands.test.at(-1)?.line || plan.unityDesktop || plan.unrealDesktop)) ||
     (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || plan.unityDesktop || plan.unrealDesktop)) ||
-    fingerprint !== buildDigest(plan)) {
+    !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
 }
@@ -66,6 +69,20 @@ function checkEvidence(evidence, plan) {
   assertPortablePaths(evidence.artifacts);
 }
 
+function checkTestEvidence(evidence, plan) {
+  const matches = (receipt, command) => receipt?.tool === command.tool && receipt.line === command.line &&
+    buildDigestPattern.test(receipt.outputSha256 ?? '');
+  if (evidence?.kind !== 'portable-engine' || evidence.action !== 'test' ||
+      !['platform', 'engine', 'version', 'configSha256', 'inputs'].every(key => isDeepStrictEqual(evidence[key], plan[key])) ||
+      !Array.isArray(evidence.artifacts) || evidence.artifacts.length || !matches(evidence.probe, plan.probe) ||
+      !Array.isArray(evidence.checks) || evidence.checks.length !== plan.commands.test.length ||
+      !plan.commands.test.every((command, index) => matches(evidence.checks[index], command))) {
+    throw new StudioError('The worker test receipt differs from the approved test plan.', 409);
+  }
+  const { kind, action, engine, version, platform, configSha256, inputs, probe, checks } = evidence;
+  return { kind, action, engine, version, platform, configSha256, inputs, probe, checks, artifacts: [] };
+}
+
 function deliveryStatus(value, id) {
   if (value?.id !== id || !states.has(value.status)) throw new BuildNetworkUnavailable('The build worker did not confirm the delivery.');
   return value;
@@ -102,15 +119,18 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
 
   function validate(agentId, action, input) {
     const approved = input?.networkBuild;
-    if (action !== 'build' || !approved || approved.agentId !== agentId) {
-      throw new StudioError('Draft the approved build from the network build form.');
+    const actions = networkPipelineActions(approved?.actions);
+    if (!approved || approved.agentId !== agentId || !actions.includes(action)) {
+      throw new StudioError('Draft the approved test or build from the network worker form.');
     }
     const configured = target(agentId, input.workspace);
     if (configured.origin !== approved.origin || configured.key !== approved.key) {
       throw new StudioError('The build worker mapping changed after review. Draft a new mission.', 409);
     }
-    checkPlan(input.portable, approved.fingerprint);
-    if (input.portable.webExport && !webBuilds) throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);
+    checkPlan(input.portable, actions, approved.fingerprint);
+    if (actions.includes('build') && input.portable.webExport && !webBuilds) {
+      throw new StudioError('Configure Studio browser storage to receive this worker export.', 409);
+    }
     return clients.get(agentId);
   }
 
@@ -119,8 +139,16 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     let staging;
     try {
       const remote = deliveryStatus(await client.status(job.id), job.id);
-      if (remote.status !== 'completed') throw new BuildNetworkUnavailable('The remote package is not ready to download.');
+      if (['failed', 'interrupted'].includes(remote.status)) {
+        return { status: remote.status, answer: (remote.answer ?? 'The remote operation did not complete.').slice(0, 8000) };
+      }
+      if (remote.status !== 'completed') throw new BuildNetworkUnavailable('The remote result is not ready to retrieve.');
       const worker = workers.get(job.input.networkBuild.agentId).id;
+      if (job.action === 'test') {
+        const receipt = checkTestEvidence(remote.evidence, job.input.portable);
+        return { status: 'completed', data: { portableEngine: { ...receipt, networkBuild: { worker } } },
+          answer: `Verified the test receipt from ${worker}.\n${remote.answer ?? ''}`.slice(0, 8000) };
+      }
       if (job.input.portable.webExport) {
         const provenance = checkBrowserEvidence(remote.evidence, job.input.portable);
         const browserBuild = await webBuilds.receiveWorkerExport(remote.evidence.artifacts, index => client.file(job.id, index),
@@ -159,7 +187,7 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
     } catch (error) {
       if (error instanceof BuildNetworkUnavailable || error.name === 'AbortError' || error.name === 'TimeoutError' ||
           (error instanceof TypeError && error.cause?.code === 'UND_ERR_SOCKET')) {
-        return { status: 'queued', answer: 'Waiting to retrieve the same approved worker package.' };
+        return { status: 'queued', answer: 'Waiting to retrieve the same approved worker result.' };
       }
       throw error;
     } finally {
@@ -169,28 +197,29 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
 
   return {
     canBuildWeb: Boolean(webBuilds),
-    specialists: [...workers.values()].map(config => ({ id: config.agentId, name: 'Build worker ' + config.id, actions: ['build'] })),
+    specialists: [...workers.values()].map(config => ({ id: config.agentId, name: 'Build worker ' + config.id, actions: ['test', 'build'] })),
     options(workspace, agents) {
       return [...workers.values()].filter(config => agents?.includes(config.agentId) && config.workspaces.has(workspace))
         .map(config => ({ id: config.agentId, name: config.id }));
     },
-    async draft(agentId, workspace, expectedMapping) {
+    async draft(agentId, workspace, expectedMapping, requested) {
+      const actions = networkPipelineActions(requested);
       const config = target(agentId, workspace);
       if (expectedMapping && ['agentId', 'key', 'origin'].some(key => config[key] !== expectedMapping[key])) {
         throw new StudioError('The network build workspace mapping changed since the original export.', 409);
       }
-      const { plan, fingerprint } = await clients.get(agentId).draft(config.key);
-      const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint } };
-      validate(agentId, 'build', input);
+      const { plan, fingerprint } = await clients.get(agentId).draft(config.key, actions);
+      const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint, ...(actions.includes('test') && { actions }) } };
+      validate(agentId, actions[0], input);
       return input;
     },
     validate,
     async queue({ agentId, requestId, taskId, workspace, action, input }) {
       const client = validate(agentId, action, input);
-      const { key, fingerprint } = input.networkBuild;
+      const { key, fingerprint, actions } = input.networkBuild;
       jobs.enqueue({ id: requestId, taskId, workspace, action, input }, clock());
       try {
-        deliveryStatus(await client.queue(requestId, { taskId, workspace: key, fingerprint }), requestId);
+        deliveryStatus(await client.queue(requestId, { taskId, workspace: key, fingerprint, ...(actions && { actions, action }) }), requestId);
       } catch (error) {
         if (error instanceof BuildNetworkUnavailable || !(error instanceof StudioError)) throw error;
         const claim = jobs.claim(requestId, clock());
@@ -205,7 +234,9 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       if (job.status !== 'queued') return { id, status: job.status, answer: job.answer };
       const client = validate(job.input.networkBuild.agentId, job.action, job.input);
       const remote = deliveryStatus(await client.status(id), id);
-      if (remote.status !== 'completed') return { id, status: remote.status, answer: remote.answer };
+      if (remote.status !== 'completed' && remote.status !== 'failed' && remote.status !== 'interrupted') {
+        return { id, status: remote.status, answer: remote.answer };
+      }
       return transfer.delivery(id);
     },
     stop: transfer.stop
