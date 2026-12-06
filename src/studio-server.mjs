@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { renameSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -74,7 +74,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage, gameDesignPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  releaseHistoryPage, tripoModelsPage } from './studio-pages.mjs';
+  releaseHistoryPage, storyboardListPage, storyboardPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -109,6 +109,7 @@ const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narrated-render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -1608,8 +1609,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            const renderId = url.searchParams.get('render');
+            const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
             return page(response, playableFilmPage(store.project(projectId), store.playableFilms.draft(projectId),
-              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding));
+              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -1639,6 +1642,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await flow.receive(request, (input, media, metadata) => libraryFiles.retainFlowFiles(media, metadata,
               (snapshot, sidecar) => store.library.saveFlowImport(projectId, input, snapshot, sidecar)));
             return redirect(response, path + '#flow-' + saved.versionId);
+          }
+        }
+        const storyboardTarget = path.match(storyboardRoute);
+        if (storyboardTarget) {
+          const [, projectId, boardId, section, shotId, operation, version, action] = storyboardTarget;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}`;
+          const list = `${base}/content/storyboards`;
+          back = boardId ? `${list}/${boardId}` : list;
+          if (!boardId) {
+            if (method === 'GET') return page(response, storyboardListPage(project, store.storyboards.list(projectId)));
+            const id = store.storyboards.create(projectId, await formData(request));
+            return redirect(response, `${list}/${id}`);
+          }
+          const selected = version === undefined ? undefined : Number(version);
+          if (method === 'GET' && !section && !action) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, storyboardPage(project, store.storyboards.page(projectId, boardId, selected), {
+              editing: selected === undefined, canPlan: canConsultSpecialists(store.missions.scope(projectId)), canPreview: Boolean(libraryFiles)
+            }));
+          }
+          if (method === 'POST' && (section === 'shots' || (section === 'sequence' && !shotId))) {
+            const update = section === 'sequence' ? section : operation ?? 'add';
+            store.storyboards.update(projectId, boardId, update, shotId ?? randomUUID(), await formData(request));
+            return redirect(response, back);
+          }
+          if (method === 'POST' && action) {
+            back += `/${version}`;
+            if (action === 'rough-cut') {
+              const cut = store.content.fromStoryboard(projectId, boardId, selected);
+              return redirect(response, `${base}/content/cuts/${cut}`);
+            }
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local specialist model before drafting a review.', 409);
+            const id = store.missions.draftStoryboardReview(projectId, boardId, selected, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${id}`);
           }
         }
         const contentTarget = path.match(contentRoute);

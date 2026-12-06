@@ -1,0 +1,137 @@
+import { clipTimes, cutFormats } from './content-store.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
+
+export const storyboardSchema = `
+  CREATE TABLE storyboard (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id)
+  ) STRICT;
+  CREATE TABLE storyboard_version (
+    storyboard_id TEXT NOT NULL REFERENCES storyboard(id),
+    version INTEGER NOT NULL CHECK(version > 0),
+    content TEXT NOT NULL CHECK(json_valid(content)),
+    saved_at TEXT NOT NULL,
+    PRIMARY KEY(storyboard_id, version)
+  ) WITHOUT ROWID, STRICT;
+  CREATE TABLE storyboard_cut (
+    cut_id TEXT PRIMARY KEY REFERENCES content_cut(id),
+    storyboard_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    FOREIGN KEY(storyboard_id, version) REFERENCES storyboard_version(storyboard_id, version),
+    UNIQUE(storyboard_id, version)
+  ) STRICT;
+  PRAGMA user_version = 55;
+`;
+
+export const maxStoryboardShots = 12;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const images = "('image/png', 'image/jpeg', 'image/webp')";
+const videos = "('video/mp4', 'video/webm')";
+
+function sequence(fields) {
+  return { title: required(fields.title, 'Sequence title', 100), format: choice(fields.format, cutFormats, 'frame format'),
+    intent: required(fields.intent, 'Sequence intent', 1400) };
+}
+
+function boardRecord({ content, storyboard_id: id, ...row }) {
+  return { id, ...row, ...JSON.parse(content) };
+}
+
+export function createStoryboardStore(db, write, project) {
+  const media = `SELECT v.id, v.asset_id, v.label, v.sha256, a.title
+    FROM project_library_version p JOIN library_version v ON v.id = p.version_id
+    JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?`;
+
+  function get(projectId, id, version) {
+    const row = db.prepare(`SELECT v.* FROM storyboard b JOIN storyboard_version v ON v.storyboard_id = b.id
+      WHERE b.project_id = ? AND b.id = ? AND v.version = COALESCE(?, (
+        SELECT max(version) FROM storyboard_version WHERE storyboard_id = b.id))`).get(projectId, id, version ?? null);
+    if (!row) throw new StudioError('Storyboard version not found in this project.', 404);
+    return boardRecord(row);
+  }
+
+  function save(id, version, content) {
+    db.prepare('INSERT INTO storyboard_version VALUES (?, ?, ?, ?)').run(id, version, JSON.stringify(content), new Date().toISOString());
+    return version;
+  }
+
+  function mediaVersion(projectId, versionId, allowed, label) {
+    if (!versionId) return null;
+    const pinned = db.prepare(`${media} AND v.preview IN ${allowed} AND v.id = ?`).get(projectId, versionId);
+    if (!pinned) throw new StudioError(`Pin the selected ${label} version to this project first.`, 409);
+    return pinned;
+  }
+
+  return {
+    get,
+    list(projectId) {
+      project(projectId);
+      return db.prepare(`SELECT v.* FROM storyboard b JOIN storyboard_version v ON v.storyboard_id = b.id
+        WHERE b.project_id = ? AND v.version = (SELECT max(version) FROM storyboard_version WHERE storyboard_id = b.id)
+        ORDER BY v.saved_at DESC, b.rowid DESC`).all(projectId).map(boardRecord);
+    },
+    page(projectId, id, version) {
+      const selected = get(projectId, id, version);
+      const versions = db.prepare('SELECT version, saved_at FROM storyboard_version WHERE storyboard_id = ? ORDER BY version DESC').all(id);
+      const cut = db.prepare('SELECT cut_id FROM storyboard_cut WHERE storyboard_id = ? AND version = ?').get(id, selected.version);
+      return { selected, versions, cut, stills: db.prepare(`${media} AND v.preview IN ${images} ORDER BY a.title, v.created_at DESC`).all(projectId),
+        footage: db.prepare(`${media} AND v.preview IN ${videos} ORDER BY a.title, v.created_at DESC`).all(projectId) };
+    },
+    create(projectId, fields) {
+      if (!uuid.test(fields.requestId ?? '')) throw new StudioError('Refresh the storyboard list before creating a sequence.');
+      const content = { ...sequence(fields), shots: [] };
+      return write(() => {
+        project(projectId);
+        const { requestId: id } = fields;
+        const existing = db.prepare('SELECT project_id FROM storyboard WHERE id = ?').get(id);
+        if (existing) {
+          if (existing.project_id !== projectId) throw new StudioError('Refresh the storyboard list.', 409);
+          const { title, format, intent } = get(projectId, id, 1);
+          if (JSON.stringify({ title, format, intent, shots: [] }) !== JSON.stringify(content)) {
+            throw new StudioError('This sequence was already created. Open it to make changes.', 409);
+          }
+        } else {
+          db.prepare('INSERT INTO storyboard VALUES (?, ?)').run(id, projectId);
+          save(id, 1, content);
+        }
+        return id;
+      });
+    },
+    update(projectId, id, operation, shotId, fields) {
+      return write(() => {
+        const { version, title, format, intent, shots } = get(projectId, id);
+        if (fields.expected !== String(version)) throw new StudioError('The storyboard changed. Open its latest version before editing.', 409);
+        const content = { title, format, intent, shots };
+        if (operation === 'sequence') {
+          const changes = sequence(fields);
+          if (title === changes.title && format === changes.format && intent === changes.intent) return version;
+          Object.assign(content, changes);
+        } else {
+          const index = shots.findIndex(shot => shot.id === shotId);
+          if (operation !== 'add' && index < 0) throw new StudioError('Shot not found in this storyboard.', 404);
+          if (operation === 'remove') shots.splice(index, 1);
+          if (operation === 'up' || operation === 'down') {
+            const target = index + (operation === 'up' ? -1 : 1);
+            if (!shots[target]) return version;
+            [shots[index], shots[target]] = [shots[target], shots[index]];
+          }
+          if (operation === 'add' || operation === 'save') {
+            if (operation === 'add' && shots.length >= maxStoryboardShots) {
+              throw new StudioError(`A sequence can hold up to ${maxStoryboardShots} shots. Create another sequence for the next section.`);
+            }
+            const still = mediaVersion(projectId, fields.stillId, images, 'still image');
+            const video = mediaVersion(projectId, fields.videoId, videos, 'footage');
+            const [start, end] = video ? clipTimes(fields) : [];
+            const notes = fields.notes?.trim() ? required(fields.notes, 'Sound or transition notes', 240) : '';
+            const shot = { id: shotId, title: required(fields.title, 'Shot name', 80),
+              picture: required(fields.picture, 'Framing and action', 380), notes, still, video: video && { ...video, start, end } };
+            if (operation === 'add') shots.push(shot);
+            else if (JSON.stringify(shots[index]) === JSON.stringify(shot)) return version;
+            else shots[index] = shot;
+          }
+        }
+        return save(id, version + 1, content);
+      });
+    }
+  };
+}

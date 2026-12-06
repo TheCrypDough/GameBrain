@@ -16,6 +16,10 @@ One game, film or other creative work in production, with its own design decisio
 
 The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work. Studio preserves each saved version and records which version informed a roundtable or planning mission.
 
+### Storyboard
+
+A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.
+
 ### Specialist
 
 An intelligence accountable for work in a specific craft, such as narrative, level design, or quality assurance. A specialist can use several tools and can give evidence-based advice about choices within its remit.

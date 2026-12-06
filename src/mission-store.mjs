@@ -142,7 +142,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign) {
+  marketing, artDirection, gameDesign, storyboards) {
   function scope(projectId) {
     return parseScope(db.prepare('SELECT * FROM execution_scope WHERE project_id = ? AND active = 1').get(projectId));
   }
@@ -445,6 +445,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     checkDraft(projectId, missionId);
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.storyboardReview') IS NOT NULL").get(missionId)) {
+      throw new StudioError('A storyboard review keeps the artist and editor handoffs together.', 409);
     }
     if (artDirection.fromMission(projectId, missionId) || db.prepare(`SELECT 1 FROM mission_task
       WHERE mission_id = ? AND json_extract(input, '$.artInspection') IS NOT NULL`).get(missionId)) {
@@ -934,6 +937,40 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftStoryboardReview(projectId, storyboardId, version, validateTask) {
+      return write(() => {
+        const board = storyboards.get(projectId, storyboardId, version);
+        if (!board.shots.length) throw new StudioError('Add a shot before drafting a storyboard review.', 409);
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for Local specialist conversations in the project scope.', 409);
+        const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
+        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ? AND json_extract(t.input, '$.storyboardReview.id') = ?
+            AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?`)
+          .get(projectId, briefId, board.id, board.version, current.id);
+        if (existing) return existing.id;
+        const draft = create(projectId, { briefId, title: `Review storyboard · ${board.title}`,
+          goal: 'Review the visual sequence and hand off the shots, coverage gaps and continuity checks for a rough cut.' });
+        const storyboard = { title: board.title, format: board.format, intent: board.intent, version: board.version,
+          shots: board.shots.map(({ title, picture, notes, still, video }) => ({ title, picture, notes,
+            ...(still && { stillReference: `${still.title} · ${still.label}` }),
+            ...(video && { footage: `${video.title} · ${video.label}`, startSeconds: video.start / 1000, endSeconds: video.end / 1000 }) })) };
+        const assignments = [
+          ['storyboard-artist', 'Walk through the saved frames in order. Describe how the framing and action communicate the intended beat. Propose the most important missing frame or visual transition.'],
+          ['editor', 'Use the artist’s handoff to propose a rough cut and identify checks for continuity, pacing and sound. State which shots have no selected footage. Judge the written plan and source labels only.']
+        ];
+        for (const [index, [roleId, instructions]] of assignments.entries()) {
+          const role = findSpecialist(roleId);
+          const input = { ...specialistWork(projectId, briefId, role, current, undefined, null),
+            storyboardReview: { id: board.id, version: board.version, scopeId: current.id } };
+          input.specialistWork.storyboard = storyboard;
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          insertTask(draft, index + 1, task, input);
+        }
+        return draft;
+      });
+    },
     draftGameSlice(projectId, version, validateTask) {
       return write(() => {
         const design = gameDesign.get(projectId, version);
@@ -2239,6 +2276,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         gameDesignVersion: firstInput?.gameDesignVersion ?? firstInput?.modelTrial?.slice?.designVersion ??
           (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
+        storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard,
+        storyboardReview: Boolean(firstInput?.storyboardReview),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,

@@ -18,10 +18,12 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { marketingChannels } from '../src/marketing-store.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const execute = promisify(execFile);
 const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
@@ -48,6 +50,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const workerRunner = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
   const modelProposals = [];
   const launchPackets = [];
+  const storyboardPackets = [];
   const liveModel = process.env.GAMEBRAIN_TEST_FILM_ROUNDTABLE_LM_STUDIO;
   const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
   const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
@@ -57,6 +60,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
     async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.storyboard) {
+        const artist = request.messages[0].content.includes('Storyboard Artist');
+        storyboardPackets.push({ artist, packet });
+        return { complete: true, message: { role: 'assistant', content: artist ? 'Hold on the monitor before the lamp comes on.'
+          : 'Check that the cut shows the monitor before the lamp and that the change is readable.' } };
+      }
       if (packet.assignments) modelProposals.push({ packet, format: request.format });
       if (packet.releaseEvidence) launchPackets.push(packet);
       if (live) return live.complete(request);
@@ -78,7 +87,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
     }
   } });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: workerRunner, localText });
-  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles });
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles, webBuilds });
   let at = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   t.after(async () => {
@@ -673,5 +683,128 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const trackedAudience = audience();
     assert.deepEqual([trackedAudience.visits, trackedAudience.opens], [1, 1]);
     assert.equal(trackedAudience.destinations.find(destination => destination.key === 'primary')?.clicks, 1);
+  });
+
+  await t.test('takes a reviewed storyboard version to a private cut of the exact footage', async () => {
+    const film = store.createProject({ ...fields, title: 'The Signal Room' });
+    const filmBase = `/studio/projects/${film}`;
+    const index = `${filmBase}/content/storyboards`;
+    await ffmpeg(['-i', join(sourceDirectory, 'red.mp4'), '-frames:v', '1', '-threads', '1', join(sourceDirectory, 'red.png')]);
+    const still = await importAsset('Signal light still', 'red.png');
+    for (const asset of [red, blue, still]) await post(`${asset.path}/pin`, { projectId: film });
+    const sequence = { title: 'The signal returns', intent: 'Show the monitor before the light switches on.', format: 'landscape' };
+    let requestId = randomUUID();
+    let board;
+    if (testChromium) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+      try {
+        const editor = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await editor.context().addCookies([{ name, value, url: origin }]);
+        await editor.goto(origin + filmBase + '/content');
+        await editor.getByRole('link', { name: 'Storyboards' }).tap();
+        await editor.getByLabel('Sequence title').fill(sequence.title);
+        await editor.getByLabel('What should this sequence communicate?').fill(sequence.intent);
+        requestId = await editor.locator('input[name="requestId"]').inputValue();
+        await editor.getByRole('button', { name: 'Create storyboard' }).tap();
+        await editor.getByRole('heading', { name: sequence.title }).waitFor();
+        board = new URL(editor.url()).pathname;
+        await editor.getByLabel('Shot name').fill('The light');
+        await editor.getByLabel('Framing and action').fill('A warm lamp fills the frame.');
+        await editor.getByLabel('Still reference').selectOption(still.versionId);
+        await editor.getByLabel('Footage version').selectOption(red.versionId);
+        await editor.getByRole('button', { name: 'Add shot' }).tap();
+        const image = editor.getByRole('img', { name: 'A warm lamp fills the frame.' });
+        await image.scrollIntoViewIfNeeded();
+        await editor.waitForFunction(() => document.querySelector('.art-reference').naturalWidth > 0);
+        assert.equal(await editor.evaluate(() => document.documentElement.scrollWidth), 390);
+      } finally { await browser.close(); }
+    } else {
+      board = await post(index, { ...sequence, requestId });
+      await post(board + '/shots', { expected: '1', title: 'The light', picture: 'A warm lamp fills the frame.', stillId: still.versionId,
+        videoId: red.versionId, start: '0', end: '1' });
+    }
+    const boardId = board.split('/').at(-1);
+    assert.equal(await post(index, { ...sequence, requestId }), board);
+    assert.equal((await send(board + '/2', { authenticated: false })).headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(board.replace(film, other) + '/2')).status, 404);
+    const monitor = { title: 'The monitor', picture: 'A blue monitor flickers.', notes: 'Cut on the flicker.', start: '0.2', end: '0.9' };
+    await post(board + '/shots', { expected: '2', ...monitor });
+    assert.equal((await send(board + '/3/rough-cut', { fields: {} })).status, 409);
+    const [, secondShot] = store.storyboards.get(film, boardId).shots;
+    const save = `${board}/shots/${secondShot.id}/save`;
+    assert.equal((await send(save, { fields: { ...monitor, expected: '2', videoId: blue.versionId } })).status, 409);
+    assert.equal((await send(save, { fields: { ...monitor, expected: '3', videoId: still.versionId } })).status, 409);
+    await post(save, { ...monitor, expected: '3', videoId: blue.versionId });
+    await post(`${board}/shots/${secondShot.id}/up`, { expected: '4' });
+    const version = board + '/5';
+    const expectedShots = [['The monitor', blue.versionId, 200, 900], ['The light', red.versionId, 0, 1000]];
+    assert.deepEqual(store.storyboards.get(film, boardId, 5).shots.map(({ title, video }) => [title, video.id, video.start, video.end]), expectedShots);
+    assert.equal((await send(version + '/review', { fields: {} })).status, 409);
+    store.missions.saveScope(film, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, ffmpegSpecialist.id], actions: ['plan', 'render'] });
+    const review = await post(version + '/review', {});
+    assert.equal(await post(version + '/review', {}), review);
+    const reviewId = review.split('/').at(-1);
+    const draft = store.missions.details(film, reviewId);
+    assert.deepEqual(draft.tasks.map(task => task.specialist), ['Storyboard Artist', 'Editor']);
+    assert.equal((await send(`${review}/tasks/${draft.tasks[0].id}/remove`, { fields: {} })).status, 409);
+    await post(save, { ...monitor, expected: '5', picture: 'A newer version changes the framing.', videoId: blue.versionId });
+    assert.match(await (await send(version)).text(), /A blue monitor flickers/u);
+    assert.doesNotMatch(await (await send(version)).text(), /Save shot/u);
+    store.library.unpin(film, blue.versionId);
+    assert.equal((await send(version + '/rough-cut', { fields: {} })).status, 409);
+    assert.equal(store.content.list(film).length, 0);
+    await post(`${blue.path}/pin`, { projectId: film });
+    const rough = await post(version + '/rough-cut', {});
+    assert.equal(await post(version + '/rough-cut', {}), rough);
+    const roughId = rough.split('/').at(-1);
+    assert.deepEqual(store.content.details(film, roughId).clips.map(clip => [clip.version_id, clip.start_ms, clip.end_ms]),
+      expectedShots.map(([, ...shot]) => shot));
+    assert.match(await (await send(rough)).text(), /Source storyboard · Version 5/u);
+
+    const renderMission = await post(rough + '/render', {});
+    assert.match(await (await send(renderMission)).text(), /Source storyboard · Version 5/u);
+    assert.equal(await worker.tick(), false);
+    const run = async (path, count) => {
+      const id = path.split('/').at(-1);
+      await post(path + '/authorize', { mode: 'mission', reviewed: store.missions.details(film, id).reviewKey });
+      for (let step = 0; step < count * 2; step++) {
+        assert.equal(await worker.tick(), true);
+        await runner.stop();
+        at += 4000;
+      }
+      const finished = store.missions.details(film, id);
+      assert.equal(finished.complete, true, JSON.stringify(finished.tasks.map(task => task.answer)));
+    };
+    await run(review, 2);
+    assert.deepEqual(storyboardPackets.map(item => item.artist), [true, false]);
+    assert.deepEqual(storyboardPackets[0].packet.storyboard, storyboardPackets[1].packet.storyboard);
+    assert.equal(storyboardPackets[1].packet.storyboard.shots[0].picture, monitor.picture);
+    assert.equal(storyboardPackets[1].packet.priorHandoff, 'Hold on the monitor before the lamp comes on.');
+    await run(renderMission, 1);
+    const [finished] = store.content.renders(film, roughId);
+    for (const [time, channel] of [['0.35', 2], ['1.15', 0]]) {
+      const { stdout: pixel } = await ffmpeg(['-ss', time, '-i', join(storageDirectory, finished.preview.id), '-vf', 'crop=2:2,format=rgb24',
+        '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+      assert.ok(pixel[channel] > 200);
+    }
+    await post(filmBase + '/revisions', { label: 'Storyboard screening', notes: 'Review the sequence before release.', destination: 'watch', filmRenderId: finished.id, hostVideo: 'yes' });
+    const [revision] = store.projectDetails(film).revisions;
+    assert.equal((await send(`${filmBase}/revisions/${revision.id}/publish`, { fields: {} })).status, 409);
+    const playablePath = `${filmBase}/content/playable-film`;
+    const addRender = `${playablePath}?render=${finished.id}`;
+    assert.ok((await (await send(rough)).text()).includes(`href="${addRender}">Use in playable film`));
+    assert.equal((await send(addRender.replace(film, other))).status, 404);
+    const opening = await (await send(addRender)).text();
+    assert.match(opening, /prefilled opening scene/u);
+    assert.match(opening, new RegExp(`name="scene-s1-render"[\\s\\S]*?value="${finished.id}" selected`, 'u'));
+    assert.equal(store.playableFilms.draft(film), null);
+    await post(playablePath, { version: '0', title: 'The Signal Room', opening: 's1', 'scene-s1-label': 'Existing opening', intent: 'save' });
+    const appended = await (await send(addRender)).text();
+    assert.match(appended, /Review the added scene/u);
+    assert.match(appended, /name="scene-s1-label" value="Existing opening"/u);
+    assert.match(appended, new RegExp(`name="scene-s2-render"[\\s\\S]*?value="${finished.id}" selected`, 'u'));
+    assert.equal(store.playableFilms.draft(film).scenes.length, 1);
   });
 });
