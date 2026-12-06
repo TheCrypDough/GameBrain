@@ -7,7 +7,7 @@ function entryName(version, position) {
   return `media/${String(position + 1).padStart(3, '0')}-${filename}`;
 }
 
-export async function downloadPressKit(response, entry, summary, copyText, versions, libraryFiles, { prelaunch = false } = {}) {
+export async function downloadPressKit(response, entry, summary, copyText, versions, libraryFiles, { prelaunch = false, placementId } = {}) {
   if (versions.length && !libraryFiles) throw new StudioError('Press assets are unavailable on this host.', 409);
   const { ZipFile } = await import('yazl').catch(() => {
     throw new StudioError('Install the GameBrain checkout dependencies to export a press kit.', 409);
@@ -36,7 +36,8 @@ export async function downloadPressKit(response, entry, summary, copyText, versi
   }
   response.setHeader('Content-Type', 'application/zip');
   const prefix = prelaunch ? 'gamebrain-prelaunch-press' : 'gamebrain-press';
-  response.setHeader('Content-Disposition', `attachment; filename="${prefix}-${entry.id}.zip"`);
+  const filename = placementId ? `gamebrain-placement-${placementId}.zip` : `${prefix}-${entry.id}.zip`;
+  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   const output = pipeline(archive.outputStream, response);
   try {
     archive.end();

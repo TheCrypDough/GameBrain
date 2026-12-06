@@ -155,7 +155,7 @@ const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid}))?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
-const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|deliver|cancel))?$`);
+const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -359,10 +359,11 @@ function marketingCopyText({ title, creator, revision, copy }, ...details) {
   ].join('\n') + '\n';
 }
 
-async function downloadShareKit(response, store, projectId, releaseId, origin, { format, campaignId }, libraryFiles) {
+async function downloadShareKit(response, store, projectId, releaseId, origin, { format, campaignId, placement }, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
-  const copy = store.marketing.approvedCopy(projectId, release.revision_id);
+  const copy = placement ? [{ channel: placement.channel, title: placement.title, copy: placement.copy }]
+    : store.marketing.approvedCopy(projectId, release.revision_id);
   const { title, creator, media, revision } = release;
   const campaign = campaignId && store.audience.campaign(releaseId, campaignId);
   if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
@@ -371,10 +372,10 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
   const summary = { title, creator, format: media, revision, releaseUrl, ...delivery, copy };
   const copyText = marketingCopyText(summary, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`);
   if (format === 'zip') {
-    const cover = store.releaseCovers.get(release.revision_id);
-    const mediaVersions = store.marketing.kitVersions(projectId, release.revision_id, cover);
+    const mediaVersions = placement?.versions ?? store.marketing.kitVersions(projectId, release.revision_id,
+      store.releaseCovers.get(release.revision_id));
     if (!mediaVersions.length && !copy.length) throw new StudioError('This release has no approved press assets or marketing copy.', 404);
-    return downloadPressKit(response, release, summary, copyText, mediaVersions, libraryFiles);
+    return downloadPressKit(response, release, summary, copyText, mediaVersions, libraryFiles, { placementId: placement?.id });
   }
   if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
   response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${format === 'json' ? 'json' : 'txt'}"`);
@@ -2087,17 +2088,29 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const plan = store.launchPlan;
           const base = `/studio/projects/${projectId}/marketing/launch`;
           back = id ? `${base}#placement-${id}` : base;
-          if (method === 'GET' && !id) return page(response, launchPlanPage(plan.details(projectId), origin, url.searchParams.get('copy')));
+          if (method === 'GET' && !id) {
+            const details = plan.details(projectId);
+            const campaigns = details.placements.some(item => item.campaign_id) ? store.audience.campaignTotals(projectId) : [];
+            return page(response, launchPlanPage(details, origin, url.searchParams.get('copy'), new Map(campaigns.map(row => [row.id, row]))));
+          }
           if (method === 'GET' && action === 'copy') {
             const item = plan.handoff(projectId, id);
             response.setHeader('Content-Disposition', `attachment; filename="gamebrain-launch-${id}.txt"`);
             response.setHeader('Content-Type', 'text/plain; charset=utf-8');
             return response.end(`${item.title}\n\n${item.copy}\n\n${origin + campaignReleasePath(item.release_id, item.campaign_id)}\n`);
           }
-          if (method !== 'POST' || action === 'copy') throw new StudioError('Method not allowed.', 405);
+          if (method === 'GET' && action === 'press') {
+            const placement = plan.pressHandoff(projectId, id);
+            return await downloadShareKit(response, store, projectId, placement.release_id, origin,
+              { format: 'zip', campaignId: placement.campaign_id, placement }, libraryFiles);
+          }
+          if (method !== 'POST' || ['copy', 'press'].includes(action)) throw new StudioError('Method not allowed.', 405);
           const fields = await formData(request);
           if (!id) return redirect(response, `${base}#placement-${plan.add(projectId, fields)}`);
-          if (action === 'prepare') plan.prepare(projectId, id, fields);
+          if (action === 'prepare') {
+            const versionIds = Object.keys(fields).filter(key => key.startsWith('press-') && fields[key] === 'yes').map(key => key.slice(6));
+            plan.prepare(projectId, id, { releaseId: fields.releaseId, versionIds });
+          }
           if (action === 'reschedule') plan.reschedule(projectId, id, fields);
           if (action === 'deliver') plan.recordDelivery(projectId, id, fields);
           if (action === 'cancel') plan.cancel(projectId, id);

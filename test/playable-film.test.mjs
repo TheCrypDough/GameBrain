@@ -751,7 +751,14 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.doesNotMatch(JSON.stringify(launchPackets), /The echo carries|Keep the beacon lit/u);
     const social = store.marketing.details(project).assets.find(asset => asset.mission_id === launchId && asset.channel === 'social');
     await post(marketing + '/assets/' + social.id + '/approve', { version: '1' });
-    const kit = await send(kitPath);
+    const versionId = store.marketing.details(project).media.find(asset => asset.id === mediaId).version_id;
+    const placement = await post(marketing + '/launch', { requestId: randomUUID(), assetId: social.id,
+      destination: 'Featured clip', day: '2027-01-20' });
+    const placementId = placement.split('#placement-')[1];
+    const placementPath = `${marketing}/launch/${placementId}`;
+    await post(placementPath + '/prepare', { releaseId: release.id, [`press-${versionId}`]: 'yes' });
+    const { campaign_id: campaignId } = store.launchPlan.handoff(project, placementId);
+    const kit = await send(placementPath + '/press');
     assert.equal(kit.status, 200);
     const zipPath = join(root, 'teaser-press-kit.zip');
     await writeFile(zipPath, Buffer.from(await kit.arrayBuffer()));
@@ -762,6 +769,7 @@ test('renders, reviews, exports and publishes one captioned film with two playab
       archive.set(file.path, Buffer.concat(chunks));
     }
     const manifest = JSON.parse(archive.get('press-kit.json'));
+    assert.equal(manifest.releaseUrl, `${origin}/releases/${release.id}?campaign=${campaignId}`);
     assert.equal(manifest.destination.url, origin + '/releases/' + release.id + '/play');
     assert.deepEqual(manifest.copy.map(asset => asset.channel), ['social']);
     assert.equal(manifest.media[0].sha256, render.preview.sha256);

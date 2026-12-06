@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Writable } from 'node:stream';
 import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
@@ -817,6 +818,9 @@ test('the launch team turns a frozen brief and revision into independently appro
 test('plans a channel handoff before launch and attributes activity to the exact delivered release', { timeout: 40_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-launch-plan-'));
   const filename = join(root, 'studio.sqlite');
+  const incoming = join(root, 'incoming');
+  await mkdir(incoming);
+  const libraryFiles = createLibraryFiles({ sourceDirectory: incoming, storageDirectory: join(root, 'library') });
   const accessKey = 'gamebrain-launch-plan-fixture';
   let store, server, origin, cookie, port, browser;
   async function stop() {
@@ -840,7 +844,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   }
   async function start() {
     store = openStudio(filename);
-    server = createStudioServer({ store, accessKey }).listen(port ?? 0, '127.0.0.1');
+    server = createStudioServer({ store, accessKey, libraryFiles }).listen(port ?? 0, '127.0.0.1');
     await once(server, 'listening');
     port = server.address().port;
     origin = `http://127.0.0.1:${port}`;
@@ -903,16 +907,41 @@ test('plans a channel handoff before launch and attributes activity to the exact
   const releaseId = publish(project, revision);
   const newRevision = addRevision(project, 'Second signal');
   const differentRelease = publish(project, newRevision);
+  async function pressDraft(revisionId, title) {
+    const file = `${title}.txt`;
+    const bytes = Buffer.from(`${title} for the press.`);
+    await writeFile(join(incoming, file), bytes);
+    const imported = await post('/studio/library/assets', { title, label: 'Press edition', file });
+    const [libraryPath, versionId] = imported.split('#version-');
+    await post(`${libraryPath}/versions/${versionId}/pin`, { projectId: project });
+    const draft = await post(base + '/media', { revisionId, versionId });
+    return { bytes, versionId, id: draft.split('#media-')[1] };
+  }
+  const selected = await pressDraft(revision, 'Beacon fact sheet');
+  const extra = await pressDraft(revision, 'Additional background');
+  const late = await pressDraft(revision, 'Late addition');
+  const latest = await pressDraft(newRevision, 'Second signal fact sheet');
+  for (const asset of [selected, extra, latest]) await post(`${base}/media/${asset.id}/approve`, {});
   assert.equal((await send(path + '/prepare', { releaseId: differentRelease })).status, 404);
+  for (const asset of [late, latest]) {
+    assert.equal((await send(path + '/prepare', { releaseId, [`press-${asset.versionId}`]: 'yes' })).status, 409);
+  }
+  assert.deepEqual(store.audience.campaignLinks(project), []);
   if (page) {
     await page.reload();
     const card = page.locator('#placement-' + id);
     await card.getByLabel('Published release').selectOption(releaseId);
+    await card.getByText('Select press assets', { exact: true }).click();
+    await card.getByLabel('Beacon fact sheet · Press edition').check();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await card.getByRole('button', { name: 'Prepare release handoff' }).click();
     await card.getByText('Ready to share', { exact: true }).waitFor();
+    assert.equal(await card.getByRole('link', { name: 'Download placement kit' }).getAttribute('href'), path + '/press');
   }
-  await post(path + '/prepare', { releaseId });
+  await post(path + '/prepare', { releaseId, [`press-${selected.versionId}`]: 'yes' });
+  assert.equal((await send(path + '/prepare', { releaseId, [`press-${extra.versionId}`]: 'yes' })).status, 409);
   store.marketing.approveCopy(project, untouched, '1');
+  await post(`${base}/media/${late.id}/approve`, {});
   const [placement] = store.launchPlan.details(project).placements;
   const campaignId = placement.campaign_id;
   assert.equal(placement.target_day, '2027-01-16');
@@ -923,7 +952,22 @@ test('plans a channel handoff before launch and attributes activity to the exact
   assert.equal(await download.text(), `${social.title}\n\n${social.copy}\n\n${origin + publicPath}\n`);
   const kit = await (await send(`${base}/releases/${releaseId}/export?format=json&campaign=${campaignId}`)).json();
   assert.equal(kit.releaseUrl, origin + publicPath);
+  assert.deepEqual(kit.copy.map(item => item.channel), ['social', 'newsletter']);
   assert.equal((await send(path + '/copy', undefined, false)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(path + '/press', undefined, false)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(`/studio/projects/${other}/marketing/launch/${id}/press`)).status, 404);
+  async function checkPlacementKit() {
+    const result = await send(path + '/press');
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get('content-disposition'), `attachment; filename="gamebrain-placement-${id}.zip"`);
+    const entries = zipEntries(Buffer.from(await result.arrayBuffer()));
+    const manifest = JSON.parse(entries.get('press-kit.json'));
+    assert.equal(manifest.releaseUrl, origin + publicPath);
+    assert.deepEqual(manifest.copy, [social]);
+    assert.deepEqual(manifest.media.map(item => item.sha256), [createHash('sha256').update(selected.bytes).digest('hex')]);
+    assert.deepEqual(entries.get(manifest.media[0].path), selected.bytes);
+  }
+  await checkPlacementKit();
 
   const receipt = 'https://example.test/posts/fixture-signal-room';
   if (page) {
@@ -950,6 +994,18 @@ test('plans a channel handoff before launch and attributes activity to the exact
   assert.equal((await send(path + '/cancel', {})).status, 409);
   const activity = store.audience.projectReport(project).links.find(link => link.id === campaignId);
   assert.deepEqual([activity.visits, activity.opens, activity.destinations[0].clicks], [1, 1, 1]);
+  const launchHtml = await (await send(entry)).text();
+  assert.match(launchHtml, /1 visit ·\s+1 destination click/u);
+  assert.match(launchHtml, /Draft placement analysis/u);
+  const analysis = page ? await (async () => {
+    await page.reload();
+    await page.locator('#placement-' + id).getByRole('button', { name: 'Draft placement analysis' }).click();
+    await page.waitForURL('**/missions/*');
+    return new URL(page.url()).pathname;
+  })() : await post(base + '/audience/analysis', { releaseId, campaignId });
+  const { goal } = store.missions.details(project, analysis.split('/').at(-1));
+  assert.ok(goal.includes(`/releases/${releaseId}`));
+  assert.match(goal, /Campaign: Studio social account[\s\S]*1 visit and 1 release open/u);
   assert.doesNotMatch(await (await send(publicPath, undefined, false)).text(), /fixture-signal-room|Studio social account|Private newsletter draft/u);
 
   const cancelled = randomUUID();
@@ -958,14 +1014,33 @@ test('plans a channel handoff before launch and attributes activity to the exact
   await post(second + '/prepare', { releaseId });
   await post(second + '/cancel', {});
   assert.equal((await send(second + '/copy')).status, 409);
+  assert.equal((await send(second + '/press')).status, 409);
   await browser?.close();
   browser = undefined;
   await stop();
   await start();
   assert.match(await (await send(anchor.split('#')[0])).text(), /Delivery recorded[\s\S]*fixture-signal-room/u);
   assert.equal(store.launchPlan.details(project).placements.find(item => item.id === id).release_id, releaseId);
+  await checkPlacementKit();
+  store.marketing.retireMedia(project, selected.id);
+  assert.equal((await send(path + '/press')).status, 409);
+  assert.equal((await send(path + '/copy')).status, 200);
+  assert.match(await (await send(entry)).text(), /A selected press asset is unavailable/u);
+
+  const legacy = join(root, 'schema-63.sqlite');
+  const connection = new DatabaseSync(filename);
+  try { connection.prepare('VACUUM INTO ?').run(legacy); } finally { connection.close(); }
+  const old = new DatabaseSync(legacy);
+  try { old.exec('ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
+  const migrated = openStudio(legacy);
+  try {
+    const saved = migrated.launchPlan.handoff(project, id);
+    assert.deepEqual([saved.release_id, saved.campaign_id, saved.receipt, saved.press_versions], [releaseId, campaignId, receipt, null]);
+  } finally { migrated.close(); }
+
   store.marketing.retireCopy(project, copy);
   assert.equal((await send(path + '/copy')).status, 409);
+  assert.equal((await send(path + '/press')).status, 409);
   const html = await (await send(entry)).text();
   assert.match(html, /fixture-signal-room/u);
   assert.doesNotMatch(html, /Download placement copy/u);

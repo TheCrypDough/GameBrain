@@ -19,6 +19,12 @@ export const launchPlanSchema = `
   PRAGMA user_version = 47;
 `;
 
+export const placementPressSchema = `
+  ALTER TABLE launch_placement ADD COLUMN press_versions TEXT
+    CHECK (press_versions IS NULL OR json_type(press_versions) = 'array');
+  PRAGMA user_version = 64;
+`;
+
 export const launchPlacementLimits = { destination: 60, receipt: 600 };
 const placementId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const availableRelease = `l.project_id IS NOT NULL AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`;
@@ -36,7 +42,7 @@ function targetDay(value) {
   return value;
 }
 
-export function createLaunchPlanStore(db, write, project, release) {
+export function createLaunchPlanStore(db, write, project, release, pressVersions) {
   function placement(projectId, id) {
     const row = db.prepare(`${placementQuery} AND p.id = ?`).get(projectId, id);
     if (!row) throw new StudioError('Launch placement not found in this project.', 404);
@@ -53,12 +59,34 @@ export function createLaunchPlanStore(db, write, project, release) {
     }
   }
 
+  function selectedVersions(snapshot, available) {
+    const byId = new Map(available.map(version => [version.id, version]));
+    return snapshot.map(saved => {
+      const version = byId.get(saved.id);
+      return version?.sha256 === saved.sha256 ? version : null;
+    });
+  }
+
   return {
     details(projectId) {
+      const placements = db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,
+        p.target_day, p.rowid DESC`).all(projectId);
+      const availableByRevision = new Map();
+      for (const item of placements) {
+        if (item.cancelled_at || item.retired_at || (item.campaign_id && item.press_versions === null)) continue;
+        if (!availableByRevision.has(item.revision_id)) {
+          availableByRevision.set(item.revision_id, pressVersions(projectId, item.revision_id));
+        }
+        const available = availableByRevision.get(item.revision_id);
+        if (item.campaign_id) {
+          const snapshot = JSON.parse(item.press_versions);
+          item.pressReady = selectedVersions(snapshot, available).every(Boolean);
+          item.pressCount = snapshot.length;
+        } else item.availablePress = available;
+      }
       return {
         project: project(projectId),
-        placements: db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,
-          p.target_day, p.rowid DESC`).all(projectId),
+        placements,
         approvedCopy: db.prepare(`SELECT a.id, a.title, a.channel, v.label AS revision FROM marketing_asset a
           JOIN revision v ON v.id = a.revision_id WHERE a.project_id = ? AND a.approved_at IS NOT NULL AND a.retired_at IS NULL
           ORDER BY a.rowid DESC`).all(projectId),
@@ -99,7 +127,10 @@ export function createLaunchPlanStore(db, write, project, release) {
         db.prepare('UPDATE launch_placement SET target_day = ? WHERE id = ?').run(date, id);
       });
     },
-    prepare(projectId, id, { releaseId }) {
+    prepare(projectId, id, { releaseId, versionIds = [] }) {
+      if (!Array.isArray(versionIds) || new Set(versionIds).size !== versionIds.length || versionIds.some(version => !placementId.test(version))) {
+        throw new StudioError('Choose distinct approved press assets from the placement’s revision.');
+      }
       return write(() => {
         const row = placement(projectId, id);
         openPlacement(row);
@@ -110,18 +141,35 @@ export function createLaunchPlanStore(db, write, project, release) {
         }
         if (row.campaign_id) {
           if (row.release_id !== selected.id) throw new StudioError('This placement is already linked to its original release.', 409);
+          const prepared = JSON.parse(row.press_versions ?? '[]').map(version => version.id).sort();
+          if (JSON.stringify(prepared) !== JSON.stringify([...versionIds].sort())) {
+            throw new StudioError('Create another placement to use a different press selection.', 409);
+          }
           return;
         }
+        const chosen = new Set(versionIds);
+        const snapshot = pressVersions(projectId, row.revision_id).filter(version => chosen.has(version.id))
+          .map(({ id, sha256 }) => ({ id, sha256 }));
+        if (snapshot.length !== chosen.size) throw new StudioError('Choose approved press assets from the same revision.', 409);
         const campaign = randomUUID();
         const label = `${row.destination} · ${campaign.slice(0, 12)}`;
         db.prepare('INSERT INTO release_campaign (id, release_id, label) VALUES (?, ?, ?)').run(campaign, selected.id, label);
-        db.prepare('UPDATE launch_placement SET campaign_id = ? WHERE id = ?').run(campaign, id);
+        db.prepare('UPDATE launch_placement SET campaign_id = ?, press_versions = ? WHERE id = ?').run(campaign, JSON.stringify(snapshot), id);
       });
     },
     handoff(projectId, id) {
       const row = placement(projectId, id);
       assertShareable(row);
       return row;
+    },
+    pressHandoff(projectId, id) {
+      const row = placement(projectId, id);
+      assertShareable(row);
+      const versions = selectedVersions(JSON.parse(row.press_versions ?? '[]'), pressVersions(projectId, row.revision_id));
+      if (versions.some(version => !version)) {
+        throw new StudioError('A selected press asset is no longer approved and available for this release.', 409);
+      }
+      return { ...row, versions };
     },
     recordDelivery(projectId, id, { receipt }) {
       const evidence = required(receipt, 'Posting URL or delivery reference', launchPlacementLimits.receipt);
