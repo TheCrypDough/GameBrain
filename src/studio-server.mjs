@@ -101,7 +101,7 @@ const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(ent
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|release-details|listing-preview|release-cover|desktop-startup|android-startup))?)?$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
-const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(${uuid})(?:/(review))?)?$`);
+const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
@@ -2035,15 +2035,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const toolsTarget = path.match(projectToolsRoute);
         if (toolsTarget) {
-          const [, projectId, searchId, action] = toolsTarget;
+          const [, projectId, suggest, searchId, action] = toolsTarget;
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           const index = `${base}/tools`;
           back = searchId ? `${index}/${searchId}` : index;
           const scope = store.missions.scope(projectId);
           const canPlan = canConsultSpecialists(scope);
-          if (method === 'GET' && !action) return page(response, toolSearchPage(project, store.toolSearch.recent(projectId),
-            searchId && store.toolSearch.get(projectId, searchId), canPlan));
+          if (method === 'GET' && !action && !suggest) {
+            const sourceMission = !searchId && url.searchParams.get('from');
+            const suggestion = sourceMission && store.missions.toolSearchSuggestion(projectId, sourceMission, url.searchParams.get('option'));
+            return page(response, toolSearchPage(project, store.toolSearch.recent(projectId),
+              searchId && store.toolSearch.get(projectId, searchId), canPlan, suggestion));
+          }
+          if (method === 'POST' && suggest) {
+            back = `${base}#conversation`;
+            if (!canPlan || typeof runner.validateTask !== 'function') {
+              throw new StudioError('Configure a local text model and allow Plan for Local specialist conversations.', 409);
+            }
+            const fields = await formData(request);
+            const missionId = store.missions.draftToolSearchPlan(projectId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${missionId}`);
+          }
           if (method === 'POST' && !searchId) {
             const { id, keywords } = await formData(request);
             const query = toolQuery(keywords);
@@ -2622,6 +2635,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               npcCards: npcPreview ? store.npcCards.list(projectId) : [],
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
+              toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
               leadReviewConfigured: canConveneLeads(scope),
               roundtableConfigured: canConveneLeads(scope, true),
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && (canConveneAndroid || roundtableCuts.length || scope.agents.some(agentId =>

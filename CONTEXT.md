@@ -74,6 +74,10 @@ A film with an opening scene, choices that lead to other scenes, and endings. A 
 
 A capability a specialist can call to do work, such as capturing gameplay, reading an editor scene, or creating a sprite.
 
+### Tool search plan
+
+A specialist's handoff suggesting public searches for a saved project brief. The creator reviews the proposed keywords before sending a search. The reason for each suggestion is private project context.
+
 ### Engine integration
 
 A connection that gives GameBrain a defined set of capabilities for a specific engine and supported versions.
