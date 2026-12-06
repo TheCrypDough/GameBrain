@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
-import { inspectDesktopLauncher } from './godot-release.mjs';
+import { godotMacAppBundle, inspectDesktopLauncher } from './godot-release.mjs';
 import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { buildIOSBuild, checkIOSArchiveReceipt, checkIOSSimulatorReceipt, draftIOSBuild } from './ios-simulator.mjs';
@@ -32,11 +32,11 @@ export const portablePlans = { 'test-build': ['test', 'build'], test: ['test'], 
 export const godotWorkerLaunchers = { linux: 'game', windows: 'game.exe' };
 
 function godotDesktopReceipt(build, presetSha256) {
-  return { preset: build.preset, presetSha256, smoke: build.smoke.resource, boot: build.boot };
+  return { preset: build.preset, presetSha256, smoke: build.smoke.resource, boot: build.boot, ...(build.macOS && { macOS: build.macOS }) };
 }
 
 export async function verifyMappedGodotDesktopPackage(directory, evidence) {
-  const build = await verifyRevisionBuild(directory);
+  const build = await verifyRevisionBuild(directory, undefined, { macArtifacts: evidence.platform === 'macos' ? evidence.artifacts : undefined });
   const { platform, executable, architecture } = build;
   const launcher = join(directory, ...fileParts(evidence.desktopLauncher.path));
   if (platform !== evidence.platform || build.version !== evidence.version || executable !== evidence.desktopLauncher.path ||
@@ -347,7 +347,7 @@ async function logTail(path) {
   }
 }
 
-export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor, godotIOSTemplate,
+export function createPortableEngineRunner({ jobs, outputRoot, studioState, webBuilds, tools = new Map(), unityEditor, unrealEditor, godotEditor, godotIOSTemplate, godotMacOSTemplate,
   execute = runFile, clock = Date.now }) {
   const platform = platformNames[process.platform];
   if (!platform) throw new Error('Portable pipelines need a Linux, Windows, or macOS worker.');
@@ -410,22 +410,23 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   }
 
   async function draftMappedGodotDesktop(workspace, preset, actions, sharedSource) {
-    const desktopLauncher = godotWorkerLaunchers[platform];
     const architecture = { x64: 'x86_64', arm64: 'arm64' }[process.arch];
-    if (!godotEditor || !studioState || !desktopLauncher || !architecture) {
-      throw new StudioError('Configure the Godot editor on a native x64 or ARM64 Linux or Windows worker.', 409);
+    if (!godotEditor || !studioState || !architecture) {
+      throw new StudioError('Configure the Godot editor on a native x64 or ARM64 desktop build worker.', 409);
     }
     const probe = { tool: 'godot', args: ['--version'] };
     const selectedTools = await registeredTools({ godotDesktop: true, probe, commands: {} });
     const frozen = await freezeGodotPackage({ workspace, platform, preset, studioState, executable: selectedTools.godot.path,
-      scratchRoot: join(studioState, 'godot-desktop-work'), architecture });
-    const godotDesktop = { ...frozen, architecture: process.arch };
+      scratchRoot: join(studioState, 'godot-desktop-work'), architecture, macOSTemplate: godotMacOSTemplate });
+    const desktopLauncher = frozen.macOS?.launcher ?? godotWorkerLaunchers[platform];
+    fileParts(desktopLauncher);
+    const godotDesktop = { ...frozen, architecture: frozen.macOS?.architecture ?? process.arch };
     const command = (...args) => ({ tool: 'godot', args: [...godotHeadlessArguments(frozen.headlessXrOff), '--path', '{project}', ...args] });
     const smoke = [command('--import'), command('--script', 'res://' + frozen.script.replaceAll('\\', '/'))];
     const commands = Object.fromEntries(actions.map(action => [action, action === 'test' ? smoke
-      : [...smoke, command('--export-release', frozen.preset, '{output}/' + desktopLauncher)]]));
+      : [...smoke, command('--export-release', frozen.preset, '{output}/' + (frozen.macOS ? godotMacAppBundle : desktopLauncher))]]));
     return { platform, engine: 'godot', version: frozen.expectedVersion,
-      configSha256: digest(JSON.stringify([frozen.settingsHash, frozen.presetHash, frozen.preset])),
+      configSha256: digest(JSON.stringify([frozen.settingsHash, frozen.presetHash, frozen.preset, ...(frozen.macOS ? [frozen.macOS] : [])])),
       inputs: { sha256: frozen.sourceSha256, count: frozen.sourceFiles, ...(sharedSource && { contentSha256: frozen.sourceSha256 }) },
       inputPaths: ['.'], selectedTools,
       probe: { ...probe, line: frozen.expectedVersion }, commands, desktopLauncher, godotDesktop };
@@ -457,10 +458,12 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         throw new Error('Godot exported a different launcher or architecture than the approved build.');
       }
       const final = join(root, job.id);
-      const artifacts = await collectFiles(output);
+      const isMac = platform === 'macos';
+      const artifacts = await collectFiles(output, undefined, isMac);
       const evidence = { kind: 'portable-engine', action: 'build', engine, version, platform, configSha256, inputs, checks: [], artifacts,
-        desktopLauncher: { path: manifest.executable, architecture: manifest.architecture },
+        desktopLauncher: { path: manifest.executable, architecture: manifest.architecture, ...(isMac && { appBundle: godotMacAppBundle }) },
         godotDesktop: godotDesktopReceipt(manifest, approved.godotDesktop.presetHash) };
+      if (isMac) await stagePortableLinkPayloads(output, artifacts, platform);
       await rename(staging, final);
       return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
         answer: `Godot ${version} exported ${manifest.preset} and passed the native ${manifest.architecture} packaged startup check.` };

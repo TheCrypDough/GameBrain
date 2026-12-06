@@ -7,11 +7,13 @@ import { promisify } from 'node:util';
 import { inspectMacOSLauncher } from './macos-launcher.mjs';
 import { godotHeadlessArguments, runGodotSmoke } from './godot-smoke.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
+import { regularFile } from './studio-files.mjs';
 
 const runFile = promisify(execFile);
 const maxLogBytes = 4 * 1024 * 1024;
 const godotError = /^(?:SCRIPT ERROR|ERROR):/mu;
 const frames = 30;
+export const godotMacAppBundle = 'Game.app';
 const windowsArchitectures = new Map([[0x014c, 'x86'], [0x8664, 'x64'], [0xaa64, 'arm64']]);
 const linuxArchitectures = new Map([
   [0x03, [1, 'x86']], [0x3e, [2, 'x64']], [0x28, [1, 'arm32']], [0xb7, [2, 'arm64']],
@@ -19,7 +21,8 @@ const linuxArchitectures = new Map([
 ]);
 const targets = new Map([
   ['windows', { host: 'win32', label: 'Windows', launcher: 'game.exe', preset: 'Windows Desktop', architecture: windowsArchitecture }],
-  ['linux', { host: 'linux', label: 'Linux', launcher: 'game', preset: 'Linux Desktop', architecture: linuxArchitecture }]
+  ['linux', { host: 'linux', label: 'Linux', launcher: 'game', preset: 'Linux Desktop', architecture: linuxArchitecture }],
+  ['macos', { host: 'darwin', label: 'macOS', preset: 'macOS', architecture: inspectMacOSLauncher }]
 ]);
 
 async function windowsArchitecture(executable) {
@@ -71,12 +74,12 @@ export function inspectDesktopLauncher(platform, executable) {
 export const godotDesktopBootArguments = (log, xrOff) => [...godotHeadlessArguments(xrOff), '--quit-after', String(frames), '--log-file', log];
 export const godotDesktopHasError = text => godotError.test(text);
 
-async function checkPackagedBoot(binary, output, marker, headlessXrOff) {
+async function checkPackagedBoot(binary, output, marker, headlessXrOff, env) {
   const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-godot-boot-'));
   try {
     const log = join(scratch, 'boot.log');
     const started = await runFile(binary, godotDesktopBootArguments(log, headlessXrOff), {
-      cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes
+      cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes, env
     }).catch(error => {
       if (!Number.isInteger(error.code) || error.killed) throw error;
       return error;
@@ -111,33 +114,55 @@ export async function prepareGodotExport({ directory, entry, outputDirectory, re
 }
 
 export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
-  preset, inspectBoot, headlessXrOff, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
+  preset, inspectBoot, headlessXrOff, macOS, env, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
   const target = targets.get(platform);
-  if (!target) throw new Error('Choose a Windows or Linux desktop export.');
+  if (!target) throw new Error('Choose a Windows, Linux or macOS desktop export.');
   if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
+  if (platform === 'macos' && !macOS) throw new Error('Review the Godot macOS build on the mapped worker first.');
   preset ??= target.preset;
   const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
-  const smoke = await runGodotSmoke({ directory: project, entry, headlessXrOff, executable });
-  const binary = join(output, target.launcher);
-  const exported = await runFile(executable, [...godotHeadlessArguments(headlessXrOff), '--path', project, '--export-release', preset, binary], {
-    windowsHide: true, timeout: 5 * 60_000, maxBuffer: maxLogBytes
+  const smoke = await runGodotSmoke({ directory: project, entry, headlessXrOff, executable, env });
+  const launcher = macOS?.launcher ?? target.launcher;
+  const binary = join(output, launcher);
+  const product = macOS ? join(output, macOS.appBundle) : binary;
+  const exported = await runFile(executable, [...godotHeadlessArguments(headlessXrOff), '--path', project, '--export-release', preset, product], {
+    windowsHide: true, timeout: 5 * 60_000, maxBuffer: maxLogBytes, env
   });
   if (godotError.test(exported.stderr) || godotError.test(exported.stdout)) {
     throw new Error(exported.stderr.trim() || 'Godot reported an export error.');
   }
   if (!(await lstat(binary)).isFile()) throw new Error(`Godot did not export a regular ${target.label} executable.`);
   const architecture = await target.architecture(binary);
-  const boot = await checkPackagedBoot(binary, output, readyMarker, headlessXrOff);
+  if (macOS) {
+    await verifyMacExport(product, macOS, architecture, env);
+  }
+  const boot = await checkPackagedBoot(binary, output, readyMarker, headlessXrOff, env);
   inspectBoot?.(boot);
   if (!boot.ready || boot.errors) throw new Error('The packaged build reported a startup error or did not log the expected scene marker.');
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform, architecture, preset,
     smoke: { resource: smoke.resource, passed: true },
     boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true, ...(headlessXrOff && { xrMode: 'off' }) },
-    executable: target.launcher, artifacts: await exportedFiles(output)
+    executable: launcher, artifacts: await exportedFiles(output, { allowLinks: Boolean(macOS) }),
+    ...(macOS && { macOS: { appBundle: macOS.appBundle, bundleId: macOS.bundleId, templateSha256: macOS.template.sha256, signing: 'ad-hoc' } })
   };
   await writeFile(join(output, releaseManifestName), releaseManifestText(manifest), { flag: 'wx' });
   return manifest;
+}
+
+async function verifyMacExport(app, config, architecture, env) {
+  const plist = join(app, 'Contents', 'Info.plist');
+  const { handle, info } = await regularFile(plist);
+  await handle.close();
+  if (!info.size || info.size > 1024 * 1024) throw new Error('The Godot macOS app has an invalid Info.plist.');
+  const { stdout } = await runFile('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist], { timeout: 30_000, env });
+  const { CFBundleIdentifier, CFBundleExecutable } = JSON.parse(stdout);
+  if (CFBundleIdentifier !== config.bundleId || CFBundleExecutable !== basename(config.launcher) || architecture !== config.architecture) {
+    throw new Error('The exported macOS app differs from the reviewed bundle, launcher or architecture.');
+  }
+  await runFile('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { timeout: 30_000, env });
+  const { stderr } = await runFile('/usr/bin/codesign', ['--display', '--verbose=2', app], { timeout: 30_000, env });
+  if (!/^Signature=adhoc$/mu.test(stderr)) throw new Error('The Godot macOS app must use the reviewed ad hoc signature.');
 }
 
 export async function runGodotReleaseCli(platform, args) {

@@ -78,7 +78,8 @@ export function desktopStartupTarget(evidence, platform, nativeArchitecture) {
   const profile = portableStartupProfile(evidence);
   const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
   const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
-  if (evidence.godotDesktop && nativeArchitecture && architecture !== nativeArchitecture) return null;
+  if (evidence.godotDesktop && nativeArchitecture && architecture !== nativeArchitecture &&
+      !(platform === 'macos' && architecture === 'universal' && ['x64', 'arm64'].includes(nativeArchitecture))) return null;
   const file = evidence.artifacts?.find(item => item.path === path);
   if (!file?.bytes || file.symbolicLink !== undefined || !architecture || (platform !== 'windows' && !file.executable) ||
       (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) return null;

@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var config := ConfigFile.new()
-	if args.size() not in [3, 4, 5] or (args.size() == 5 and (args[2] != "iOS" or args[3] != "project-only")) or config.load(args[0]) != OK:
+	if args.size() not in [3, 4, 5] or (args.size() == 5 and args[2] not in ["iOS", "macOS"]) or config.load(args[0]) != OK:
 		push_error("Godot could not read the export presets.")
 		quit(1)
 		return
@@ -25,26 +25,44 @@ func _initialize() -> void:
 		return
 
 	var options := matching[0] + ".options"
-	if platform == "iOS" and args.size() >= 4 and args[3] == "project-only":
+	if args.size() >= 4 and platform in ["iOS", "macOS"]:
 		var bundle = config.get_value(options, "application/bundle_identifier", "")
-		var team = config.get_value(options, "application/app_store_team_id", "")
-		if not config.get_value(options, "application/export_project_only", false) or not config.get_value(options, "architectures/arm64", true) or \
-			config.get_value(options, "custom_template/release", "") != "" or not team is String or team.length() != 10 or not bundle is String:
-			push_error("Use an arm64 iOS project-only preset with a team ID and the worker's iOS template.")
+		if not bundle is String or config.get_value(options, "custom_template/release", "") != "":
+			push_error("Use an Apple bundle identifier and the worker's export template.")
 			quit(1)
 			return
+		var identity := {"bundleId": bundle}
+		if platform == "iOS":
+			var team = config.get_value(options, "application/app_store_team_id", "")
+			if args[3] != "project-only" or not config.get_value(options, "application/export_project_only", false) or \
+				not config.get_value(options, "architectures/arm64", true) or not team is String or team.length() != 10:
+				push_error("Use an arm64 iOS project-only preset with a team ID and the worker's iOS template.")
+				quit(1)
+				return
+		else:
+			var arch = config.get_value(options, "binary_format/architecture", "universal")
+			if args[3] not in ["arm64", "x86_64"] or arch not in [args[3], "universal"]:
+				push_error("Choose a universal macOS export or a preset matching the worker's native architecture.")
+				quit(1)
+				return
+			if config.get_value(options, "codesign/codesign", 3) != 1 or config.get_value(options, "notarization/notarization", 0) != 0:
+				push_error("Choose built-in ad hoc signing for the macOS build. Configure notarization separately.")
+				quit(1)
+				return
+			identity["architecture"] = arch
 		var project := ConfigFile.new()
 		if project.load(args[0].get_base_dir().path_join("project.godot")) != OK:
-			push_error("Godot could not read the iOS game's project settings.")
+			push_error("Godot could not read the game's Apple export settings.")
 			quit(1)
 			return
+		identity["title"] = project.get_value("application", "config/name", "")
 		if args.size() == 5:
 			config.set_value(options, "custom_template/release", args[4])
 			if config.save(args[0]) != OK:
-				push_error("Godot could not set the reviewed iOS template in the staged preset.")
+				push_error("Godot could not set the reviewed template in the staged preset.")
 				quit(1)
 				return
-		print("GameBrain iOS export identity: " + JSON.stringify({"bundleId": bundle, "title": project.get_value("application", "config/name", "")}))
+		print("GameBrain " + platform + " export identity: " + JSON.stringify(identity))
 	elif args.size() == 4:
 		if platform == "Android" and args[3] == "unsigned-apk":
 			if config.get_value(options, "package/signed", true) or config.get_value(options, "gradle_build/export_format", 0) != 0:
