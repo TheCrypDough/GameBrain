@@ -1002,6 +1002,10 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       <p>${e(formatBytes.format(build.apk.size))} bytes${build.abis.length ? ' · ' + e(build.abis.join(', ')) : ''}</p>
       <p>Signing certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
       <p>APK SHA-256 <code class="preview-hash">${e(build.apk.sha256)}</code></p>
+      ${build.godotRelease ? `<h4>Godot release receipt</h4>
+        <p>Godot ${e(build.godotRelease.version)} · ${e(build.godotRelease.preset)} · Smoke test ${e(build.godotRelease.smoke.resource)}</p>
+        <p>Staged source SHA-256 <code class="preview-hash">${e(build.godotRelease.sourceSha256)}</code></p>
+        <p>Receipt SHA-256 <code class="preview-hash">${e(build.godotRelease.receiptSha256)}</code></p>` : ''}
       ${obbs.length ? `<h4>Steam expansion files</h4><ul class="artifact-list">${obbs.map(file =>
         `<li><code>obb/${e(file.name)}</code> · ${e(formatBytes.format(file.size))} bytes<br>SHA-256 <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
       </details>`;
@@ -2122,9 +2126,10 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <label>Destination URL<input name="url" type="url" maxlength="2048"></label>${area('notes', 'Revision notes', 2400)}
       ${canImportAndroidApk ? `<details><summary>Attach a signed Android release APK</summary>
         <label>APK file<input name="androidApkFile" maxlength="1024" placeholder="release/game.apk"></label>
+        <label>Godot release receipt<input name="androidApkReceiptFile" maxlength="1024" placeholder="release/godot-android-release.json"></label>
         <label>Expected APK application ID<input name="apkApplicationId" maxlength="200" placeholder="com.example.game" autocapitalize="off" spellcheck="false"></label>
         <label>APK signing certificate SHA-256<input name="apkSigningCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
-        <p>Choose Download and leave the destination URL empty. Use a standalone release APK from the configured folder.</p>
+        <p>Choose Download and leave the destination URL empty. Enter the APK file or its Godot receipt, with the expected signing certificate. A receipt supplies the APK filename and application ID.</p>
         <label>Steam OBB files <span class="muted">Optional</span><textarea name="apkSteamObbFiles" maxlength="4096" rows="2"></textarea></label>
         <p class="muted">Enter one relative OBB path per line. SteamPipe keeps them with this revision’s APK. Discover serves the APK directly.</p>
       </details>` : ''}
