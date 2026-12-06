@@ -7,6 +7,7 @@ import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createLocalWorker } from './local-worker.mjs';
 import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
+import { checkPlayableFilm } from './playable-film-checks.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const profiles = {
@@ -304,7 +305,9 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         const controls = await inspectControls(frame, plan.profile);
         if (errors.length || !controls.length) throw new Error('The build did not expose testable controls. Use manual steps for this revision.');
         return controls;
-      }, observeGameLogs(server, expected, startupLogs)) : await playtest(chromium, executable, server, plan);
+      }, observeGameLogs(server, expected, startupLogs)) : plan.film
+        ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile))
+        : await playtest(chromium, executable, server, plan);
     }
     finally { await server.stop(); }
     await webBuilds.verify(build);
@@ -320,8 +323,11 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     }
     const { screenshot, ...evidence } = result;
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
-    const firstFailed = plan.steps[evidence.passed];
-    const answer = `Browser QA ${evidence.outcome}. ${evidence.passed} of ${evidence.total} steps passed.` +
+    const firstFailed = plan.steps?.[evidence.passed];
+    const checkName = plan.film ? 'Playable film QA' : 'Browser QA';
+    const unit = plan.film ? 'scene and choice checks' : 'steps';
+    const answer = `${checkName} ${evidence.outcome}. ${evidence.passed} of ${evidence.total} ${unit} passed.` +
+      (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +
       (firstFailed ? `\nFirst unfinished step: ${browserQaStep(firstFailed)}` : '') +
       (evidence.errors.length ? `\nBrowser error: ${evidence.errors[0]}` : '');
     return { status: 'completed', answer, data: { browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
-import { browserQaPlan, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
@@ -927,7 +927,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'GET') {
             const findingId = url.searchParams.get('finding');
             const finding = findingId ? store.workbench.finding(projectId, findingId) : null;
-            const candidates = store.browserQaRevisions(projectId, finding);
+            const filmRetest = finding && Boolean(store.workbench.baseline(projectId, finding.id)?.film);
+            const candidates = store.browserQaRevisions(projectId, finding, filmRetest);
             const requested = url.searchParams.get('revision');
             const selected = requested ? candidates.find(item => item.id === requested) : candidates[0];
             if (requested && !selected) throw new StudioError('Browser revision not found.', 404);
@@ -970,7 +971,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 profile: fields.profile, objective: fields.objective, readyLog: fields.readyLog, modelRef, scopeId: scope.id });
               return redirect(response, `${base}/missions/${id}`);
             }
-            const plan = browserQaPlan(fields);
+            const plan = fields.intent === 'film'
+              ? { profile: choice(fields.profile, browserQaProfiles, 'browser profile'), film: true }
+              : browserQaPlan(fields);
             const id = store.missions.draftBrowserQa(projectId, { ...plan, revisionId: fields.revisionId, findingId: fields.findingId });
             return redirect(response, `${base}/missions/${id}`);
           }
@@ -1027,7 +1030,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && id && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
-            const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item) : [];
+            const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item, Boolean(details.baseline.film)) : [];
             const scope = store.missions.scope(projectId);
             const builder = repairBuilder(details.baseline);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;

@@ -115,7 +115,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === higgsfieldSpecialist.id && action === 'render') higgsfield.validate(input?.higgsfieldShot);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
-    if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length && input?.browserQa?.inspect !== true) {
+    if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length &&
+      input?.browserQa?.inspect !== true && input?.browserQa?.film !== true) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
     if (agentId === desktopStartupSpecialist.id && action && !input?.desktopStartup) {

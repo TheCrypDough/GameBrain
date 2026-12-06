@@ -207,7 +207,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (mission(projectId, missionId).state !== 'draft') throw new StudioError('Approved task lists are fixed. Use a new mission for different work.', 409);
   }
 
-  function browserQaSnapshot(projectId, revisionId, findingId, profile) {
+  function browserQaSnapshot(projectId, revisionId, findingId, profile, film = false) {
     const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
       WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
     if (!selected) throw new StudioError('Choose a saved browser revision from this project.', 404);
@@ -217,14 +217,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (selected.position <= original.position) throw new StudioError('Select a later browser revision for this finding.', 409);
     }
     const build = JSON.parse(selected.build);
-    return { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile };
+    if (film && !build.playableFilm) throw new StudioError('Choose a saved playable film revision from this project.', 409);
+    return { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile,
+      ...(film && { film: true }) };
   }
 
   function createBrowserQaDraft(projectId, current, plan, findingId) {
     if (!canRunBrowserQa(current)) {
       throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
     }
-    const id = create(projectId, { title: `Playtest ${plan.revisionLabel}`, goal: 'Run the reviewed checks against this saved browser revision.' });
+    const id = create(projectId, { title: `Playtest ${plan.revisionLabel}`, goal: plan.film
+      ? 'Verify the video, caption tracks, choices and restart controls of this saved playable film.'
+      : 'Run the reviewed checks against this saved browser revision.' });
     insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
       instructions: 'Play the exact saved build and record the result and final frame.' }, { workspace: current.workspace, browserQa: plan });
     if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
@@ -251,7 +255,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (recorded.manifestSha256 !== baseline.manifestSha256) {
       throw new StudioError('The baseline report differs from its saved browser build.', 409);
     }
-    return { profile: baseline.profile, steps: baseline.steps, baselineReport: baseline.id, baselineRevision: baseline.revisionId };
+    return { profile: baseline.profile, ...(baseline.film ? { film: true } : { steps: baseline.steps }),
+      baselineReport: baseline.id, baselineRevision: baseline.revisionId };
   }
 
   function checkEditableTasks(projectId, missionId) {
@@ -1162,9 +1167,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserQa(projectId, { revisionId, findingId, profile, steps }) {
+    draftBrowserQa(projectId, { revisionId, findingId, profile, steps, film }) {
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
-        { ...browserQaSnapshot(projectId, revisionId, findingId, profile), steps }, findingId));
+        { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
     },
     draftComparisonPlaytest(projectId, comparisonId, { requestId, scopeId, profile, steps }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the comparison playtest form before submitting.');
@@ -1201,7 +1206,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     draftBrowserRegression(projectId, findingId, revisionId) {
       return write(() => {
         const replay = browserRegression(projectId, findingId);
-        const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile);
+        const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile, replay.film);
         return createBrowserQaDraft(projectId, scope(projectId), { ...target, ...replay }, findingId);
       });
     },
@@ -1229,7 +1234,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const replays = ids.map(findingId => {
           const replay = browserRegression(projectId, findingId);
-          const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile);
+          const target = browserQaSnapshot(projectId, revisionId, findingId, replay.profile, replay.film);
           return { ...target, ...replay, findingId };
         });
         const id = create(projectId, { title: `Browser retests · ${replays[0].revisionLabel}`,
@@ -1255,6 +1260,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const link = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         const replay = browserRegression(projectId, link?.finding_id);
+        if (replay.film) throw new StudioError('Create a new playable film revision before rerunning its scene and choice checks.', 409);
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
           WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ?
             AND json_extract(t.input, '$.browserCandidate.taskId') = ?`).get(projectId, browserBuildSpecialist.id, taskId);

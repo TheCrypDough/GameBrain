@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -15,6 +17,7 @@ import { createReviewMedia } from '../src/review-media.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const runFile = promisify(execFile);
 const ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
@@ -42,11 +45,15 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const libraryFiles = createLibraryFiles({ sourceDirectory: incoming, storageDirectory: join(root, 'library') });
   const reviewMedia = createReviewMedia({ storageDirectory: mediaStore });
   const webBuilds = createWebBuilds({ storageDirectory: webStore });
+  const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
   const renderer = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'render-work'),
     libraryFiles, reviewMedia, executable: ffmpeg, probe: ffprobe });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer });
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
+    jobs: store.browserQaJobs, getRevision: store.revisionWebBuild });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, ffmpeg: renderer, browserQa });
   const key = 'local-playable-film-fixture';
-  const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles });
+  const server = createStudioServer({ store, runner, accessKey: key, reviewMedia, webBuilds, libraryFiles, workbenchFiles });
   let browser;
   let clock = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
@@ -122,7 +129,6 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   assert.match(await (await send(author, noEnding)).text(), /path to an ending/u);
   assert.equal((await send(author.replace(project, other), form)).status, 404);
 
-  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
   let page;
   let privatePlay;
   if (chrome) {
@@ -255,4 +261,81 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   assert.equal(createHash('sha256').update(after).digest('hex'), renders[0].preview.sha256);
   await post(base + '/withdraw', { releaseId: published.id });
   assert.equal((await send(media, undefined, { auth: false })).status, 404);
+
+  await t.test('checks the saved film branches, records a wrong ending and retests a later revision', { skip: !chrome }, async () => {
+    const route = `${base}/workbench/browser-qa`;
+    const request = { intent: 'film', revisionId: revision.id, profile: 'phone' };
+    assert.equal((await send(route, request, { auth: false })).status, 401);
+    assert.equal((await send(route, request)).status, 409);
+    store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
+    assert.equal((await send(route, { ...request, profile: 'unconfigured' })).status, 400);
+    assert.equal((await send(route.replace(project, other), request)).status, 404);
+
+    async function runCheck(path) {
+      const missionId = path.split('/').at(-1);
+      const draft = store.missions.details(project, missionId);
+      assert.equal(draft.state, 'draft');
+      assert.equal(await worker.tick(), false);
+      await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      clock += 4000;
+      assert.equal(await worker.tick(), true);
+      const [task] = store.missions.details(project, missionId).tasks;
+      assert.equal(task.run_state, 'completed', task.answer);
+      return store.browserQaJobs.get(project, task.delivery_id);
+    }
+
+    await page.goto(origin + route + '?revision=' + revision.id);
+    await page.getByRole('button', { name: 'Review playable film checks' }).click();
+    await page.waitForURL('**/missions/*');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const first = await runCheck(new URL(page.url()).pathname);
+    assert.equal(first.outcome, 'passed', first.film.failure);
+    assert.deepEqual([first.passed, first.total], [7, 7]);
+    assert.deepEqual(first.film.coverage.filter(check => check.choice).map(check => [check.choice, check.target]), [
+      ['Restore the beacon', story[1].label], ['Follow the echo', story[2].label],
+      ['Start over', story[0].label], ['Start over', story[0].label]
+    ]);
+    assert.equal(first.profile, 'phone');
+    await page.goto(origin + route + '?revision=' + revision.id);
+    await page.getByText('Playable film QA passed · 7 of 7 scene and choice checks').waitFor();
+    await page.getByText('Checked scenes and choices').click();
+    await page.getByText('The signal splits · Follow the echo → The echo carries').waitFor();
+    const screenshot = route + '/' + first.id + '/screenshot';
+    assert.equal((await send(screenshot, undefined, { auth: false })).status, 401);
+    assert.equal((await send(screenshot)).headers.get('content-type'), 'image/png');
+
+    const files = await Promise.all(build.files.map(async ({ path }) => {
+      const content = await readFile(join(webStore, build.id, path));
+      if (path !== 'player.js') return { path, content };
+      const script = content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)");
+      assert.notEqual(script, content.toString());
+      return { path, content: Buffer.from(script) };
+    }));
+    const brokenRevision = await webBuilds.assemble(files, saved =>
+      store.addRevision(project, { label: 'Wrong destination', destination: 'browser', notes: 'One choice plays the wrong ending.' },
+        null, null, { ...saved, playableFilm: build.playableFilm }));
+    const failed = await runCheck(await post(route, { ...request, revisionId: brokenRevision }));
+    assert.equal(failed.outcome, 'failed');
+    assert.match(failed.film.failure, /Play The echo carries after choosing Follow the echo/u);
+    const finding = await post(route + '/' + failed.id + '/finding', {});
+    assert.match(await (await send(finding)).text(), /Playable film QA · Wrong destination/u);
+
+    const plain = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from('<!doctype html><title>Flat project</title>') }], saved =>
+      store.addRevision(project, { label: 'Generic browser build', destination: 'browser', notes: 'No authored film graph.' }, null, null, saved));
+    assert.equal((await send(route, { ...request, revisionId: plain })).status, 409);
+    assert.equal((await send(finding + '/browser-retest', { revisionId: plain })).status, 409);
+
+    const repairedRevision = await webBuilds.assemble(await Promise.all(build.files.map(async ({ path }) =>
+      ({ path, content: await readFile(join(webStore, build.id, path)) }))), saved =>
+      store.addRevision(project, { label: 'Corrected choice', destination: 'browser', notes: 'Both choices lead to their original endings.' },
+        null, null, { ...saved, playableFilm: build.playableFilm }));
+    assert.equal((await send(finding + '/browser-retest', { revisionId: revision.id })).status, 409);
+    const retested = await runCheck(await post(finding + '/browser-retest', { revisionId: repairedRevision }));
+    assert.equal(retested.outcome, 'passed', retested.film.failure);
+    assert.equal(retested.finding_id, finding.split('/').at(-1));
+    assert.match(await (await send(finding)).text(), /7 of 7 scene and choice checks passed/u);
+    assert.equal(store.catalog().length, 0);
+  });
 });
