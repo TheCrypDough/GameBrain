@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
-import { fingerprintWorkspace, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { fingerprintWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 
@@ -13,9 +13,8 @@ const execute = promisify(execFile);
 const presetFile = 'export_presets.cfg';
 const settingsFile = 'gamebrain-godot.json';
 const presetCheckMarker = 'GameBrain verified the Godot Web preset.';
-const excluded = new Set(['.git', '.godot', '.gamebrain', 'node_modules']);
 const outputFiles = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
-const omit = (name, parents) => excluded.has(name) || (!parents.length && name === 'dist');
+const omit = omitBrowserBuildSource('godot');
 
 export async function readGodotExportPlan(workspace, preset) {
   const selected = required(preset, 'Godot export preset', 100);
@@ -85,7 +84,7 @@ async function checkPreset(executable, scratch, project, preset) {
   if (!log.split(/\r?\n/u).includes(presetCheckMarker)) throw new Error('Godot did not verify the selected Web export preset.');
 }
 
-export async function buildGodotWeb({ workspace, plan, candidate, scratchRoot, studioState, executable, webBuilds }) {
+export async function buildGodotWeb({ workspace, plan, candidate, browserSource, scratchRoot, studioState, executable, webBuilds }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-web-'));
   try {
@@ -100,8 +99,13 @@ export async function buildGodotWeb({ workspace, plan, candidate, scratchRoot, s
       throw new Error('Godot build settings changed after review. Draft the Web build again.');
     }
     const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
+    const sourceSha256 = sourceFilesDigest(files);
+    if (browserSource?.sourceSha256 && sourceSha256 !== browserSource.sourceSha256) {
+      throw new Error('The working source no longer matches the passing browser repair. Review the workspace before rebuilding.');
+    }
     const expectedVersion = plan.expectedVersion ?? candidate?.expectedVersion;
-    const versionError = plan.expectedVersion ? 'The installed Godot version differs from the production roundtable.'
+    const versionError = browserSource?.candidateRevisionId ? 'The installed Godot version differs from the passing repair.'
+      : plan.expectedVersion ? 'The installed Godot version differs from the production roundtable.'
       : 'The installed Godot version differs from the browser repair baseline.';
     if (expectedVersion && (await runGodot(executable, ['--version'], scratch, 30_000)).trim() !== expectedVersion) {
       throw new Error(versionError);
@@ -114,8 +118,8 @@ export async function buildGodotWeb({ workspace, plan, candidate, scratchRoot, s
     await runGodot(executable, ['--headless', '--path', project, '--export-release', plan.preset, join(output, 'index.html')],
       project, 5 * 60_000);
     const provenance = { tool: 'godot', version: smoke.version, preset: plan.preset, sourceFiles: files.length,
-      sourceSha256: sourceFilesDigest(files), presetSha256: plan.presetHash, smoke: smoke.resource,
-      ...(stagedChange && { stagedChange }) };
+      sourceSha256, presetSha256: plan.presetHash, smoke: smoke.resource,
+      ...(stagedChange && { stagedChange }), ...(browserSource && { from: browserSource }) };
     return await webBuilds.snapshot(output, build => {
       if (!outputFiles.every(path => build.files.some(file => file.path === path && file.bytes > 0))) {
         throw new Error('Godot did not export the required HTML, loader, WebAssembly and project pack.');

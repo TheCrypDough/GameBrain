@@ -409,6 +409,12 @@ When a roundtable playtest fails, Studio records a Workbench finding against the
 
 On December 5, 2026, the native Windows Three.js/Vite and Godot 4.7.2 fixtures completed the handoff from failed browser checks to passing staged candidates. Vite took two attempts. Godot passed 14 Chrome checks after adjusting the expected pulse count. The tests verified a private finding on failure, a pause before repair, a changed authorization on retry, a blocked repair without the required scope, and unchanged source bytes. Local model and source proposals came from fixtures. Native Omarchy and live model repair through this handoff remain open. [Roundtable browser repair tests](../test/roundtable-web.test.mjs)
 
+#### Apply and retest a browser repair
+
+An authorized **Apply and retest browser repair** mission applies the exact passing replacement, rebuilds the working project with the original Vite or Godot Web recipe, and replays the saved browser steps. The worker accepts the known baseline or the already-applied source before writing, and verifies that the rebuilt source matches the passing staged revision. The new private revision has its own build and report, and the retest appears on the original Workbench finding.
+
+Windows rehearsals used native Vite, Godot 4.7.2 and phone-width Chrome. An unrelated source change prevented applying the repair. A change made after the edit stopped the rebuild. Once the workspace matched again, the same approved edit could be verified and retested. The rebuilt Godot revision passed 14 checks, and the rebuilt Vite revision appeared in the local Discover catalog after separate acceptance and publication. Model proposals used fixtures. Native Omarchy and public deployment remain open. [Apply and retest checks](../test/roundtable-web.test.mjs)
+
 ### Build proposals from Studio leads
 
 Studio leads and the Review Council can propose scoped portable pipeline work, Unity and Unreal desktop builds, and builds on registered workers mapped to the selected workspace. Selecting the proposal prepares the workflow from project and worker settings and saves it in a separate mission draft. GameBrain provides the model with eligible roles and actions. The worker takes commands and paths from the reviewed plan.

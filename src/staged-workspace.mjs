@@ -11,6 +11,13 @@ export const maxStagedEntries = 8192;
 const defaultStageLimits = { bytes: maxStagedBytes, entries: maxStagedEntries };
 export const nativeArtifactLimits = { bytes: 8 * 1024 ** 3, entries: 4096, preserveExecutable: true };
 const sizeLabel = bytes => bytes === nativeArtifactLimits.bytes ? '8 GiB' : '512 MiB';
+const sortPaths = (left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+
+export function omitBrowserBuildSource(tool) {
+  const excludedFolders = new Set(tool === 'godot' ? ['.git', '.godot', '.gamebrain', 'node_modules'] : ['.git', 'node_modules']);
+  const excludedRoot = new Set(tool === 'godot' ? ['dist'] : ['dist', '.gamebrain']);
+  return (name, parents) => excludedFolders.has(name) || (!parents.length && excludedRoot.has(name));
+}
 
 export function sourceFilesDigest(files) {
   return createHash('sha256').update(JSON.stringify(files)).digest('hex');
@@ -69,7 +76,13 @@ export async function stageWorkspace(workspace, staged, studioState, omit, limit
     }
   }
   await collect([]);
-  return files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+  return files.sort(sortPaths);
+}
+
+export async function browserWorkspaceDigest(workspace, studioState, tool, assets = []) {
+  const files = await stageWorkspace(workspace, null, studioState, omitBrowserBuildSource(tool));
+  for (const asset of assets) files.push({ path: `public/${asset.path}`, bytes: asset.size, sha256: asset.sha256 });
+  return sourceFilesDigest(files.sort(sortPaths));
 }
 
 export async function fingerprintWorkspace(workspace, studioState, omit) {

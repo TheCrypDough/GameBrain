@@ -4,7 +4,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
-import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
@@ -2446,7 +2446,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
   </div>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid,
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -2456,6 +2456,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   const passingRepair = mission.tasks.some(step => step.position === task.position + (mission.desktopRepair || mission.androidRepair || mission.editorRepair ? 1 : 2) &&
     step.run_state === 'completed' && (step.browser_qa_outcome ?? step.desktop_outcome ?? step.editor_outcome) === 'passed');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
+  const repairBuilder = mission.browserRepair && mission.tasks.find(step => step.position === task.position + 1)?.agent_id;
+  const canVerifyRepair = allowSourceChange && passingRepair && canRunBrowserQa(scope) && scope.actions.includes('build') &&
+    scope.agents.includes(repairBuilder) && (repairBuilder === godotSpecialist.id ? canRetestGodotRepair : canRetestProposal);
   const allowCandidate = canRetestProposal && mission.sourceBrowserFinding && allowBrowserBuild &&
     scope.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') && scope.workspace === task.proposal_workspace;
   const project = projectPath(mission.project_id);
@@ -2529,13 +2532,17 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
+      ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
+        <button class="action">Draft apply and retest</button></form>` : ''}
       ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
         <button class="quiet">Build and retest proposal</button></form>` : ''}
       ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange)}
+      ${edit.browserApply ? `<p>Confirm the working source against the passing repair, then rebuild and replay the original checks.</p>
+        <p><a href="${project}#revision-${e(edit.browserApply.candidateRevisionId)}">Passing staged revision</a></p>` : ''}
       <p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>` : ''}
-    ${task.applied_source && task.run_state === 'completed' && allowBrowserBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-build">
+    ${task.applied_source && task.run_state === 'completed' && allowBrowserBuild && !edit?.browserApply ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-build">
       <button class="quiet">Draft browser build</button></form>` : ''}
     ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
       <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
@@ -2544,7 +2551,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
-    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision ? edit?.browserCandidate
+    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -2563,6 +2570,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
+        ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.repair || edit.browserQa.source === 'roundtable' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
@@ -2636,7 +2644,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   </li>`;
 }
 
-export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false,
+export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
@@ -2665,7 +2673,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, canRetestProposal, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
+        { canSaveDocuments, documents, canRetestProposal, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
