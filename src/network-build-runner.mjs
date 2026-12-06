@@ -9,7 +9,7 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { artifactLimit, fileLimit, fileParts, portableBuildPlatforms, verifyPortableResult } from './portable-engine.mjs';
+import { artifactLimit, fileLimit, fileParts, portableBuildPlatforms, verifyPortableLinks, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths } from './studio-files.mjs';
 import { unityDesktopTargets } from './unity-desktop.mjs';
@@ -97,6 +97,7 @@ function checkEvidence(evidence, plan) {
     throw new StudioError('The worker package has missing or conflicting file evidence.', 409);
   }
   assertPortablePaths(evidence.artifacts);
+  verifyPortableLinks(evidence.artifacts, plan.platform);
 }
 
 function checkTestEvidence(evidence, plan) {

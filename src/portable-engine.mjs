@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, lstat, mkdir, mkdtemp, opendir, realpath, rename, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
@@ -9,7 +9,7 @@ import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
+import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
 import { checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
@@ -169,22 +169,109 @@ export async function resolvePortableRuntime(tools, { tool, sha256 }) {
   return path;
 }
 
-async function collectFiles(root, paths) {
+function packageLinkParts(target) {
+  if (typeof target !== 'string' || !target.length || Buffer.byteLength(target) > 1024 ||
+      target.split('/').some(part => !part.length || (part !== '.' && part !== '..' && fileParts(part).join('/') !== part))) {
+    throw new StudioError('Use a relative symbolic link to a member of the macOS package.', 409);
+  }
+  return target.split('/');
+}
+
+export function verifyPortableLinks(artifacts, platform) {
+  const links = artifacts.filter(file => file.symbolicLink !== undefined);
+  if (!links.length) return links;
+  if (platform !== 'macos') throw new StudioError('Symbolic links are supported in macOS desktop packages.', 409);
+  assertPortablePaths(artifacts);
+  const directories = new Set(['']);
+  const files = new Set();
+  for (const file of artifacts) {
+    const parts = fileParts(file.path);
+    while (parts.length > 1) {
+      parts.pop();
+      directories.add(parts.join('/'));
+    }
+    files.add(file.path);
+  }
+  const targets = new Map();
+  for (const link of links) {
+    const parts = packageLinkParts(link.symbolicLink);
+    const payload = Buffer.from(link.symbolicLink);
+    if (link.executable !== false || payload.length !== link.bytes || digest(payload) !== link.sha256) {
+      throw new StudioError('The symbolic link differs from its package receipt.', 409);
+    }
+    targets.set(link.path, parts.reverse());
+  }
+  for (const link of links) {
+    const path = link.path.split('/').slice(0, -1);
+    const pending = [...targets.get(link.path)];
+    let followed = 1;
+    while (pending.length) {
+      if (!directories.has(path.join('/'))) throw new StudioError('A package symbolic link crosses a file.', 409);
+      const part = pending.pop();
+      if (part === '.') continue;
+      if (part === '..') {
+        if (!path.length) throw new StudioError('A symbolic link leaves the macOS package.', 409);
+        path.pop();
+        continue;
+      }
+      const next = [...path, part].join('/');
+      const target = targets.get(next);
+      if (!target) {
+        if (!files.has(next) && !directories.has(next)) throw new StudioError('A symbolic link has a missing package target.', 409);
+        path.push(part);
+        continue;
+      }
+      if (++followed > 32) throw new StudioError('A package symbolic link loops or exceeds the macOS link limit.', 409);
+      pending.push(...target);
+    }
+  }
+  return links;
+}
+
+async function stagePortableLinkPayloads(root, artifacts, platform) {
+  for (const file of verifyPortableLinks(artifacts, platform)) {
+    const path = join(root, ...fileParts(file.path));
+    if (await realpath(dirname(path)) !== dirname(path)) throw new StudioError('A package symbolic link folder changed.', 409);
+    if ((await readlink(path)) !== file.symbolicLink) throw new StudioError('A package symbolic link changed while being checked.', 409);
+    await unlink(path);
+    await writeFile(path, file.symbolicLink, { flag: 'wx', mode: 0o600 });
+  }
+}
+
+export async function restorePortableLinks(root, evidence) {
+  for (const file of verifyPortableLinks(evidence.artifacts, evidence.platform)) {
+    const path = await localFile(root, file.path);
+    await unlink(path);
+    await symlink(file.symbolicLink, path);
+  }
+}
+
+async function collectFiles(root, paths, allowLinks = false) {
   const files = [];
   const seen = new Map();
   let remaining = artifactLimit;
+  if (allowLinks && await realpath(root) !== root) throw new StudioError('The build output must stay inside its staging folder.', 409);
   async function inspect(path) {
     const key = path.normalize('NFC').toLowerCase();
     if (seen.get(key) === path) return;
     if (seen.has(key) || seen.size >= fileLimit) throw new StudioError('Use up to 4096 distinct files and directories in the pipeline file set.');
     seen.set(key, path);
-    const location = await localFile(root, path);
+    const location = allowLinks ? join(root, ...fileParts(path)) : await localFile(root, path);
     const entry = await lstat(location);
+    if (allowLinks && await realpath(entry.isSymbolicLink() ? dirname(location) : location) !==
+        (entry.isSymbolicLink() ? dirname(location) : location)) throw new StudioError('A package output folder changed.', 409);
     if (entry.isDirectory()) await inspectChildren(location, path + '/');
     else if (entry.isFile()) {
       const file = await fileRecord(location, path, remaining);
       files.push(file);
       remaining -= file.bytes;
+    } else if (allowLinks && entry.isSymbolicLink()) {
+      const payload = await readlink(location, { encoding: 'buffer' });
+      const symbolicLink = payload.toString('utf8');
+      if (!Buffer.from(symbolicLink).equals(payload)) throw new StudioError('Use UTF-8 paths for macOS package symbolic links.', 409);
+      if (payload.length > remaining) throw new StudioError('A pipeline file set exceeds 8 GiB.', 413);
+      files.push({ path, bytes: payload.length, sha256: digest(payload), executable: false, symbolicLink });
+      remaining -= payload.length;
     } else throw new StudioError('A pipeline file set must contain regular files or directories.');
   }
   async function inspectChildren(directory, prefix) {
@@ -422,8 +509,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
           data: { browserBuild } };
       }
       if (approved.unityDesktop) await removeUnityDebugBackups(output);
-      const artifacts = job.action === 'build' ? await collectFiles(output) : [];
-      if (job.action === 'build' && !artifacts.some(file => file.bytes > 0)) {
+      const artifacts = job.action === 'build' ? await collectFiles(output, undefined, platform === 'macos') : [];
+      if (job.action === 'build' && !artifacts.some(file => file.bytes > 0 && file.symbolicLink === undefined)) {
         throw new Error('The build placed no package files in {output}.');
       }
       if (approved.unityDesktop) {
@@ -444,7 +531,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         desktopLauncher = { path, architecture };
       }
       const runtimeStartup = job.action === 'build' && approved.runtimeStartup;
-      if (runtimeStartup && !artifacts.some(file => file.path === runtimeStartup.entry && file.bytes > 0)) {
+      if (runtimeStartup && !artifacts.some(file => file.path === runtimeStartup.entry && file.bytes > 0 && file.symbolicLink === undefined)) {
         throw new StudioError('The declared runtime entry is missing or empty in the package.', 409);
       }
       const evidence = { kind: 'portable-engine', engine: approved.engine, version: approved.version, platform, action: job.action,
@@ -456,6 +543,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
       if (artifacts.length) {
+        await stagePortableLinkPayloads(output, artifacts, platform);
         const final = join(root, job.id);
         await rename(staging, final);
         retained = true;
@@ -526,12 +614,13 @@ export async function verifyPortableResult(run, evidence = run.evidence) {
     throw new StudioError('The pipeline receipt no longer matches the selected revision.', 409);
   }
   if (!evidence.artifacts.length) return;
+  verifyPortableLinks(evidence.artifacts, evidence.platform);
   const files = await collectFiles(run.output_directory).catch(() => null);
   // NTFS cannot preserve Unix permission bits. Keep the reviewed modes in the download metadata.
   const unixModes = evidence.platform !== 'windows' && evidence.networkBuild?.storagePlatform !== 'win32';
   const content = ({ path, bytes, sha256 }) => ({ path, bytes, sha256 });
   const compare = unixModes ? files : files?.map(content);
-  const reviewed = unixModes ? evidence.artifacts : evidence.artifacts.map(content);
+  const reviewed = unixModes ? evidence.artifacts.map(({ symbolicLink, ...file }) => file) : evidence.artifacts.map(content);
   if (!isDeepStrictEqual(compare, reviewed)) {
     throw new StudioError('Restore the reviewed package files or attach a new build.', 409);
   }

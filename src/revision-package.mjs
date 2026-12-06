@@ -45,7 +45,7 @@ export async function downloadRevisionPackage(response, store, projectId, eviden
   archive.addBuffer(Buffer.from(releaseManifestText(manifest)), 'build-evidence.json', { mtime: zipTimestamp });
   for (const file of files) {
     archive.addReadStreamLazy('build/' + file.path, { size: file.bytes, compress: false,
-      mtime: zipTimestamp, mode: file.executable ? 0o100755 : 0o100644 }, callback => {
+      mtime: zipTimestamp, mode: file.symbolicLink !== undefined ? 0o120777 : file.executable ? 0o100755 : 0o100644 }, callback => {
       const input = { path: join(run.output_directory, ...fileParts(file.path)), size: file.bytes, digest: file.sha256 };
       const stream = Readable.from(streamFile.verifiedChunks(input), { objectMode: false });
       active.add(stream);
