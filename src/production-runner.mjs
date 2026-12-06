@@ -61,6 +61,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
   }
 
   function roundtableDesktopPipelineAgent({ agentId, action }, workspace) {
+    if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeDesktop === 'function';
     const entry = local.get(agentId);
     if (networkBuild && entry?.runner === networkBuild) {
       return action === 'build' && networkBuild.options(workspace, [agentId]).length > 0;
@@ -69,7 +70,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       Boolean(entry?.runner && entry.specialist.actions.includes(action));
   }
 
-  function roundtablePipelineAgent(task, workspace) {
+  function roundtablePipelineAgent(task, workspace, desktopStartup = false) {
+    if (desktopStartup) return roundtableDesktopPipelineAgent(task, workspace);
     const { agentId, action } = task;
     if (agentId === godotSpecialist.id) return action === 'build' && typeof godot?.freezeWeb === 'function';
     if (agentId === browserBuildSpecialist.id) return action === 'build' && typeof browserBuild?.freeze === 'function';
@@ -209,13 +211,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     roundtablePipelineAgent,
     roundtableDesktopPipelineAgent,
-    async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset } = {}) {
+    async freezeRoundtablePipeline({ agentId, actions }, workspace, { godotPreset, desktopStartup, desktopPreset } = {}) {
       const task = { agentId, action: actions[0] };
-      if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }, workspace))) {
+      if (!actions.length || !actions.every(action => roundtablePipelineAgent({ agentId, action }, workspace, desktopStartup))) {
         throw new StudioError('Choose a configured build or test pipeline for the roundtable.', 409);
       }
       let input;
-      if (agentId === godotSpecialist.id) input = { workspace, godotWeb: await godot.freezeWeb(workspace, godotPreset) };
+      if (agentId === godotSpecialist.id) input = desktopStartup
+        ? { workspace, godotPackage: await godot.freezeDesktop(workspace, desktopPreset) }
+        : { workspace, godotWeb: await godot.freezeWeb(workspace, godotPreset) };
       else if (agentId === browserBuildSpecialist.id) input = { workspace, viteBuild: await browserBuild.freeze(workspace) };
       else input = { workspace, ...(agentId === portableSpecialist.id ? { portable: await portableEngine.draft(workspace, actions) }
         : await proposalBuild(task, workspace)()) };

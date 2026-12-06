@@ -425,7 +425,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
   const library = createLibraryStore(db, write, project, revision);
   const portableResults = createPortableResultStore(db, stateDirectory);
-  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults);
+  const godotBuilds = createGodotBuildStore(db, stateDirectory);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds);
   const content = createContentStore(db, write, project);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
@@ -461,7 +462,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
-    godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...createGodotBuildStore(db, stateDirectory) },
+    godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...godotBuilds },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),

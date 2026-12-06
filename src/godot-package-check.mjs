@@ -3,13 +3,15 @@ import { join } from 'node:path';
 import { buildGodotAndroid } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
-import { readGodotExportPlan, runGodot } from './godot-web.mjs';
-import { sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
+import { fingerprintWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
+import { regularFile } from './studio-files.mjs';
 
 export const packageCheckLogLimit = 300;
-const excluded = new Set(['.git', '.godot', '.gamebrain', 'node_modules']);
+const omit = omitBrowserBuildSource('godot');
 const packagePresets = { windows: 'Windows Desktop', linux: 'Linux Desktop', android: 'Android' };
+const desktopPresetPlatforms = { windows: 'Windows Desktop', linux: 'Linux' };
 
 function logLine(input, label) {
   const line = required(input, label, packageCheckLogLimit);
@@ -17,12 +19,38 @@ function logLine(input, label) {
   return line;
 }
 
-export async function draftGodotPackageCheck(workspace, platform, { preset, expectedLog }) {
+async function godotPackagePlan(workspace, platform, preset) {
   const plan = await readGodotExportPlan(workspace, preset?.trim() || packagePresets[platform]);
   const settings = await readGodotSettings(workspace);
   if (settings.hash !== plan.settingsHash) throw new StudioError('The Godot settings changed while preparing the check.', 409);
-  return { ...plan, platform, expectedLog: logLine(expectedLog, 'Expected packaged log line'),
-    startupMarker: logLine(settings.value.startupMarker, 'Godot packaged startup marker') };
+  return { ...plan, platform, startupMarker: logLine(settings.value.startupMarker, 'Godot packaged startup marker') };
+}
+
+export async function draftGodotPackageCheck(workspace, platform, { preset, expectedLog }) {
+  return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: logLine(expectedLog, 'Expected packaged log line') };
+}
+
+export async function freezeGodotDesktop({ workspace, platform, preset, executable, scratchRoot, studioState }) {
+  const plan = await godotPackagePlan(workspace, platform, preset);
+  const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
+  if (!project) throw new StudioError('Choose a scoped Godot project with a project.godot file.', 409);
+  await project.handle.close();
+  await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-desktop-preset-'));
+  try {
+    let expectedVersion;
+    try {
+      expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
+      if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
+      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, desktopPresetPlatforms[platform]);
+    } catch (error) {
+      throw new StudioError(`Godot desktop export is unavailable. ${error.message.slice(0, 450)}`, 409);
+    }
+    const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
+    return { ...plan, expectedLog: plan.startupMarker, expectedVersion, sourceSha256 };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 }
 
 class PackagedCheckFailed extends Error {}
@@ -34,14 +62,17 @@ export async function runGodotPackageCheck({ workspace, platform, plan, candidat
   try {
     const project = join(scratch, 'project');
     const output = join(scratch, 'export');
-    const files = await stageWorkspace(workspace, project, await realpath(studioState),
-      (name, parent) => excluded.has(name) || (!parent.length && name === 'dist'));
+    const files = await stageWorkspace(workspace, project, await realpath(studioState), omit);
     const digest = path => files.find(file => file.path === path)?.sha256;
     if (digest('gamebrain-godot.json') !== plan.settingsHash || digest('export_presets.cfg') !== plan.presetHash) {
       throw new Error('Godot build settings changed after review. Draft the packaged check again.');
     }
     const sourceSha256 = sourceFilesDigest(files);
+    if (plan.sourceSha256 && sourceSha256 !== plan.sourceSha256) {
+      throw new Error('The Godot source changed after the production roundtable was started. Start a new roundtable.');
+    }
     const version = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
+    if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the production roundtable.');
     if (!version || (candidate && version !== candidate.expectedVersion)) {
       throw new Error('The installed Godot version differs from the packaged repair baseline.');
     }
