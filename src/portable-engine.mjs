@@ -89,7 +89,7 @@ export function portableRuntimeCommand(value) {
   const { tool, args } = step(value);
   const entry = fileParts(value.entry).join('/');
   if (typeof tool !== 'string' || args.filter(arg => arg === '{package}').length !== 1 ||
-      args.some(arg => arg !== '{package}' && /[{}]/u.test(arg))) {
+      args.some(arg => arg !== '{package}' && arg.includes('{package}'))) {
     throw new StudioError('Pass the packaged file as one {package} argument to the registered runtime.');
   }
   return { tool, entry, args };

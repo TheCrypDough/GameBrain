@@ -46,7 +46,7 @@ async function exercise(t, registeredRuntime) {
     const startupLine = join(remote, 'startup.txt');
     const executable = join(remote, registeredRuntime ? 'player.mjs' : platform === 'windows' ? 'player.exe' : 'player');
     const tools = new Map([['node', process.execPath]]);
-    const runtime = registeredRuntime && { tool: 'node', entry: launcher, args: ['{package}', '--verify'] };
+    const runtime = registeredRuntime && { tool: 'node', entry: launcher, args: ['{package}', '{"verify":true}'] };
     let ran = 0;
     let worker, store, runner, server, missionWorker, browser;
     t.after(async () => {
@@ -64,7 +64,7 @@ async function exercise(t, registeredRuntime) {
       if (registeredRuntime) {
         await writeFile(executable, `import assert from 'node:assert/strict';
           import { readFile } from 'node:fs/promises';
-          assert.deepEqual(process.argv.slice(2), ['--verify']);
+          assert.deepEqual(process.argv.slice(2), ['{"verify":true}']);
           assert.equal(process.env.GAMEBRAIN_BUILD_WORKER_KEY_FILE, undefined);
           process.stdout.write(await readFile('startup.txt', 'utf8'));`);
       } else if (native && platform === 'windows') {
