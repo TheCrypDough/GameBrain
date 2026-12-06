@@ -517,7 +517,6 @@ test('mapped Godot releases send reviewed Android artifacts through Studio witho
     assert.equal((await request(home + '/revisions', { ...fields, destination: bundle ? 'download' : 'store' })).status, 409);
     const destination = bundle ? 'store' : 'download';
     const chrome = env.GAMEBRAIN_TEST_CHROMIUM;
-    let savedPath;
     if (chrome && bundle) {
       const { chromium } = await import('playwright-core');
       const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
@@ -535,14 +534,15 @@ test('mapped Godot releases send reviewed Android artifacts through Studio witho
           page.getByRole('button', { name: 'Add to review queue' }).click()
         ]);
         assert.equal(created.status(), 303);
-        savedPath = await created.headerValue('location');
         await page.getByRole('link', { name: 'Download private Android App Bundle' }).waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       } finally {
         await browser.close();
       }
-    } else savedPath = await post(home + '/revisions', { ...fields, destination });
-    const revision = home + '/revisions/' + savedPath.split('#revision-').at(-1);
+    } else await post(home + '/revisions', { ...fields, destination });
+    const saved = store.projectDetails(project).revisions.find(item => item.label === fields.label);
+    assert.ok(saved, 'Studio saved the mapped release for private review.');
+    const revision = home + '/revisions/' + saved.id;
     const file = revision + (bundle ? '/android-bundle' : '/android-apk');
     const result = store.portableEngines.get(project, task.delivery_id);
     const workerArtifact = join(workerDirectory, 'portable-packages', task.delivery_id, 'build', 'game.' + format);
@@ -562,7 +562,7 @@ test('mapped Godot releases send reviewed Android artifacts through Studio witho
       if (bundle) assert.ok(check.splitCount > 1);
       t.diagnostic(`Launched the exact reviewed ${format.toUpperCase()} on Android API ${check.device.api} and confirmed cleanup.`);
     }
-    const packet = await councilPacket(store.councilSource(project, revision.split('/').at(-1)), 'Tested the signed package.', {
+    const packet = await councilPacket(store.councilSource(project, saved.id), 'Tested the signed package.', {
       verifyAndroidRelease: evidence => (bundle ? androidBundles : androidApks).verify(evidence)
     });
     assert.deepEqual([packet.artifacts[0].sha256, packet.artifacts[0].verifiedNow, packet.qa.smokePassed], [expected, true, true]);
