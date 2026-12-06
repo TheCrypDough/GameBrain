@@ -276,7 +276,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_target;
       DROP TABLE release_destination_seen;
       DROP TABLE release_destination_daily;
-      DROP TABLE release_restore;`);
+      DROP TABLE release_restore;
+      DROP TABLE launch_placement;`);
   } finally { previous.close(); }
   const migrated = openStudio(legacyPath);
   try {

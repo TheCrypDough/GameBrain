@@ -606,6 +606,7 @@ test('the launch team turns a frozen brief and revision into independently appro
   assert.deepEqual(store.marketing.approvedCopy(project, checked), []);
   assert.deepEqual(store.catalog(), []);
   await post(marketing + '/assets/' + social.id + '/approve', { version: '1' });
+  assert.match(await (await send(marketing)).text(), new RegExp(`/launch\\?copy=${social.id}#plan-copy`, 'u'));
   assert.equal((await send(base + '/revisions/' + checked + '/publish', {})).status, 409);
   await post(base + '/revisions/' + checked + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Timing and restart passed.' });
   await post(base + '/revisions/' + checked + '/publish', {});
@@ -624,4 +625,168 @@ test('the launch team turns a frozen brief and revision into independently appro
   assert.match(rejected.answer, /did not return usable launch copy/u);
   assert.equal(nextWriter.run_state, null);
   assert.equal(store.marketing.details(project).assets.length, 4);
+});
+
+test('plans a channel handoff before launch and attributes activity to the exact delivered release', { timeout: 40_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-launch-plan-'));
+  const filename = join(root, 'studio.sqlite');
+  const accessKey = 'gamebrain-launch-plan-fixture';
+  let store, server, origin, cookie, port, browser;
+  async function stop() {
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    store?.close();
+    store = undefined;
+  }
+  t.after(async () => {
+    await browser?.close();
+    await stop();
+    await rm(root, { recursive: true, force: true });
+  });
+  function send(path, fields, auth = true, from = origin) {
+    return fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: from, Cookie: auth ? cookie : '', Connection: 'close' } });
+  }
+  async function post(path, fields) {
+    const result = await send(path, fields);
+    assert.equal(result.status, 303, await result.text());
+    return result.headers.get('location');
+  }
+  async function start() {
+    store = openStudio(filename);
+    server = createStudioServer({ store, accessKey }).listen(port ?? 0, '127.0.0.1');
+    await once(server, 'listening');
+    port = server.address().port;
+    origin = `http://127.0.0.1:${port}`;
+    cookie = (await send('/studio/sign-in', { key: accessKey }, false)).headers.get('set-cookie').split(';')[0];
+  }
+  await start();
+  const projectFields = { title: 'Signal Room', media: 'game', creator: 'Fixture', description: 'Restore the beacon.' };
+  const project = store.createProject(projectFields);
+  const other = store.createProject({ ...projectFields, title: 'Other project' });
+  const base = `/studio/projects/${project}/marketing`;
+  const entry = base + '/launch';
+  const addRevision = (id, label) => store.addRevision(id, { label, destination: 'external', url: origin + '/?q=beacon', notes: 'Private QA evidence.' });
+  const publish = (id, revision) => {
+    store.review(id, revision, { decision: 'accepted', reviewer: 'Creator', evidence: 'The reviewed destination works.' });
+    return store.publish(id, revision);
+  };
+  const revision = addRevision(project, 'First signal');
+  const social = { channel: 'social', title: 'The beacon is back', copy: 'Three pulses restore the beacon.' };
+  const copy = store.marketing.addCopy(project, { revisionId: revision, ...social });
+  const untouched = store.marketing.addCopy(project, { ...social, channel: 'newsletter', title: 'Private newsletter draft', revisionId: revision });
+  const fields = { assetId: copy, destination: 'Studio social account', day: '2027-01-15', requestId: randomUUID() };
+  assert.equal((await send(entry)).status, 200);
+  assert.equal((await send(entry, fields)).status, 404);
+  store.marketing.approveCopy(project, copy, '1');
+  assert.equal((await send(entry, { ...fields, assetId: untouched })).status, 404);
+  assert.equal((await send(entry, { ...fields, day: '2027-02-30' })).status, 400);
+  assert.equal((await send(entry, fields, false)).status, 401);
+  assert.equal((await send(entry, fields, true, 'https://other.test')).status, 403);
+  assert.equal((await send(entry, undefined, false)).headers.get('location'), '/studio/sign-in');
+
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  let page;
+  let id = fields.requestId;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + base);
+    await page.getByRole('link', { name: 'Plan a launch placement' }).click();
+    await page.getByLabel('Channel or destination').fill(fields.destination);
+    await page.getByLabel('Target date', { exact: true }).fill(fields.day);
+    await page.getByRole('button', { name: 'Add placement' }).click();
+    await page.waitForURL('**/launch#placement-*');
+    id = new URL(page.url()).hash.slice('#placement-'.length);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  }
+  const path = `${entry}/${id}`;
+  const anchor = `${entry}#placement-${id}`;
+  assert.equal(await post(entry, { ...fields, requestId: id }), anchor);
+  assert.match(await (await send(entry)).text(), /Awaiting publication/u);
+  assert.equal((await send(path + '/copy')).status, 409);
+  assert.equal((await send(path + '/deliver', { receipt: 'Unprepared' })).status, 409);
+  assert.equal((await send(`/studio/projects/${other}/marketing/launch/${id}/cancel`, {})).status, 404);
+  await post(path + '/reschedule', { expectedDay: fields.day, day: '2027-01-16' });
+  assert.equal((await send(path + '/reschedule', { expectedDay: fields.day, day: '2027-01-17' })).status, 409);
+  const unrelated = publish(other, addRevision(other, 'Another release'));
+  assert.equal((await send(path + '/prepare', { releaseId: unrelated })).status, 404);
+  const releaseId = publish(project, revision);
+  const newRevision = addRevision(project, 'Second signal');
+  const differentRelease = publish(project, newRevision);
+  assert.equal((await send(path + '/prepare', { releaseId: differentRelease })).status, 404);
+  if (page) {
+    await page.reload();
+    const card = page.locator('#placement-' + id);
+    await card.getByLabel('Published release').selectOption(releaseId);
+    await card.getByRole('button', { name: 'Prepare release handoff' }).click();
+    await card.getByText('Ready to share', { exact: true }).waitFor();
+  }
+  await post(path + '/prepare', { releaseId });
+  store.marketing.approveCopy(project, untouched, '1');
+  const [placement] = store.launchPlan.details(project).placements;
+  const campaignId = placement.campaign_id;
+  assert.equal(placement.target_day, '2027-01-16');
+  assert.deepEqual(store.audience.campaignLinks(project).map(link => [link.id, link.release_id]), [[campaignId, releaseId]]);
+  const publicPath = `/releases/${releaseId}?campaign=${campaignId}`;
+  const download = await send(path + '/copy');
+  assert.equal(download.status, 200);
+  assert.equal(await download.text(), `${social.title}\n\n${social.copy}\n\n${origin + publicPath}\n`);
+  const kit = await (await send(`${base}/releases/${releaseId}/export?format=json&campaign=${campaignId}`)).json();
+  assert.equal(kit.releaseUrl, origin + publicPath);
+  assert.equal((await send(path + '/copy', undefined, false)).headers.get('location'), '/studio/sign-in');
+
+  const receipt = 'https://example.test/posts/fixture-signal-room';
+  if (page) {
+    const card = page.locator('#placement-' + id);
+    assert.equal(await card.getByLabel('Tracked release URL').inputValue(), origin + publicPath);
+    await card.getByLabel('Posting URL or delivery reference').fill(receipt);
+    await card.getByRole('button', { name: 'Record delivery' }).click();
+    await card.getByText('Delivery recorded', { exact: true }).waitFor();
+    const visitor = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const activity = () => visitor.waitForResponse(response => response.url() === `${origin}/releases/${releaseId}/activity` && response.status() === 204);
+    await Promise.all([activity(), visitor.goto(origin + publicPath)]);
+    const [destination] = await Promise.all([visitor.context().waitForEvent('page'), activity(),
+      visitor.locator('[data-release-activity]').tap()]);
+    await destination.waitForURL(origin + '/?q=beacon');
+  } else {
+    const visitor = randomUUID();
+    for (const kind of ['visit', 'open']) {
+      assert.equal((await send(`/releases/${releaseId}/activity`, { kind, browser: visitor, campaign: campaignId,
+        ...(kind === 'open' && { destination: 'primary' }) }, false)).status, 204);
+    }
+  }
+  await post(path + '/deliver', { receipt });
+  assert.equal((await send(path + '/deliver', { receipt: 'Different receipt' })).status, 409);
+  assert.equal((await send(path + '/cancel', {})).status, 409);
+  const activity = store.audience.projectReport(project).links.find(link => link.id === campaignId);
+  assert.deepEqual([activity.visits, activity.opens, activity.destinations[0].clicks], [1, 1, 1]);
+  assert.doesNotMatch(await (await send(publicPath, undefined, false)).text(), /fixture-signal-room|Studio social account|Private newsletter draft/u);
+
+  const cancelled = randomUUID();
+  await post(entry, { ...fields, requestId: cancelled, destination: 'Store launch notice' });
+  const second = `${entry}/${cancelled}`;
+  await post(second + '/prepare', { releaseId });
+  await post(second + '/cancel', {});
+  assert.equal((await send(second + '/copy')).status, 409);
+  await browser?.close();
+  browser = undefined;
+  await stop();
+  await start();
+  assert.match(await (await send(anchor.split('#')[0])).text(), /Delivery recorded[\s\S]*fixture-signal-room/u);
+  assert.equal(store.launchPlan.details(project).placements.find(item => item.id === id).release_id, releaseId);
+  store.marketing.retireCopy(project, copy);
+  assert.equal((await send(path + '/copy')).status, 409);
+  const html = await (await send(entry)).text();
+  assert.match(html, /fixture-signal-room/u);
+  assert.doesNotMatch(html, /Download placement copy/u);
+  const withdrawn = randomUUID();
+  await post(entry, { ...fields, requestId: withdrawn, assetId: untouched, destination: 'Mailing list' });
+  await post(`${entry}/${withdrawn}/prepare`, { releaseId });
+  assert.equal((await send(`${entry}/${withdrawn}/copy`)).status, 200);
+  store.withdraw(project, differentRelease);
+  assert.equal((await send(`${entry}/${withdrawn}/copy`)).status, 409);
+  assert.equal((await send(publicPath, undefined, false)).status, 404);
 });

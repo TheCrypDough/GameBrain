@@ -187,6 +187,12 @@ Phone-width Windows Chrome picked a revision from the revision queue. The rehear
 
 On December 5, 2026, the installed Qwen3 4B Instruct 2507 Q4_K_M model in Windows LM Studio completed all five roles for *Quiet Beacon*. The four drafts were scoped to the same revision and took their direction from the saved lead handoff. Studio exported only the approved social draft from the published revision. The native Omarchy model host and posting to external channels remain open. [Live-model launch rehearsal](../test/marketing.test.mjs)
 
+#### Launch plan and channel handoffs
+
+An approved copy draft can anchor a planned placement before its revision is published. The creator names the destination and target date. After publication, preparing the handoff binds the placement to the chosen publication of that same revision and creates its campaign link. Downloads include the selected copy and attributed URL. The creator can reschedule or cancel an open placement, and record a posting URL or delivery reference after sharing. The link's visits and destination clicks appear in Audience activity. Posting itself is a creator action.
+
+Windows Chrome at 390 CSS pixels planned a placement and prepared it against the earlier publication after a newer revision became public. A fresh visitor opened the tracked release page and followed its destination. Studio recorded the click on the original release and preserved the creator's delivery reference across restart. The regression also covers rescheduling, duplicate submissions, cross-project requests, and access after copy retirement, placement cancellation, or withdrawal. External provider posting and native Omarchy acceptance remain open. [Launch placement test](../test/marketing.test.mjs)
+
 ### Versioned press kits
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels approved a native FFmpeg still and downloaded the *Blue Signal* ZIP with approved launch copy from the local Qwen model running in Ubuntu under WSL. The system archive tool verified the stored image bytes, and the manifest's video and caption links opened the exact published revision on loopback. Regression checks cover unapproved drafts, removed pins, another project's assets, newer revisions, altered files and withdrawal. ZIP downloads require a signed-in Studio session. Native Omarchy and external distribution remain open. [Marketing tests](../test/marketing.test.mjs)
