@@ -89,12 +89,13 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
   }
 }
 
-async function withStagedGodotProject({ workspace, plan, candidate, executable, scratchRoot, studioState }, check) {
+async function withStagedGodotProject({ workspace, plan, candidate, executable, scratchRoot, studioState,
+  sourceOmit = omit, sourceLimits, environment }, check) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-package-'));
   try {
     const project = join(scratch, 'project');
-    const files = await stageWorkspace(workspace, project, await realpath(studioState), omit);
+    const files = await stageWorkspace(workspace, project, await realpath(studioState), sourceOmit, sourceLimits);
     const digest = path => files.find(file => file.path === path)?.sha256;
     if (digest('gamebrain-godot.json') !== plan.settingsHash || digest('export_presets.cfg') !== plan.presetHash) {
       throw new Error('Godot build settings changed after review. Draft the packaged check again.');
@@ -103,7 +104,7 @@ async function withStagedGodotProject({ workspace, plan, candidate, executable, 
     if (plan.sourceSha256 && sourceSha256 !== plan.sourceSha256) {
       throw new Error('The Godot source changed after review. Draft a new build or test.');
     }
-    const env = plan.macOS ? appleWorkerEnvironment() : undefined;
+    const env = environment ?? (plan.macOS ? appleWorkerEnvironment() : undefined);
     const version = (await runGodot(executable, ['--version'], scratch, 30_000, env)).trim();
     if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the reviewed plan.');
     if (!version || (candidate && version !== candidate.expectedVersion)) {

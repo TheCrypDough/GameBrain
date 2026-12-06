@@ -89,10 +89,12 @@ export async function fingerprintWorkspace(workspace, studioState, omit) {
   return (await describeWorkspace(workspace, studioState, omit)).sha256;
 }
 
-export async function describeWorkspace(workspace, studioState, omit, limits) {
+export async function describeWorkspace(workspace, studioState, omit, limits, sharedSource = false) {
   try {
     const files = await stageWorkspace(workspace, null, studioState, omit, limits);
-    return { sha256: sourceFilesDigest(files), count: files.length };
+    const sha256 = sourceFilesDigest(files);
+    return { sha256, count: files.length, ...(sharedSource && { contentSha256: limits?.preserveExecutable
+      ? sourceFilesDigest(files.map(({ executable, ...file }) => file)) : sha256 }) };
   } catch (error) {
     const message = error.code ? 'The workspace changed or contains unreadable source files. Review it before building.' : error.message;
     throw new StudioError(message, 409);
