@@ -122,6 +122,10 @@ export function createAudienceStore(db, write, project, release) {
   }
   return {
     campaign,
+    campaignLinks(projectId) {
+      return db.prepare(`SELECT c.id, c.release_id, c.label FROM release_campaign c JOIN release r ON r.id = c.release_id
+        WHERE r.project_id = ? ORDER BY c.label, c.id`).all(projectId);
+    },
     createCampaign(projectId, { releaseId, label }) {
       const name = required(label, 'Campaign link name', 80);
       return write(() => {

@@ -7,12 +7,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { marketingChannels } from '../src/marketing-store.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
@@ -44,15 +47,22 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
   const workerRunner = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, executable, probe });
   const modelProposals = [];
+  const launchPackets = [];
+  const liveModel = process.env.GAMEBRAIN_TEST_FILM_ROUNDTABLE_LM_STUDIO;
+  const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
-    provider: 'ollama', model: 'fixture-film-leads',
-    async installedDigest() { return 'a'.repeat(64); },
+    provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-film-leads',
+    async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.assignments) modelProposals.push({ packet, format: request.format });
+      if (packet.releaseEvidence) launchPackets.push(packet);
+      if (live) return live.complete(request);
       let content = 'Check the pacing and caption timing against the owner brief.';
       if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
       if (packet.assignments) {
-        modelProposals.push({ packet, format: request.format });
         const task = instructions => ({ assignment: 1, action: 'render', instructions });
         content = JSON.stringify({ recommendation: 1, rationale: 'Check accessibility before submitting.',
           options: [
@@ -62,6 +72,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
               tasks: [task('Render the saved cut for a pacing review.')] }
           ] });
       }
+      if (packet.channel) content = JSON.stringify({ title: packet.channel + ' for the screening',
+        copy: 'Watch the brief captioned screening and share your impressions.' });
       return { complete: true, message: { role: 'assistant', content } };
     }
   } });
@@ -432,6 +444,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   await post(`/studio/moderation/revisions/${saved.id}`, { heldBy: hold.id, note: 'Caption attribution verified.' });
   assert.equal(await (await send(`${watch}/captions`, { authenticated: false })).text(), expectedVtt);
   assert.equal((await send(`${watch}/media`, { authenticated: false, method: 'HEAD' })).headers.get('content-length'), String(bytes.length));
+  const earlierCampaign = store.audience.createCampaign(project, { releaseId, label: 'Earlier screening' });
   await post(`${base}/withdraw`, { releaseId });
   for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
     assert.equal((await send(path, { authenticated: false })).status, 404);
@@ -464,7 +477,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   assert.equal(store.content.renders(project, cutId).length, 1);
   assert.deepEqual(await readdir(scratchRoot), []);
 
-  await t.test('runs a frozen cut from the roundtable through private review and explicit release', async () => {
+  await t.test('carries the saved cut from the roundtable to an attributed release', async () => {
     const selected = await post(`${base}/content/cuts`, { title: 'Roundtable screening', format: 'landscape' });
     const selectedId = selected.split('/').at(-1);
     const empty = await post(`${base}/content/cuts`, { title: 'Empty fixture cut', format: 'landscape' });
@@ -518,24 +531,30 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.equal(await post(route, submission), roundtablePath);
     assert.equal((await send(route, { fields: { ...submission, filmCutId: cutId } })).status, 409);
 
-    async function advance(steps) {
+    async function advance(steps, path = roundtablePath) {
       for (let index = 0; index < steps; index++) {
-        assert.equal(await worker.tick(), true, `Expected a runnable task at roundtable tick ${index + 1}.`);
+        if (!await worker.tick()) {
+          const stopped = store.missions.details(project, path.split('/').at(-1)).tasks.find(task => task.run_state !== 'completed');
+          assert.fail(`Expected a runnable task at tick ${index + 1}. ${stopped?.specialist ?? ''} ${stopped?.run_state ?? ''} ${stopped?.answer ?? ''}`);
+        }
         await runner.stop();
         at += 4000;
       }
     }
     await advance(roundtableTeam.length * 2);
     const roundtable = store.missions.details(project, roundtablePath.split('/').at(-1));
+    assert.equal(roundtable.complete, true);
+    if (live) assert.ok(roundtable.tasks.every(task => task.local_model === liveModel && task.model_provider === 'LM Studio'));
     const lead = roundtable.tasks.at(-1);
-    const recommended = JSON.parse(lead.proposal_missions)[0];
+    const recommendation = JSON.parse(lead.lead_proposal).recommendation - 1;
+    const recommended = JSON.parse(lead.proposal_missions)[recommendation];
     assert.ok(recommended, lead.answer);
     const { packet, format } = modelProposals.at(-1);
     assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [[ffmpegSpecialist.id, ['render']]]);
     assert.equal(format.properties.options.items.properties.tasks.maxItems, 1);
     assert.deepEqual(packet.savedCut, { title: frozen.title, format: frozen.format, clips: 1 });
     assert.doesNotMatch(JSON.stringify(packet), /red\.mp4|Hold on the beacon|Replacement footage/u);
-    const alternate = await post(`${roundtablePath}/tasks/${lead.id}/proposal`, { option: '1' });
+    const alternate = await post(`${roundtablePath}/tasks/${lead.id}/proposal`, { option: String(1 - recommendation) });
     const candidate = store.missions.details(project, recommended);
     const alternative = store.missions.details(project, alternate.split('/').at(-1));
     assert.equal(candidate.state, 'ready');
@@ -572,5 +591,82 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.match(captions, /Hold on the beacon\./u);
     assert.doesNotMatch(captions, /Replacement footage/u);
     assert.deepEqual(await readdir(scratchRoot), []);
+
+    const marketing = `${base}/marketing`;
+    const releaseId = store.projectDetails(project).listing.release_id;
+    const kitPath = `${marketing}/releases/${releaseId}/export?format=json`;
+    await post(`${marketing}/brief`, { version: '0', audience: 'Viewers who prefer captions', positioning: 'A short captioned screening',
+      goal: 'Invite feedback on the pacing of the opening.' });
+    const launchPath = await post(`${marketing}/mission`, { intent: 'launch-team', revisionId, version: '1',
+      scopeId: store.missions.scope(project).id, requestId: randomUUID() });
+    await advance(10, launchPath);
+    const launch = store.missions.details(project, launchPath.split('/').at(-1));
+    assert.equal(launch.complete, true);
+    if (live) assert.ok(launch.tasks.every(task => task.local_model === liveModel && task.model_provider === 'LM Studio'));
+    const drafts = store.marketing.details(project).assets.filter(asset => asset.mission_id === launch.id);
+    assert.deepEqual(drafts.map(asset => asset.channel).sort(), Object.keys(marketingChannels).sort());
+    assert.ok(drafts.every(asset => asset.revision_id === revisionId && !asset.approved_at));
+    assert.ok(launchPackets.every(packet => packet.releaseEvidence.id === revisionId && packet.releaseEvidence.review === 'accepted' &&
+      packet.releaseEvidence.captionLanguage === 'en' && packet.releaseEvidence.publiclyAvailable));
+    assert.equal(launchPackets.length, 5);
+    assert.equal((await send(kitPath)).status, 404);
+    const social = drafts.find(asset => asset.channel === 'social');
+    await post(`${marketing}/assets/${social.id}/approve`, { version: '1' });
+    const kit = await (await send(kitPath)).json();
+    assert.deepEqual(kit.copy, [{ channel: 'social', title: social.title, copy: social.copy }]);
+    assert.equal(kit.destination.url, origin + publicWatch);
+    assert.equal(kit.captions.url, origin + publicWatch + '/captions');
+
+    const campaign = (await post(`${marketing}/audience`, { releaseId, label: 'Screening newsletter' })).split('#campaign-').at(-1);
+    const campaignUrl = `${kit.releaseUrl}?campaign=${campaign}`;
+    const trackedKit = await (await send(kitPath + '&campaign=' + campaign)).json();
+    assert.deepEqual(trackedKit, { ...kit, releaseUrl: campaignUrl });
+    assert.equal((await send(kitPath + '&campaign=' + earlierCampaign)).status, 404);
+    assert.equal((await send(kitPath + '&campaign=unknown')).status, 404);
+    assert.equal((await send(kitPath + '&campaign=' + campaign, { authenticated: false })).headers.get('location'), '/studio/sign-in');
+    const plain = await (await send(kitPath.replace('format=json', 'format=txt') + '&campaign=' + campaign)).text();
+    assert.ok(plain.includes(campaignUrl));
+    const trackedZip = await send(kitPath.replace('format=json', 'format=zip') + '&campaign=' + campaign);
+    assert.equal(trackedZip.status, 200);
+    const archive = await yauzl.fromBufferPromise(Buffer.from(await trackedZip.arrayBuffer()));
+    let manifest;
+    for await (const entry of archive.eachEntry()) {
+      if (entry.fileName !== 'press-kit.json') continue;
+      manifest = JSON.parse(await buffer(await archive.openReadStreamPromise(entry)));
+    }
+    assert.deepEqual(manifest, { ...trackedKit, media: [] });
+
+    const events = `/releases/${releaseId}/activity`;
+    const audience = () => store.audience.projectReport(project).links.find(link => link.id === campaign);
+    if (testChromium) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+      try {
+        const editor = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        await editor.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+        await editor.goto(origin + marketing + '#share-kits');
+        const share = editor.locator('#share-' + releaseId);
+        await share.getByText('Export with a campaign link').click();
+        await share.getByLabel('Campaign').selectOption(campaign);
+        const [download] = await Promise.all([editor.waitForEvent('download'), share.getByRole('button', { name: 'Export campaign copy as JSON' }).click()]);
+        const downloadedKit = JSON.parse(await buffer(await download.createReadStream()));
+        assert.deepEqual(downloadedKit, trackedKit);
+        const viewer = await browser.newPage();
+        const visit = viewer.waitForResponse(response => new URL(response.url()).pathname === events && response.status() === 204);
+        await Promise.all([visit, viewer.goto(downloadedKit.releaseUrl)]);
+        await viewer.locator('[data-destination-key="primary"]').click();
+        await viewer.waitForURL(origin + publicWatch);
+        // A keepalive request can finish after the release page has navigated away.
+        const deadline = Date.now() + 5000;
+        while (audience().opens !== 1 && Date.now() < deadline) await wait(100);
+      } finally { await browser.close(); }
+    } else {
+      const visitFields = { kind: 'visit', campaign, browser: randomUUID() };
+      assert.equal((await send(events, { fields: visitFields, authenticated: false })).status, 204);
+      assert.equal((await send(events, { fields: { ...visitFields, kind: 'open', destination: 'primary' }, authenticated: false })).status, 204);
+    }
+    const trackedAudience = audience();
+    assert.deepEqual([trackedAudience.visits, trackedAudience.opens], [1, 1]);
+    assert.equal(trackedAudience.destinations.find(destination => destination.key === 'primary')?.clicks, 1);
   });
 });

@@ -2034,7 +2034,8 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     </section>`);
 }
 
-export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source, { scope, launchRevision } = {}) {
+export function marketingPage({ project, brief, revisions, assets, media, availableMedia, releases }, source,
+  { scope, launchRevision, campaignLinks = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
@@ -2074,9 +2075,15 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     <section id="share-kits" class="panel feedback"><h2>Share kits</h2>
       ${releases.length ? `<ul class="index">${releases.map(release => {
         const exportPath = `${path}/releases/${e(release.id)}/export`;
-        return `<li class="project-row"><div><h3><a href="${releasePath(release.id)}">${e(release.revision)}</a></h3>
+        const campaigns = campaignLinks.filter(campaign => campaign.release_id === release.id);
+        return `<li class="project-row" id="share-${e(release.id)}"><div><h3><a href="${releasePath(release.id)}">${e(release.revision)}</a></h3>
           <div class="row"><a href="${exportPath}?format=zip">Download press kit ZIP</a>
-          ${release.hasCopy ? `<a href="${exportPath}">Download release copy</a><a href="${exportPath}?format=json">Export copy as JSON</a>` : ''}</div></div></li>`;
+          ${release.hasCopy ? `<a href="${exportPath}">Download release copy</a><a href="${exportPath}?format=json">Export copy as JSON</a>` : ''}</div>
+          ${campaigns.length ? `<details><summary>Export with a campaign link</summary><form method="get" action="${exportPath}">
+            <label>Campaign<select name="campaign">${options(Object.fromEntries(campaigns.map(item => [item.id, item.label])))}</select></label>
+            <button class="quiet" name="format" value="zip">Download campaign press kit ZIP</button>
+            ${release.hasCopy ? '<button class="quiet" name="format" value="txt">Download campaign copy</button><button class="quiet" name="format" value="json">Export campaign copy as JSON</button>' : ''}
+          </form></details>` : ''}</div></li>`;
       }).join('')}</ul>` : '<p>Publish a revision with approved copy or press assets to download its kit.</p>'}
     </section>
     <section class="panel feedback" id="press-assets"><h2>Press assets</h2>

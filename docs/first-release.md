@@ -181,6 +181,10 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels opened a named campaign li
 
 Windows Chrome at phone width clicked a Windows package twice and a Steam link once from one campaign. Studio recorded one release open and one click for each destination. The test rejected a held or unrelated destination, a foreign campaign for an analysis draft, and repeated attribution to another campaign. An approved Campaign Analyst fixture consumed the saved snapshot. [Destination attribution and analysis checks](../test/release-downloads.test.mjs)
 
+#### Campaign share kits
+
+Studio can export approved release copy and press assets with the attributed release-page link from a named campaign. Text, JSON and ZIP keep the same reviewed playback and caption URLs. The export checks that the campaign belongs to that release and keeps previous releases’ campaign links out of the selection. A fresh Windows Chrome visitor opened the exported link, selected Watch and produced one attributed visit and one destination click on the screening release. [Captioned film and campaign verification](../test/content.test.mjs)
+
 ### Community accounts and upvotes
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels signed in to Community from a release page and added and removed an upvote. The HTTP and database checks exercise separate Studio and Community credentials, salted password hashes, origin-bound sessions, sign-out after restart, duplicate voting, withdrawal, and ranking current listings. An upvote belongs to an account and project, so it carries across revisions. Email verification, account recovery and public deployment remain open. [Community tests](../test/community.test.mjs) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
@@ -411,7 +415,7 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* br
 
 In Scoped YOLO, the owner can ask the roundtable to start one recommendation based on the brief. GameBrain saves the configured local build and test commands, registered tools and source fingerprint before convening. The Main Studio Agent receives assignment names and actions, and GameBrain starts the selected option with the saved inputs. The handoff and source proposal are recorded together. Pausing or changing scope before that handoff leaves the options available to review. The worker checks the same saved inputs before executing, and a completed package can enter private revision review.
 
-Phone-width Chrome started the roundtable from Canvas. A local model fixture supplied the proposals, and the native Node-backed portable pipeline ran a test and produced a verified package through the regular mission worker. The checks cover replaying the same submission, reopening the worker before the handoff, blocking changed source, pausing or changing scope, and retaining review before publication. The scoped handoff supports configured Unity and Unreal desktop build recipes as well. Those engine paths and a live model remain to be qualified through this workflow. [Roundtable tests](../test/lead-review.test.mjs)
+Phone-width Chrome started the roundtable from Canvas. A local model fixture supplied the proposals, and the native Node-backed portable pipeline ran a test and produced a verified package through the regular mission worker. The checks cover replaying the same submission, reopening the worker before the handoff, blocking changed source, pausing or changing scope, and retaining review before publication. The scoped handoff supports configured Unity and Unreal desktop build recipes as well. Those engine paths and live model build selection remain to be qualified through this workflow. [Roundtable tests](../test/lead-review.test.mjs)
 
 #### Roundtable dispatch controls
 
@@ -463,7 +467,9 @@ Phone-width Windows Chrome rehearsed the Canvas submission with a fixture worker
 
 With FFmpeg configured and Render allowed under Scoped YOLO, a creator can select a saved Content Studio cut under a Canvas brief. Both proposals preserve the same clips, trims, narration, audio cues and captions. The Main Studio Agent recommends what to review and the local worker renders the chosen mission. The verified MP4 and caption track enter a private Watch revision linked from the mission and cut. Discover publication requires creator acceptance and a separate publish action.
 
-Windows Chrome at 390 CSS pixels submitted a saved cut from Canvas. Native FFmpeg on Windows and Ubuntu WSL rendered the original trim and captions after the live cut changed. The rehearsal used model fixture replies and checked project isolation, the alternate draft, duplicate submissions, signed-out access, and exact public video bytes after approval and publication in the local Discover catalog. The native Omarchy host and a live model recommendation remain open. [Content Studio roundtable verification](../test/content.test.mjs)
+Windows Chrome at 390 CSS pixels submitted a saved cut from Canvas. Native FFmpeg on Windows and Ubuntu WSL rendered the original trim and captions after the live cut changed. The fixture rehearsal checked project isolation, the alternate draft, duplicate submissions, signed-out access and exact public video bytes after approval and publication in local Discover. [Content Studio roundtable verification](../test/content.test.mjs)
+
+On December 5, 2026, Windows LM Studio ran the installed Qwen3 4B Instruct 2507 Q4_K_M model through all 16 roundtable roles. The Main Studio Agent selected a scoped render, and native FFmpeg delivered the frozen cut for private review. After creator acceptance and publication, the same model completed the five Launch team roles for that revision. The share kit included only the approved social copy and pointed to the exact screened version. Native Omarchy remains open. [Live roundtable and release verification](../test/content.test.mjs)
 
 #### Roundtable builds on another machine
 

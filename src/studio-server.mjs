@@ -215,12 +215,14 @@ function npcJson(response, body, status = 200) {
   return response.end(JSON.stringify(body));
 }
 
-async function downloadShareKit(response, store, projectId, releaseId, origin, format, libraryFiles) {
+async function downloadShareKit(response, store, projectId, releaseId, origin, { format, campaignId }, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
   const copy = store.marketing.approvedCopy(projectId, release.revision_id);
   const { title, creator, media, revision } = release;
-  const releaseUrl = `${origin}/releases/${releaseId}`;
+  const campaign = campaignId && store.audience.campaign(releaseId, campaignId);
+  if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
+  const releaseUrl = `${origin}/releases/${releaseId}${campaign ? '?' + new URLSearchParams({ campaign }) : ''}`;
   const delivery = releaseDelivery(release, origin, store.releaseTargets(releaseId));
   const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
     ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
@@ -1429,12 +1431,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/marketing`;
           if (method === 'GET' && releaseId) {
-            return await downloadShareKit(response, store, projectId, releaseId, origin, url.searchParams.get('format'), libraryFiles);
+            return await downloadShareKit(response, store, projectId, releaseId, origin,
+              { format: url.searchParams.get('format'), campaignId: url.searchParams.get('campaign') }, libraryFiles);
           }
           if (method === 'GET' && !resource && !assetId) {
             const sourceTask = url.searchParams.get('source');
             return page(response, marketingPage(marketing.details(projectId), sourceTask ? marketing.source(projectId, sourceTask) : null,
-              { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision') }));
+              { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'),
+                campaignLinks: store.audience.campaignLinks(projectId) }));
           }
           if (method === 'POST' && resource === 'mission') {
             const fields = await formData(request);
