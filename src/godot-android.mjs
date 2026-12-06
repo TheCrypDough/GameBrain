@@ -49,6 +49,17 @@ async function checkEmulator(adb) {
   return { api, abi };
 }
 
+const emulatorCommands = tools => async (...args) => (await run(tools.adb, ['-s', tools.serial, ...args], { ...options, timeout: 60_000 })).stdout.trim();
+
+export async function readAndroidEmulator(tools) {
+  if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
+  return { serial: tools.serial, ...await checkEmulator(emulatorCommands(tools)) };
+}
+
+function requirePlannedEmulator(expected, serial, device, message) {
+  if (expected && (expected.serial !== serial || expected.api !== device.api || expected.abi !== device.abi)) throw new Error(message);
+}
+
 async function checkAndroidBoot(adb, apk, application, device, marker, expectedLog, inspectBoot) {
   if (!application.abis.includes(device.abi)) throw new Error(`This APK does not include the emulator ABI ${device.abi}.`);
   const existing = await adb('shell', 'pm', 'list', 'packages', application.id);
@@ -101,13 +112,13 @@ async function checkAndroidBoot(adb, apk, application, device, marker, expectedL
 }
 
 export async function buildGodotAndroid({ directory, entry, outputDirectory, readyMarker, preset = 'Android',
-  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice }) {
+  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice, plannedEmulator }) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
-  const adb = async (...args) => (await run(tools.adb, ['-s', tools.serial, ...args], { ...options, timeout: 60_000 })).stdout.trim();
+  const adb = emulatorCommands(tools);
   const device = await checkEmulator(adb);
-  if (expectedDevice && (expectedDevice.serial !== tools.serial || expectedDevice.api !== device.api || expectedDevice.abi !== device.abi)) {
-    throw new Error('This Android repair needs the original emulator, Android API and ABI.');
-  }
+  const roundtableDeviceError = 'The Android emulator, API or ABI changed after the production roundtable was started.';
+  requirePlannedEmulator(plannedEmulator, tools.serial, device, roundtableDeviceError);
+  requirePlannedEmulator(expectedDevice, tools.serial, device, 'This Android repair needs the original emulator, Android API and ABI.');
   const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
   const smoke = await runGodotSmoke({ directory: project, entry, executable });
   const apk = join(output, 'game.apk');
@@ -124,6 +135,7 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
     expectedDevice.certificateSha256 !== application.certificateSha256)) {
     throw new Error('The Android repair package or debug signing certificate changed.');
   }
+  if (plannedEmulator) requirePlannedEmulator(plannedEmulator, tools.serial, await checkEmulator(adb), roundtableDeviceError);
   const { boot, activity } = await checkAndroidBoot(adb, apk, application, device, readyMarker, expectedLog, inspectBoot);
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform: 'android', architecture: device.abi, preset,

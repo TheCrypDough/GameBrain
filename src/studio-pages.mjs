@@ -1277,7 +1277,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
 }
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop }) {
+  canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1327,6 +1327,11 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
                 <p class="muted">Enter a startup log line to build for this host and run the packaged player. Use one test type per roundtable.</p>
                 <label>Expected desktop startup line<input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
                 ${canConveneGodotDesktop ? '<label>Godot desktop preset<input name="godotDesktopPreset" maxlength="100" placeholder="Default for this host"></label>' : ''}
+              </details>` : ''}
+              ${canConveneAndroid ? `<details><summary>Check the Android build</summary>
+                <p class="muted">Run the verified debug APK on the configured emulator. Use one test type per roundtable.</p>
+                <label>Godot Android preset<input name="godotAndroidPreset" maxlength="100" placeholder="Android"></label>
+                <label>Expected Android startup line<input name="androidLog" maxlength="${packageCheckLogLimit}"></label>
               </details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
@@ -1409,7 +1414,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
-    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop } = {}) {
+    canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1439,7 +1444,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop })}
+      canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2430,6 +2435,7 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
     ${repairBuild ? `<p>Baseline Godot version <code>${e(repairBuild.expectedVersion)}</code></p>` : ''}
     ${plan.expectedVersion ? `<p>Godot version <code>${e(plan.expectedVersion)}</code></p>` : ''}
     ${plan.sourceSha256 ? `<p>Source SHA-256 <code class="preview-hash">${e(plan.sourceSha256)}</code></p>` : ''}
+    ${plan.plannedEmulator ? `<p>Emulator ${e(plan.plannedEmulator.serial)} · API ${e(plan.plannedEmulator.api)} · ${e(plan.plannedEmulator.abi)}</p>` : ''}
     <p>Preset SHA-256 <code class="preview-hash">${e(plan.presetHash)}</code></p>
     <p>Settings SHA-256 <code class="preview-hash">${e(plan.settingsHash)}</code></p>
     <p>Startup marker <code>${e(plan.startupMarker)}</code></p>
@@ -2439,7 +2445,9 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
       <p>Original source SHA-256 <code class="preview-hash">${e(result.sourceSha256)}</code></p>
       ${result.stagedChange ? `<p>Candidate source SHA-256 <code class="preview-hash">${e(result.candidateSha256)}</code></p>` : ''}
       <details><summary>View packaged log</summary><p class="prose">${e(result.log)}</p></details>` : ''}
-    ${result?.outcome === 'passed' && mission.complete && !assignment.roundtableDesktopRevision ? `<a class="quiet" href="${project}?nativeBuild=${e(task.delivery_id)}#revisions">Use ${android ? 'Android' : 'desktop'} build in a revision</a>` : ''}
+    ${task.android_roundtable_revision ? `<a class="quiet" href="${project}#revision-${e(task.android_roundtable_revision)}">Open checked Android revision</a>` : ''}
+    ${result?.outcome === 'passed' && mission.complete && !assignment.roundtableDesktopRevision && !assignment.roundtableAndroidRevision
+      ? `<a class="quiet" href="${project}?nativeBuild=${e(task.delivery_id)}#revisions">Use ${android ? 'Android' : 'desktop'} build in a revision</a>` : ''}
     ${canDraft ? `<details><summary>${title} repair loop</summary><form class="review" method="post" action="${path}/tasks/${e(task.id)}/${android ? 'android' : 'desktop'}-repair">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
       ${input('file', 'Godot gameplay source file', 300)}
