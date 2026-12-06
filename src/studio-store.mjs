@@ -497,10 +497,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyboards = createStoryboardStore(db, write, project);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
+  const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests);
   const content = createContentStore(db, write, project, storyboards);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
@@ -567,7 +568,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
     androidStartupJobs: createLocalJobStore(db, write, 'android-startup'),
     networkBuildJobs: createLocalJobStore(db, write, 'network-build', { retryExpired: true }),
-    editorTests: createEditorTestStore(db, stateDirectory),
+    editorTests,
     library,
     artDirection,
     releaseCovers,

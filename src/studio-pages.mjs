@@ -1495,7 +1495,7 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
     </div></div>`, 'studio');
 }
 
-function editorRegressionGroup(path, checks, engine, scopeId) {
+function editorRegressionGroup(path, checks, engine, scopeId, canPackage) {
   const batchable = checks.filter(check => check.canRetest).length >= 2;
   const rows = `<ul class="index">${checks.map(check => `<li>
     <a href="${path}/${e(check.id)}">${e(editorNames[engine])} · ${e(check.evidence.suite)}</a>
@@ -1506,18 +1506,19 @@ function editorRegressionGroup(path, checks, engine, scopeId) {
   return `<section class="panel"><h2>${e(editorNames[engine])}</h2>
     ${batchable ? `<form method="post" action="${path}/batch-retest">
       <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
-      ${rows}<button class="action">Draft selected ${e(editorNames[engine])} retests</button></form>` : rows}
+      ${rows}${canPackage ? '<label><input type="checkbox" name="packDesktop" value="yes"> Package a desktop build if every retest passes</label>' : ''}
+      <button class="action">Draft selected ${e(editorNames[engine])} retests</button></form>` : rows}
     </section>`;
 }
 
-export function editorRegressionPage(project, { failures, original, retests, scopeId }) {
+export function editorRegressionPage(project, { failures, original, retests, scopeId, packageEngines = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/editor-checks`;
   if (!original) return layout('Editor regressions', `<div class="hero">
     <a class="back" href="${base}/workbench">← Workbench</a><h1>Editor regressions</h1></div>
     ${failures.length ? Object.keys(editorNames).map(engine => {
       const checks = failures.filter(check => check.evidence.engine === engine);
-      return checks.length ? editorRegressionGroup(path, checks, engine, scopeId) : '';
+      return checks.length ? editorRegressionGroup(path, checks, engine, scopeId, packageEngines.includes(engine)) : '';
     }).join('') : '<section class="panel"><p>No completed editor checks have recorded a failed suite.</p></section>'}`, 'studio');
   const { engine, suite, version, failures: cases, sourceSha256 } = original.evidence;
   const title = `${editorNames[engine]} · ${suite}`;
@@ -3387,6 +3388,8 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   const canBuild = testedBuildEngines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(buildWorker.id) && scope.actions.includes('build');
   const batchPassed = !mission.editorRetestOutcomes || mission.editorRetestOutcomes.passed === mission.editorRetestOutcomes.total;
+  const canDraftBuild = canBuild && (!mission.editorRetestOutcomes || task.position === 1) &&
+    (!mission.editorBatchBuild || ['failed', 'interrupted', 'cancelled'].includes(mission.editorBatchBuild.run_state));
   const regressionId = assignment.editorRetest?.reportId ||
     (result?.outcome === 'failed' && task.run_state === 'completed' && !assignment.editorRepairBuild && task.delivery_id);
   return `<div class="review"><h4>${name} editor check</h4>
@@ -3396,9 +3399,9 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
       ${result.failures.length ? `<ul>${result.failures.map(failure =>
         `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>` : ''}` : ''}
     ${regressionId ? `<p><a href="${project}/workbench/editor-checks/${e(regressionId)}">Open editor regression</a></p>` : ''}
-    ${result?.outcome === 'passed' && mission.complete && batchPassed ?
+    ${result?.outcome === 'passed' && (mission.editorRetestOutcomes ? batchPassed : mission.complete) ?
       `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>
-        ${canBuild && (!mission.editorRetestOutcomes || task.position === 1) ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
+        ${canDraftBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
           <button class="action">Draft desktop build from tested source</button></form>` : ''}` : ''}
     ${canDraft ? `<details><summary>Editor repair loop</summary><form method="post" action="${path}/tasks/${e(task.id)}/editor-repair">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -3502,6 +3505,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.portable.godotWeb ? `<p>Godot Web preset ${e(edit.portable.godotWeb.preset)}</p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
+      ${edit.editorBatchBuild ? `<p>Reviewed editor source SHA-256 <code class="preview-hash">${e(edit.editorBatchBuild.sourceSha256)}</code></p>` : ''}
       ${edit.portable.testedEditor ? `<p>Tested source SHA-256 <code class="preview-hash">${e(edit.portable.testedEditor.reference.candidateSha256)}</code></p>
         <p><a href="${project}/missions/${e(edit.portable.testedEditor.reference.missionId)}">Open passing editor check</a></p>` : ''}
       ${edit.portable.unrealDesktop ? `<p>Unreal ${e(edit.portable.version)} · Build.version SHA-256
@@ -3514,7 +3518,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <pre class="prose">${e(JSON.stringify(command.args))}</pre>
         ${command.line ? `<p>Expected output <code>${e(command.line)}</code></p>` : ''}</li>`).join('')}</ol></details>
       ${task.action === 'build' && task.run_state === 'completed' && mission.complete && !edit.roundtableDesktopRevision && !edit.portable.webExport ? `<p><a class="quiet"
-        href="${project}?portableResult=${e(task.delivery_id)}#revisions">${edit.portable.testedEditor ? 'Use tested build in a revision' : 'Use build in a revision'}</a></p>` : ''}` : ''}
+        href="${project}?portableResult=${e(task.delivery_id)}#revisions">${edit.portable.testedEditor || edit.editorBatchBuild ? 'Use tested build in a revision' : 'Use build in a revision'}</a></p>` : ''}` : ''}
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}

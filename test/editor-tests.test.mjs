@@ -708,5 +708,129 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     } finally { await writeFile(siblingReport, siblingBytes); }
     await post(route + '/revisions', batchRevision);
     assert.match(await (await send(route)).text(), /source verified by 2 editor reports/u);
+
+    const originalScope = store.missions.scope(project);
+    const scopeSettings = { workspace, mode: engine === 'unity' ? 'mission' : 'yolo',
+      agentIds: originalScope.agents, actions: originalScope.actions };
+    const noBuildScope = store.missions.saveScope(project, { ...scopeSettings, actions: ['test'] });
+    const packageFields = { ...batchFields, scopeId: noBuildScope, requestId: randomUUID(), packDesktop: 'yes' };
+    assert.equal((await send(batchRoute, packageFields)).status, 409);
+    assert.doesNotMatch(await (await send(editorIndex)).text(), /Package a desktop build if every retest passes/u);
+    packageFields.scopeId = store.missions.saveScope(project, scopeSettings);
+    const approveBatch = path => post(path + '/authorize', { mode: scopeSettings.mode, reviewed: details(path).reviewKey });
+    const newPackageDraft = () => post(batchRoute, { ...packageFields, requestId: randomUUID() });
+    const buildsBefore = buildCalls.length;
+
+    await writeFile(sourcePath, 'int pulses = 4;\n');
+    const failedPackage = await newPackageDraft();
+    assert.equal(details(failedPackage).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    await approveBatch(failedPackage);
+    await runTask();
+    await runTask();
+    assert.equal(await worker.tick(), true);
+    const stopped = details(failedPackage);
+    assert.deepEqual(stopped.editorRetestOutcomes, { passed: 1, failed: 1, unavailable: 0, total: 2 });
+    assert.equal(stopped.editorBatchBuild.run_state, 'failed');
+    assert.match(stopped.editorBatchBuild.last_error, /requires a verified pass from every editor retest/u);
+    assert.equal(stopped.editorBatchBuild.delivery_id, null);
+    assert.equal(buildCalls.length, buildsBefore);
+
+    await writeFile(sourcePath, repaired);
+    if (engine === 'unity') {
+      const unverifiable = await newPackageDraft();
+      await approveBatch(unverifiable);
+      alteredSuites.add(engine);
+      try { await runTask(); } finally { alteredSuites.delete(engine); }
+      await runTask();
+      assert.equal(await worker.tick(), true);
+      const unavailablePackage = details(unverifiable);
+      assert.deepEqual(unavailablePackage.editorRetestOutcomes, { passed: 1, failed: 0, unavailable: 1, total: 2 });
+      assert.match(unavailablePackage.editorBatchBuild.last_error, /requires a verified pass/u);
+      assert.equal(unavailablePackage.editorBatchBuild.delivery_id, null);
+      assert.equal(buildCalls.length, buildsBefore);
+
+      const changedEvidence = await newPackageDraft();
+      await approveBatch(changedEvidence);
+      await runTask();
+      await runTask();
+      const beforeBuild = details(changedEvidence);
+      const secondary = store.editorTests.get(project, beforeBuild.tasks[1].delivery_id);
+      const file = join(secondary.output_directory, secondary.evidence.reportFile);
+      const bytes = await readFile(file);
+      try {
+        await writeFile(file, 'This report changed after the retest.');
+        await runTask();
+        const rejected = details(changedEvidence).editorBatchBuild;
+        assert.equal(rejected.run_state, 'failed');
+        assert.match(rejected.answer, /saved editor test report changed/u);
+        assert.equal(buildCalls.length, buildsBefore);
+      } finally { await writeFile(file, bytes); }
+    }
+
+    let automaticBuild;
+    if (engine === 'unity' && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + editorIndex);
+        await page.getByRole('checkbox', { name: 'Retest Studio.Replay' }).check();
+        await page.getByRole('checkbox', { name: 'Retest Studio.Gameplay' }).check();
+        await page.getByRole('checkbox', { name: 'Package a desktop build if every retest passes' }).check();
+        packageFields.requestId = await page.locator('input[name=requestId]').inputValue();
+        await page.getByRole('button', { name: 'Draft selected Unity retests' }).tap();
+        await page.getByRole('heading', { name: 'Retest and package Unity desktop' }).waitFor();
+        await page.getByText('Review pipeline commands and inputs', { exact: true }).tap();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+        automaticBuild = new URL(page.url()).pathname;
+      } finally { await browser.close(); }
+    } else automaticBuild = await post(batchRoute, packageFields);
+    assert.equal(await post(batchRoute, packageFields), automaticBuild);
+    const onlyRetest = { ...packageFields };
+    delete onlyRetest.packDesktop;
+    assert.equal((await send(batchRoute, onlyRetest)).status, 409);
+    const frozen = details(automaticBuild);
+    assert.deepEqual(frozen.tasks.map(task => task.action), ['test', 'test', 'build']);
+    const plannedBuild = JSON.parse(frozen.editorBatchBuild.input);
+    assert.equal(plannedBuild.editorBatchBuild.sourceSha256, JSON.parse(frozen.tasks[0].input).editorCheck.sourceSha256);
+    assert.ok(plannedBuild.portable.commands.build.length);
+    assert.equal(await worker.tick(), false);
+    const revisionsBefore = store.projectDetails(project).revisions.length;
+    await approveBatch(automaticBuild);
+    await runTask();
+    assert.equal(buildCalls.length, buildsBefore);
+    await runTask();
+    assert.equal(buildCalls.length, buildsBefore);
+    if (engine === 'unity') {
+      await post(automaticBuild + '/pause', {});
+      assert.equal(await worker.tick(), false);
+      await post(automaticBuild + '/resume', {});
+    }
+    await runTask();
+    const automated = details(automaticBuild);
+    assert.deepEqual(automated.editorRetestOutcomes, { passed: 2, failed: 0, unavailable: 0, total: 2 });
+    assert.equal(automated.editorBatchBuild.run_state, 'completed', automated.editorBatchBuild.answer);
+    assert.equal(automated.complete, true);
+    const automatedPackage = store.portableEngines.get(project, automated.editorBatchBuild.delivery_id);
+    assert.equal(automatedPackage.evidence.testedEditor.missionId, automated.id);
+    assert.deepEqual(automatedPackage.evidence.testedEditorBatch.map(item => item.id), automated.tasks.slice(0, 2).map(task => task.delivery_id));
+    assert.equal(automatedPackage.evidence.inputs.sha256, plannedBuild.editorBatchBuild.sourceSha256);
+    assert.equal(await readFile(join(automatedPackage.output_directory, payload), 'utf8'), repaired);
+    assert.equal(store.projectDetails(project).revisions.length, revisionsBefore);
+    assert.match(await (await send(automaticBuild)).text(), /Use tested build in a revision/u);
+    if (engine === 'unreal') {
+      const revoked = await newPackageDraft();
+      await approveBatch(revoked);
+      await runTask();
+      await runTask();
+      const packagingCount = buildCalls.length;
+      store.missions.saveScope(project, { ...scopeSettings, actions: ['test'] });
+      assert.equal(await worker.tick(), false);
+      assert.equal(details(revoked).editorBatchBuild.run_state, null);
+      assert.equal(buildCalls.length, packagingCount);
+    }
   }
 });
