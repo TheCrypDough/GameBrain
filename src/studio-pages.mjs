@@ -1424,7 +1424,9 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}
     ${revision.filmScreening ? `<p>Film draft ${e(revision.filmScreening.version)} ·
-      ${revision.filmScreening.passed ? 'Screening passed' : 'A passing screening is required for publication'}.</p>` : ''}
+      ${revision.filmScreening.retest
+        ? (revision.filmScreening.passed ? 'Original finding retest passed' : 'The original finding retest is required for publication')
+        : (revision.filmScreening.passed ? 'Screening passed' : 'A passing screening is required for publication')}.</p>` : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
     ${androidStartupPanel(revision, path, target, androidStartup)}
@@ -2498,16 +2500,20 @@ export function playableFilmPage(project, draft, renders, available, finding, in
             <button name="intent" value="review" class="action">Create private revision</button></div>
         </section>
       </form><script defer src="/playable-film-form.js"></script>`}
-    ${available && draft && !finding && !incomingRender && screeningScope !== undefined ? `
-      <section class="panel" id="screen-saved-film"><h2>Screen saved film</h2>
-        ${canScreenFilm(screeningScope) ? `<p>Assemble and test the saved scenes and choices from draft ${e(draft.version)}.</p>
-          <form method="post" action="${path}/playable-film/screen">
+    ${available && draft && !incomingRender && screeningScope !== undefined ? `
+      <section class="panel" id="screen-saved-film"><h2>${finding ? 'Retest saved film' : 'Screen saved film'}</h2>
+        ${canScreenFilm(screeningScope) ? `<p>${finding
+          ? `Assemble draft ${e(draft.version)} and replay the original check using ${e(browserQaProfiles[finding.profile])}.`
+          : `Assemble and test the saved scenes and choices from draft ${e(draft.version)}.`}</p>
+          <form method="post" action="${path}/playable-film/screen${finding ? '?finding=' + e(finding.id) : ''}">
             <input type="hidden" name="version" value="${e(draft.version)}">
             <input type="hidden" name="requestId" value="${randomUUID()}">
             <input type="hidden" name="scopeId" value="${e(screeningScope.id)}">
             ${input('revisionLabel', 'Screening revision label', 80)}
-            <label>Screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
-            <button class="action">${screeningScope.mode === 'yolo' ? 'Build and screen saved film' : 'Draft screening mission'}</button>
+            ${finding ? '' : `<label>Screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>`}
+            <button class="action">${finding
+              ? (screeningScope.mode === 'yolo' ? 'Build and retest saved film' : 'Draft screening retest')
+              : (screeningScope.mode === 'yolo' ? 'Build and screen saved film' : 'Draft screening mission')}</button>
           </form>` : `<p><a href="${projectPath(project.id)}/missions?agents=1#scope">Allow Build for Film Assembly and Test for Browser Playtest</a>.</p>`}
       </section>` : ''}`, 'studio');
 }

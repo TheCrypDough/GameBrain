@@ -30,7 +30,7 @@ const story = [
   { id: 's3', label: 'The echo carries', color: '0x4c3270', pitch: '490', caption: 'The echo reaches the ridge.' }
 ];
 
-test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 120_000 }, async t => {
+test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 150_000 }, async t => {
   const tools = await Promise.all([runFile(ffmpeg, ['-encoders']), runFile(ffprobe, ['-version'])])
     .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
   if (!tools || !/\blibx264\b/u.test(tools[0].stdout)) {
@@ -548,5 +548,92 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(yoloDetails().tasks[1].delivery_id, null);
     assert.ok(!store.projectDetails(project).revisions.some(entry => entry.id === brokenRecipe.revisionId));
     await writeFile(sourceClip, after);
+
+    const findingPath = base + '/workbench/' + failed.finding_id;
+    const retestRoute = route + '?finding=' + failed.finding_id;
+    const retestFields = revisionLabel => ({ scopeId: yoloScope, requestId: randomUUID(),
+      version: store.playableFilms.draft(project).version, revisionLabel });
+    async function saveChoices(firstTarget, secondTarget) {
+      return post(author + '?finding=' + failed.finding_id, { ...form, intent: 'save',
+        version: store.playableFilms.draft(project).version, 'scene-s1-target-0': firstTarget, 'scene-s1-target-1': secondTarget });
+    }
+    await saveChoices('s2', 's3');
+    const rerouted = retestFields('Different ending');
+    assert.equal((await send(retestRoute.replace(project, other), rerouted)).status, 404);
+    assert.equal((await send(retestRoute, { ...rerouted, profile: 'desktop' })).status, 409);
+    const wrongRetestPath = await post(retestRoute, rerouted);
+    assert.equal(await post(retestRoute, rerouted), wrongRetestPath);
+    assert.equal((await send(route, { ...rerouted, profile: 'phone' })).status, 409);
+    const wrongRetest = () => store.missions.details(project, wrongRetestPath.split('/').at(-1));
+    assert.equal(wrongRetest().state, 'ready');
+    for (let taskUpdate = 0; taskUpdate < 4; taskUpdate++) await step();
+    const wrongReport = store.browserQaJobs.get(project, wrongRetest().tasks[1].delivery_id);
+    assert.equal(wrongReport.outcome, 'failed');
+    assert.equal(wrongReport.film.failure, 'Restore the original check before retesting. ' + failed.film.failure);
+    assert.equal(wrongReport.finding_id, failed.finding_id);
+    assert.equal(wrongReport.profile, 'phone');
+
+    // A standalone screening can pass a coherent alternate story. The linked
+    // candidate still needs a pass against the original finding.
+    const qaPath = await post(base + '/workbench/browser-qa', { intent: 'film', revisionId: wrongReport.revisionId, profile: 'phone' });
+    const qaId = qaPath.split('/').at(-1);
+    await post(qaPath + '/authorize', { mode: 'yolo', reviewed: store.missions.details(project, qaId).reviewKey });
+    await step();
+    await step();
+    assert.equal(store.browserQaJobs.get(project, store.missions.details(project, qaId).tasks[0].delivery_id).outcome, 'passed');
+    const wrongRevision = base + '/revisions/' + wrongReport.revisionId;
+    await post(wrongRevision + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'The alternate cut plays.' });
+    const linkedGate = await send(wrongRevision + '/publish', {});
+    assert.equal(linkedGate.status, 409);
+    assert.match(await linkedGate.text(), /original film retest/u);
+
+    store.missions.saveScope(project, scope);
+    await page.goto(origin + findingPath);
+    await page.getByRole('link', { name: 'Edit film draft for this finding' }).click();
+    await page.getByText(failed.film.failure, { exact: true }).waitFor();
+    const branches = page.locator('[data-film-scene="s1"]').getByLabel('Goes to');
+    await branches.nth(0).selectOption('s3');
+    await branches.nth(1).selectOption('s2');
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft', exact: true }).click()]);
+    const retestPanel = page.getByRole('heading', { name: 'Retest saved film' }).locator('..');
+    assert.match(await retestPanel.textContent(), /Phone emulation/u);
+    await retestPanel.getByLabel('Screening revision label').fill('Restored ending');
+    await retestPanel.getByRole('button', { name: 'Draft screening retest' }).click();
+    await page.waitForURL('**/missions/*');
+    const retestPath = new URL(page.url()).pathname;
+    const retestId = retestPath.split('/').at(-1);
+    const retestMission = () => store.missions.details(project, retestId);
+    assert.equal(retestMission().state, 'draft');
+    assert.equal(await worker.tick(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByText(failed.film.failure, { exact: true }).waitFor();
+    await post(retestPath + '/authorize', { mode: 'mission', reviewed: retestMission().reviewKey });
+    for (let taskUpdate = 0; taskUpdate < 4; taskUpdate++) await step();
+    const correction = store.browserQaJobs.get(project, retestMission().tasks[1].delivery_id);
+    assert.equal(correction.outcome, 'passed', correction.film.failure);
+    assert.deepEqual([correction.passed, correction.total], [7, 7]);
+    assert.equal(correction.finding_id, failed.finding_id);
+    assert.equal(correction.film.originalCheck, failed.film.failure);
+    const correctedBuild = store.revisionWebBuild(project, correction.revisionId).build;
+    assert.equal(correctedBuild.playableFilm.screening.baselineReport, failed.id);
+    const history = store.workbench.details(project, failed.finding_id);
+    assert.equal(history.baseline.id, failed.id);
+    assert.deepEqual(history.retests.map(retest => [retest.revision_id, retest.result]),
+      [[correction.revisionId, 'passed'], [wrongReport.revisionId, 'failed']]);
+    const correctedRevision = base + '/revisions/' + correction.revisionId;
+    assert.equal((await send(correctedRevision + '/publish', {})).status, 409);
+    await post(correctedRevision + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'The original ending and all branches now pass.' });
+    await post(correctedRevision + '/publish', {});
+    const [correctedRelease] = store.catalog({ filter: 'film' });
+    assert.equal(correctedRelease.revision_id, correction.revisionId);
+    const publicJson = await (await send('/releases/' + correctedRelease.id + '/export', undefined, { auth: false })).text();
+    assert.ok(!publicJson.includes(failed.finding_id) && !publicJson.includes(failed.id));
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    await visitor.goto(origin + '/releases/' + correctedRelease.id + '/play');
+    const film = visitor.frameLocator('iframe');
+    await film.getByRole('button', { name: 'Start film' }).tap();
+    await film.getByRole('button', { name: 'Restore the beacon' }).tap();
+    await film.getByRole('heading', { name: 'The echo carries' }).waitFor();
+    await visitor.close();
   });
 });

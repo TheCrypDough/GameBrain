@@ -2255,7 +2255,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftFilmScreening(projectId, { scopeId, requestId, profile, revisionLabel }, source) {
+    draftFilmScreening(projectId, { scopeId, requestId, profile, revisionLabel, findingId }, source) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canScreenFilm(current)) {
@@ -2263,13 +2263,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the saved film before drafting a screening.', 409);
         const label = required(revisionLabel, 'Revision label', 80);
-        const device = choice(profile, browserQaProfiles, 'browser profile');
+        const replay = findingId ? browserRegression(projectId, findingId) : null;
+        if (replay && (!replay.film || !replay.originalFilmCheck)) {
+          throw new StudioError('Choose a finding from a failed playable film check.', 409);
+        }
+        if (replay && profile && profile !== replay.profile) throw new StudioError('Retest with the original screening profile.', 409);
+        const device = replay?.profile ?? choice(profile, browserQaProfiles, 'browser profile');
+        const screening = replay ? { ...source, baselineReport: replay.baselineReport } : source;
         const existing = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
           WHERE m.project_id = ? AND json_extract(t.input, '$.filmScreening.requestId') = ?`).get(projectId, requestId);
         if (existing) {
           const previous = JSON.parse(existing.input).filmScreening;
-          if (previous.scopeId !== scopeId || previous.revisionLabel !== label || previous.profile !== device ||
-              !isDeepStrictEqual(filmScreeningIdentity(previous), filmScreeningIdentity(source))) {
+          if (previous.scopeId !== scopeId || previous.revisionLabel !== label || previous.profile !== device || previous.findingId !== findingId ||
+              !isDeepStrictEqual(filmScreeningIdentity(previous), filmScreeningIdentity(screening))) {
             throw new StudioError('Reopen the saved film to change the screening inputs.', 409);
           }
           return existing.id;
@@ -2278,14 +2284,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Choose a new label for the screening revision.', 409);
         }
         const revisionId = randomUUID();
-        const id = create(projectId, { title: 'Screen film · ' + source.graph.title,
-          goal: 'Assemble the saved branches and verify playback, captions, choices and ending restart controls.' });
+        const id = create(projectId, { title: (replay ? 'Retest film · ' : 'Screen film · ') + source.graph.title,
+          goal: replay ? 'Assemble the saved film and replay the original finding before screening every branch.'
+            : 'Assemble the saved branches and verify playback, captions, choices and ending restart controls.' });
         insertTask(id, 1, { specialist: filmAssemblySpecialist.name, agentId: filmAssemblySpecialist.id, action: 'build',
           instructions: 'Assemble the exact saved scene graph, video renders and caption tracks for private review.' },
-        { workspace: current.workspace, filmScreening: { ...source, scopeId, requestId, revisionId, revisionLabel: label, profile: device } });
+        { workspace: current.workspace, filmScreening: { ...screening, scopeId, requestId, revisionId, revisionLabel: label, profile: device,
+          ...(findingId && { findingId }) } });
         insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-          instructions: 'Screen every scene and exercise each choice and ending in the assembled film.' },
-        { workspace: current.workspace, browserQa: { projectId, revisionId, revisionLabel: label, profile: device, film: true, source: 'film-screening' } });
+          instructions: replay ? 'Replay the original check, then screen every scene, choice and ending.'
+            : 'Screen every scene and exercise each choice and ending in the assembled film.' },
+        { workspace: current.workspace, browserQa: { projectId, revisionId, revisionLabel: label, profile: device, film: true, source: 'film-screening',
+          ...(replay && { ...replay, findingId }) } });
+        if (replay) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -3274,10 +3285,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       }
       if (input?.browserQa?.source === 'film-screening') {
-        const { revisionId, profile } = input.browserQa;
+        const { revisionId, profile, findingId } = input.browserQa;
         const revision = db.prepare('SELECT mission_id FROM revision WHERE project_id = ? AND id = ?').get(claim.project_id, revisionId);
         if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'Screening requires the verified film from the assembly task.' };
-        Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, null, profile, true));
+        Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, findingId, profile, true));
       }
       if (input?.qaPlanning) {
         const row = db.prepare(`

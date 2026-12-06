@@ -1849,6 +1849,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'`);
             return page(response, filmRehearsalPage(projectId, film));
           }
+          const findingId = url.searchParams.get('finding');
+          let finding;
+          if (findingId) {
+            const baseline = store.workbench.baseline(projectId, findingId);
+            if (!baseline?.film?.failure) throw new StudioError('Choose a finding from a failed playable film check.', 409);
+            finding = { id: findingId, failure: baseline.film.failure, profile: baseline.profile };
+            back += '?finding=' + findingId;
+          }
           if (operation === 'screen') {
             if (method !== 'POST') {
               response.setHeader('Allow', 'POST');
@@ -1859,16 +1867,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const fields = await formData(request);
             const source = store.playableFilms.freezeScreening(projectId, fields.version);
-            const id = store.missions.draftFilmScreening(projectId, fields, source);
+            const id = store.missions.draftFilmScreening(projectId, { ...fields, findingId: finding?.id }, source);
             return redirect(response, projectBase + '/missions/' + id);
-          }
-          const findingId = url.searchParams.get('finding');
-          let finding;
-          if (findingId) {
-            const baseline = store.workbench.baseline(projectId, findingId);
-            if (!baseline?.film?.failure) throw new StudioError('Choose a finding from a failed playable film check.', 409);
-            finding = { id: findingId, failure: baseline.film.failure };
-            back += '?finding=' + findingId;
           }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
