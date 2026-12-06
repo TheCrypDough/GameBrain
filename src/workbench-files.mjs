@@ -2,16 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createPrivateStreamer } from './private-media.mjs';
+import { maxInspectionImageBytes, rasterImageTypes } from './raster-image.mjs';
 import { StudioError } from './studio-fields.mjs';
 
-export const maxScreenshotBytes = 4 * 1024 * 1024;
+export const maxScreenshotBytes = maxInspectionImageBytes;
 const multipartLimit = maxScreenshotBytes + 32 * 1024;
-const imageTypes = new Map([
-  ['image/png', bytes => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-    && bytes.toString('ascii', 12, 16) === 'IHDR'],
-  ['image/jpeg', bytes => bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255],
-  ['image/webp', bytes => bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP']
-]);
 
 export async function findingForm(request) {
   const type = request.headers['content-type'];
@@ -42,7 +37,7 @@ export async function findingForm(request) {
 export function createWorkbenchFiles(storageDirectory) {
   const stream = createPrivateStreamer();
   function snapshot(image) {
-    if (!image || !/^[a-f0-9-]{36}$/u.test(image.id) || !imageTypes.has(image.type)) {
+    if (!image || !/^[a-f0-9-]{36}$/u.test(image.id) || !rasterImageTypes.has(image.type)) {
       throw new StudioError('This finding has no screenshot.', 404);
     }
     return { path: join(storageDirectory, image.id), size: image.size, digest: image.sha256, type: image.type };
@@ -52,7 +47,7 @@ export function createWorkbenchFiles(storageDirectory) {
       if (!file) return record(null);
       if (file.size > maxScreenshotBytes) throw new StudioError('Screenshots can be up to 4 MiB.', 413);
       const bytes = Buffer.from(await file.arrayBuffer());
-      if (bytes.length < 16 || !imageTypes.get(file.type)?.(bytes)) throw new StudioError('Use a PNG, JPEG or WebP screenshot.');
+      if (bytes.length < 16 || !rasterImageTypes.get(file.type)?.(bytes)) throw new StudioError('Use a PNG, JPEG or WebP screenshot.');
       const id = randomUUID();
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const path = join(storageDirectory, id);

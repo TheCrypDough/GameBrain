@@ -22,7 +22,7 @@ import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
 import { canConveneLeads, leadScopeMessage, reviewAssignments, reviewTeam } from './lead-review.mjs';
-import { assetKinds, createLibraryFiles, libraryReferenceLoader } from './library-files.mjs';
+import { assetKinds, createLibraryFiles, libraryImageLoader, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { createMissionWorker, resolveWorkspace } from './mission-worker.mjs';
@@ -95,7 +95,7 @@ const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisio
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
-const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(/draft)?)?$`);
+const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect))?)?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
@@ -910,25 +910,40 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const artTarget = path.match(artDirectionRoute);
         if (artTarget) {
-          const [, projectId, versionId, draft] = artTarget;
+          const [, projectId, versionId, operation] = artTarget;
           const project = store.project(projectId);
           const index = `/studio/projects/${projectId}/art-direction`;
           back = versionId ? `${index}/${versionId}` : index;
-          if (method === 'GET' && !draft) {
+          if (method === 'GET' && !operation) {
             const number = Number(url.searchParams.get('page') ?? 1);
             if (!versionId) return page(response, artDirectionPage(project, store.artDirection.list(projectId, number)));
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, artReviewPage(project, store.artDirection.details(projectId, versionId, number),
-              { canInspect: Boolean(libraryFiles), canDraft: canConsultSpecialists(store.missions.scope(projectId)) }));
+            return page(response, artReviewPage(project, store.artDirection.details(projectId, versionId, number), {
+              canInspect: Boolean(libraryFiles), canDraft: canConsultSpecialists(store.missions.scope(projectId)),
+              visionConfigured: runner.canInspectArt, inspections: store.missions.recentArtInspections(projectId, versionId)
+            }));
           }
           if (method === 'POST' && versionId) {
             if (!libraryFiles) throw new StudioError('Image storage is unavailable on this host.', 409);
             const fields = await formData(request);
-            await libraryFiles.verify(store.artDirection.pinnedImage(projectId, versionId));
+            const image = store.artDirection.pinnedImage(projectId, versionId);
+            const scope = store.missions.scope(projectId);
+            const inspect = operation === 'inspect';
+            let modelRef;
+            if (inspect) {
+              if (!canConsultSpecialists(scope) || !runner.canInspectArt) {
+                throw new StudioError('Allow Plan for local specialists and configure a local Ollama vision model before drafting an art inspection.', 409);
+              }
+              modelRef = await runner.artVisionModel().catch(() => null);
+              if (!modelRef) throw new StudioError('Check the installed local Ollama vision model.', 409);
+              await libraryFiles.readImage(image);
+            } else await libraryFiles.verify(image);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving art decisions.', 401);
-            if (draft) {
+            if (operation) {
               if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
-              const missionId = store.missions.draftArtRevision(projectId, versionId, fields, (task, input) => runner.validateTask(task, input));
+              const validate = (task, input) => runner.validateTask(task, input);
+              const missionId = inspect ? store.missions.draftArtInspection(projectId, versionId, { ...fields, modelRef, scopeId: scope.id }, validate)
+                : store.missions.draftArtRevision(projectId, versionId, fields, validate);
               return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
             }
             const id = store.artDirection.decide(projectId, versionId, fields);
@@ -2615,6 +2630,7 @@ async function start() {
     model: process.env.GAMEBRAIN_OLLAMA_VISION_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const textBackend = modelBackend || visionBackend;
   const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend,
+    loadArtImage: libraryImageLoader(store.artDirection, libraryFiles),
     loadQaFrame: workbenchFiles.readImage, backend: localTransport === 'codex'
       ? createOpenBotTextBackend({ backend: textBackend, scratchRoot: join(directory, 'codex-work') }) : textBackend });
   const outputRoot = join(directory, 'editor-tests');

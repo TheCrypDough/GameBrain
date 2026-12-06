@@ -22,7 +22,7 @@ import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
-import { artReviewSpecialists } from './art-direction-store.mjs';
+import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { validateSourceChange } from './source-changes.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -425,7 +425,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
-    if (artDirection.fromMission(projectId, missionId)) throw new StudioError('The art revision mission keeps the specialist and review note from its art decision.', 409);
+    if (artDirection.fromMission(projectId, missionId) || db.prepare(`SELECT 1 FROM mission_task
+      WHERE mission_id = ? AND json_extract(input, '$.artInspection') IS NOT NULL`).get(missionId)) {
+      throw new StudioError('The art mission keeps the selected specialist and source image.', 409);
+    }
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
     if (db.prepare('SELECT 1 FROM revision_council WHERE mission_id = ?').get(missionId)) {
       throw new StudioError('The review council keeps its judges and improvement handoff in order.', 409);
@@ -889,6 +892,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(reference && { reference }) } };
   }
 
+  function artMission(projectId, roleId) {
+    const current = scope(projectId);
+    const role = artReviewSpecialists.find(member => member.id === roleId);
+    if (!role || !canConsultSpecialists(current)) {
+      throw new StudioError('Choose an Art & Assets specialist and allow Plan for local specialists in this project’s scope.', 409);
+    }
+    const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id;
+    const input = specialistWork(projectId, briefId, role, current);
+    const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan' };
+    return { scopeId: current.id, briefId, assignment, input };
+  }
+
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library });
 
   return {
@@ -969,24 +984,45 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     create,
+    recentArtInspections(projectId, versionId) {
+      return db.prepare(`SELECT m.id, m.goal, m.state, t.specialist, r.state AS outcome
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE m.project_id = ? AND json_extract(t.input, '$.artInspection.image.versionId') = ?
+        ORDER BY m.rowid DESC LIMIT 10`).all(projectId, versionId);
+    },
+    draftArtInspection(projectId, versionId, { roleId, question, scopeId, modelRef }, validateTask) {
+      const goal = required(question, 'Art review question', artQuestionLimit);
+      return write(() => {
+        const art = artDirection.pinnedImage(projectId, versionId);
+        const prepared = artMission(projectId, roleId);
+        if (prepared.scopeId !== scopeId) throw new StudioError('Project scope changed. Review the image again before drafting.', 409);
+        const image = { projectId, versionId, sha256: art.sha256, title: art.title, label: art.label };
+        const input = { ...prepared.input, artInspection: { image, scopeId, modelRef,
+          ownerDecision: art.decision && { decision: art.decision, note: art.note } } };
+        const task = { ...prepared.assignment, instructions: 'Inspect the exact Library image, answer the owner’s question, and suggest an observable check for its next version.' };
+        validateTask(task, input);
+        const matching = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND m.state = 'draft' AND m.goal = ? AND t.input = ? ORDER BY m.rowid DESC LIMIT 1`)
+          .get(projectId, goal, JSON.stringify(input));
+        if (matching) return matching.id;
+        const id = create(projectId, { title: `Inspect art · ${art.title.slice(0, 106)}`, goal, briefId: prepared.briefId });
+        insertTask(id, 1, task, input);
+        return id;
+      });
+    },
     draftArtRevision(projectId, versionId, { decisionId, roleId }, validateTask) {
       return write(() => {
         const art = artDirection.revisionRequest(projectId, versionId, decisionId);
         if (art.mission_id) return art.mission_id;
-        const current = scope(projectId);
-        const role = artReviewSpecialists.find(member => member.id === roleId);
-        if (!role || !canConsultSpecialists(current)) {
-          throw new StudioError('Choose an Art & Assets specialist and allow Plan for local specialists in this project’s scope.', 409);
-        }
-        const brief = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId);
-        const input = specialistWork(projectId, brief?.id, role, current);
-        const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: [
+        const { assignment, briefId, input } = artMission(projectId, roleId);
+        const task = { ...assignment, instructions: [
           `Plan a replacement for ${art.title}, version ${art.label} (Library version ${art.id}, SHA-256 ${art.sha256}).`,
           'Treat the owner’s review note below as the only observation of the image. The image bytes are unavailable to this text task.',
           art.note, 'Explain the proposed visual changes, an appropriate production tool, and what the owner should check on a new version.'
         ].join('\n') };
         validateTask(task, input);
-        const id = create(projectId, { title: `Revise art · ${art.title.slice(0, 107)}`, goal: art.note, briefId: brief?.id });
+        const id = create(projectId, { title: `Revise art · ${art.title.slice(0, 107)}`, goal: art.note, briefId });
         insertTask(id, 1, task, input);
         artDirection.linkMission(art.decision_id, id);
         return id;
@@ -2106,6 +2142,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         artDecision: artDirection.fromMission(projectId, missionId),
+        artInspection: firstInput?.artInspection,
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
@@ -2195,6 +2232,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.artInspection) {
+            const { image, scopeId } = input.artInspection;
+            if (scopeId !== current.id || artDirection.pinnedImage(projectId, image.versionId).sha256 !== image.sha256) {
+              throw new StudioError('The scope or image changed. Draft another art inspection.', 409);
+            }
+          }
           const packageScopeId = input?.packageScopeId ?? input?.desktopScopeId;
           if ((input?.godotPackage || input?.godotDesktop) && (!packageCheckScope(current) || (packageScopeId && packageScopeId !== current.id))) {
             throw new StudioError('The packaged check scope changed. Draft another check for the current Build and Test authority.', 409);
