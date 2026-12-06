@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaSpecialist, browserQaStep } from './browser-qa-plan.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
+import { godotRepairFile } from './godot-web.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -37,15 +38,7 @@ export function browserRepairFile(path, provenance) {
   return path;
 }
 
-export function godotRepairFile(path, smoke) {
-  if (typeof path !== 'string' || !/\.(?:gd|tscn|tres|gdshader|json)$/iu.test(path)) {
-    throw new StudioError('Choose one Godot script, scene, resource, shader or JSON data file.');
-  }
-  if (['gamebrain-godot.json', posix.normalize(smoke.replaceAll('\\', '/')).toLowerCase()].includes(path.toLowerCase())) {
-    throw new StudioError('Choose a gameplay source file outside the Godot smoke test and build settings.');
-  }
-  return path;
-}
+export { godotRepairFile };
 
 export function validateGodotRepairPlan(provenance, plan) {
   const resource = plan?.script && 'res://' + posix.normalize(plan.script.replaceAll('\\', '/'));

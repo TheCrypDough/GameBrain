@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
+import { godotRepairFile } from './godot-web.mjs';
 import { limitedBody } from './provider-http.mjs';
+import { validateSourceChange } from './source-changes.mjs';
 import { readProviderKey } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -14,6 +16,15 @@ const record = input => input !== null && typeof input === 'object' && !Array.is
 const responseLimit = 8 * 1024 * 1024;
 
 export const buildDigest = plan => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+
+export function validateMappedGodotCandidate(plan, candidate) {
+  if (!plan?.godotWeb || !plan.webExport || candidate?.baselineSource !== plan.inputs.sha256 ||
+      !buildTaskPattern.test(candidate?.missionId ?? '') || !buildTaskPattern.test(candidate?.taskId ?? '')) {
+    throw new StudioError('The mapped Godot source must match the original failed revision before staging its proposal.', 409);
+  }
+  validateSourceChange(candidate.change);
+  godotRepairFile(candidate.change.file.path, plan.godotWeb.script);
+}
 
 export function networkPipelineActions(actions = ['build']) {
   if (!Array.isArray(actions) || actions.some(action => action !== 'test' && action !== 'build') ||

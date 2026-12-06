@@ -301,6 +301,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { current, source, replay };
   }
 
+  function mappedGodotProposalSource(projectId, baseline) {
+    if (!baseline?.steps?.length) return null;
+    const source = browserBuilds.portableSource(projectId, baseline.revisionId);
+    return source?.godotPreset && source.networkBuild ? source : null;
+  }
+
+  function browserProposalContext(projectId, missionId, taskId) {
+    mission(projectId, missionId);
+    const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
+    if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
+    const current = scope(projectId);
+    const link = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+    const replay = browserRegression(projectId, link?.finding_id);
+    if (replay.film) throw new StudioError('Create a new playable film revision before rerunning its scene and choice checks.', 409);
+    const mapped = mappedGodotProposalSource(projectId, workbench.baseline(projectId, link.finding_id));
+    const builder = mapped?.agentId ?? browserBuildSpecialist.id;
+    if (!canRunBrowserQa(current) || current.workspace !== step.proposal_workspace ||
+        !current.agents.includes(builder) || !current.actions.includes('build') || (mapped && mapped.workspace !== current.workspace)) {
+      throw new StudioError('Allow Build for the original worker and Test for Browser Playtest in the proposal’s workspace.', 409);
+    }
+    const change = JSON.parse(step.source_change);
+    if (mapped) {
+      const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
+      godotRepairFile(change.file.path, provenance.godotWeb.smoke.slice(6));
+      return { current, link, replay, change, builder, mapped, provenance };
+    }
+    return { current, link, replay, change, builder };
+  }
+
   function repeatedWorkbenchRebuild(projectId, findingId, scopeId, requestId, metadata) {
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the finding to draft a rebuild.', 409);
     const previous = db.prepare(`SELECT m.id, w.finding_id, json_extract(t.input, ?) AS scope_id
@@ -1574,29 +1603,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserCandidate(projectId, missionId, taskId) {
+    prepareBrowserCandidate(projectId, missionId, taskId) {
+      const { current, mapped } = browserProposalContext(projectId, missionId, taskId);
+      return { scopeId: current.id, workspace: current.workspace, mapped };
+    },
+    draftBrowserCandidate(projectId, missionId, taskId, { scopeId, input, validateTask } = {}) {
       return write(() => {
-        mission(projectId, missionId);
-        const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
-        if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
-        const current = scope(projectId);
-        if (!current || current.workspace !== step.proposal_workspace ||
-          ![browserBuildSpecialist.id, browserQaSpecialist.id].every(agent => current.agents.includes(agent)) ||
-          !['build', 'test'].every(action => current.actions.includes(action))) {
-          throw new StudioError('Allow Build for Vite and Test for Browser Playtest in the proposal’s workspace.', 409);
+        const { current, link, replay, change, builder, mapped, provenance } = browserProposalContext(projectId, missionId, taskId);
+        if (scopeId && current.id !== scopeId) throw new StudioError('The project execution scope changed. Draft the candidate again.', 409);
+        const candidate = { missionId, taskId, change };
+        if (mapped) {
+          const { portable, networkBuild, workspace } = input ?? {};
+          if (!portable?.godotWeb || workspace !== mapped.workspace || portable.platform !== mapped.platform || portable.version !== provenance.version ||
+              portable.inputs.sha256 !== provenance.sourceSha256 || !networkBuild ||
+              ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== mapped.networkBuild[key])) {
+            throw new StudioError('The Godot worker’s source, editor or workspace mapping differs from the failed revision. Build and test the current checkout first.', 409);
+          }
+          validateGodotRepairPlan(provenance.godotWeb, portable.godotWeb);
+          candidate.baselineSource = provenance.sourceSha256;
         }
-        const link = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
-        const replay = browserRegression(projectId, link?.finding_id);
-        if (replay.film) throw new StudioError('Create a new playable film revision before rerunning its scene and choice checks.', 409);
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
           WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ?
-            AND json_extract(t.input, '$.browserCandidate.taskId') = ?`).get(projectId, browserBuildSpecialist.id, taskId);
+            AND json_extract(t.input, '$.browserCandidate.taskId') = ?`).get(projectId, builder, taskId);
         if (existing) return existing.id;
-        const change = JSON.parse(step.source_change);
         const id = create(projectId, { title: 'Build and retest proposal', goal: change.summary });
-        insertTask(id, 1, { specialist: browserBuildSpecialist.name, agentId: browserBuildSpecialist.id, action: 'build',
-          instructions: 'Apply the reviewed replacement to the staged copy and build a private candidate with Vite.' },
-        { workspace: current.workspace, browserCandidate: { missionId, taskId, change } });
+        const build = { specialist: mapped ? 'Mapped Godot Web worker' : browserBuildSpecialist.name, agentId: builder, action: 'build',
+          instructions: 'Apply the reviewed replacement to the staged copy and build a private candidate with ' + (mapped ? 'Godot.' : 'Vite.') };
+        const buildInput = { ...input, workspace: current.workspace, browserCandidate: candidate };
+        validateTask?.(build, buildInput);
+        insertTask(id, 1, build, buildInput);
         insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
           instructions: 'Replay the original failed browser test against the checked candidate and save the private revision and report.' },
         { workspace: current.workspace, browserQa: { ...replay, projectId, candidate: true, revisionId: id, revisionLabel: `Proposal retest · ${id}` } });
@@ -1971,8 +2006,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
       const firstInput = steps[0]?.input && JSON.parse(steps[0].input);
       const repair = firstInput?.repair;
-      const sourceBrowserFinding = !repair && workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
-        Boolean(workbench.baseline(projectId, workbenchFinding.finding_id));
+      const proposalBaseline = !repair && workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
+        workbench.baseline(projectId, workbenchFinding.finding_id);
+      const sourceBrowserFinding = Boolean(proposalBaseline);
+      const mappedGodotCandidate = mappedGodotProposalSource(projectId, proposalBaseline)?.agentId;
       const retestBatch = firstInput?.retestBatch;
       const retestOutcomes = retestBatch ? {
         passed: steps.filter(task => task.run_state === 'completed' && task.browser_qa_outcome === 'passed').length,
@@ -2000,7 +2037,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldShot: hasHiggsfieldShot(steps),
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
-        consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, retestOutcomes,
+        consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, mappedGodotCandidate, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
         narratedCut: Boolean(firstInput?.narratedCut),
         comparisonQa: firstInput?.comparisonQa,

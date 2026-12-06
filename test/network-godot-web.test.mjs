@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { readBuildProjects, readBuildWorkers, createBuildClient } from '../src/build-network.mjs';
+import { buildDigest, readBuildProjects, readBuildWorkers, createBuildClient } from '../src/build-network.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
@@ -30,7 +34,7 @@ test('Godot Web worker registration accepts an optional single-line preset', () 
   for (const invalid of [[], '', 'Web\nOther', 'x'.repeat(101)]) assert.throws(() => parse({ preset: invalid }), /preset name/u);
 });
 
-test('a mapped native Godot worker builds a private browser revision and Studio tests and publishes it', {
+test('a mapped native Godot worker builds, stages a proposal, and replays the original browser checks', {
   skip: !workerOrigin && 'Configure a Godot Web build worker with Weather Signal and the Browser QA preset.',
   timeout: 150_000
 }, async t => {
@@ -38,6 +42,9 @@ test('a mapped native Godot worker builds a private browser revision and Studio 
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-network-godot-')));
   const workspace = join(root, 'studio-project');
   await mkdir(workspace);
+  const tuning = join(workspace, 'tuning.json');
+  await copyFile(new URL('../fixtures/godot/weather-signal/tuning.json', import.meta.url), tuning);
+  const originalTuning = await readFile(tuning);
   const registry = readBuildWorkers(JSON.stringify({ godot: { url: workerOrigin, keyFile: process.env.GAMEBRAIN_TEST_GODOT_WORKER_KEY_FILE,
     workspaces: { [workspace]: workspaceKey } } }));
   const workerId = 'gamebrain-worker-godot';
@@ -47,11 +54,34 @@ test('a mapped native Godot worker builds a private browser revision and Studio 
   const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web') });
   const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
   let clock = Date.now();
+  const candidateRequests = [];
   const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs, webBuilds,
-    outputRoot: join(root, 'packages'), clock: () => clock });
+    outputRoot: join(root, 'packages'), clock: () => clock,
+    request(url, settings) {
+      if (settings.method === 'POST' && url.includes('/v1/builds/')) {
+        const body = JSON.parse(settings.body);
+        if (body.candidate) candidateRequests.push(body);
+      }
+      return fetch(url, settings);
+    } });
   const browserQa = createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chromiumPath,
-    getRevision: store.revisionWebBuild });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, browserQa });
+    getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate });
+  const sourceReview = {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
+      const [selected] = await readSelected(job.workspace, ['tuning.json'], true);
+      return sourceChangeProposal(selected, JSON.stringify({
+        before: '"pulses": 3', after: '"pulses": 4', summary: 'Require four pulses to restore the signal.',
+        check: 'Replay the four-pulse browser check.'
+      }));
+    } }),
+    async ready() { return true; },
+    validate() {},
+    async draft(workspace, { paths, question }) {
+      const [{ file }] = await readSelected(workspace, [paths], true);
+      return { files: [file], question, model: 'fixture-source', digest: 'a'.repeat(64), proposeChange: true };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, browserQa, sourceReview });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'mapped-godot-test-studio';
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
@@ -67,7 +97,8 @@ test('a mapped native Godot worker builds a private browser revision and Studio 
   const origin = 'http://127.0.0.1:' + server.address().port;
   const project = store.createProject({ title: 'Weather Signal', creator: 'Fixture', media: 'game', description: 'Restore the signal.' });
   const base = '/studio/projects/' + project;
-  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [workerId, browserQaSpecialist.id], actions: ['build', 'test'] });
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [workerId, browserQaSpecialist.id, sourceSpecialist.id],
+    actions: ['build', 'test', 'plan'] });
   let cookie = '';
   const send = (path, fields, signedIn = true) => fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual',
     headers: { Origin: origin, Cookie: signedIn ? cookie : '' }, body: fields && new URLSearchParams(fields) });
@@ -102,11 +133,10 @@ test('a mapped native Godot worker builds a private browser revision and Studio 
       await worker.tick();
       await runner.stop();
       clock += 4000;
-      const [task] = details(path).tasks;
-      if (task.run_state === 'completed' || task.run_state === 'failed') {
-        assert.equal(task.run_state, 'completed', task.answer);
-        return task;
-      }
+      const receipt = details(path);
+      const stopped = receipt.tasks.find(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state));
+      assert.ok(!stopped, stopped?.answer ?? stopped?.last_error);
+      if (receipt.complete) return receipt.tasks.at(-1);
       await setTimeout(50);
     }
     assert.fail('The approved mission did not complete.');
@@ -148,4 +178,55 @@ test('a mapped native Godot worker builds a private browser revision and Studio 
   const restored = visitor.waitForEvent('console', message => message.text() === 'Signal restored.');
   for (const key of keys) await canvas.press(key);
   await restored;
+
+  const route = base + '/workbench/browser-qa';
+  const fourPulse = ['expect log | Weather Signal tuning: channel 7, 4 pulses.', 'click #canvas | 8,8',
+    ...[...keys, 'Enter'].map(key => 'press #canvas | ' + key), 'expect log | Signal restored.'].join('\n');
+  const failed = await run(await post(route, { revisionId: revision.id, profile: 'phone', plan: fourPulse }));
+  const baseline = store.browserQaJobs.get(project, failed.delivery_id);
+  assert.equal(baseline.outcome, 'failed');
+  assert.match(baseline.firstFailed.value, /4 pulses/u);
+  const finding = await post(route + '/' + baseline.id + '/finding', {});
+  const findingId = finding.split('/').at(-1);
+  const proposal = await post(base + '/workbench/source-review', { findingId, paths: 'tuning.json',
+    question: 'Make the station require four pulses as called for by the original check.', proposeChange: 'yes' });
+  const proposed = await run(proposal);
+  const replacement = JSON.parse(proposed.source_change);
+  const candidateRoute = proposal + '/tasks/' + proposed.id + '/browser-candidate';
+  assert.equal((await send(candidateRoute, {}, false)).status, 401);
+  await page.goto(origin + proposal);
+  await page.getByRole('button', { name: 'Build and retest on Godot worker' }).click();
+  await page.waitForURL(url => url.pathname.startsWith(base + '/missions/') && url.pathname !== proposal);
+  const candidate = new URL(page.url()).pathname;
+  assert.equal(await post(candidateRoute, {}), candidate);
+  assert.deepEqual(candidateRequests, []);
+  const [assigned] = details(candidate).tasks;
+  assert.equal(assigned.agent_id, workerId);
+  assert.equal(JSON.parse(assigned.input).browserCandidate.baselineSource, build.provenance.sourceSha256);
+  const retested = await run(candidate);
+  const result = store.browserQaJobs.get(project, retested.delivery_id);
+  assert.deepEqual([result.outcome, result.passed, result.profile, result.finding_id], ['passed', 13, 'phone', findingId]);
+  assert.deepEqual(result.steps, baseline.steps);
+  assert.equal(candidateRequests.length, 1);
+  const [submission] = candidateRequests;
+  assert.equal(submission.candidate.change.resultHash, replacement.resultHash);
+  const buildId = details(candidate).tasks[0].delivery_id;
+  assert.equal((await client.queue(buildId, submission)).status, 'completed');
+  const different = { ...submission.candidate, change: { ...submission.candidate.change, after: 'Use another replacement' } };
+  await assert.rejects(client.queue(buildId, { ...submission, candidate: different }), /fingerprint/u);
+  await assert.rejects(client.queue(buildId, { ...submission, candidate: different, candidateFingerprint: buildDigest(different) }),
+    /already belongs to another approved task/u);
+  const corrected = base + '/revisions/' + result.revisionId;
+  const revised = store.revisionWebBuild(project, result.revisionId).build;
+  assert.equal(revised.provenance.baselineSourceSha256, build.provenance.sourceSha256);
+  assert.equal(revised.provenance.stagedChange.file.sha256, replacement.resultHash);
+  assert.notEqual(revised.provenance.sourceSha256, build.provenance.sourceSha256);
+  assert.equal(result.manifestSha256, webBuildFingerprint(revised));
+  assert.deepEqual(await readFile(tuning), originalTuning);
+  assert.equal((await client.draft(workspaceKey)).plan.inputs.sha256, build.provenance.sourceSha256);
+  assert.equal((await send(corrected + '/publish', {})).status, 409);
+  await post(corrected + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The original four-pulse check passed.' });
+  await post(corrected + '/publish', {});
+  const [updatedRelease] = store.catalog();
+  assert.equal(updatedRelease.revision_id, result.revisionId);
 });
