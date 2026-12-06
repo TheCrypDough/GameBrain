@@ -19,7 +19,8 @@ import { openStudio } from '../src/studio-store.mjs';
 
 test('studio leads turn a Canvas brief into scoped proposals and a separate draft', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-lead-review-')));
-  const store = openStudio(':memory:');
+  const database = join(workspace, 'studio.sqlite');
+  const store = openStudio(database);
   const libraryFiles = createLibraryFiles({ sourceDirectory: workspace, storageDirectory: join(workspace, 'library') });
   const accessKey = 'studio-lead-review-fixture';
   const model = 'lead-review-fixture:7b';
@@ -396,13 +397,53 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   const [autoTest, autoBuild] = followUpWork.tasks.map(task => JSON.parse(task.input).portable);
   assert.deepEqual(autoTest, autoBuild);
   assert.deepEqual(autoBuild.commands.build, profile.build);
-  await advance(4);
+  assert.match(await (await send(productionPath)).text(), /Pause roundtable work/u);
+  const claimedBeforePause = missions.claim(at, 'send');
+  assert.equal(claimedBeforePause.mission_id, followUp);
+  await post(`${productionPath}/pause`, {});
+  assert.equal(missions.confirmSend(claimedBeforePause, at), false);
+  assert.equal(missions.record(claimedBeforePause, { state: 'sending', nextAt: at }, at), true);
+  const reopened = openStudio(database);
+  try {
+    assert.equal(reopened.missions.details(project, followUp).roundtable.state, 'paused');
+    assert.equal(reopened.missions.claim(at, 'send'), null);
+  } finally { reopened.close(); }
+  const unrelatedReview = `${base}/missions/${automatic}`;
+  await post(`${unrelatedReview}/resume`, {});
+  const independentClaim = missions.claim(at, 'send');
+  assert.equal(independentClaim?.mission_id, automatic);
+  await post(`${unrelatedReview}/pause`, {});
+  assert.equal(missions.record(independentClaim, { state: 'sending', nextAt: at }, at), true);
+  assert.equal(await worker.tick(), false);
+  assert.match(await (await send(followUpPath)).text(), /Status · Held by roundtable[\s\S]*Dispatch held/u);
+  await post(`${productionPath}/resume`, {});
+  await advance(1);
+  await post(`${productionPath}/pause`, {});
+  await advance(1);
+  assert.equal(missions.details(project, followUp).tasks[0].run_state, 'completed');
+  assert.equal(await worker.tick(), false);
+  await post(`${followUpPath}/pause`, {});
+  await post(`${productionPath}/resume`, {});
+  assert.equal(await worker.tick(), false);
+  await post(`${followUpPath}/resume`, {});
+  await advance(2);
   assert.equal(missions.details(project, followUp).complete, true);
   const packageId = missions.details(project, followUp).tasks[1].delivery_id;
   const newPackage = store.portableEngines.list(project).find(result => result.id === packageId);
   assert.equal(await readFile(join(newPackage.output_directory, 'relay.dat'), 'utf8'), 'Updated after review');
   assert.deepEqual(store.catalog(), []);
   assert.equal(dispatched.length, 0);
+
+  const alternateProduction = await post(`${productionPath}/tasks/${productionLead.id}/proposal`, { option: '1' });
+  await post(`${productionPath}/pause`, {});
+  missions.saveScope(project, { ...yoloScope, actions: [...yoloScope.actions, 'capture'] });
+  const laterOption = missions.details(project, alternateProduction.split('/').at(-1));
+  await post(`${alternateProduction}/authorize`, { mode: 'yolo', reviewed: laterOption.reviewKey });
+  assert.equal(await worker.tick(), false);
+  assert.match(await (await send(productionPath)).text(), /Resume roundtable work/u);
+  await post(`${productionPath}/resume`, {});
+  await advance(2);
+  assert.equal(missions.details(project, laterOption.id).complete, true);
 
   for (const stop of ['pause', 'scope change']) {
     const activeScopeId = missions.saveScope(project, yoloScope);

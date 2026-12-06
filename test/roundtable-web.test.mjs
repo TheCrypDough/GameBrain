@@ -210,7 +210,7 @@ async function studio(t, specialist) {
     assert.throws(() => store.publish(project, report.revisionId), /Record acceptance/u);
     return report;
   }
-  return { workspace, store, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
+  return { workspace, store, worker, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach,
     runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair };
 }
 
@@ -353,8 +353,13 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     assert.equal((await app.send(app.route, { ...request, attempts: '1' })).status, 409);
     const started = await app.handoff(repairParent);
     await app.build(started.child);
-    const failing = await app.runBrowserCheck(started.child);
+    const failing = await app.runBrowserCheck(started.child, () => app.post(`${repairParent}/pause`, {}));
     assert.equal(failing.outcome, 'failed');
+    const [heldRepair] = app.store.workbench.details(app.project, failing.finding_id).missions;
+    assert.equal(app.store.missions.details(app.project, heldRepair.id).roundtable?.state, 'paused');
+    assert.equal(await app.worker.tick(), false);
+    assert.match(await (await app.send(`${repairParent}`)).text(), new RegExp(heldRepair.id, 'u'));
+    await app.post(`${repairParent}/resume`, {});
     const repair = await app.runRepair(failing, 2);
     assert.deepEqual(repair.tasks.filter(task => task.browser_qa_outcome).map(task => task.browser_qa_outcome), ['failed', 'passed']);
     assert.match(await (await app.send(`${app.base}/missions/${started.child.id}`)).text(), /Open browser repair mission/u);

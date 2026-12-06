@@ -2124,8 +2124,9 @@ export function audiencePage({ project, releases, links }, origin) {
 }
 
 function missionProgress(mission) {
-  const state = mission.tasks && mission.completed === mission.tasks ? 'Completed' :
-    ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
+  const state = mission.tasks && mission.completed === mission.tasks ? 'Completed'
+    : mission.roundtable_paused && mission.state === 'ready' ? 'Held by roundtable'
+      : ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
 }
 
@@ -2737,9 +2738,13 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
   const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
+  const heldByRoundtable = mission.roundtable?.state === 'paused';
+  const paused = mission.state === 'paused';
+  const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
-      <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed' : mission.state)}</p>
+      <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
+        : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
       ${repair ? `<p>${e(repair.attempts)} attempts maximum · ${e(repair.minutes)} minutes to start another attempt.
         ${repair.status ? `<strong>${e(repair.status)}</strong>` : ''}</p>` : ''}
       ${mission.desktopRepair || mission.androidRepair ? `<p><a href="${index}/${e(repair.missionId)}#task-${e(repair.taskId)}">Original packaged check</a></p>` : ''}
@@ -2747,7 +2752,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${retests ? `<p>${retests.passed + retests.failed} of ${retests.total} retests reported · ${retests.passed} passed · ${retests.failed} failed</p>` : ''}
       ${mission.brief ? `<details><summary>Original project brief</summary><p class="prose">${e(mission.brief.body)}</p>
         <a href="${projectPath(project.id)}#conversation">Project conversation</a></details>` : ''}
-      ${mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
+      ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
+        ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
+        : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
@@ -2802,9 +2809,16 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}
       ${mission.stale && !mission.complete ? '<p class="error">The project scope changed. Create a fresh draft to authorize more work.</p>' : ''}
       ${mission.state !== 'draft' ? `<p class="muted">${mission.approved_by ? 'Approved by the Studio operator.' : 'Marked ready under scoped YOLO.'}</p>` : ''}
-      ${!mission.complete && mission.state !== 'draft' && !mission.stale ? `
-        <form class="review" method="post" action="${path}/${mission.state === 'paused' ? 'resume' : 'pause'}">
-        <button class="quiet">${mission.state === 'paused' ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
+      ${mission.isProductionRoundtable ? `<section class="review" id="roundtable-work"><h3>Roundtable work</h3>
+        ${mission.roundtableMissions.length ? `<ul class="index">${mission.roundtableMissions.map(member => `<li>
+          <a href="${index}/${e(member.id)}">${e(member.title)}</a>
+          <p class="muted">${e(missionProgress({ ...member, roundtable_paused: paused }))}</p></li>`).join('')}</ul>` : ''}
+        ${canControlRoundtable ? `<form method="post" action="${path}/${paused ? 'resume' : 'pause'}">
+          <button class="quiet">${paused ? 'Resume roundtable work' : 'Pause roundtable work'}</button></form>
+          <p class="muted">Pause holds new roundtable, production and automatic repair tasks. Work already sent can report its result.</p>` : ''}
+        </section>` : !mission.complete && mission.state !== 'draft' && !mission.stale ? `
+        <form class="review" method="post" action="${path}/${paused ? 'resume' : 'pause'}">
+        <button class="quiet">${paused ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
       ${mission.complete && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
     </section></div>`, 'studio');

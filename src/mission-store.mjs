@@ -115,6 +115,21 @@ const findTask = job => `
 `;
 const repairExpired = `t.action = 'plan' AND json_extract(t.input, '$.repair.attempt') > 1
   AND unixepoch(m.ready_at, 'subsec') * 1000 + json_extract(t.input, '$.repair.minutes') * 60000 <= ?`;
+// An automatic repair uses the originating playtest task as its request ID.
+const roundtableParent = `COALESCE(
+  (SELECT lead.mission_id FROM mission_proposal_draft proposal JOIN mission_task lead ON lead.id = proposal.source_task_id
+    WHERE proposal.mission_id = m.id AND json_type(lead.input, '$.roundtableRecipes') = 'array'),
+  (SELECT lead.mission_id FROM mission_task repair
+    JOIN local_job report ON report.id = json_extract(repair.input, '$.repair.sourceReport') AND report.provider = 'browser-qa'
+    JOIN mission_task check_task ON check_task.id = report.task_id AND check_task.id = json_extract(repair.input, '$.repair.requestId')
+    JOIN mission_proposal_draft proposal ON proposal.mission_id = check_task.mission_id
+    JOIN mission_task lead ON lead.id = proposal.source_task_id
+    WHERE repair.mission_id = m.id AND repair.position = 1 AND json_extract(check_task.input, '$.browserQa.source') = 'roundtable'
+      AND json_type(lead.input, '$.roundtableRecipes') = 'array')
+)`;
+const heldByRoundtable = `EXISTS (SELECT 1 FROM mission parent
+  WHERE parent.id = ${roundtableParent} AND parent.project_id = m.project_id AND parent.state = 'paused')`;
+const productionRoundtableTask = task => task.agent_id === studioLead.id && task.input && Array.isArray(JSON.parse(task.input).roundtableRecipes);
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds) {
   function scope(projectId) {
@@ -1562,7 +1577,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     list(projectId) {
       return db.prepare(`
-        SELECT m.id, m.title, m.state, m.scope_id, m.created_at,
+        SELECT m.id, m.title, m.state, m.scope_id, m.created_at, ${heldByRoundtable} AS roundtable_paused,
           (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
           (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
@@ -1573,6 +1588,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const row = mission(projectId, missionId);
       const steps = tasks(missionId);
       const active = scope(projectId);
+      const roundtable = db.prepare(`SELECT parent.id, parent.state FROM mission m
+        JOIN mission parent ON parent.id = ${roundtableParent} AND parent.project_id = m.project_id
+        WHERE m.id = ?`).get(missionId);
+      const isProductionRoundtable = steps.some(productionRoundtableTask);
+      const roundtableMissions = isProductionRoundtable ? db.prepare(`
+        SELECT m.id, m.title, m.state,
+          (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
+          (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+            WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
+        FROM mission m WHERE m.project_id = ? AND ${roundtableParent} = ? ORDER BY m.rowid`).all(projectId, missionId) : [];
       const proposal = db.prepare(`
         SELECT t.mission_id, t.id AS task_id, c.revision_id FROM mission_proposal_draft p
         JOIN mission_task t ON t.id = p.source_task_id
@@ -1592,7 +1617,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
-        leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal,
+        leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),
@@ -1721,7 +1746,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     setPaused(projectId, missionId, paused) {
       write(() => {
         const row = mission(projectId, missionId);
-        if (!paused) checkCurrentScope(row);
+        if (!paused && scope(projectId)?.id !== row.scope_id) {
+          const steps = tasks(missionId);
+          if (!steps.some(productionRoundtableTask) || !steps.every(task => task.run_state === 'completed')) checkCurrentScope(row);
+        }
         const result = db.prepare('UPDATE mission SET state = ? WHERE id = ? AND state = ?')
           .run(paused ? 'paused' : 'ready', missionId, paused ? 'ready' : 'paused');
         if (!result.changes) throw new StudioError('The mission already changed state.', 409);
@@ -1778,7 +1806,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         `).get(at, at);
         const send = () => db.prepare(`
           ${findTask('send')} LEFT JOIN mission_run r ON r.task_id = t.id
-          WHERE m.state = 'ready' AND s.active = 1
+          WHERE m.state = 'ready' AND s.active = 1 AND NOT (${heldByRoundtable})
             AND (r.task_id IS NULL OR (r.state = 'sending' AND r.next_at <= ? AND r.lease_until <= ?))
             AND NOT EXISTS (
               SELECT 1 FROM mission_task prior LEFT JOIN mission_run earlier ON earlier.task_id = prior.id
@@ -1816,7 +1844,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND EXISTS (
             SELECT 1 FROM mission m JOIN execution_scope s ON s.id = m.scope_id
             JOIN mission_task t ON t.mission_id = m.id AND t.id = mission_run.task_id
-            WHERE m.id = ? AND m.state = 'ready' AND s.active = 1
+            WHERE m.id = ? AND m.state = 'ready' AND s.active = 1 AND NOT (${heldByRoundtable})
               AND (mission_run.first_sent_at IS NOT NULL OR NOT COALESCE((${repairExpired}), 0))
           )
       `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id, at).changes);
