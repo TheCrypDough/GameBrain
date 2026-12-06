@@ -144,7 +144,7 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
-const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement))?$`);
+const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid}))?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
 const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|deliver|cancel))?$`);
@@ -2001,6 +2001,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const id = store.announcements.createCampaign(projectId, await formData(request));
             return redirect(response, `${back}#announcement-campaign-${id}`);
           }
+          if (action === 'announcement-review') {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local text specialist to review announcement campaigns.', 409);
+            const id = store.missions.draftAnnouncementReview(projectId, await formData(request),
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+          }
           if (action === 'analysis') {
             if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
             const draft = store.audience.analysisDraft(projectId, await formData(request));
@@ -2011,7 +2018,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
           if (method === 'GET') return page(response, audiencePage(store.audience.projectReport(projectId), origin,
-            store.announcements.campaignReport(projectId)));
+            store.announcements.campaignReport(projectId), store.missions.scope(projectId)));
           const id = store.audience.createCampaign(projectId, await formData(request));
           return redirect(response, `${back}#campaign-${id}`);
         }

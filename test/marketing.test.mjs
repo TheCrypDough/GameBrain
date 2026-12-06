@@ -527,6 +527,140 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(prelaunch)).status, 409);
 });
 
+test('the marketing leads turn frozen announcement counts into a private follow-up plan', { timeout: 100_000 }, async t => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-announcement-review-')));
+  const store = openStudio(join(directory, 'studio.sqlite'));
+  const packets = [];
+  let at = Date.now();
+  const fixtureReports = ['Festival outreach had two visits and one follow. Compare reach with the same exposure window.',
+    'Compare a festival newsletter feature with a creator roundup. Try the newsletter first. Ask readers to follow the project, then review tagged visits and first-time follows after a week.'];
+  const liveModel = process.env.GAMEBRAIN_TEST_LAUNCH_LM_STUDIO;
+  const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-announcement-review',
+    async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
+    async complete(request) {
+      assert.match(request.messages[0].content, /Visits count browser-days and follows count accounts/u);
+      packets.push(JSON.parse(request.messages[1].content));
+      if (live) return live.complete(request);
+      return { complete: true, message: { role: 'assistant', content: fixtureReports[packets.length - 1] } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText });
+  const key = 'fixture-announcement-review-key';
+  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const send = (path, fields, auth = true) => fetch(origin + path, { redirect: 'manual',
+    method: fields ? 'POST' : 'GET', body: fields && new URLSearchParams(fields),
+    headers: { Origin: origin, Cookie: auth ? cookie : '' } });
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  function announce(title) {
+    const project = store.createProject({ title, creator: 'Relay House', media: 'film', description: 'An original film.' });
+    store.announcements.save(project, { version: '0', pitch: 'A midnight screening in the harbor.' });
+    store.announcements.publish(project, '1');
+    return project;
+  }
+  const project = announce('Harbor Signal');
+  const unrelated = announce('Separate project');
+  const campaignId = store.announcements.createCampaign(project, { label: 'Festival outreach' });
+  const comparisonId = store.announcements.createCampaign(project, { label: 'Newsletter' });
+  const unrelatedCampaign = store.announcements.createCampaign(unrelated, { label: 'Other channel' });
+  for (const campaign of [campaignId, campaignId, comparisonId]) {
+    store.announcements.recordVisit(project, { campaign, browser: randomUUID() });
+  }
+  const communitySession = await store.community.register({ handle: 'harbor-viewer', password: 'A private review fixture password' }, origin);
+  const viewer = store.community.viewer(origin, communitySession.split(';')[0]).id;
+  store.announcements.follow(project, viewer, 'add', campaignId);
+  const scope = { workspace: directory, agentIds: [specialistConsultant.id], actions: ['plan'], mode: 'mission' };
+  const scopeId = store.missions.saveScope(project, scope);
+  const base = `/studio/projects/${project}`;
+  const audience = base + '/marketing/audience';
+  const route = audience + '/announcement-review';
+  const question = 'Which channel should we test again?';
+  const fields = { scopeId, campaignId, comparisonId, question, requestId: randomUUID() };
+  assert.equal((await send(route, fields, false)).status, 401);
+  assert.equal((await send(route, { ...fields, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(route, { ...fields, comparisonId: unrelatedCampaign })).status, 404);
+  assert.equal((await send(route, { ...fields, comparisonId: campaignId })).status, 409);
+  let mission;
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + audience);
+      await page.getByLabel('Campaign to review').selectOption(campaignId);
+      await page.getByLabel('Compare with (optional)').selectOption(comparisonId);
+      await page.getByLabel('Question for the marketing team (optional)').fill(question);
+      const [created] = await Promise.all([page.waitForResponse(response =>
+        new URL(response.url()).pathname === route && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Draft announcement review' }).click()]);
+      assert.equal(created.status(), 303);
+      mission = created.headers().location;
+      fields.requestId = new URLSearchParams(created.request().postData()).get('requestId');
+      await page.getByRole('heading', { name: 'Saved announcement evidence' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally {
+      await browser.close();
+    }
+  } else {
+    const response = await send(route, fields);
+    assert.equal(response.status, 303, await response.text());
+    mission = response.headers.get('location');
+  }
+  const id = mission.split('/').at(-1);
+  const draft = store.missions.details(project, id);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.tasks.map(({ specialist, action }) => [specialist, action]),
+    [['Campaign Analyst', 'plan'], ['Marketing & Audience Lead', 'plan']]);
+  assert.equal((await send(mission + '/tasks/' + draft.tasks[0].id + '/remove', {})).status, 409);
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  assert.equal(await worker.tick(), false);
+  store.announcements.recordVisit(project, { campaign: campaignId, browser: randomUUID() });
+  assert.equal((await send(route, fields)).headers.get('location'), mission);
+  assert.equal((await send(route, { ...fields, question: 'A different question' })).status, 409);
+  assert.equal((await send(mission + '/authorize', { mode: 'mission', reviewed: draft.reviewKey })).status, 303);
+  for (let step = 0; step < 4; step++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  const finished = store.missions.details(project, id);
+  assert.equal(finished.complete, true);
+  const expected = [{ label: 'Festival outreach', visits: 2, follows: 1 }, { label: 'Newsletter', visits: 1, follows: 0 }];
+  assert.deepEqual(packets.map(packet => packet.campaignEvidence.campaigns), [expected, expected]);
+  assert.equal(packets[0].campaignEvidence.question, question);
+  assert.equal(packets[1].priorHandoff, finished.tasks[0].answer.slice(0, 1500));
+  if (live) assert.ok(finished.tasks.every(task => task.local_model === liveModel && task.model_provider === 'LM Studio'));
+  else assert.deepEqual(finished.tasks.map(task => task.answer), fixtureReports);
+  const canvas = await (await send(base)).text();
+  assert.match(canvas, /Campaign Analyst[\s\S]*Marketing &amp; Audience Lead|Marketing &amp; Audience Lead[\s\S]*Campaign Analyst/u);
+  assert.deepEqual(store.catalog(), []);
+
+  const released = store.addRevision(project, { label: 'Premiere', destination: 'external',
+    url: 'https://example.test/screening', notes: 'Private fixture.' });
+  store.review(project, released, { decision: 'accepted', reviewer: 'QA', evidence: 'Reviewed premiere.' });
+  store.publish(project, released);
+  const run = await send(route, { ...fields, requestId: randomUUID(), scopeId: store.missions.saveScope(project, { ...scope, mode: 'yolo' }) });
+  assert.equal(run.status, 303);
+  const ready = store.missions.details(project, run.headers.get('location').split('/').at(-1));
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.announcementReview.active, false);
+  assert.equal(ready.announcementReview.campaigns[0].visits, 3);
+});
+
 test('the launch team turns a frozen brief and revision into independently approved channel copy', { timeout: 150_000 }, async t => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-launch-team-')));
   const store = openStudio(join(directory, 'studio.sqlite'));

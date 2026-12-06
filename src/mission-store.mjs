@@ -34,6 +34,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
+import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
 
@@ -144,7 +145,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -505,6 +506,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.launchRequest') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new launch campaign to change its revision, brief or specialist assignments.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start another announcement review to change its evidence or specialist sequence.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, sourceSpecialist.id)) {
       throw new StudioError('Draft a new source review to change the selected files or question.', 409);
@@ -1221,6 +1225,43 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(assignment, input);
           insertTask(id, 1, assignment, input);
         }
+        return id;
+      });
+    },
+    draftAnnouncementReview(projectId, { campaignId, comparisonId = '', question = '', requestId, scopeId }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen Audience activity before drafting the review.', 409);
+      const focus = typeof question === 'string' && !question.trim() ? '' :
+        required(question, 'Question for the marketing team', announcementLimits.reviewQuestion);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Review the current project scope and allow Plan for local specialists.', 409);
+        }
+        const signature = JSON.stringify([campaignId, comparisonId, focus, scopeId]);
+        const previous = db.prepare(`SELECT m.id, json_extract(t.input, '$.announcementReviewRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.announcementReviewRequest.id') = ?`).get(projectId, requestId);
+        if (previous) {
+          if (previous.signature !== signature) throw new StudioError('Reopen Audience activity to review a different campaign or question.', 409);
+          return previous.id;
+        }
+        const evidence = { ...announcements.reviewEvidence(projectId, campaignId, comparisonId), question: focus };
+        const id = create(projectId, { title: `Announcement review · ${evidence.campaigns[0].label}`,
+          goal: 'Read the saved announcement campaign results and propose a measurable next audience experiment for creator review.' });
+        const assignments = [
+          ['Campaign Analyst', 'Report the observed counts and the strongest supported comparison. Explain which uncertainty matters most and what evidence would resolve it.'],
+          ['Marketing & Audience Lead', 'Read the analyst’s handoff. Give two concrete outreach experiments, recommend one, and specify its channel, call to action, success measure, and decision point.']
+        ];
+        for (const [index, [name, instructions]] of assignments.entries()) {
+          const role = specialistNamed(name);
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = specialistWork(projectId, undefined, role, current, undefined, null);
+          input.specialistWork.announcementReview = evidence;
+          if (index === 0) input.announcementReviewRequest = { id: requestId, signature };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
     },
@@ -2639,6 +2680,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, mappedGodotCandidate, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
+        announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
