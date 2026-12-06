@@ -9,7 +9,7 @@ import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
-import { artDirectionSchema, createArtDirectionStore } from './art-direction-store.mjs';
+import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
 import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
@@ -229,7 +229,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 51) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 52) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -284,6 +284,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 48) db.exec(feedbackFollowupSchema);
       if (version <= 49) db.exec(releaseRatingSchema);
       if (version <= 50) db.exec(artDirectionSchema);
+      if (version <= 51) db.exec(artReplacementSchema);
     });
   } catch (error) {
     db.close();
@@ -468,8 +469,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const browserBuilds = createBrowserBuildStore(db);
   const comparisons = createComparisonStore(db, write, project, revision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa);
-  const library = createLibraryStore(db, write, project, revision);
   const artDirection = createArtDirectionStore(db, write, project);
+  const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa);

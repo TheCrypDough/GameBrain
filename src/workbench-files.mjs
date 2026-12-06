@@ -1,30 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readMultipartForm } from './multipart-form.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { maxInspectionImageBytes, rasterImageTypes } from './raster-image.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 export const maxScreenshotBytes = maxInspectionImageBytes;
-const multipartLimit = maxScreenshotBytes + 32 * 1024;
 
 export async function findingForm(request) {
-  const type = request.headers['content-type'];
-  if (type?.split(';')[0] !== 'multipart/form-data') throw new StudioError('Use the Workbench finding form.', 415);
-  if (Number(request.headers['content-length']) > multipartLimit) throw new StudioError('Screenshots can be up to 4 MiB.', 413);
-  let size = 0;
-  const chunks = [];
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > multipartLimit) throw new StudioError('Screenshots can be up to 4 MiB.', 413);
-    chunks.push(chunk);
-  }
-  let form;
-  try {
-    form = await new Request('http://127.0.0.1/', { method: 'POST', headers: { 'Content-Type': type }, body: Buffer.concat(chunks) }).formData();
-  } catch {
-    throw new StudioError('The finding form could not be read.');
-  }
+  const form = await readMultipartForm(request, { fileLimit: maxScreenshotBytes, wrongForm: 'Use the Workbench finding form.',
+    tooLarge: 'Screenshots can be up to 4 MiB.', unreadable: 'The finding form could not be read.' });
   const fields = Object.fromEntries(['id', 'title', 'observed', 'expected', 'frameMs'].map(key => [key, form.get(key)]));
   if (Object.values(fields).some(value => typeof value !== 'string' && value !== null)) {
     throw new StudioError('The finding fields must contain text.');

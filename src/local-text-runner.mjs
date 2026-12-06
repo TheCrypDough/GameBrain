@@ -82,6 +82,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, loadQaFram
     const reference = work?.reference && await loadReference(work.reference);
     const workContext = work && { project: work.project, ...guideContext, canvasBrief: work.brief, missionGoal: input.context.goal,
       ...(art && { image: { title: art.image.title, version: art.image.label }, ownerDecision: art.ownerDecision }),
+      ...(work.artReview && { imageReview: { specialist: work.artReview.specialist, report: work.artReview.answer } }),
       ...(narration && { cut: narration }),
       ...(reference && { reference: { title: work.reference.title, version: work.reference.label, text: reference } }),
       ...(launch && { campaignBrief: launch.campaign, releaseEvidence: launch.revision,

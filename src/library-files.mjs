@@ -104,6 +104,28 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     }
   }
 
+  async function retainBuffer(filename, bytes, save) {
+    await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+    const id = randomUUID();
+    const path = join(storageDirectory, id);
+    const handle = await open(path, 'wx', 0o600);
+    try {
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      const saved = await save({ id, filename, ...classify(filename),
+        size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+      if (saved.versionId !== id) await unlink(path);
+      return saved;
+    } catch (error) {
+      await unlink(path).catch(() => {});
+      throw error;
+    }
+  }
+
   return {
     canImport: sourceDirectory !== undefined,
     async stageVideo(clip, target) {
@@ -181,26 +203,18 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     async retainHandoff(answer, save) {
       const bytes = Buffer.from(answer, 'utf8');
       if (!bytes.length || bytes.length > maxReferenceBytes) throw new StudioError('Save a non-empty handoff up to 12 KiB.');
-      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
-      const id = randomUUID();
-      const path = join(storageDirectory, id);
-      const handle = await open(path, 'wx', 0o600);
-      try {
-        try {
-          await handle.writeFile(bytes);
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        const saved = await save({ id, filename: 'specialist-handoff.md', kind: 'document', preview: null,
-          size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
-        if (saved.versionId === id) return saved;
-        await unlink(path);
-        return saved;
-      } catch (error) {
-        await unlink(path).catch(() => {});
-        throw error;
-      }
+      return retainBuffer('specialist-handoff.md', bytes, save);
+    },
+    async retainArtReplacement(file, save) {
+      if (!(file instanceof File) || !file.size) throw new StudioError('Choose a replacement image.');
+      if (file.size > maxInspectionImageBytes) throw new StudioError('Replacement images can be up to 4 MiB.', 413);
+      const filename = basename(file.name.replaceAll('\\', '/'));
+      const extension = extname(filename).toLowerCase();
+      const image = rasterImageTypes.get(classify(filename).preview);
+      const bytes = Buffer.from(await file.arrayBuffer());
+      if (bytes.length < 16 || !image?.(bytes)) throw new StudioError('Choose a PNG, JPEG or WebP replacement image.');
+      const stem = basename(filename, extname(filename)).replace(/[^\p{L}\p{N}_ -]+/gu, '_').trim().slice(0, 100);
+      return retainBuffer((stem || 'replacement') + extension, bytes, save);
     },
     async readReference(version) {
       if (!snapshotId.test(version.id) || !['.md', '.txt'].includes(extname(version.filename).toLowerCase()) ||
