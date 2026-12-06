@@ -65,6 +65,7 @@ import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
+import { createAndroidApks } from './android-apk.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution, googlePlayDestination } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, comparisonIndex, comparisonPage, creatorEditPage, flowMediaPage,
@@ -177,17 +178,26 @@ function releaseDestination(entry, origin) {
   return entry.hasWebBuild ? `${origin}/releases/${entry.id}/play` : entry.url;
 }
 
-function releaseDelivery(release, origin, targets) {
+function androidDownloadDetails(target) {
+  return target?.platform === 'android' && target.kind === 'download' ? { format: 'APK', minSdk: target.minSdk, abis: target.abis } : {};
+}
+
+function releaseDelivery(store, release, origin) {
   const watch = `${origin}/releases/${release.id}/watch`;
+  const targets = store.releaseTargets(release.id);
   const downloads = targets.filter(item => item.kind === 'download');
   const storefronts = targets.filter(item => item.kind === 'store');
+  const apk = release.hasHostedPackage && releaseTarget({ destination: release.destination, url: release.url,
+    evidence: store.revisionBuildEvidence(release.project_id, release.revision_id) });
   return { destination: { type: release.destination, url: releaseDestination(release, origin),
+      ...(apk?.platform === 'android' && { platform: 'android', ...androidDownloadDetails(apk) }),
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.releaseDetails && { releaseDetails: release.releaseDetails }),
-    ...(downloads.length && { downloads: downloads.map(({ id, platform, architecture, revision }) => ({
-      platform, ...(architecture && { architecture }), revision,
-      url: `${origin}/releases/${id}/download`, releaseUrl: `${origin}/releases/${id}`
+    ...(downloads.length && { downloads: downloads.map(target => ({
+      platform: target.platform, ...(target.architecture && { architecture: target.architecture }),
+      revision: target.revision, ...androidDownloadDetails(target),
+      url: `${origin}/releases/${target.id}/download`, releaseUrl: `${origin}/releases/${target.id}`
     })) }),
     ...(storefronts.length && { storefronts: storefronts.map(({ id, platform, channel, revision, url, checkedAt }) => ({
       platform, ...(channel && { channel }), revision, url, ...(checkedAt && { checkedAt }), releaseUrl: `${origin}/releases/${id}`
@@ -231,7 +241,7 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
   const campaign = campaignId && store.audience.campaign(releaseId, campaignId);
   if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
   const releaseUrl = origin + campaignReleasePath(releaseId, campaign);
-  const delivery = releaseDelivery(release, origin, store.releaseTargets(releaseId));
+  const delivery = releaseDelivery(store, release, origin);
   const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
     ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
   ].join('\n') + '\n';
@@ -291,7 +301,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
   missionDispatch = true }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -374,7 +384,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         playCheck = await googlePlay.checkPublication(evidence, url);
       }
     }
-    if (evidence?.hostedPackage) await verifyRevisionPackage(store, projectId, evidence);
+    if (evidence?.kind === 'android-apk') {
+      if (!androidApks) throw new StudioError('The saved Android APK is unavailable on this host.', 409);
+      await androidApks.verify(evidence);
+    } else if (evidence?.hostedPackage) await verifyRevisionPackage(store, projectId, evidence);
     return { appleCheck, playCheck };
   }
 
@@ -448,7 +461,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]);
       const publicMedia = ['watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
-      if (method !== 'GET' && method !== 'POST' && !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets))) {
+      if (method !== 'GET' && method !== 'POST' &&
+          !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
       }
       if (method === 'POST' && request.headers.origin !== origin
@@ -643,15 +657,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             src: `${publicPlayer?.origin ?? ''}/play-assets/${id}/`, frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
             download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
-        if (method === 'GET' && operation === 'download') {
+        if ((method === 'GET' || method === 'HEAD') && operation === 'download') {
           const entry = store.release(id);
+          if (entry.hasHostedPackage) {
+            const evidence = store.revisionBuildEvidence(entry.project_id, entry.revision_id);
+            if (evidence?.kind === 'android-apk') {
+              if (!androidApks) throw new StudioError('The saved Android APK is unavailable on this host.', 404);
+              return await androidApks.serve(request, response, evidence);
+            }
+            if (method === 'GET') return await downloadRevisionPackage(response, store, entry.project_id, evidence);
+          }
+          if (method === 'HEAD') throw new StudioError('Method not allowed for this download.', 405);
           if (entry.hasWebBuild && entry.hasWebDownload && webBuilds) {
             const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
             return await downloadWebBuild(response, build, webBuilds);
           }
-          if (!entry.hasHostedPackage) throw new StudioError('This release has no hosted package.', 404);
-          const evidence = store.revisionBuildEvidence(entry.project_id, entry.revision_id);
-          return await downloadRevisionPackage(response, store, entry.project_id, evidence);
+          throw new StudioError('This release has no hosted package.', 404);
         }
         if ((method === 'GET' || (method === 'HEAD' && publicMedia)) && (operation === 'watch' || publicMedia)) {
           const entry = store.release(id);
@@ -669,7 +690,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(JSON.stringify({
             title: entry.title, creator: entry.creator, format: entry.media, revision: entry.revision,
             publishedAt: entry.created_at, description: entry.description,
-            releaseUrl: origin + back, ...releaseDelivery(entry, origin, store.releaseTargets(id))
+            releaseUrl: origin + back, ...releaseDelivery(store, entry, origin)
           }, null, 2));
         }
         if (method === 'POST' && operation === 'activity') {
@@ -760,6 +781,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId] = androidApk;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const evidence = store.revisionBuildEvidence(projectId, revisionId);
+          if (evidence?.kind === 'android-apk' && androidApks) return await androidApks.serve(request, response, evidence);
           if (evidence?.platform !== 'android' || !evidence.jobId) throw new StudioError('This revision has no private Android APK.', 404);
           const { output_directory: output } = store.godotJobs.build(projectId, evidence.jobId);
           const file = evidence.artifacts.find(artifact => artifact.path === 'game.apk');
@@ -2223,7 +2245,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const roundtableCuts = reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) ? store.content.renderableCuts(projectId) : [];
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
-              canImportAndroidBundle: androidBundles?.canImport,
+              canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckPlay: Boolean(googlePlay),
               godotBuilds: store.godotJobs.builds(projectId), selectedNativeBuild: url.searchParams.get('nativeBuild'), editorTests: store.editorTests.list(projectId),
               selectedEditorTest: url.searchParams.get('editorTest'),
@@ -2286,6 +2308,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!revisionId) {
               const fields = await formData(request);
               const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim());
+              const wantsAndroidApk = Boolean(fields.androidApkFile?.trim());
               const wantsPlayCheck = fields.verifyGooglePlay === 'yes';
               if (wantsPlayCheck && !wantsAndroidBundle) {
                 throw new StudioError('Attach a signed Android App Bundle to check Google Play production.');
@@ -2297,6 +2320,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 fields.url = googlePlayDestination(fields.url, fields.androidApplicationId?.trim());
               }
               const wantsApple = [fields.iosChannel, fields.iosBundleId, fields.iosVersion, fields.iosBuildNumber].some(value => value?.trim());
+              if (wantsAndroidApk) {
+                if (!androidApks?.canImport) throw new StudioError('Android release APK import is unavailable on this host.', 409);
+                if (fields.destination !== 'download' || fields.url?.trim() || wantsAndroidBundle || wantsApple ||
+                    fields.browserBuildId || fields.webBuildFolder?.trim() || fields.nativeBuildId ||
+                    fields.portableResultId || fields.buildDirectory?.trim() || fields.hostVideo === 'yes' || fields.hostedPackage === 'yes') {
+                  throw new StudioError('Choose Download, leave the destination URL empty and attach the APK as the only build.');
+                }
+              }
               if (wantsApple) {
                 if (!appleDistribution) throw new StudioError('App Store Connect checks are unavailable on this host.', 409);
                 if (fields.destination !== 'store' || wantsAndroidBundle || fields.browserBuildId || fields.webBuildFolder?.trim() ||
@@ -2375,7 +2406,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (!reviewMedia) throw new StudioError('Local preview import is unavailable on this host.');
                 return reviewMedia.attach(fields.previewFile, save);
               };
-              if (wantsAndroidBundle) await androidBundles.attach(fields, bundle =>
+              if (wantsAndroidApk) await androidApks.attach(fields, apk => attachRevision(null, apk));
+              else if (wantsAndroidBundle) await androidBundles.attach(fields, bundle =>
                 attachRevision(null, { ...bundle, ...(wantsPlayCheck && { googlePlay: true }) }));
               else if (wantsApple) await attachRevision(null, await appleDistribution.attach(fields));
               else if (browserBuild) await attachRevision(browserBuild.build);
@@ -2526,6 +2558,9 @@ async function start() {
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
+  const androidApks = createAndroidApks({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_APK_SOURCE_DIR,
+    storageDirectory: join(directory, 'android-apks'), aapt2: process.env.GAMEBRAIN_ANDROID_AAPT2,
+    apksignerJar: process.env.GAMEBRAIN_ANDROID_APKSIGNER_JAR, java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const { GAMEBRAIN_APP_STORE_ISSUER_ID: issuerId, GAMEBRAIN_APP_STORE_KEY_ID: keyId, GAMEBRAIN_APP_STORE_KEY_FILE: appleKey } = process.env;
   const appleDistribution = issuerId || keyId || appleKey ? createAppleDistribution({ issuerId, keyId, keyFile: appleKey }) : undefined;
   const playKey = process.env.GAMEBRAIN_GOOGLE_PLAY_KEY_FILE;
@@ -2578,7 +2613,7 @@ async function start() {
     voice, music, tripo, higgsfield, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
+    workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())

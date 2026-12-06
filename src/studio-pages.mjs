@@ -361,6 +361,7 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
       <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
+      ${target?.minSdk ? `<p class="muted">Minimum Android API ${e(target.minSdk)}${target.abis?.length ? ' · ' + e(target.abis.join(', ')) : ''}</p>` : ''}
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
         ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
@@ -375,11 +376,12 @@ export function publicRelease(entry, origin, submitted, campaign, { viewer, vote
       ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download" data-release-activity="${path}/activity"
         data-campaign="${e(campaign)}" data-destination-key="browser-zip">Download browser ZIP</a>` : ''}
     </section></div>
-    ${downloads.length ? `<section class="panel"><h2>Desktop downloads</h2><ul class="index">${downloads.map(option => {
+    ${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2><ul class="index">${downloads.map(option => {
       const target = releasePath(option.id);
       return `<li><a href="${target}/download" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
         data-destination-key="${e(option.id)}">Download ${e(option.label)}</a> ·
-        <a href="${target}">Feedback for ${e(option.revision)}</a></li>`;
+        <a href="${target}">Feedback for ${e(option.revision)}</a>
+        ${option.minSdk ? `<p class="muted">Minimum Android API ${e(option.minSdk)}${option.abis?.length ? ' · ' + e(option.abis.join(', ')) : ''}</p>` : ''}</li>`;
     }).join('')}</ul></section>` : ''}
     ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
       <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
@@ -674,6 +676,13 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       <p>iOS · ${e(iosChannels[build.channel])} · Upload checked <time datetime="${e(build.checkedAt)}">${e(build.checkedAt.slice(0, 10))}</time></p>
       ${iosCheckedAt ? `<p>Distribution confirmed at publication <time datetime="${e(iosCheckedAt)}">${e(iosCheckedAt.slice(0, 10))}</time>.</p>` :
         '<p>Studio rechecks Apple’s distribution status when you publish.</p>'}</details>`;
+  }
+  if (build.kind === 'android-apk') {
+    return `<details><summary>Verified Android release APK</summary>
+      <p><code>${e(build.applicationId)}</code> · Version code ${e(build.versionCode)} · Android API ${e(build.minSdk)} minimum / ${e(build.targetSdk)} target</p>
+      <p>${e(formatBytes.format(build.apk.size))} bytes${build.abis.length ? ' · ' + e(build.abis.join(', ')) : ''}</p>
+      <p>Signing certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
+      <p>APK SHA-256 <code class="preview-hash">${e(build.apk.sha256)}</code></p></details>`;
   }
   if (build.kind === 'android-bundle') {
     return `<details><summary>Verified Android App Bundle</summary>
@@ -988,7 +997,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
-    ${revision.buildEvidence?.platform === 'android' && revision.buildEvidence.jobId ?
+    ${revision.buildEvidence?.platform === 'android' && (revision.buildEvidence.jobId || revision.buildEvidence.kind === 'android-apk') ?
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.buildEvidence?.kind === 'android-bundle' ?
       `<a class="quiet" href="${target}/android-bundle">Download private Android App Bundle</a>` : ''}
@@ -1534,7 +1543,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 }
 
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
-  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
+  { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
@@ -1595,6 +1604,12 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <form method="post" action="${path}/revisions">${input('label', 'Revision label', 80)}
       <label>Destination type<select name="destination">${options(destinations, destination)}</select></label>
       <label>Destination URL<input name="url" type="url" maxlength="2048"></label>${area('notes', 'Revision notes', 2400)}
+      ${canImportAndroidApk ? `<details><summary>Attach a signed Android release APK</summary>
+        <label>APK file<input name="androidApkFile" maxlength="1024" placeholder="release/game.apk"></label>
+        <label>Expected APK application ID<input name="apkApplicationId" maxlength="200" placeholder="com.example.game" autocapitalize="off" spellcheck="false"></label>
+        <label>APK signing certificate SHA-256<input name="apkSigningCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
+        <p>Choose Download and leave the destination URL empty. Use a standalone release APK from the configured folder.</p>
+      </details>` : ''}
       ${canImportAndroidBundle ? `<details><summary>Attach a signed Android App Bundle</summary>
         <label>AAB file<input name="androidBundleFile" maxlength="1024" placeholder="release/game.aab"></label>
         <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>

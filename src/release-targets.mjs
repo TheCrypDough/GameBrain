@@ -55,6 +55,9 @@ export function releasePackageTarget(evidence) {
 }
 
 export function releaseTarget({ evidence, destination, url }) {
+  if (evidence?.kind === 'android-apk' && evidence.hostedPackage && destination === 'download') {
+    return { platform: 'android', kind: 'download', label: 'Android APK', minSdk: evidence.minSdk, abis: evidence.abis };
+  }
   const pkg = releasePackageTarget(evidence);
   if (pkg) return { ...pkg, kind: 'download' };
   if (destination !== 'store' || !url) return null;

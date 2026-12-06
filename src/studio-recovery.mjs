@@ -10,7 +10,7 @@ const database = 'studio.sqlite';
 const manifestFile = 'gamebrain-backup.json';
 const format = 'gamebrain-studio-v1';
 const assetFolders = new Set([
-  'android-bundles', 'editor-tests', 'godot-builds', 'library', 'portable-packages',
+  'android-apks', 'android-bundles', 'editor-tests', 'godot-builds', 'library', 'portable-packages',
   'review-media', 'web-builds', 'workbench'
 ]);
 

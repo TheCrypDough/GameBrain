@@ -716,7 +716,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
         throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
       }
-      if (buildEvidence?.hostedPackage && (!hasRevisionPackage(buildEvidence)
+      if (buildEvidence?.hostedPackage && (!(buildEvidence.kind === 'android-apk' || hasRevisionPackage(buildEvidence))
           || url || hostedBuild || hostVideo || input.destination !== 'download')) {
         throw new StudioError('Choose Download, leave the destination URL empty and select one completed package.');
       }
