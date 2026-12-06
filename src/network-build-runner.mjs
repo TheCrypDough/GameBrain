@@ -9,6 +9,7 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { artifactLimit, fileLimit, fileParts, portableBuildPlatforms, verifyPortableLinks, verifyPortableResult } from './portable-engine.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { assertPortablePaths } from './studio-files.mjs';
@@ -82,6 +83,11 @@ function checkEvidence(evidence, plan) {
       Boolean(evidence.desktopLauncher) !== Boolean(plan.desktopLauncher || unreal) ||
       (plan.desktopLauncher && evidence.desktopLauncher?.path !== plan.desktopLauncher)) {
     throw new StudioError('The worker launcher differs from its approved build plan.', 409);
+  }
+  const appBundle = evidence.desktopLauncher?.appBundle;
+  if (appBundle !== undefined && (plan.platform !== 'macos' || appBundle !== macOSAppBundlePath(plan.desktopLauncher) ||
+      !evidence.artifacts.some(file => file?.path === appBundle + '/Contents/Info.plist' && file.bytes && file.symbolicLink === undefined))) {
+    throw new StudioError('The worker returned an invalid macOS launch bundle.', 409);
   }
   let bytes = 0;
   for (const file of evidence.artifacts) {

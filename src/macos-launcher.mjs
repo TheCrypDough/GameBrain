@@ -4,6 +4,8 @@ const architectures = new Map([[0x01000007, 'x64'], [0x0100000c, 'arm64']]);
 const machHeaderSize = 32;
 const machExecute = 2;
 
+export const macOSAppBundlePath = launcher => /^(.+\.app)\/Contents\/MacOS\/[^/]+$/u.exec(launcher)?.[1];
+
 async function readHeader(binary, bytes, offset) {
   const buffer = Buffer.alloc(bytes);
   if ((await binary.read(buffer, 0, bytes, offset)).bytesRead !== bytes) throw new Error('The Mach-O header is truncated.');

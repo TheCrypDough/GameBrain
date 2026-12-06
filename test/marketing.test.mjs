@@ -97,7 +97,7 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   assert.equal((await send(steam, undefined, false)).headers.get('location'), '/studio/sign-in');
   assert.equal((await send(steam, { appId: '1000' }, false)).status, 401);
   assert.match(await (await send(`${studioProject}/marketing`)).text(), /SteamPipe kit/u);
-  assert.match(await (await send(steam)).text(), /Accept a verified Windows or Linux revision/u);
+  assert.match(await (await send(steam)).text(), /Accept a verified desktop revision/u);
 
   const windowsFolder = join(directory, 'windows');
   const linuxFolder = join(directory, 'linux');

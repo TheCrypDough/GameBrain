@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, realpath, readdir, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner, portableSpecialist, verifyPortableLinks } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { verifyRevisionPackage } from '../src/revision-package.mjs';
+import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -89,12 +90,13 @@ test('macOS package manifests admit only verified internal symbolic links', () =
   }
 });
 
-test('macOS builds, checks and downloads a universal app with its versioned framework', {
+test('macOS ships an accepted universal app through Discover and a staged Steam depot', {
   skip: process.platform !== 'darwin' && 'Requires a Mac with the standard Xcode command-line tools.', timeout: 90_000
 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-macos-app-')));
   const workspace = join(root, 'workspace');
   const state = join(root, 'studio');
+  const steamapps = join(root, 'steamapps');
   const app = 'Relay Watch.app';
   const player = app + '/Contents/MacOS/relay';
   const framework = app + '/Contents/Frameworks/RelaySignal.framework';
@@ -171,7 +173,8 @@ test('macOS builds, checks and downloads a universal app with its versioned fram
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, portableEngine, desktopStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   const key = 'gamebrain-macos-launch-fixture';
-  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  const steamInstall = createSteamInstallCheck({ steamapps, clock: () => at });
+  const server = createStudioServer({ store, runner, accessKey: key, steamInstall }).listen(0, '127.0.0.1');
   t.after(async () => {
     await worker.stop();
     await runner.stop();
@@ -209,7 +212,7 @@ test('macOS builds, checks and downloads a universal app with its versioned fram
   const report = JSON.parse(details().tasks[2].desktop_startup);
   const [revision] = store.projectDetails(project).revisions;
   assert.deepEqual([report.outcome, report.exitCode, report.launcher, report.revisionId], ['passed', 0, player, revision.id]);
-  assert.deepEqual(revision.buildEvidence.desktopLauncher, { path: player, architecture: 'universal' });
+  assert.deepEqual(revision.buildEvidence.desktopLauncher, { path: player, architecture: 'universal', appBundle: app });
   assert.equal(revision.desktopStartupChecks[0].packageSha256, report.packageSha256);
   const build = store.portableEngines.get(project, report.buildId);
   const frameworkLink = framework + '/RelaySignal';
@@ -218,6 +221,9 @@ test('macOS builds, checks and downloads a universal app with its versioned fram
   assert.equal(await readFile(storedLink, 'utf8'), 'Versions/Current/RelaySignal');
   assert.equal(build.evidence.artifacts.filter(file => file.symbolicLink).length, 3);
   const revisionPath = base + '/revisions/' + revision.id;
+  const steamPath = base + '/marketing/steam';
+  const kitFields = { appId: '1100', macosRevision: revision.id, macosDepot: '1101' };
+  assert.equal((await send(steamPath, kitFields)).status, 409);
   await writeFile(storedLink, 'Versions/Other/RelaySignal');
   assert.equal((await send(revisionPath + '/package')).status, 409);
   await writeFile(storedLink, 'Versions/Current/RelaySignal');
@@ -244,6 +250,54 @@ test('macOS builds, checks and downloads a universal app with its versioned fram
   assert.equal(launched.stdout.trim(), marker);
   assert.equal(await readFile(join(extracted, 'build', app, 'Contents', 'Resources', 'ready.txt'), 'utf8'), marker + '\n');
   assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
+
+  assert.match(await (await send(steamPath)).text(), /Accepted macOS revision/u);
+  const kit = await send(steamPath, kitFields);
+  assert.equal(kit.status, 200, kit.ok ? undefined : await kit.text());
+  const kitPath = join(root, 'steam-preview.zip');
+  const kitDirectory = join(root, 'steam-preview');
+  await writeFile(kitPath, Buffer.from(await kit.arrayBuffer()));
+  await execute('/usr/bin/unzip', ['-q', kitPath, '-d', kitDirectory], { timeout: 15_000 });
+  const receipt = JSON.parse(await readFile(join(kitDirectory, 'steam-kit.json'), 'utf8'));
+  assert.equal(receipt.preview, true);
+  const [depot] = receipt.depots;
+  assert.deepEqual([depot.id, depot.platform, depot.launchOption, depot.executable, depot.architecture],
+    ['1101', 'macos', app, player, 'universal']);
+  assert.equal(depot.files.find(file => file.path === frameworkLink).symbolicLink, 'Versions/Current/RelaySignal');
+  const appScript = await readFile(join(kitDirectory, receipt.appScript), 'utf8');
+  assert.match(appScript, /"Preview" "1"/u);
+  assert.match(appScript, /"1101" "depot_build_1101\.vdf"/u);
+  const depotScript = await readFile(join(kitDirectory, depot.script), 'utf8');
+  assert.match(depotScript, /"ContentRoot" "\.\.\/content\/macos"/u);
+  const install = join(steamapps, 'common', 'Relay Watch');
+  await mkdir(dirname(install), { recursive: true });
+  await rename(join(kitDirectory, depot.content), install);
+  await execute('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(install, app)], { timeout: 15_000 });
+  const installedPlayer = join(install, player);
+  const launch = await execute(installedPlayer, ['--gamebrain-startup-check'], { cwd: dirname(installedPlayer), timeout: 15_000 });
+  assert.equal(launch.stdout.trim(), marker);
+  await writeFile(join(steamapps, 'appmanifest_1100.acf'), `"AppState" {
+    "appid" "1100" "buildid" "1107" "StateFlags" "4" "installdir" "Relay Watch"
+    "InstalledDepots" { "1101" { "manifest" "11009" } }
+    "UserConfig" { "BetaKey" "qa-preview" } "MountedConfig" { "BetaKey" "qa-preview" }
+  }`);
+  const installFields = { revisionId: revision.id, appId: '1100', buildId: '1107', depotId: '1101', branch: 'qa-preview', expectedManifest: '11009' };
+  await post(steamPath + '/install', installFields);
+  const [installCheck] = store.steamInstalls.list(project);
+  assert.deepEqual([installCheck.platform, installCheck.branch, installCheck.files], ['macos', 'qa-preview', depot.files.length]);
+  const installedLink = join(install, frameworkLink);
+  await unlink(installedLink);
+  await symlink('Versions/A/RelaySignal', installedLink);
+  const changedLink = await send(steamPath + '/install', installFields);
+  assert.equal(changedLink.status, 409);
+  assert.match(await changedLink.text(), /symbolic link differs from the accepted revision/u);
+  await unlink(installedLink);
+  await symlink('Versions/Current/RelaySignal', installedLink);
+  await chmod(installedPlayer, 0o600);
+  const changedMode = await send(steamPath + '/install', installFields);
+  assert.equal(changedMode.status, 409);
+  assert.match(await changedMode.text(), /macOS program file is missing execute permissions/u);
+
   const backup = join(root, 'backup');
   const recovered = join(root, 'recovered');
   await backupStudio(state, backup);
