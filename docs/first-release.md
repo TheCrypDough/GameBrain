@@ -112,9 +112,9 @@ Phone-width Chrome created a board, selected an exact still and verified it load
 
 #### Render a storyboard shot in Blender
 
-From a saved shot, select a pinned `.blend` file, camera and frame range. The Blender mission keeps the shot’s storyboard version, title and frame format. Once the creator reviews the private MP4, one action pins the exact Library bytes and saves a new storyboard version with the footage selected. If the shot or format has since changed, the creator can pin the render and choose how to use it on the updated board. A repeated attachment reuses the same Library version and does not create a second storyboard version.
+From a saved shot, select a pinned `.blend` file, camera and frame range. The Blender mission keeps the shot’s storyboard version, title and frame format. Once the creator reviews the private MP4, one action pins the exact Library bytes and saves a new storyboard version with the footage selected. If the shot or format has since changed, the creator can pin the render and choose how to use it on the updated board. A repeated attachment reuses both saved versions.
 
-Windows Chrome at 390 CSS pixels drafted an original shot from its storyboard. Native Blender 4.4.3 rendered the selected camera's four frames. Studio verified the MP4, kept its source version, and used the same pinned bytes in a rough cut and private revision review. The tests cover a changed shot, a stale form, duplicate submissions, another project and a rolled-back pin. Native Omarchy verification remains open. [Blender shot verification](../test/blender-runner.test.mjs) · [Blender 4.4 command-line rendering](https://docs.blender.org/manual/en/4.4/advanced/command_line/render.html)
+Windows Chrome at 390 CSS pixels drafted an original shot from its storyboard. Native Blender 4.4.3 rendered the selected camera’s four frames. Studio verified the MP4 and used those bytes as a source for a real FFmpeg rough cut. The Blender shot also entered private revision review. The tests cover a changed shot, a stale form, duplicate submissions, another project and a rolled-back pin. Native Omarchy verification remains open. [Blender shot verification](../test/blender-runner.test.mjs) · [Blender 4.4 command-line rendering](https://docs.blender.org/manual/en/4.4/advanced/command_line/render.html)
 
 ### Captioned film releases
 
