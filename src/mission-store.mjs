@@ -279,6 +279,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       baselineReport: baseline.id, baselineRevision: baseline.revisionId };
   }
 
+  function portableBrowserRebuild(projectId, findingId, scopeId) {
+    const current = scope(projectId);
+    if (current?.id !== scopeId) throw new StudioError('Reopen the finding under the current project scope.', 409);
+    const replay = browserRegression(projectId, findingId);
+    const source = replay.steps?.length && browserBuilds.portableSource(projectId, replay.baselineRevision);
+    if (!source || !canRunBrowserQa(current) || !current.actions.includes('build') ||
+        !current.agents.includes(source.agentId) || current.workspace !== source.workspace) {
+      throw new StudioError('Allow Build for the original portable worker and Test for Browser Playtest in the original workspace.', 409);
+    }
+    return { current, source, replay };
+  }
+
+  function repeatedBrowserRebuild(projectId, findingId, scopeId, requestId) {
+    if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the finding to draft a browser rebuild.', 409);
+    const previous = db.prepare(`SELECT m.id, w.finding_id, json_extract(t.input, '$.browserRebuild.scopeId') AS scope_id
+      FROM mission m JOIN workbench_mission w ON w.mission_id = m.id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND json_extract(t.input, '$.browserRebuild.requestId') = ?`).get(projectId, requestId);
+    if (previous && (previous.finding_id !== findingId || previous.scope_id !== scopeId)) {
+      throw new StudioError('Reopen the finding before submitting a different rebuild.', 409);
+    }
+    return previous?.id;
+  }
+
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
@@ -1266,6 +1289,37 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return createBrowserQaDraft(projectId, scope(projectId), { ...target, ...replay }, findingId);
       });
     },
+    prepareBrowserRebuild(projectId, findingId, { scopeId, requestId }) {
+      const existing = repeatedBrowserRebuild(projectId, findingId, scopeId, requestId);
+      return existing ? { existing } : portableBrowserRebuild(projectId, findingId, scopeId);
+    },
+    draftBrowserRebuild(projectId, findingId, { scopeId, requestId }, input, validateTask) {
+      return write(() => {
+        const existing = repeatedBrowserRebuild(projectId, findingId, scopeId, requestId);
+        if (existing) return existing;
+        const { current, source, replay } = portableBrowserRebuild(projectId, findingId, scopeId);
+        const { portable, networkBuild } = input;
+        if (input.workspace !== current.workspace || !portable.webExport || portable.engine !== source.engine ||
+            portable.platform !== source.platform || Boolean(networkBuild) !== Boolean(source.networkBuild) ||
+            (networkBuild && ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== source.networkBuild[key]))) {
+          throw new StudioError('Rebuild with the original engine, build platform, and workspace mapping.', 409);
+        }
+        const id = create(projectId, { title: 'Rebuild browser export and retest',
+          goal: 'Build the current source and replay the original failed checks on the exact new export.' });
+        const build = { specialist: networkBuild ? 'Network build worker' : portableSpecialist.name, agentId: source.agentId,
+          action: 'build', instructions: 'Run the reviewed browser export commands against the recorded source snapshot.' };
+        const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Replay the original steps and browser profile on the preceding build. Keep the private revision and evidence.' };
+        const browserQa = { ...replay, projectId, candidate: true, source: 'portable-retest', revisionId: id,
+          revisionLabel: `Browser rebuild · ${id}` };
+        validateTask(build, input);
+        validateTask(test, { browserQa });
+        insertTask(id, 1, build, { ...input, browserRebuild: { revisionId: id, scopeId, requestId } });
+        insertTask(id, 2, test, { workspace: current.workspace, browserQa });
+        db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+        return id;
+      });
+    },
     draftBrowserRegressionBatch(projectId, { revisionId, findingIds, batchId, scopeId }) {
       if (!batchIdPattern.test(batchId ?? '')) throw new StudioError('Refresh the browser retest form before submitting.');
       const ids = [...new Set(findingIds)];
@@ -1755,6 +1809,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
+          }
+          if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
+            throw new StudioError('Draft another browser rebuild under the current scope.', 409);
           }
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);

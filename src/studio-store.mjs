@@ -441,7 +441,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         !['passed', 'failed'].includes(data.browserQa.outcome)) {
       throw new StudioError('The completed candidate differs from the browser retest.', 409);
     }
-    const heading = { roundtable: 'Production roundtable browser build.', 'applied-repair': 'Rebuilt browser export after applying the reviewed repair.' }[plan.source];
+    const heading = { roundtable: 'Production roundtable browser build.', 'applied-repair': 'Rebuilt browser export after applying the reviewed repair.',
+      'portable-retest': 'Rebuilt the portable browser export and replayed the original failed test.' }[plan.source];
     const notes = heading ? `${heading} QA ${data.browserQa.outcome} (${data.browserQa.passed} of ${data.browserQa.total} steps). Review the report before accepting this revision.`
       : 'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)

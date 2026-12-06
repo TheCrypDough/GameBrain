@@ -109,7 +109,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|desktop-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
@@ -1036,9 +1036,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const builder = repairBuilder(details.baseline);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
+            const rebuildSource = runner.browserQaConfigured && canRunBrowserQa(scope) && scope.actions.includes('build') &&
+              details.baseline?.steps?.length && store.browserBuildJobs.portableSource(projectId, details.baseline.revisionId);
+            const browserRebuild = rebuildSource && rebuildSource.workspace === scope.workspace && scope.agents.includes(rebuildSource.agentId) &&
+              (rebuildSource.networkBuild
+                ? runner.networkBuildOptions?.(scope.workspace, scope.agents)?.some(worker => worker.id === rebuildSource.agentId)
+                : runner.portableEngineConfigured) && { engine: rebuildSource.engine, platform: rebuildSource.platform };
             const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, browserRepair, browserQaConfigured: runner.browserQaConfigured, desktopRevisions }));
+              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured, desktopRevisions }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -1055,6 +1061,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const { revisionId } = await formData(request);
             const draft = store.missions.draftBrowserRegression(projectId, id, revisionId);
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'browser-rebuild') {
+            if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+            const fields = await formData(request);
+            const { existing, current, source } = store.missions.prepareBrowserRebuild(projectId, id, fields);
+            if (existing) return redirect(response, `${base}/missions/${existing}`);
+            const { workspace } = current;
+            const input = source.networkBuild
+              ? await runner.draftNetworkBuild(source.agentId, workspace, source.networkBuild)
+              : { workspace, portable: await runner.draftPortableEngine(workspace, ['build']) };
+            const draft = store.missions.draftBrowserRebuild(projectId, id, fields, input, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'desktop-retest') {

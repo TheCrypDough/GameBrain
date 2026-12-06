@@ -1119,7 +1119,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline }, scope, groups,
-  { browserRevisions, browserQaConfigured, browserRepair, desktopRevisions }) {
+  { browserRevisions, browserQaConfigured, browserRepair, browserRebuild, desktopRevisions }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
@@ -1160,6 +1160,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
         : `<p><a href="${base}/missions?agents=1#scope">Configure mission scope</a></p>`}
     </section></div>
     <section class="panel feedback" id="retests"><h2>Retests</h2>
+      ${browserRebuild ? `<form method="post" action="${path}/browser-rebuild">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <p>Review the current ${e(browserRebuild.engine)} source snapshot for the original ${e(browserRebuild.platform)} build worker.
+          The new export will replay the saved steps using ${e(browserQaProfiles[baseline.profile])}.</p>
+        <button class="action">Draft rebuild and retest</button></form>` : ''}
       ${baseline && browserQaConfigured && browserRevisions.length
         && scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test') ? `
         <form method="post" action="${path}/browser-retest">
@@ -2655,7 +2660,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
-    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision ? edit?.browserCandidate
+    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -2678,7 +2683,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
-        ${edit.repair || edit.browserQa.source === 'roundtable' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+        ${edit.repair || ['roundtable', 'portable-retest'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
