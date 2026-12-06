@@ -110,6 +110,10 @@ test('an approved Godot mission smoke-tests the game and delivers its unsigned X
   const invalid = await send(home + '/missions/network-build', draftFields);
   assert.equal(invalid.status, 409);
   assert.match(await invalid.text(), /project-only preset/u);
+  await writeFile(settingsPath, settings.replace('architectures/arm64=true', 'architectures/arm64=false'));
+  const wrongArchitecture = await send(home + '/missions/network-build', draftFields);
+  assert.equal(wrongArchitecture.status, 409);
+  assert.match(await wrongArchitecture.text(), /arm64 iOS/u);
   await writeFile(settingsPath, settings);
 
   const draft = () => post(home + '/missions/network-build', draftFields);

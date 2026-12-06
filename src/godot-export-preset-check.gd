@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var config := ConfigFile.new()
-	if args.size() not in [3, 4, 5] or config.load(args[0]) != OK:
+	if args.size() not in [3, 4, 5] or (args.size() == 5 and (args[2] != "iOS" or args[3] != "project-only")) or config.load(args[0]) != OK:
 		push_error("Godot could not read the export presets.")
 		quit(1)
 		return
@@ -28,7 +28,7 @@ func _initialize() -> void:
 	if platform == "iOS" and args.size() >= 4 and args[3] == "project-only":
 		var bundle = config.get_value(options, "application/bundle_identifier", "")
 		var team = config.get_value(options, "application/app_store_team_id", "")
-		if not config.get_value(options, "application/export_project_only", false) or not config.get_value(options, "architecture/arm64", true) or \
+		if not config.get_value(options, "application/export_project_only", false) or not config.get_value(options, "architectures/arm64", true) or \
 			config.get_value(options, "custom_template/release", "") != "" or not team is String or team.length() != 10 or not bundle is String:
 			push_error("Use an arm64 iOS project-only preset with a team ID and the worker's iOS template.")
 			quit(1)

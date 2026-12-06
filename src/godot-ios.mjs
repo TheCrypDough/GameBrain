@@ -55,13 +55,12 @@ export async function draftGodotIOS(workspace, studioState, preset, godot, templ
   try {
     const env = iosWorkerEnvironment();
     const version = (await runGodot(godot.path, ['--version'], scratch, 30_000, env)).trim();
-    const release = /^4\.\d+(?:\.\d+)?\.[a-z0-9]+/u.exec(version)?.[0];
+    const release = /^4\.\d+(?:\.\d+)?\.[a-z0-9]+(?:\.mono)?/u.exec(version)?.[0];
     if (!release) throw new Error('Use a Godot 4 editor with a matching iOS export template.');
     const path = templateOverride ?? join(homedir(), 'Library', 'Application Support', 'Godot', 'export_templates', release, 'ios.zip');
-    const [identity, template, inputs] = await Promise.all([
-      checkPreset(godot.path, scratch, workspace, settings.preset, env),
-      templateFile(path), describeWorkspace(workspace, await realpath(studioState), omit, nativeArtifactLimits)
-    ]);
+    const identity = await checkPreset(godot.path, scratch, workspace, settings.preset, env);
+    const template = await templateFile(path);
+    const inputs = await describeWorkspace(workspace, await realpath(studioState), omit, nativeArtifactLimits);
     const iosArchive = await freezeIOSDeviceArchive(identity);
     const godotIOS = { ...settings, template: { path, ...template } };
     const command = (...args) => ({ tool: 'godot', args: ['--headless', '--path', '{project}', ...args] });

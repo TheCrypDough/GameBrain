@@ -82,6 +82,10 @@ On December 6, 2026, a hosted Apple Silicon worker ran Xcode 27.1 and iOS 27.0 o
 
 Studio can send an approved Xcode project or workspace to a mapped Mac worker to archive one app for `iphoneos` in `Release`. The worker checks the arm64 device Mach-O, the archive's app bundle ID, version and build number, and the exact package files. Studio retains the unsigned `.xcarchive`, including its Xcode metadata, as a private revision download. Signing, provisioning and physical device testing are separate steps. [Mapped iOS verification](../test/ios-simulator.test.mjs) · [Apple distribution workflow](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/)
 
+#### Mapped Godot iOS archives
+
+A `godot-ios` worker can take an approved Godot checkout through an unsigned device archive. Studio records the checkout, iOS export preset, Godot editor, template fingerprint, gameplay smoke script, Xcode version and device SDK. The worker tests a staged copy, exports the Xcode project and builds the arm64 archive. It checks that the `.pck` inside the app matches the pack from Godot byte for byte. Studio verifies the archive during transfer. The authenticated download includes the smoke test result and fingerprints for the preset, template and game pack. [Godot iOS exporter](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html) · [Mapped workflow test](../test/network-godot-ios.test.mjs)
+
 #### Network test and build
 
 A mapped portable worker can run a test-only mission or run Test then Build against one approved plan. Studio verifies the worker's test receipt against the selected version probe, assertions and source fingerprint before handing off to Build. A failed test blocks the handoff. A source change between Test and Build invalidates the package step. The checked package follows the existing revision acceptance and publication flow.
