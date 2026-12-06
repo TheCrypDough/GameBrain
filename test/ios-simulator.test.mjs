@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { readBuildProjects, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
+import { checkIOSPlaytestReport, validIOSSimulatorTests } from '../src/ios-simulator.mjs';
 import { inspectIOSDeviceLauncher, inspectIOSSimulatorLauncher } from '../src/macos-launcher.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createNetworkBuildRunner } from '../src/network-build-runner.mjs';
@@ -22,6 +23,23 @@ import { openStudio } from '../src/studio-store.mjs';
 
 const execute = promisify(execFile);
 const fixture = new URL('../fixtures/ios/pocket-relay/', import.meta.url);
+const playtest = 'PocketRelayUITests/RelayPlaytest/testRestoresSignalAfterThreePulses';
+
+test('the iOS playtest requires exactly the selected passing XCTest cases', () => {
+  assert.equal(validIOSSimulatorTests([playtest]), true);
+  for (const tests of [[], [playtest, playtest], ['PocketRelayUITests'], ['-skip-testing:' + playtest]]) {
+    assert.equal(validIOSSimulatorTests(tests), false);
+  }
+  const passed = { nodeType: 'Test Case', nodeIdentifierURL: 'test://com.apple.xcode/PocketRelay/' + playtest + '()', result: 'Passed' };
+  const report = (...children) => ({ testNodes: [{ children }] });
+  checkIOSPlaytestReport(report(passed), [playtest]);
+  for (const result of ['Failed', 'Skipped', 'Expected Failure']) {
+    assert.throws(() => checkIOSPlaytestReport(report({ ...passed, result }), [playtest]), /XCTest did not pass/u);
+  }
+  for (const nodes of [[], [passed, passed], [{ ...passed, nodeIdentifierURL: passed.nodeIdentifierURL.replace('RelayPlaytest', 'Other') }]]) {
+    assert.throws(() => checkIOSPlaytestReport(report(...nodes), [playtest]), /exactly the approved/u);
+  }
+});
 
 test('registers an iOS Simulator worker and verifies Mach-O device and simulator platforms separately', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-ios-launcher-'));
@@ -52,13 +70,13 @@ test('registers an iOS Simulator worker and verifies Mach-O device and simulator
 });
 
 async function temporaryDevices() {
-  const { stdout } = await execute('/usr/bin/xcrun', ['simctl', 'list', 'devices', '-j'], { timeout: 30_000 });
+  const { stdout } = await execute('/usr/bin/xcrun', ['simctl', 'list', 'devices', '-j'], { timeout: 90_000 });
   return Object.values(JSON.parse(stdout).devices).flat().filter(device => device.name.startsWith('GameBrain iOS ')).map(device => device.udid).sort();
 }
 
 function testMappedIOS(name, { simulator, env, pipeline: workerPipeline }) {
   test(name, { skip: (process.platform !== 'darwin' || process.env[env] !== '1') && 'Requires a Mac with the selected Xcode SDK.',
-    timeout: 600_000 }, async t => verifyMappedIOS(t, simulator, workerPipeline));
+    timeout: 960_000 }, async t => verifyMappedIOS(t, simulator, workerPipeline));
 }
 
 async function verifyMappedIOS(t, simulator, workerPipeline) {
@@ -81,6 +99,14 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
     await rm(root, { recursive: true, force: true });
   });
   await Promise.all([mkdir(workspace), mkdir(state), cp(fixture, remote, { recursive: true }), writeFile(keyFile, workerKey + '\n', { mode: 0o600 })]);
+  const runtimeVersion = process.env.GAMEBRAIN_TEST_IOS_RUNTIME_VERSION ?? '26.5';
+  assert.match(runtimeVersion, /^\d+(?:\.\d+){1,2}$/u);
+  if (simulator && runtimeVersion !== '26.5') {
+    const configFile = join(remote, 'gamebrain-ios.json');
+    const config = JSON.parse(await readFile(configFile, 'utf8'));
+    config.runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-' + runtimeVersion.replaceAll('.', '-');
+    await writeFile(configFile, JSON.stringify(config));
+  }
   const originalDevices = simulator && await temporaryDevices();
   worker = await startBuildWorker({ directory: workerState, accessKey: workerKey,
     projects: new Map([['pocket-relay', { directory: remote, pipeline: workerPipeline }]]) });
@@ -116,7 +142,7 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   const details = path => store.missions.details(project, path.split('/').at(-1));
   async function run(path) {
     await post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
-    const deadline = Date.now() + 460_000;
+    const deadline = Date.now() + 620_000;
     while (Date.now() < deadline) {
       await missions.tick();
       await runner.stop();
@@ -137,10 +163,16 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   assert.match(rejected.answer ?? rejected.last_error, /Worker inputs changed after review/u);
   await writeFile(source, original);
   const mission = await draft();
-  assert.match(await (await send(mission)).text(), simulator ? /iOS Simulator · iPhone 17 · iOS 26.5/u : /Unsigned iOS device archive · arm64/u);
+  const missionPage = await (await send(mission)).text();
+  if (simulator) assert.ok(missionPage.includes('iOS Simulator · iPhone 17 · iOS ' + runtimeVersion));
+  else assert.match(missionPage, /Unsigned iOS device archive · arm64/u);
   const plan = JSON.parse(details(mission).tasks[0].input).portable;
   const planned = simulator ? plan.iosSimulator : plan.iosArchive;
   assert.equal(planned.bundleId, 'games.gamebrain.pocketrelay');
+  if (simulator) {
+    assert.deepEqual(planned.simulatorTests, [playtest]);
+    assert.ok(missionPage.includes(playtest));
+  }
   assert.equal(await missions.tick(), false);
   assert.equal(deliveries, 1);
   const checked = await run(mission);
@@ -164,6 +196,7 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   if (simulator) {
     assert.equal(receipt.startup.passed, true);
     assert.equal(receipt.runtime.id, planned.runtime.id);
+    assert.deepEqual(receipt.playtest.tests, [playtest]);
   } else {
     assert.equal(receipt.signing, 'disabled');
     assert.equal(receipt.configuration, 'Release');
@@ -171,7 +204,9 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
     assert.equal(receipt.archive, 'PocketRelay.xcarchive');
     assert.equal(receipt.startup, undefined);
   }
-  assert.match(await (await send(home)).text(), simulator ? /iOS Simulator startup passed on iPhone 17/u : /Unsigned iOS device archive · arm64 · Release/u);
+  const reviewPage = await (await send(home)).text();
+  assert.match(reviewPage, simulator ? /iOS Simulator startup passed on iPhone 17/u : /Unsigned iOS device archive · arm64 · Release/u);
+  if (simulator) assert.match(reviewPage, /iOS Simulator playtest passed/u);
   const revisionPath = home + '/revisions/' + revision.id;
   await post(revisionPath + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Reviewed the exact iOS build evidence.' });
   assert.equal((await send(revisionPath + '/publish', {})).status, 409);
@@ -189,7 +224,23 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   const entry = `${simulator ? '' : 'PocketRelay.xcarchive/Products/Applications/'}PocketRelay.app/${receipt.executable}`;
   const player = await execute('/usr/bin/unzip', ['-p', archive, 'build/' + entry], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
   assert.equal(createHash('sha256').update(player.stdout).digest('hex'), artifacts.find(file => file.path === entry).sha256);
-  if (!simulator) {
+  if (simulator) {
+    const { stdout: report } = await execute('/usr/bin/unzip', ['-p', archive, 'build/ios-simulator-tests.json']);
+    checkIOSPlaytestReport(JSON.parse(report), [playtest]);
+    assert.equal(createHash('sha256').update(report).digest('hex'), receipt.playtest.reportSha256);
+    assert.equal(artifacts.find(file => file.path === 'ios-simulator-tests.json').sha256, receipt.playtest.reportSha256);
+    const stored = store.portableEngines.get(project, revision.buildEvidence.jobId);
+    await appendFile(join(stored.output_directory, 'ios-simulator-tests.json'), '\n');
+    assert.equal((await send(revisionPath + '/package')).status, 409);
+
+    await writeFile(source, original.toString().replace('@"Signal restored"', '@"Still offline"'));
+    const failed = await run(await draft());
+    assert.equal(failed.run_state, 'failed');
+    assert.match(failed.answer ?? failed.last_error, /XCTest did not pass PocketRelayUITests\/RelayPlaytest\/testRestoresSignalAfterThreePulses/u);
+    assert.deepEqual(await temporaryDevices(), originalDevices);
+    assert.equal(store.projectDetails(project).revisions.length, 1);
+    await writeFile(source, original);
+  } else {
     assert.ok(artifacts.some(file => file.path === 'PocketRelay.xcarchive/Info.plist'));
     const executable = join(root, 'iOSDeviceApp');
     await writeFile(executable, player.stdout);

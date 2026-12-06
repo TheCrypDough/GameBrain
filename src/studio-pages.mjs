@@ -1033,6 +1033,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       ${build.networkBuild ? `<p>Build worker ${e(build.networkBuild.worker)}</p>` : ''}
       ${simulator ? `<p>iOS Simulator startup passed on ${e(simulator.device.name)} · iOS ${e(simulator.runtime.version)} · ${e(simulator.architecture)}.</p>
         <p><code>${e(simulator.bundleId)}</code> · Version ${e(simulator.version)} · Build ${e(simulator.buildNumber)} · Simulator SDK ${e(simulator.sdk)}</p>` : ''}
+      ${simulator?.playtest ? `<p>iOS Simulator playtest passed.</p><ul>${simulator.playtest.tests.map(test => `<li><code>${e(test)}</code></li>`).join('')}</ul>` : ''}
       ${archive ? `<p>Unsigned iOS device archive · ${e(archive.architecture)} · ${e(archive.configuration)}</p>
         <p><code>${e(archive.bundleId)}</code> · Version ${e(archive.version)} · Build ${e(archive.buildNumber)} · Device SDK ${e(archive.sdk)}</p>` : ''}
       ${build.godotDesktop ? `<p>${e(build.godotDesktop.preset)} · ${e(build.desktopLauncher.architecture)} · Headless startup passed${build.godotDesktop.boot.xrMode === 'off' ? ' with XR disabled' : ''}.</p>
@@ -3790,6 +3791,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p>Headless startup${edit.portable.godotDesktop.headlessXrOff ? ' with XR disabled' : ''} must report <code>${e(edit.portable.godotDesktop.startupMarker)}</code>.</p>` : ''}
       ${edit.portable.iosSimulator ? `<p>iOS Simulator · ${e(edit.portable.iosSimulator.device.name)} · iOS ${e(edit.portable.iosSimulator.runtime.version)} · ${e(edit.portable.iosSimulator.architecture)}</p>
         <p>Shared scheme <code>${e(edit.portable.iosSimulator.scheme)}</code> · Bundle <code>${e(edit.portable.iosSimulator.bundleId)}</code></p>` : ''}
+      ${edit.portable.iosSimulator?.simulatorTests ? `<p>Required iOS Simulator playtests</p><ul>${edit.portable.iosSimulator.simulatorTests.map(test => `<li><code>${e(test)}</code></li>`).join('')}</ul>` : ''}
       ${edit.portable.iosArchive ? `<p>Unsigned iOS device archive · ${e(edit.portable.iosArchive.architecture)} · Device SDK ${e(edit.portable.iosArchive.sdk)}</p>
         <p>Shared scheme <code>${e(edit.portable.iosArchive.scheme)}</code> · Bundle <code>${e(edit.portable.iosArchive.bundleId)}</code></p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>

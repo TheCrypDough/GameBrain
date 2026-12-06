@@ -121,6 +121,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
       ...(nativeBuild?.iosSimulator?.startup?.passed && { iosSimulatorStartup: {
         bundleId: nativeBuild.iosSimulator.bundleId, architecture: nativeBuild.iosSimulator.architecture,
         iosVersion: nativeBuild.iosSimulator.runtime.version, device: nativeBuild.iosSimulator.device.name } }),
+      ...(nativeBuild?.iosSimulator?.playtest && { iosSimulatorPlaytest: nativeBuild.iosSimulator.playtest }),
       ...(browser.length && { browser }),
       ...(desktopStartup.length && { desktopStartup }),
       ...(editorTest && { editor: { engine: editorTest.engine, version: editorTest.version, suite: editorTest.suite,

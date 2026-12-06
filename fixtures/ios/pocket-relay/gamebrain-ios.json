@@ -4,5 +4,6 @@
   "app": "PocketRelay.app",
   "bundleId": "games.gamebrain.pocketrelay",
   "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
-  "device": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+  "device": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+  "simulatorTests": ["PocketRelayUITests/RelayPlaytest/testRestoresSignalAfterThreePulses"]
 }

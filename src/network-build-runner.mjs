@@ -9,7 +9,7 @@ import { buildDigest, buildDigestPattern, buildTaskPattern, BuildNetworkUnavaila
   validateMappedGodotCandidate } from './build-network.mjs';
 import { desktopStartupMarker, desktopStartupTarget, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { checkIOSArchiveReceipt, checkIOSSimulatorReceipt, iosBundleId, isIOSArchivePlan, verifyIOSArchivePackage,
-  verifyIOSSimulatorPackage } from './ios-simulator.mjs';
+  validIOSSimulatorTests, verifyIOSSimulatorPackage } from './ios-simulator.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { artifactLimit, fileLimit, fileParts, godotWorkerLaunchers, portableBuildPlatforms, verifyMappedGodotDesktopPackage,
@@ -55,7 +55,8 @@ function checkPlan(plan, actions, fingerprint) {
       plan.desktopLauncher || plan.unrealDesktop || plan.unityDesktop || ios.version !== plan.version ||
       !iosBundleId.test(ios.bundleId ?? '') || typeof ios.app !== 'string' || typeof ios.sdk !== 'string' ||
       (archive && (simulator || !isIOSArchivePlan(archive))) || (simulator && (!['arm64', 'x64'].includes(simulator.architecture) ||
-        typeof simulator.runtime?.id !== 'string' || typeof simulator.device?.id !== 'string')))) ||
+        typeof simulator.runtime?.id !== 'string' || typeof simulator.device?.id !== 'string' ||
+        (simulator.simulatorTests !== undefined && !validIOSSimulatorTests(simulator.simulatorTests)))))) ||
     !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }

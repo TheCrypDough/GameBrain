@@ -486,7 +486,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const final = join(root, job.id);
       await rename(staging, final);
       return { status: 'completed', outputDirectory: join(final, 'build'), data: { portableEngine: evidence },
-        answer: simulator ? `Xcode ${version} built ${receipt.bundleId} and verified startup on ${receipt.device.name}, iOS ${receipt.runtime.version}.` :
+        answer: simulator ? `Xcode ${version} built ${receipt.bundleId} and verified startup on ${receipt.device.name}, iOS ${receipt.runtime.version}.${receipt.playtest ?
+          ` Passed ${receipt.playtest.tests.length} reviewed XCTest ${receipt.playtest.tests.length === 1 ? 'method' : 'methods'}.` : ''}` :
           `Xcode ${version} prepared the unsigned arm64 device archive for ${receipt.bundleId} ${receipt.version} (${receipt.buildNumber}).` };
     } finally {
       await rm(staging, { recursive: true, force: true });

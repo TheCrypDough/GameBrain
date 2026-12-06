@@ -9,10 +9,10 @@
 		A10000000000000000000003 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = PocketRelay.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000004 = {
 			isa = PBXGroup;
-			children = (A10000000000000000000002, A10000000000000000000005);
+			children = (A10000000000000000000002, A10000000000000000000011, A10000000000000000000005);
 			sourceTree = "<group>";
 		};
-		A10000000000000000000005 = { isa = PBXGroup; children = (A10000000000000000000003); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000005 = { isa = PBXGroup; children = (A10000000000000000000003, A10000000000000000000012); name = Products; sourceTree = "<group>"; };
 		A10000000000000000000006 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -32,7 +32,7 @@
 		};
 		A10000000000000000000008 = {
 			isa = PBXProject;
-			attributes = { LastUpgradeCheck = 2650; };
+			attributes = { LastUpgradeCheck = 2650; TargetAttributes = { A10000000000000000000014 = { TestTargetID = A10000000000000000000007; }; }; };
 			buildConfigurationList = A1000000000000000000000A;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
@@ -42,7 +42,7 @@
 			productRefGroup = A10000000000000000000005;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A10000000000000000000007);
+			targets = (A10000000000000000000007, A10000000000000000000014);
 		};
 		A1000000000000000000000A = { isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000C, A1000000000000000000000E); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A1000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000D, A1000000000000000000000F); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -86,6 +86,51 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000010 = { isa = PBXBuildFile; fileRef = A10000000000000000000011; };
+		A10000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RelayPlaytest.m; sourceTree = "<group>"; };
+		A10000000000000000000012 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = PocketRelayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000013 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A10000000000000000000010);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000014 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000015;
+			buildPhases = (A10000000000000000000013);
+			buildRules = ();
+			dependencies = (A10000000000000000000018);
+			name = PocketRelayUITests;
+			productName = PocketRelayUITests;
+			productReference = A10000000000000000000012;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A10000000000000000000015 = { isa = XCConfigurationList; buildConfigurations = (A10000000000000000000016, A10000000000000000000017); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		A10000000000000000000016 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = games.gamebrain.pocketrelay.uitests;
+				PRODUCT_NAME = PocketRelayUITests;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PocketRelay;
+			};
+			name = Debug;
+		};
+		A10000000000000000000017 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = games.gamebrain.pocketrelay.uitests;
+				PRODUCT_NAME = PocketRelayUITests;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PocketRelay;
+			};
+			name = Release;
+		};
+		A10000000000000000000018 = { isa = PBXTargetDependency; target = A10000000000000000000007; targetProxy = A10000000000000000000019; };
+		A10000000000000000000019 = { isa = PBXContainerItemProxy; containerPortal = A10000000000000000000008; proxyType = 1; remoteGlobalIDString = A10000000000000000000007; remoteInfo = PocketRelay; };
 	};
 	rootObject = A10000000000000000000008;
 }
