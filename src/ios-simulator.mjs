@@ -34,11 +34,14 @@ export function validIOSSimulatorTests(tests) {
       /^[A-Za-z_][\w.-]*\/[A-Za-z_]\w*\/test\w+$/u.test(test));
 }
 
-async function run(file, args, { cwd, timeout = 30_000 } = {}) {
-  const env = Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'DEVELOPER_DIR']
+export function iosWorkerEnvironment() {
+  return Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'DEVELOPER_DIR']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
+}
+
+async function run(file, args, { cwd, timeout = 30_000 } = {}) {
   try {
-    const result = await runFile(file, args, { cwd, timeout, env, maxBuffer: reportLimit });
+    const result = await runFile(file, args, { cwd, timeout, env: iosWorkerEnvironment(), maxBuffer: reportLimit });
     return result.stdout.trim();
   } catch (error) {
     const detail = String(error.stderr || error.stdout || error.message).trim().slice(-1800);
@@ -122,19 +125,29 @@ function playtestReportArgs(result) {
   return ['xcresulttool', 'get', 'test-results', 'tests', '--path', result];
 }
 
+async function checkedToolchain(config, simulator, target) {
+  try {
+    return await nativeToolchain(config, simulator);
+  } catch (error) {
+    throw new StudioError(`${target} is unavailable. ${error.message.slice(0, 350)}`, 409);
+  }
+}
+
+export async function freezeIOSDeviceArchive(config) {
+  return { ...config, ...await checkedToolchain(config, false, 'iOS device archive') };
+}
+
+export function iosArchiveCommand(config) {
+  return { tool: 'xcrun', args: xcodeArgs(config, '{products}/' + archiveName(config), '{derivedData}', false) };
+}
+
 export async function draftIOSBuild(workspace, studioState, simulator) {
   const target = simulator ? 'iOS Simulator' : 'iOS device archive';
   if (process.platform !== 'darwin' || !['arm64', 'x64'].includes(process.arch)) {
     throw new StudioError(`Run the ${target} pipeline on a Mac with Xcode.`, 409);
   }
   const config = await projectSettings(workspace, simulator);
-  let toolchain;
-  try {
-    toolchain = await nativeToolchain(config, simulator);
-  } catch (error) {
-    throw new StudioError(`${target} is unavailable. ${error.message.slice(0, 350)}`, 409);
-  }
-  const reviewed = { ...config, ...toolchain };
+  const reviewed = { ...config, ...await checkedToolchain(config, simulator, target) };
   const inputs = await describeWorkspace(workspace, studioState, omit, nativeArtifactLimits);
   const command = (...args) => ({ tool: 'xcrun', args });
   const simulatorSteps = simulator ? [command('simctl', 'create', '{temporarySimulator}', config.device, config.runtime),
@@ -142,7 +155,7 @@ export async function draftIOSBuild(workspace, studioState, simulator) {
     ...(config.simulatorTests ? [command(...playtestArgs(reviewed, '{xctestrun}', '{simulator}', '{xcresult}')),
       command(...playtestReportArgs('{xcresult}'))] : [command('simctl', 'install', '{simulator}', '{products}/' + config.app)]),
     command('simctl', 'launch', ...(config.simulatorTests ? ['--terminate-running-process'] : []), '{simulator}', config.bundleId)] : [];
-  return { platform: 'ios', engine: 'Xcode', version: toolchain.version, inputs, inputPaths: ['.'],
+  return { platform: 'ios', engine: 'Xcode', version: reviewed.version, inputs, inputPaths: ['.'],
     configSha256: createHash('sha256').update(JSON.stringify(reviewed)).digest('hex'),
     selectedTools: { xcrun: { path: xcrunPath } }, [simulator ? 'iosSimulator' : 'iosArchive']: reviewed, commands: { build: [
       command(...xcodeArgs(reviewed, simulator ? '{products}' : '{products}/' + archiveName(config), '{derivedData}', simulator)),
@@ -364,6 +377,12 @@ async function inspectArchive(directory, config) {
   return { ...identity, archive: archiveName(config), configuration: config.configuration, sdk: config.sdk, signing: 'disabled' };
 }
 
+export async function archiveIOSProject(project, config, scratch) {
+  const directory = join(scratch, archiveName(config));
+  await run(xcrunPath, xcodeArgs(config, directory, join(scratch, 'DerivedData'), false), { cwd: project, timeout: 15 * 60_000 });
+  return { directory, receipt: await inspectArchive(directory, config) };
+}
+
 export async function buildIOSBuild(workspace, studioState, plan, outputDirectory) {
   const simulator = Boolean(plan.iosSimulator);
   const current = await draftIOSBuild(workspace, studioState, simulator);
@@ -380,10 +399,10 @@ export async function buildIOSBuild(workspace, studioState, plan, outputDirector
     const derivedData = join(scratch, 'DerivedData');
     const products = config.simulatorTests ? join(derivedData, 'Build', 'Products', 'Debug-iphonesimulator') :
       simulator ? join(scratch, 'products') : join(scratch, name);
-    await run(xcrunPath, xcodeArgs(config, products, derivedData, simulator), { cwd: project, timeout: 15 * 60_000 });
     const built = simulator ? join(products, name) : products;
     let receipt, playtest;
     if (simulator) {
+      await run(xcrunPath, xcodeArgs(config, products, derivedData, true), { cwd: project, timeout: 15 * 60_000 });
       const identity = await inspectApp(built, config, true);
       playtest = await checkSimulator(built, identity, config, project, derivedData, scratch);
       if ((await exactExecutable(join(built, identity.executable))).sha256 !== identity.executableSha256) {
@@ -392,7 +411,7 @@ export async function buildIOSBuild(workspace, studioState, plan, outputDirector
       receipt = { ...identity, sdk: config.sdk, runtime: config.runtime, device: config.device, startup: { passed: true, settleMs },
         ...(playtest && { playtest: { tests: config.simulatorTests, deviceId: playtest.deviceId, reportSha256: sha256(playtest.report) } }) };
     } else {
-      receipt = await inspectArchive(built, config);
+      ({ receipt } = await archiveIOSProject(project, config, scratch));
     }
     await mkdir(outputDirectory, { mode: 0o700 });
     await rename(built, join(outputDirectory, name));

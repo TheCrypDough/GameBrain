@@ -1036,6 +1036,8 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       ${simulator?.playtest ? `<p>iOS Simulator playtest passed.</p><ul>${simulator.playtest.tests.map(test => `<li><code>${e(test)}</code></li>`).join('')}</ul>` : ''}
       ${archive ? `<p>Unsigned iOS device archive · ${e(archive.architecture)} · ${e(archive.configuration)}</p>
         <p><code>${e(archive.bundleId)}</code> · Version ${e(archive.version)} · Build ${e(archive.buildNumber)} · Device SDK ${e(archive.sdk)}</p>` : ''}
+      ${archive?.godot ? `<p>Godot preset <code>${e(archive.godot.preset)}</code> · Xcode ${e(archive.godot.xcode)}</p>
+        <p>Smoke test <code>${e(archive.godot.smoke)}</code> passed. Packed game SHA-256 <code class="preview-hash">${e(archive.godot.packSha256)}</code></p>` : ''}
       ${build.godotDesktop ? `<p>${e(build.godotDesktop.preset)} · ${e(build.desktopLauncher.architecture)} · Headless startup passed${build.godotDesktop.boot.xrMode === 'off' ? ' with XR disabled' : ''}.</p>
         <p>Smoke test <code>${e(build.godotDesktop.smoke)}</code> and startup marker <code>${e(build.godotDesktop.boot.marker)}</code></p>` : ''}
       <p>${e(build.platform)} · ${e(build.inputs.count)} declared source files</p>
@@ -3804,6 +3806,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.portable.iosSimulator?.simulatorTests ? `<p>Required iOS Simulator playtests</p><ul>${edit.portable.iosSimulator.simulatorTests.map(test => `<li><code>${e(test)}</code></li>`).join('')}</ul>` : ''}
       ${edit.portable.iosArchive ? `<p>Unsigned iOS device archive · ${e(edit.portable.iosArchive.architecture)} · Device SDK ${e(edit.portable.iosArchive.sdk)}</p>
         <p>Shared scheme <code>${e(edit.portable.iosArchive.scheme)}</code> · Bundle <code>${e(edit.portable.iosArchive.bundleId)}</code></p>` : ''}
+      ${edit.portable.godotIOS ? `<p>Godot preset <code>${e(edit.portable.godotIOS.preset)}</code> · Xcode ${e(edit.portable.iosArchive.version)}</p>
+        <p>iOS template SHA-256 <code class="preview-hash">${e(edit.portable.godotIOS.template.sha256)}</code></p>` : ''}
       <p>${e(edit.portable.inputs.count)} declared files · SHA-256 <code>${e(edit.portable.inputs.sha256)}</code></p>
       ${edit.networkMatrix ? `<p>Shared source content SHA-256 <code class="preview-hash">${e(edit.portable.inputs.contentSha256)}</code></p>` : ''}
       ${edit.editorBatchBuild ? `<p>Reviewed editor source SHA-256 <code class="preview-hash">${e(edit.editorBatchBuild.sourceSha256)}</code></p>` : ''}
