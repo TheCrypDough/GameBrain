@@ -156,6 +156,10 @@ An approved image version and its text description chosen to represent one publi
 
 A Studio download of approved copy, pinned press assets and approved cover art for one unreleased revision. It can point readers to a live project announcement while the revision stays private.
 
+### Announcement campaign
+
+A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

@@ -1,8 +1,9 @@
 const [releaseAction, ...otherActions] = document.querySelectorAll('[data-release-activity]');
-if (releaseAction && globalThis.crypto?.randomUUID) {
-  const endpoint = releaseAction.dataset.releaseActivity;
-  const campaign = releaseAction.dataset.campaign;
-  const storageKey = 'gamebrain-release-activity';
+const activity = releaseAction ?? document.querySelector('[data-announcement-activity]');
+if (activity && globalThis.crypto?.randomUUID) {
+  const endpoint = activity.dataset.releaseActivity ?? activity.dataset.announcementActivity;
+  const campaign = activity.dataset.campaign;
+  const storageKey = releaseAction ? 'gamebrain-release-activity' : 'gamebrain-announcement-activity';
   function record(kind, destination) {
     let browser;
     try {
@@ -25,11 +26,13 @@ if (releaseAction && globalThis.crypto?.randomUUID) {
   }
   document.addEventListener('visibilitychange', recordVisit);
   recordVisit();
-  for (const type of ['click', 'auxclick']) {
-    for (const action of [releaseAction, ...otherActions]) {
-      action.addEventListener(type, event => {
-        if (event.isTrusted && [0, 1].includes(event.button)) record('open', action.dataset.destinationKey);
-      });
+  if (releaseAction) {
+    for (const type of ['click', 'auxclick']) {
+      for (const action of [releaseAction, ...otherActions]) {
+        action.addEventListener(type, event => {
+          if (event.isTrusted && [0, 1].includes(event.button)) record('open', action.dataset.destinationKey);
+        });
+      }
     }
   }
 }

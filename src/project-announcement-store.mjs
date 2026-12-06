@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -21,6 +22,38 @@ export const projectAnnouncementSchema = `
   PRAGMA user_version = 48;
 `;
 
+export const announcementCampaignSchema = `
+  CREATE TABLE announcement_campaign (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    label TEXT NOT NULL,
+    UNIQUE (project_id, label),
+    UNIQUE (project_id, id)
+  ) STRICT;
+  CREATE TABLE announcement_visit_seen (
+    day TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    visitor TEXT NOT NULL,
+    PRIMARY KEY (day, project_id, visitor)
+  ) WITHOUT ROWID, STRICT;
+  CREATE TABLE announcement_visit_daily (
+    campaign_id TEXT NOT NULL REFERENCES announcement_campaign(id),
+    day TEXT NOT NULL,
+    total INTEGER NOT NULL CHECK (total > 0),
+    PRIMARY KEY (campaign_id, day)
+  ) WITHOUT ROWID, STRICT;
+  CREATE TABLE project_follow_origin (
+    account_id TEXT NOT NULL REFERENCES community_account(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    campaign_id TEXT,
+    PRIMARY KEY (account_id, project_id),
+    FOREIGN KEY (project_id, campaign_id) REFERENCES announcement_campaign(project_id, id)
+  ) WITHOUT ROWID, STRICT;
+  CREATE INDEX project_follow_origin_campaign ON project_follow_origin(campaign_id) WHERE campaign_id IS NOT NULL;
+  INSERT INTO project_follow_origin(account_id, project_id) SELECT account_id, project_id FROM project_follow;
+  PRAGMA user_version = 62;
+`;
+
 export const followingFilter = `(? = '' OR EXISTS (
   SELECT 1 FROM creator_follow f WHERE f.account_id = ? AND f.creator_id = cp.id
 ) OR EXISTS (SELECT 1 FROM project_follow f WHERE f.account_id = ? AND f.project_id = p.id))`;
@@ -32,8 +65,25 @@ const liveRelease = `SELECT r.id FROM listing l JOIN release r ON r.id = l.relea
   WHERE l.project_id = p.id AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`;
 
 const readAnnouncement = row => row && { ...row, draft: JSON.parse(row.draft), published: JSON.parse(row.published) };
+const tokenId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+
+export function announcementCampaignPath(projectId, campaignId) {
+  return `/projects/${encodeURIComponent(projectId)}${campaignId ? '?' + new URLSearchParams({ campaign: campaignId }) : ''}`;
+}
 
 export function createProjectAnnouncementStore(db, write, project, library) {
+  let lastPrunedDay;
+
+  function hasPrelaunchAnnouncement(projectId) {
+    return Boolean(db.prepare(`SELECT 1 ${publicEntry} AND p.id = ? AND NOT ${hasReleased}`).get(projectId));
+  }
+
+  function campaign(projectId, id) {
+    if (tokenId.test(id ?? '') && hasPrelaunchAnnouncement(projectId)) {
+      return db.prepare('SELECT id FROM announcement_campaign WHERE project_id = ? AND id = ?').get(projectId, id)?.id;
+    }
+  }
+
   function current(projectId) {
     return readAnnouncement(db.prepare('SELECT * FROM project_announcement WHERE project_id = ?').get(projectId));
   }
@@ -104,8 +154,40 @@ export function createProjectAnnouncementStore(db, write, project, library) {
       });
     },
     publicAnnouncement,
-    hasPrelaunchAnnouncement(projectId) {
-      return Boolean(db.prepare(`SELECT 1 ${publicEntry} AND p.id = ? AND NOT ${hasReleased}`).get(projectId));
+    hasPrelaunchAnnouncement,
+    campaign,
+    createCampaign(projectId, { label }) {
+      const name = required(label, 'Campaign link name', 80);
+      return write(() => {
+        project(projectId);
+        if (!hasPrelaunchAnnouncement(projectId)) throw new StudioError('Publish a prelaunch announcement to create its campaign link.', 409);
+        db.prepare('INSERT INTO announcement_campaign VALUES (?, ?, ?) ON CONFLICT(project_id, label) DO NOTHING')
+          .run(randomUUID(), projectId, name);
+        return db.prepare('SELECT id FROM announcement_campaign WHERE project_id = ? AND label = ?').get(projectId, name).id;
+      });
+    },
+    campaignReport(projectId) {
+      return {
+        active: hasPrelaunchAnnouncement(projectId),
+        links: db.prepare(`SELECT a.id, a.label,
+          COALESCE((SELECT sum(d.total) FROM announcement_visit_daily d WHERE d.campaign_id = a.id), 0) AS visits,
+          (SELECT count(*) FROM project_follow_origin f WHERE f.campaign_id = a.id) AS follows
+          FROM announcement_campaign a WHERE a.project_id = ? ORDER BY a.label, a.id`).all(projectId)
+      };
+    },
+    recordVisit(projectId, { browser, campaign: id }, date = new Date()) {
+      if (!tokenId.test(browser ?? '')) throw new StudioError('Invalid announcement activity.');
+      const day = date.toISOString().slice(0, 10);
+      const visitor = createHash('sha256').update(JSON.stringify([projectId, day, browser])).digest('hex');
+      write(() => {
+        const target = campaign(projectId, id);
+        if (!target) throw new StudioError('This announcement campaign is unavailable.', 404);
+        if (lastPrunedDay !== day) db.prepare('DELETE FROM announcement_visit_seen WHERE day < ?').run(day);
+        const seen = db.prepare('INSERT INTO announcement_visit_seen VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(day, projectId, visitor);
+        if (seen.changes) db.prepare(`INSERT INTO announcement_visit_daily VALUES (?, ?, 1)
+          ON CONFLICT DO UPDATE SET total = total + 1`).run(target, day);
+      });
+      lastPrunedDay = day;
     },
     publicTrailer(projectId, versionId) {
       const entry = publicAnnouncement(projectId);
@@ -127,7 +209,7 @@ export function createProjectAnnouncementStore(db, write, project, library) {
       return db.prepare(`SELECT p.id, p.title FROM project_follow f JOIN project p ON p.id = f.project_id
         WHERE f.account_id = ? ORDER BY p.title, p.id`).all(accountId);
     },
-    follow(projectId, accountId, intent) {
+    follow(projectId, accountId, intent, announcementCampaign) {
       choice(intent, { add: true, remove: true }, 'follow action');
       return write(() => {
         if (intent === 'remove') {
@@ -138,6 +220,8 @@ export function createProjectAnnouncementStore(db, write, project, library) {
           SELECT 1 FROM project_announcement a WHERE a.project_id = p.id AND a.published IS NOT NULL
         ))`).get(projectId)) throw new StudioError('This project is unavailable to follow.', 404);
         db.prepare('INSERT INTO project_follow VALUES (?, ?) ON CONFLICT DO NOTHING').run(accountId, projectId);
+        db.prepare('INSERT INTO project_follow_origin VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+          .run(accountId, projectId, campaign(projectId, announcementCampaign) ?? null);
       });
     }
   };

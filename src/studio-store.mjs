@@ -35,7 +35,7 @@ import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
 import { createLaunchPlanStore, launchPlanSchema } from './launch-plan-store.mjs';
-import { createProjectAnnouncementStore, followingFilter, projectAnnouncementSchema } from './project-announcement-store.mjs';
+import { announcementCampaignSchema, createProjectAnnouncementStore, followingFilter, projectAnnouncementSchema } from './project-announcement-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
@@ -247,7 +247,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 61) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 62) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -312,6 +312,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 58) db.exec(automaticToolSearchSchema);
       if (version <= 59) db.exec(projectDecisionSchema);
       if (version <= 60) db.exec(listingDraftSchema);
+      if (version <= 61) db.exec(announcementCampaignSchema);
     });
   } catch (error) {
     db.close();

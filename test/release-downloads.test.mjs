@@ -348,6 +348,10 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
+      DROP TABLE project_follow_origin;
+      DROP TABLE announcement_visit_seen;
+      DROP TABLE announcement_visit_daily;
+      DROP TABLE announcement_campaign;
       DROP TABLE listing_draft;
       DROP TABLE project_decision;
       DROP TABLE brief_tool_search_plan;

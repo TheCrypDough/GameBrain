@@ -425,6 +425,12 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(announcement + '/save', { version: '0', pitch: 'Follow the signal ahead of launch.' })).status, 303);
   assert.equal(JSON.parse((await unzip(prelaunch)).get('press-kit.json')).announcementUrl, undefined);
   assert.equal((await send(announcement + '/publish', { version: '1' })).status, 303);
+  const campaignResponse = await send(marketing + '/audience/announcement', { label: 'Press outreach' });
+  assert.equal(campaignResponse.status, 303);
+  const announcementCampaign = campaignResponse.headers.get('location').split('#announcement-campaign-')[1];
+  const campaignKit = `${prelaunch}&campaign=${announcementCampaign}`;
+  assert.match(await (await send(marketing)).text(), /Announcement campaign \(optional\)[\s\S]*Press outreach/u);
+  assert.equal((await send(prelaunch + '&campaign=unavailable')).status, 404);
   assert.equal((await send(`${revisionPath}/publish`, {})).status, 409);
   const review = { decision: 'accepted', reviewer: 'QA', evidence: 'The station completes.' };
   assert.equal((await send(`${marketing}/assets`, { ...draft, title: 'Still private', copy: 'Draft excluded from the kit.' })).status, 303);
@@ -443,6 +449,11 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.deepEqual(previewKit.get(previewManifest.media[0].path), mediaBytes);
   assert.equal(previewManifest.media[0].rights, 'Press use with credit');
   assert.equal(previewManifest.announcementUrl, `${studio}/projects/${projectId}`);
+  const attributedKit = await unzip(campaignKit);
+  const attributedLink = `${previewManifest.announcementUrl}?campaign=${announcementCampaign}`;
+  assert.equal(JSON.parse(attributedKit.get('press-kit.json')).announcementUrl, attributedLink);
+  assert.ok(attributedKit.get('release-copy.txt').toString().includes(attributedLink));
+  assert.match(await (await send(new URL(attributedLink).pathname + new URL(attributedLink).search)).text(), /data-announcement-activity/u);
   assert.equal((await send(`/projects/${projectId}`, null, { authorized: false })).status, 200);
   assert.equal(previewManifest.releaseUrl, undefined);
   assert.equal(previewManifest.destination, undefined);
@@ -452,6 +463,7 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(prelaunch)).status, 409);
   await writeFile(join(storageDirectory, versionId), mediaBytes);
   assert.equal((await send(announcement + '/withdraw', { version: '2' })).status, 303);
+  assert.equal((await send(campaignKit)).status, 404);
   assert.equal(JSON.parse((await unzip(prelaunch)).get('press-kit.json')).announcementUrl, undefined);
 
   assert.equal((await send(`${revisionPath}/review`, review)).status, 303);

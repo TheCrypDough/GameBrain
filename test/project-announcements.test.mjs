@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -58,6 +60,8 @@ test('publishes a reviewed project announcement and carries its followers into t
   const unrelated = store.createProject({ title: 'Unannounced', media: 'game', creator: 'Another creator', description: 'Private project.' });
   const publicPath = `/projects/${project}`;
   const edit = `/studio/projects/${project}/marketing/announcement`;
+  const audience = `/studio/projects/${project}/marketing/audience`;
+  const campaignEndpoint = audience + '/announcement';
   const creator = `/creators/${store.creators.byName('Relay House').id}`;
   const viewer = await joinCommunity(player, publicPath);
   const other = await joinCommunity(otherPlayer, '/following');
@@ -72,6 +76,8 @@ test('publishes a reviewed project announcement and carries its followers into t
   const pageText = async (target, cookie) => (await send(target, { cookie })).text();
 
   assert.equal((await send(edit)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(campaignEndpoint, { fields: { label: 'Festival outreach' } })).status, 401);
+  assert.equal((await send(campaignEndpoint, { fields: { label: 'Festival outreach' }, cookie: studio })).status, 409);
   assert.equal((await send(publicPath)).status, 404);
   assert.equal((await send(creator)).status, 404);
   assert.equal((await follow('add', viewer)).status, 404);
@@ -108,6 +114,7 @@ test('publishes a reviewed project announcement and carries its followers into t
   await writeFile(storedTrailer, altered);
   assert.equal((await send(edit + '/publish', { fields: { version: version() }, cookie: studio })).status, 409);
   await writeFile(storedTrailer, trailerBytes);
+  let campaignPath;
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
@@ -119,8 +126,34 @@ test('publishes a reviewed project announcement and carries its followers into t
     await owner.getByRole('button', { name: 'Publish announcement', exact: true }).tap();
     assert.equal(await owner.getByLabel('Published announcement link').inputValue(), origin + publicPath);
     assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth), 390);
+    await owner.getByRole('link', { name: 'Announcement campaigns' }).click();
+    await owner.getByLabel('Announcement campaign name').fill('Festival outreach');
+    await owner.getByRole('button', { name: 'Create announcement link' }).click();
+    const shared = await owner.getByLabel('Announcement campaign URL').inputValue();
+    campaignPath = shared.slice(origin.length);
+    assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth), 390);
     await owner.close();
-  } else await studioPost('publish', { version: version() });
+  } else {
+    await studioPost('publish', { version: version() });
+    const create = await send(campaignEndpoint, { fields: { label: 'Festival outreach' }, cookie: studio });
+    assert.equal(create.status, 303);
+    campaignPath = publicPath + '?campaign=' + create.headers.get('location').split('#announcement-campaign-')[1];
+  }
+  const campaignId = new URL(campaignPath, origin).searchParams.get('campaign');
+  const duplicate = await send(campaignEndpoint, { fields: { label: 'Festival outreach' }, cookie: studio });
+  assert.equal(duplicate.headers.get('location'), `${audience}#announcement-campaign-${campaignId}`);
+  const newsletter = await send(campaignEndpoint, { fields: { label: 'Newsletter' }, cookie: studio });
+  assert.equal(newsletter.status, 303);
+  const newsletterId = newsletter.headers.get('location').split('#announcement-campaign-')[1];
+  const counts = () => store.announcements.campaignReport(project).links.map(({ label, visits, follows }) => [label, visits, follows]);
+  const recordVisit = (source, visitor, options = {}) =>
+    send(publicPath + '/activity', { fields: { kind: 'visit', campaign: source, browser: visitor }, ...options });
+  assert.equal((await recordVisit(campaignId, 'invalid')).status, 400);
+  assert.equal((await recordVisit(campaignId, randomUUID(), { from: 'https://elsewhere.test' })).status, 403);
+  assert.equal((await send(`/projects/${unrelated}/activity`, { fields: { browser: randomUUID(), campaign: campaignId } })).status, 404);
+  assert.equal((await send(audience)).headers.get('location'), '/studio/sign-in');
+  assert.doesNotMatch(await pageText(campaignPath), /Festival outreach|Newsletter/u);
+  assert.doesNotMatch(await pageText(publicPath + '?campaign=' + randomUUID()), /data-announcement-activity/u);
   assert.match(await pageText(creator), /The Blue Beacon/u);
   assert.match(await pageText('/?type=film&q=harbor'), /Coming soon[\s\S]*The Blue Beacon/u);
   assert.doesNotMatch(await pageText('/?type=game'), /The Blue Beacon/u);
@@ -142,7 +175,7 @@ test('publishes a reviewed project announcement and carries its followers into t
   assert.doesNotMatch(await pageText(publicPath), /updated screening pitch/u);
   assert.equal((await follow('add', '')).status, 401);
   assert.equal((await send(publicPath + '/follow', { fields: { intent: 'add' }, cookie: viewer, from: 'https://elsewhere.test' })).status, 403);
-  let page;
+  let page, visitor;
   if (browser) {
     page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(8000);
@@ -155,15 +188,35 @@ test('publishes a reviewed project announcement and carries its followers into t
       await video.evaluate(node => node.play());
       await page.waitForFunction(() => document.querySelector('video').currentTime > 0.1 && document.querySelector('video').videoWidth === 160);
     }
+    const activity = () => page.waitForResponse(response =>
+      new URL(response.url()).pathname === publicPath + '/activity' && response.request().method() === 'POST');
+    const [recorded] = await Promise.all([activity(), page.goto(origin + campaignPath)]);
+    assert.equal(recorded.status(), 204);
+    visitor = new URLSearchParams(recorded.request().postData()).get('browser');
+    assert.ok(visitor);
+    const [reloaded] = await Promise.all([activity(), page.reload()]);
+    assert.equal(reloaded.status(), 204);
     await page.getByRole('link', { name: 'Sign in to follow project' }).tap();
     const form = page.locator('form[action="/community/sign-in"]');
     await form.getByLabel('Community handle').fill(player.handle);
     await form.getByLabel('Password').fill(player.password);
     await form.getByRole('button', { name: 'Sign in to Community' }).tap();
-    await page.waitForURL(origin + publicPath);
+    await page.waitForURL(origin + campaignPath);
     await page.getByRole('button', { name: 'Follow project', exact: true }).tap();
     await page.getByRole('button', { name: 'Unfollow project', exact: true }).waitFor();
+    assert.equal(page.url(), origin + campaignPath);
+  } else {
+    visitor = randomUUID();
+    assert.equal((await recordVisit(campaignId, visitor)).status, 204);
+    const response = await follow('add', viewer, { campaign: campaignId });
+    assert.equal(response.headers.get('location'), campaignPath);
   }
+  assert.equal((await recordVisit(newsletterId, visitor)).status, 204);
+  assert.equal((await recordVisit(newsletterId, randomUUID())).status, 204);
+  assert.equal((await follow('remove', viewer, { campaign: campaignId })).status, 303);
+  assert.equal((await follow('add', viewer, { campaign: newsletterId })).status, 303);
+  assert.deepEqual(counts(), [['Festival outreach', 1, 1], ['Newsletter', 1, 0]]);
+  assert.match(await pageText(audience, studio), /Festival outreach[\s\S]*1 visit\s*· 1 first-time follow/u);
   assert.equal((await follow('add', viewer)).status, 303);
   assert.equal((await follow('add', viewer)).status, 303);
   assert.equal(state().followers, 1);
@@ -177,6 +230,11 @@ test('publishes a reviewed project announcement and carries its followers into t
   store.review(project, revision, { decision: 'accepted', reviewer: 'Fixture', evidence: 'Approved film.' });
   const releaseId = store.publish(project, revision);
   const exactRelease = `/releases/${releaseId}`;
+  assert.equal((await recordVisit(campaignId, randomUUID())).status, 404);
+  assert.equal((await send(campaignEndpoint, { fields: { label: 'After launch' }, cookie: studio })).status, 409);
+  const olderCampaign = await pageText(campaignPath);
+  assert.ok(olderCampaign.includes(exactRelease));
+  assert.doesNotMatch(olderCampaign, /data-announcement-activity/u);
   assert.doesNotMatch(await pageText('/'), /View announcement for The Blue Beacon/u);
   assert.match(await pageText(publicPath), new RegExp(exactRelease, 'u'));
   assert.match(await pageText('/following', viewer), /The Blue Beacon[\s\S]*First screening/u);
@@ -194,6 +252,7 @@ test('publishes a reviewed project announcement and carries its followers into t
   await start();
   studio = await signIn();
   assert.equal(state().followers, 1);
+  assert.deepEqual(counts(), [['Festival outreach', 1, 1], ['Newsletter', 1, 0]]);
   assert.match(await pageText('/following', viewer), /First screening/u);
   assert.match(await pageText(publicPath), /&lt;Join the screening&gt;/u);
   const account = store.community.viewer(origin, viewer);
@@ -216,4 +275,37 @@ test('publishes a reviewed project announcement and carries its followers into t
   assert.equal((await send(exactRelease)).status, 200);
   assert.equal((await follow('remove', viewer, { from: 'following' })).headers.get('location'), '/following');
   assert.doesNotMatch(await pageText('/following', viewer), /First screening/u);
+});
+
+test('an existing project follow stays organic after the campaign migration', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-announcement-upgrade-'));
+  const database = join(root, 'studio.sqlite');
+  let store = openStudio(database);
+  t.after(async () => {
+    store?.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const project = store.createProject({ title: 'Upgrade fixture', creator: 'Relay House', media: 'game', description: 'Private notes.' });
+  store.announcements.save(project, { version: '0', pitch: 'A public announcement.' });
+  store.announcements.publish(project, '1');
+  const origin = 'http://127.0.0.1';
+  const session = await store.community.register({ handle: 'existing-viewer', password: 'A private fixture password' }, origin);
+  const account = store.community.viewer(origin, session.split(';')[0]).id;
+  store.announcements.follow(project, account, 'add');
+  store.close();
+  store = null;
+  const old = new DatabaseSync(database);
+  try {
+    old.exec(`DROP TABLE project_follow_origin; DROP TABLE announcement_visit_seen;
+      DROP TABLE announcement_visit_daily; DROP TABLE announcement_campaign; PRAGMA user_version = 61;`);
+  } finally {
+    old.close();
+  }
+  store = openStudio(database);
+  assert.equal(store.announcements.isFollowing(project, account), true);
+  const campaign = store.announcements.createCampaign(project, { label: 'New channel' });
+  store.announcements.follow(project, account, 'remove');
+  store.announcements.follow(project, account, 'add', campaign);
+  assert.equal(store.announcements.isFollowing(project, account), true);
+  assert.equal(store.announcements.campaignReport(project).links[0].follows, 0);
 });

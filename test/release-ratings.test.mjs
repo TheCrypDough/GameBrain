@@ -56,7 +56,7 @@ test('rates a released revision once per account across publication links, moder
 
   await close();
   const v49 = new DatabaseSync(database);
-  try { v49.exec('DROP TABLE listing_draft; DROP TABLE project_decision; DROP TABLE brief_tool_search_plan; DROP TABLE automatic_tool_search_scope; DROP TABLE project_tool_search; DROP TABLE specialist_model; DROP TRIGGER automatic_council_after_revision; DROP TABLE automatic_council_intake; DROP TABLE automatic_council_scope; DROP TABLE storyboard_cut; DROP TABLE storyboard_version; DROP TABLE storyboard; DROP TABLE game_design_version; DROP TABLE revision_cover; DROP TABLE art_replacement; DROP TABLE art_decision; DROP TABLE release_rating; PRAGMA user_version = 49;'); }
+  try { v49.exec('DROP TABLE project_follow_origin; DROP TABLE announcement_visit_seen; DROP TABLE announcement_visit_daily; DROP TABLE announcement_campaign; DROP TABLE listing_draft; DROP TABLE project_decision; DROP TABLE brief_tool_search_plan; DROP TABLE automatic_tool_search_scope; DROP TABLE project_tool_search; DROP TABLE specialist_model; DROP TRIGGER automatic_council_after_revision; DROP TABLE automatic_council_intake; DROP TABLE automatic_council_scope; DROP TABLE storyboard_cut; DROP TABLE storyboard_version; DROP TABLE storyboard; DROP TABLE game_design_version; DROP TABLE revision_cover; DROP TABLE art_replacement; DROP TABLE art_decision; DROP TABLE release_rating; PRAGMA user_version = 49;'); }
   finally { v49.close(); }
   await open();
   const studio = cookieOf(await send('/studio/sign-in', { key: accessKey }));
