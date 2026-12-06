@@ -33,7 +33,7 @@ After opening GameBrain Studio on Omarchy, run `npm run check:omarchy`. It check
 ### Move an existing Studio to Omarchy
 
 1. Let active missions finish or pause dispatch and settle their deliveries. Stop the old Studio and create a [checked Studio backup](#back-up-and-restore-studio). A development checkout uses `.gamebrain` by default.
-2. Restore the backup into a new owner-controlled directory on Omarchy. Set `GAMEBRAIN_DATA_DIR` in Omarchy's `studio.env` to the restored directory before starting the user service. Sign in with the new installation's key and check the Canvas, pinned Library versions, private previews and saved builds. Studio finds managed Godot builds, editor reports and portable packages in the restored directory and verifies them against their original evidence.
+2. Run the [recovery rehearsal](#rehearse-recovery-before-cutover) with a known project and pinned Library version. Then restore the backup into a new owner-controlled directory on Omarchy. Set `GAMEBRAIN_DATA_DIR` in Omarchy's `studio.env` to the restored directory before starting the user service. Sign in with the new installation's key and check the Canvas, pinned Library versions, private previews and saved builds. Studio finds managed Godot builds, editor reports and portable packages in the restored directory and verifies them against their original evidence.
 3. Move project source workspaces and external inboxes separately. Set their new Linux paths in project scope and `studio.env`, then configure the native tools, models and private relay you use. Review the mission queue and draft fresh missions for remaining work under the new scope. Verify previews from a second signed-in device before resuming dispatch on the new host.
 
 ### Back up and restore Studio
@@ -49,6 +49,16 @@ npm run recovery:studio -- restore "/path/to/recovery-drive/GameBrain-2026-12-05
 ```
 
 Start Studio with `GAMEBRAIN_DATA_DIR` set to the restored directory. Dispatch is held when a restored Studio starts by default. After accepting the restored data, stopping any previous instance, and reviewing its workspace and mission settings, set `GAMEBRAIN_MISSION_DISPATCH=1` to resume dispatch on that host. The recovery check is complete when you can sign in and reopen a known project, play its saved release, and download an exact pinned asset from Library. [Recovery evidence](docs/first-release.md#verified-studio-backup-and-restore)
+
+#### Rehearse recovery before cutover
+
+Choose a known project and pinned Library version from the backup. Use the project ID from `/studio/projects/<project-id>` and the version ID after `#version-` in its pinned asset link. For a published browser release, optionally add its ID from `/releases/<release-id>`. Use an existing scratch directory with room for a temporary restore.
+
+```sh
+npm run --silent recovery:studio -- rehearse "/path/to/recovery-drive/GameBrain-2026-12-05" "/path/to/scratch" PROJECT_ID LIBRARY_VERSION_ID
+```
+
+The command verifies the backup, restores a temporary copy and starts Studio on loopback with a fresh key. It checks the dispatch hold, the restored project pin, the private download and independent sign-in sessions. When given a browser release ID, it also opens the published player and checks the fingerprint of its entry file. It stops the temporary Studio and removes its copy. A successful run prints JSON with the schema, host platform, chosen IDs and verified hashes for your recovery record. [Native host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)
 
 ### Run Omarchy local models
 
