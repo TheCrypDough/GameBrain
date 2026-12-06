@@ -1275,7 +1275,8 @@ export function sourceReviewPage(project, scoped, configured, finding) {
         <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId }) {
+function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
+  canConveneGodotWeb }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1311,6 +1312,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               <input type="hidden" name="briefId" value="${e(post.id)}">
               <input type="hidden" name="expectedScopeId" value="${e(productionScopeId)}">
               <input type="hidden" name="requestId" value="${randomUUID()}">
+              ${canConveneGodotWeb ? '<label>Godot Web preset<input name="godotPreset" value="Web" maxlength="100"></label>' : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
@@ -1356,7 +1358,7 @@ function audienceFeedbackRow(base, item) {
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId } = {}) {
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1381,7 +1383,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId })}
+    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
+      canConveneGodotWeb })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2455,9 +2458,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project, path) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
+      ${edit.godotWeb.expectedVersion ? `<p>Godot <code>${e(edit.godotWeb.expectedVersion)}</code></p>
+        <p>Source SHA-256 <code class="preview-hash">${e(edit.godotWeb.sourceSha256)}</code></p>` : ''}
       <p>${e(edit.godotWeb.preset)} preset · smoke test <code>${e(edit.godotWeb.script)}</code></p>
       <p>Preset SHA-256 <code class="preview-hash">${e(edit.godotWeb.presetHash)}</code></p>
       <p>Settings SHA-256 <code class="preview-hash">${e(edit.godotWeb.settingsHash)}</code></p></div>` : ''}
+    ${edit?.viteBuild ? `<div class="review"><h4>Vite build recipe</h4><p>Vite ${e(edit.viteBuild.version)} · Node ${e(edit.viteBuild.node)}</p>
+      <p>Source SHA-256 <code class="preview-hash">${e(edit.viteBuild.sourceSha256)}</code></p>
+      <p>Vite launcher SHA-256 <code class="preview-hash">${e(edit.viteBuild.cliSha256)}</code></p></div>` : ''}
     ${edit?.comparisonVideo ? `<div class="review"><h4>Approved video sources</h4>
       <p>${e(comparisonLayouts[edit.comparisonVideo.format])} · ${clipSeconds(edit.comparisonVideo.durationMs)} s ·
         ${e(comparisonAudio[edit.comparisonVideo.audio])}</p>

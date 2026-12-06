@@ -1663,7 +1663,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId, group, expectedScopeId, requestId } = await formData(request);
+            const { briefId, group, expectedScopeId, requestId, godotPreset } = await formData(request);
             if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
@@ -1686,9 +1686,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
-            const assignments = await scopedAssignments(runner, agents, scope, automatic);
-            if (automatic && !assignments.length) throw new StudioError('Configure a scoped local build or test pipeline for the production roundtable.', 409);
-            const recipes = automatic ? await Promise.all(assignments.map(assignment => runner.freezeRoundtablePipeline(assignment, scope.workspace))) : undefined;
+            let assignments = await scopedAssignments(runner, agents, scope, automatic);
+            let recipes;
+            if (automatic) {
+              const candidates = await Promise.allSettled(assignments.map(assignment =>
+                runner.freezeRoundtablePipeline(assignment, scope.workspace, { godotPreset })));
+              recipes = [];
+              const eligible = [];
+              const unavailable = [];
+              for (const [index, result] of candidates.entries()) {
+                if (result.status === 'fulfilled') {
+                  recipes.push(result.value);
+                  const assignment = assignments[index];
+                  const name = result.value.input.godotWeb ? 'Godot Web Build Specialist' : assignment.name;
+                  eligible.push({ ...assignment, name, number: eligible.length + 1 });
+                } else if (result.reason instanceof StudioError) unavailable.push(result.reason.message);
+                else throw result.reason;
+              }
+              if (!recipes.length) throw new StudioError(unavailable[0] ?? 'Configure a scoped local build or test pipeline for the production roundtable.', 409);
+              assignments = eligible;
+            }
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId });
             return redirect(response, `${index}/${id}`);
           }
@@ -1764,9 +1781,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (operation === 'tasks' && taskAction === 'proposal') {
               const { option } = await formData(request);
-              const { existing, selected, current } = missions.proposalSelection(projectId, missionId, taskId, option);
+              const { existing, selected, current, frozenInputs } = missions.proposalSelection(projectId, missionId, taskId, option);
               if (existing) return redirect(response, `${index}/${existing}`);
-              const inputs = await Promise.all(selected.tasks.map(task =>
+              const inputs = frozenInputs ?? await Promise.all(selected.tasks.map(task =>
                 runner.prepareProposalTask?.(task, current.workspace) ?? { workspace: current.workspace }));
               const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input),
                 { scopeId: current.id, inputs });
@@ -1826,6 +1843,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               roundtableConfigured: canConveneLeads(scope, true),
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && scope.agents.some(agentId =>
                 scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }))) ? scope.id : undefined,
+              canConveneGodotWeb: scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') &&
+                runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,

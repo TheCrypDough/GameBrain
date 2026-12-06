@@ -4,12 +4,15 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetDirectory } from './browser-assets.mjs';
 import { createLocalWorker } from './local-worker.mjs';
-import { maxStagedBytes, maxStagedEntries, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { fingerprintFile } from './private-media.mjs';
+import { fingerprintWorkspace, maxStagedBytes, maxStagedEntries, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
 
 export const browserBuildSpecialist = { id: 'gamebrain-vite', name: 'Vite Browser Build Specialist', actions: ['build'] };
 const execute = promisify(execFile);
 const excluded = new Set(['.git', 'node_modules']);
+const omit = (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name));
 
 async function readProjectJson(path) {
   const { handle, info } = await regularFile(path);
@@ -23,14 +26,14 @@ async function readProjectJson(path) {
   }
 }
 
-async function stageToolchain(workspace, staged) {
+async function readToolchain(workspace, source) {
   const packages = join(workspace, 'node_modules');
   let cli;
   let version;
   try {
     if (await realpath(packages) !== packages) throw new Error('Use installed workspace dependencies.');
     const [lock, installed] = await Promise.all([
-      readProjectJson(join(staged, 'package-lock.json')), readProjectJson(join(packages, 'vite', 'package.json'))
+      readProjectJson(join(source, 'package-lock.json')), readProjectJson(join(packages, 'vite', 'package.json'))
     ]);
     version = installed.version;
     if (installed.name !== 'vite' || typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(version) ||
@@ -38,9 +41,22 @@ async function stageToolchain(workspace, staged) {
     cli = await realpath(join(packages, 'vite', 'bin', 'vite.js'));
     if (!inside(packages, cli) || !(await stat(cli)).isFile()) throw new Error('Vite CLI unavailable.');
   } catch {
-    throw new Error('Install the workspace dependencies from its npm lockfile before building with Vite.');
+    throw new StudioError('Install the workspace dependencies from its npm lockfile before building with Vite.', 409);
   }
+  return { packages, cli, version };
+}
 
+async function toolchainDigest(cli) {
+  const { handle, info } = await regularFile(cli);
+  try {
+    if (info.size > 16 * 1024 * 1024) throw new StudioError('The Vite launcher is too large to review.', 409);
+    return (await fingerprintFile(handle, info)).sha256;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function stageToolchain(packages, staged) {
   const stagedPackages = join(staged, 'node_modules');
   await mkdir(stagedPackages, { mode: 0o700 });
   let entries = 0;
@@ -53,7 +69,6 @@ async function stageToolchain(workspace, staged) {
     }
     await symlink(actual, join(stagedPackages, entry.name), process.platform === 'win32' ? 'junction' : 'dir');
   }
-  return { cli, version };
 }
 
 async function stageLibraryAssets(input, staged, files, libraryFiles, loadAsset) {
@@ -85,14 +100,23 @@ async function stageLibraryAssets(input, staged, files, libraryFiles, loadAsset)
 }
 
 export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBuilds, libraryFiles, loadAsset }) {
+  async function freeze(workspace) {
+    const { cli, version } = await readToolchain(workspace, workspace);
+    const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
+    return { sourceSha256, version, cliSha256: await toolchainDigest(cli), node: process.versions.node };
+  }
+
   async function perform(job) {
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(await realpath(scratchRoot), 'vite-'));
     try {
       const source = join(scratch, 'project');
       const output = join(scratch, 'export');
-      const files = await stageWorkspace(job.workspace, source, await realpath(studioState),
-        (name, parents) => excluded.has(name) || (!parents.length && ['dist', '.gamebrain'].includes(name)));
+      const files = await stageWorkspace(job.workspace, source, await realpath(studioState), omit);
+      const frozen = job.input.viteBuild;
+      if (frozen && sourceFilesDigest(files) !== frozen.sourceSha256) {
+        throw new Error('The Vite source changed after the production roundtable was started. Start a new roundtable.');
+      }
       const candidate = job.input.browserCandidate;
       const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
       const stagedChange = candidate && await stageSourceReplacement(source, files, candidate);
@@ -100,7 +124,11 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
       }
-      const { cli, version } = await stageToolchain(job.workspace, source);
+      const { packages, cli, version } = await readToolchain(job.workspace, source);
+      if (frozen && (version !== frozen.version || process.versions.node !== frozen.node || await toolchainDigest(cli) !== frozen.cliSha256)) {
+        throw new Error('The Vite launcher or Node version changed after the production roundtable was started. Start a new roundtable.');
+      }
+      await stageToolchain(packages, source);
       try {
         await execute(process.execPath, [cli, 'build', '--base', './', '--outDir', output], { cwd: source,
           env: { ...process.env, NODE_OPTIONS: '', VITE_GAMEBRAIN_ASSETS: JSON.stringify(assets.map(asset => asset.path)) },
@@ -129,5 +157,5 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       await rm(scratch, { recursive: true, force: true });
     }
   }
-  return createLocalWorker({ jobs, perform });
+  return { ...createLocalWorker({ jobs, perform }), freeze };
 }

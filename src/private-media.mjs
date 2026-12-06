@@ -6,6 +6,13 @@ import { StudioError } from './studio-fields.mjs';
 
 const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 
+export async function fingerprintFile(handle, info) {
+  const hash = createHash('sha256');
+  for await (const chunk of readChunks(handle, 0, info.size - 1)) hash.update(chunk);
+  if (fileIdentity(await handle.stat()) !== fileIdentity(info)) throw new StudioError('The source file changed during review.', 409);
+  return { size: info.size, sha256: hash.digest('hex') };
+}
+
 export async function saveSnapshot(handle, info, path) {
   const sink = await open(path, 'wx', 0o600);
   const hash = createHash('sha256');

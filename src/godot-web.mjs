@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
-import { sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { fingerprintWorkspace, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { readChunks, regularFile } from './studio-files.mjs';
 
@@ -15,6 +15,7 @@ const settingsFile = 'gamebrain-godot.json';
 const presetCheckMarker = 'GameBrain verified the Godot Web preset.';
 const excluded = new Set(['.git', '.godot', '.gamebrain', 'node_modules']);
 const outputFiles = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
+const omit = (name, parents) => excluded.has(name) || (!parents.length && name === 'dist');
 
 export async function readGodotExportPlan(workspace, preset) {
   const selected = required(preset, 'Godot export preset', 100);
@@ -51,6 +52,29 @@ export async function runGodot(executable, args, directory, timeout) {
   return stdout;
 }
 
+export async function freezeGodotWeb({ workspace, preset, scratchRoot, studioState, executable }) {
+  const plan = await draftGodotWeb(workspace, { preset });
+  const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
+  if (!project) throw new StudioError('Choose a scoped Godot project with a project.godot file.', 409);
+  await project.handle.close();
+  await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+  const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-preset-'));
+  try {
+    let expectedVersion;
+    try {
+      expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
+      if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
+      await checkPreset(executable, scratch, workspace, plan.preset);
+    } catch (error) {
+      throw new StudioError(`Godot Web is unavailable. ${error.message.slice(0, 450)}`, 409);
+    }
+    const sourceSha256 = await fingerprintWorkspace(workspace, await realpath(studioState), omit);
+    return { ...plan, expectedVersion, sourceSha256 };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 async function checkPreset(executable, scratch, project, preset) {
   const checks = join(scratch, 'checks');
   await mkdir(checks);
@@ -67,22 +91,25 @@ export async function buildGodotWeb({ workspace, plan, candidate, scratchRoot, s
   try {
     const project = join(scratch, 'project');
     const output = join(scratch, 'export');
-    const files = await stageWorkspace(workspace, project, await realpath(studioState),
-      (name, parents) => excluded.has(name) || (!parents.length && name === 'dist'));
+    const files = await stageWorkspace(workspace, project, await realpath(studioState), omit);
+    if (plan.sourceSha256 && sourceFilesDigest(files) !== plan.sourceSha256) {
+      throw new Error('The Godot source changed after the production roundtable was started. Start a new roundtable.');
+    }
     const digest = path => files.find(file => file.path === path)?.sha256;
     if (digest(presetFile) !== plan.presetHash || digest(settingsFile) !== plan.settingsHash) {
       throw new Error('Godot build settings changed after review. Draft the Web build again.');
     }
     const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
-    if (candidate?.expectedVersion && (await runGodot(executable, ['--version'], scratch, 30_000)).trim() !== candidate.expectedVersion) {
-      throw new Error('The installed Godot version differs from the browser repair baseline.');
+    const expectedVersion = plan.expectedVersion ?? candidate?.expectedVersion;
+    const versionError = plan.expectedVersion ? 'The installed Godot version differs from the production roundtable.'
+      : 'The installed Godot version differs from the browser repair baseline.';
+    if (expectedVersion && (await runGodot(executable, ['--version'], scratch, 30_000)).trim() !== expectedVersion) {
+      throw new Error(versionError);
     }
     await checkPreset(executable, scratch, project, plan.preset);
     await runGodot(executable, ['--headless', '--path', project, '--import'], project, 5 * 60_000);
     const smoke = await runGodotSmoke({ directory: project, entry: plan.script, executable });
-    if (candidate?.expectedVersion && smoke.version !== candidate.expectedVersion) {
-      throw new Error('The Godot version changed during the browser repair.');
-    }
+    if (expectedVersion && smoke.version !== expectedVersion) throw new Error(versionError);
     await mkdir(output);
     await runGodot(executable, ['--headless', '--path', project, '--export-release', plan.preset, join(output, 'index.html')],
       project, 5 * 60_000);
