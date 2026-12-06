@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { inspectDesktopLauncher } from '../src/godot-release.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -42,7 +43,8 @@ test('native ARM64 Godot builds an OpenXR project through review, Discover and S
   let now = Date.now();
   const godot = createGodotRunner({ jobs: store.godotJobs, outputRoot: join(state, 'godot-builds'), executable,
     desktopChecks: { studioState: state, scratchRoot: scratch }, clock: () => now });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot });
+  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state, clock: () => now });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, desktopStartup });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => now });
   const key = 'gamebrain-frame-relay-fixture';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -67,16 +69,19 @@ test('native ARM64 Godot builds an OpenXR project through review, Discover and S
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
   const project = store.createProject({ title: 'Frame Relay', creator: 'SDK fixture', media: 'game', description: 'Restore the relay.' });
   const home = `/studio/projects/${project}`;
-  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [godotSpecialist.id], actions: ['build', 'test'] });
+  store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [godotSpecialist.id, desktopStartupSpecialist.id], actions: ['build', 'test'] });
   const mission = await post(home + '/missions/godot-desktop-check', { preset: 'Steam Frame ARM64', expectedLog: marker });
-  const details = () => store.missions.details(project, mission.split('/').at(-1));
   assert.equal(await worker.tick(), false);
-  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
-  assert.equal(await worker.tick(), true);
-  await runner.stop();
-  now += 4000;
-  assert.equal(await worker.tick(), true);
-  const [task] = details().tasks;
+  async function runMission(path) {
+    const missionDetails = () => store.missions.details(project, path.split('/').at(-1));
+    await post(path + '/authorize', { mode: 'mission', reviewed: missionDetails().reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    now += 4000;
+    assert.equal(await worker.tick(), true);
+    return missionDetails().tasks[0];
+  }
+  const task = await runMission(mission);
   assert.equal(task.run_state, 'completed', task.answer);
   assert.equal(JSON.parse(task.desktop_check).outcome, 'passed', task.answer);
   assert.deepEqual(await readdir(scratch), []);
@@ -86,7 +91,12 @@ test('native ARM64 Godot builds an OpenXR project through review, Discover and S
   const [revision] = store.projectDetails(project).revisions;
   const build = revision.buildEvidence;
   assert.deepEqual([build.platform, build.architecture, build.preset], ['linux', 'arm64', 'Steam Frame ARM64']);
+  assert.equal(build.boot.xrMode, 'off');
   const revisionPath = home + '/revisions/' + revision.id;
+  const replay = await post(revisionPath + '/desktop-startup', { expectedLog: marker });
+  const replayTask = await runMission(replay);
+  assert.equal(replayTask.run_state, 'completed', replayTask.answer);
+  assert.equal(JSON.parse(replayTask.desktop_startup).outcome, 'passed');
   const steamPath = home + '/marketing/steam';
   const preview = { appId: '1200', linuxArm64Revision: revision.id, linuxArm64Depot: '1201' };
   assert.equal((await send(steamPath, preview)).status, 409);

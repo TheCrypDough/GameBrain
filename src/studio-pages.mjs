@@ -972,7 +972,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
     <p>Smoke test <code>${e(build.smoke.resource)}</code> passed.</p>
     ${build.platform === 'android' ? `<p>Signed debug APK · <code>${e(build.application.id)}</code> · Emulator startup on Android API ${e(build.boot.api)}.</p>
       <p>Certificate SHA-256 <code>${e(build.application.certificateSha256)}</code></p>`
-      : `<p>Headless packaged startup passed with a ${e(build.boot.frameLimit)}-frame limit.</p>`}
+      : `<p>Headless packaged startup passed with a ${e(build.boot.frameLimit)}-frame limit${build.boot.xrMode === 'off' ? ' and XR disabled' : ''}.</p>`}
     <p>Startup marker <code>${e(build.boot.marker)}</code></p>
     <ul class="artifact-list">${build.artifacts.map(file => `<li>${e(file.path)} · ${e(formatBytes.format(file.bytes))} bytes<br>
       SHA-256 <code>${e(file.sha256)}</code></li>`).join('')}</ul>
@@ -3378,6 +3378,7 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
     <p>Settings SHA-256 <code class="preview-hash">${e(plan.settingsHash)}</code></p>
     <p>Startup marker <code>${e(plan.startupMarker)}</code></p>
     <p>Expected log line <code>${e(plan.expectedLog)}</code></p>
+    ${plan.headlessXrOff ? '<p>XR is disabled for the headless build check.</p>' : ''}
     ${result ? `<p>Godot ${e(result.version)} · ${e(result.outcome)}</p>
       ${result.android ? `<p>Android API ${e(result.android.api)} · ${e(result.android.abi)} · ${e(result.android.applicationId)}</p>` : ''}
       <p>Original source SHA-256 <code class="preview-hash">${e(result.sourceSha256)}</code></p>

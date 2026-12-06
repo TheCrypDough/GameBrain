@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildGodotAndroid, readAndroidEmulator } from './godot-android.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
+import { godotHeadlessArguments } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
 import { fingerprintWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
@@ -23,7 +24,10 @@ async function godotPackagePlan(workspace, platform, preset) {
   const plan = await readGodotExportPlan(workspace, preset?.trim() || packagePresets[platform]);
   const settings = await readGodotSettings(workspace);
   if (settings.hash !== plan.settingsHash) throw new StudioError('The Godot settings changed while preparing the check.', 409);
-  return { ...plan, platform, startupMarker: godotPackageLogLine(settings.value.startupMarker, 'Godot packaged startup marker') };
+  const { headlessXrOff } = settings.value;
+  if (headlessXrOff !== undefined && typeof headlessXrOff !== 'boolean') throw new StudioError('Set headlessXrOff to true or false.');
+  return { ...plan, platform, startupMarker: godotPackageLogLine(settings.value.startupMarker, 'Godot packaged startup marker'),
+    ...(platform !== 'android' && headlessXrOff && { headlessXrOff }) };
 }
 
 export async function draftGodotPackageCheck(workspace, platform, { preset, expectedLog }) {
@@ -81,12 +85,12 @@ export async function runGodotPackageCheck({ workspace, platform, plan, candidat
       throw new Error('The installed Godot version differs from the packaged repair baseline.');
     }
     const stagedChange = candidate && await stageSourceReplacement(project, files, candidate);
-    await runGodot(executable, ['--headless', '--path', project, '--import'], project, 5 * 60_000);
+    await runGodot(executable, [...godotHeadlessArguments(plan.headlessXrOff), '--path', project, '--import'], project, 5 * 60_000);
     let result;
     let manifest;
     try {
       const check = { directory: project, entry: plan.script, outputDirectory: output,
-        readyMarker: plan.startupMarker, preset: plan.preset, executable,
+        readyMarker: plan.startupMarker, preset: plan.preset, executable, headlessXrOff: plan.headlessXrOff,
         inspectBoot({ text, ready, errors, device }) {
           const lines = text.split(/\r?\n/u);
           const observed = lines.includes(plan.expectedLog);

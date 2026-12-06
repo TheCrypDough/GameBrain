@@ -2,7 +2,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var scene := preload("res://relay.tscn").instantiate()
-	var ready := ProjectSettings.get_setting("xr/openxr/enabled", false) == true
+	var ready: bool = ProjectSettings.get_setting("xr/openxr/enabled", false) == true
 	ready = ready and scene.get_node("Origin/Camera") is XRCamera3D
 	ready = ready and scene.get_node("Origin/RightHand") is XRController3D
 	scene.free()
