@@ -10,6 +10,7 @@ import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
 import { communitySchema, createCommunityStore } from './community-store.mjs';
+import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
@@ -226,7 +227,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 48) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 49) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -278,6 +279,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 45) db.exec(releaseRestoreSchema);
       if (version <= 46) db.exec(launchPlanSchema);
       if (version <= 47) db.exec(projectAnnouncementSchema);
+      if (version <= 48) db.exec(feedbackFollowupSchema);
     });
   } catch (error) {
     db.close();
@@ -433,6 +435,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const marketing = createMarketingStore(db, write, project, revision, browserQa);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds, marketing);
   const content = createContentStore(db, write, project);
+  const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
   function saveBrowserCandidate(input, data) {
@@ -469,6 +472,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     announcements: createProjectAnnouncementStore(db, write, project, library),
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),
+    feedbackFollowups,
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
@@ -677,7 +681,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         listedTargets,
         feedback: db.prepare(`
           SELECT f.id, f.note, f.created_at, v.label, COALESCE(d.kind, 'general') AS kind,
-            COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id FROM feedback f
+            COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id,
+            EXISTS(SELECT 1 FROM feedback_followup s WHERE s.feedback_id = f.id) AS followed FROM feedback f
           JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id
           LEFT JOIN feedback_detail d ON d.feedback_id = f.id
           WHERE r.project_id = ? ORDER BY f.created_at DESC, f.rowid DESC
@@ -923,9 +928,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all();
     },
     release,
-    addFeedback(releaseId, feedback) {
+    addFeedback(releaseId, feedback, accountId) {
       const fields = typeof feedback === 'string' ? { note: feedback } : feedback ?? {};
-      write(() => {
+      if (fields.updates && fields.updates !== 'yes') throw new StudioError('Choose whether to receive private feedback updates.');
+      if (fields.updates === 'yes' && !accountId) throw new StudioError('Sign in to Community to receive private updates.', 401);
+      return write(() => {
         release(releaseId);
         const id = randomUUID();
         const kind = choice(fields.kind ?? 'general', feedbackKinds, 'feedback type');
@@ -937,6 +944,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           db.prepare('INSERT INTO feedback_detail (feedback_id, kind, steps, expected) VALUES (?, ?, ?, ?)')
             .run(id, kind, steps, expected);
         }
+        if (fields.updates === 'yes') feedbackFollowups.enroll(id, accountId);
+        return id;
       });
     }
   };
