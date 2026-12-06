@@ -561,7 +561,7 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL attached a real F
 
 For a revision with managed desktop startup reports, Studio verifies the package again when drafting the council. Both judges and the Improvement Council receive the same saved check outcomes for that package, including the target, expected log line and exit result. From the council page or mission evidence, open the original task for the full report. The judges can cite startup checks for stability of the recorded run. Creator observations and other tests cover the remaining rubric criteria.
 
-Windows Chrome at 390 CSS pixels opened the original task link and drafted a council for a packaged player. Native Windows and Ubuntu WSL recorded a failed and a passing assertion for the same package. The test confirmed that all three local model requests received both reports, that a rebuilt revision received only its own report, and that Studio rejected changed package bytes. [Desktop council verification](../test/network-startup.test.mjs)
+Windows Chrome at 390 CSS pixels checked the original task link and drafted a council for a packaged player. Native Windows and Ubuntu WSL recorded a failed and a passing assertion for the same package. The test confirmed that all three local model requests received both reports, that a rebuilt revision received only its own report, and that Studio rejected changed package bytes. [Desktop council verification](../test/network-startup.test.mjs)
 
 ### Revision comparisons
 
