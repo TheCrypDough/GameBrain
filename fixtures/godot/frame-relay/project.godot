@@ -1,0 +1,16 @@
+config_version=5
+
+[application]
+
+config/name="Frame Relay"
+run/main_scene="res://relay.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+
+[rendering]
+
+renderer/rendering_method="mobile"
+
+[xr]
+
+openxr/enabled=true
+shaders/enabled=true

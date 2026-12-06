@@ -27,8 +27,10 @@ function bootEvidence(build) {
         mode: application.mode, certificateSha256: application.certificateSha256 } };
   }
   if (boot.headless !== true || !Number.isSafeInteger(boot.frameLimit) || boot.frameLimit < 1
+      || (boot.xrMode !== undefined && boot.xrMode !== 'off')
       || !(typeof executable === 'string' && (platform === 'linux' ? executable === 'game' : executable.endsWith('.exe')))) return null;
-  return { boot: { headless: true, frameLimit: boot.frameLimit, marker: boot.marker, passed: true } };
+  return { boot: { headless: true, frameLimit: boot.frameLimit, marker: boot.marker, passed: true,
+    ...(boot.xrMode && { xrMode: boot.xrMode }) } };
 }
 
 export async function verifyRevisionBuild(directory, expectedManifestHash) {

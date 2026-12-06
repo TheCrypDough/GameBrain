@@ -83,8 +83,8 @@ export function desktopStartupTarget(evidence, platform) {
   return { path, architecture, profile };
 }
 
-function profileArguments(profile, log) {
-  if (profile === 'godot') return godotDesktopBootArguments(log);
+function profileArguments(profile, log, evidence) {
+  if (profile === 'godot') return godotDesktopBootArguments(log, evidence.boot?.xrMode === 'off');
   if (profile === 'unity') return ['-batchmode', '-nographics', '-logFile', log, '--gamebrain-startup-check'];
   if (profile === 'unreal') return ['-nullrhi', '-nosound', '-unattended', '-stdout', `-abslog=${log}`, '-GameBrainStartupCheck'];
   return ['--gamebrain-startup-check'];
@@ -233,7 +233,7 @@ export function createDesktopStartupRunner({ jobs, studioState, tools = new Map(
       await mkdir(profile, { mode: 0o700 });
       const cwd = target.profile === 'unreal' ? dirname(join(staged, ...fileParts(evidence.desktopLauncher.path))) : dirname(player);
       const executable = registered ? await resolvePortableRuntime(tools, registered) : player;
-      const args = registered ? registered.args.map(arg => arg === '{package}' ? player : arg) : profileArguments(target.profile, log);
+      const args = registered ? registered.args.map(arg => arg === '{package}' ? player : arg) : profileArguments(target.profile, log, evidence);
       const runtime = await execute(executable, args, {
         cwd, env: isolatedEnvironment(profile), timeoutMs
       });

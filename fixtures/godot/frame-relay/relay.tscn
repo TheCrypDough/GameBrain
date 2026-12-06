@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://relay.gd" id="1"]
+
+[sub_resource type="BoxMesh" id="relay_mesh"]
+size = Vector3(0.45, 0.45, 0.45)
+
+[node name="Relay" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Origin" type="XROrigin3D" parent="."]
+
+[node name="Camera" type="XRCamera3D" parent="Origin"]
+
+[node name="RightHand" type="XRController3D" parent="Origin"]
+tracker = &"right_hand"
+
+[node name="Signal" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.45, -1.8)
+mesh = SubResource("relay_mesh")
+
+[node name="Status" type="Label3D" parent="."]
+position = Vector3(0, 1.9, -1.8)
+text = "Pull the right trigger to restore the relay"
+font_size = 48
+
+[node name="Light" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-40, -25, 0)

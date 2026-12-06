@@ -215,6 +215,10 @@ The form also exports an accepted macOS portable revision. A Mac build worker re
 
 Studio can put an accepted signed APK and the OBBs attached at revision review into an Android SteamPipe depot. Its preview includes `game.apk`, `obb/` entries when present, app and depot VDFs, and hashes for the exact accepted files. Studio can check the same files against an observed Steam install manifest. The fixture uses a signed Android SDK build and a staged library. OpenXR startup, controllers, and Steam delivery need headset and Steamworks verification. [Signed APK and Steam depot test](../test/android-apk.test.mjs) · [Valve’s depot layout](https://partner.steamgames.com/doc/steamhardware/steamframe/apk_upload?language=english)
 
+#### Steam Frame Linux ARM64 preview
+
+SteamPipe can include separate Linux and Linux ARM64 depots in one kit. Studio verifies the ARM64 executable against the reviewed revision and keeps its depot under `content/linux-arm64`. Frame Relay has an OpenXR rig and ARM64 preset. Its headless check loads the packaged scene, and the native test verifies the accepted files in the SteamPipe ZIP, starts the extracted player, and verifies the published Discover package manifest. SteamCMD delivery and headset input, tracking and performance require separate verification. [Native Godot test](../test/godot-steam-frame.test.mjs) · [Valve’s Godot guide](https://partner.steamgames.com/doc/steamhardware/steamframe/engines/godot)
+
 ### Steam install checks
 
 Studio compares a local Steam install manifest and the installed copies of reviewed files with an accepted desktop revision. It records the app, branch, build, depot and exact manifest ID with the checked file count. A 390-pixel Chrome session recorded a check against files extracted from a SteamPipe kit. Tests reject a different branch or build, an unfinished update, altered files and paths outside the configured library. [SteamPipe and install tests](../test/marketing.test.mjs)

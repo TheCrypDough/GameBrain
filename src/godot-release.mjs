@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inspectMacOSLauncher } from './macos-launcher.mjs';
-import { runGodotSmoke } from './godot-smoke.mjs';
+import { godotHeadlessArguments, runGodotSmoke } from './godot-smoke.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
 const runFile = promisify(execFile);
@@ -68,14 +68,14 @@ export function inspectDesktopLauncher(platform, executable) {
   return targets.get(platform).architecture(executable);
 }
 
-export const godotDesktopBootArguments = log => ['--headless', '--quit-after', String(frames), '--log-file', log];
+export const godotDesktopBootArguments = (log, xrOff) => [...godotHeadlessArguments(xrOff), '--quit-after', String(frames), '--log-file', log];
 export const godotDesktopHasError = text => godotError.test(text);
 
-async function checkPackagedBoot(binary, output, marker) {
+async function checkPackagedBoot(binary, output, marker, headlessXrOff) {
   const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-godot-boot-'));
   try {
     const log = join(scratch, 'boot.log');
-    const started = await runFile(binary, godotDesktopBootArguments(log), {
+    const started = await runFile(binary, godotDesktopBootArguments(log, headlessXrOff), {
       cwd: output, windowsHide: true, timeout: 30_000, maxBuffer: maxLogBytes
     }).catch(error => {
       if (!Number.isInteger(error.code) || error.killed) throw error;
@@ -111,15 +111,15 @@ export async function prepareGodotExport({ directory, entry, outputDirectory, re
 }
 
 export async function buildGodotDesktopRelease(platform, { directory, entry, outputDirectory, readyMarker,
-  preset, inspectBoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
+  preset, inspectBoot, headlessXrOff, executable = process.env.GAMEBRAIN_GODOT ?? 'godot' }) {
   const target = targets.get(platform);
   if (!target) throw new Error('Choose a Windows or Linux desktop export.');
   if (process.platform !== target.host) throw new Error(`Run this export and packaged boot check on ${target.label}.`);
   preset ??= target.preset;
   const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
-  const smoke = await runGodotSmoke({ directory: project, entry, executable });
+  const smoke = await runGodotSmoke({ directory: project, entry, headlessXrOff, executable });
   const binary = join(output, target.launcher);
-  const exported = await runFile(executable, ['--headless', '--path', project, '--export-release', preset, binary], {
+  const exported = await runFile(executable, [...godotHeadlessArguments(headlessXrOff), '--path', project, '--export-release', preset, binary], {
     windowsHide: true, timeout: 5 * 60_000, maxBuffer: maxLogBytes
   });
   if (godotError.test(exported.stderr) || godotError.test(exported.stdout)) {
@@ -127,13 +127,13 @@ export async function buildGodotDesktopRelease(platform, { directory, entry, out
   }
   if (!(await lstat(binary)).isFile()) throw new Error(`Godot did not export a regular ${target.label} executable.`);
   const architecture = await target.architecture(binary);
-  const boot = await checkPackagedBoot(binary, output, readyMarker);
+  const boot = await checkPackagedBoot(binary, output, readyMarker, headlessXrOff);
   inspectBoot?.(boot);
   if (!boot.ready || boot.errors) throw new Error('The packaged build reported a startup error or did not log the expected scene marker.');
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform, architecture, preset,
     smoke: { resource: smoke.resource, passed: true },
-    boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true },
+    boot: { headless: true, frameLimit: frames, marker: readyMarker, passed: true, ...(headlessXrOff && { xrMode: 'off' }) },
     executable: target.launcher, artifacts: await exportedFiles(output)
   };
   await writeFile(join(output, releaseManifestName), releaseManifestText(manifest), { flag: 'wx' });
