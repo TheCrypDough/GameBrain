@@ -25,10 +25,16 @@ func _initialize() -> void:
 		return
 
 	var options := matching[0] + ".options"
-	if args.size() == 4 and config.get_value(options, "binary_format/architecture", "x86_64") != args[3]:
-		push_error("Choose an export preset that matches the Godot worker's native architecture.")
-		quit(1)
-		return
+	if args.size() == 4:
+		if platform == "Android" and args[3] == "unsigned-apk":
+			if config.get_value(options, "package/signed", true) or config.get_value(options, "gradle_build/export_format", 0) != 0:
+				push_error("Choose an unsigned Android APK preset for external signing.")
+				quit(1)
+				return
+		elif config.get_value(options, "binary_format/architecture", "x86_64") != args[3]:
+			push_error("Choose an export preset that matches the Godot worker's native architecture.")
+			quit(1)
+			return
 	if platform == "Web":
 		for key in ["variant/thread_support", "variant/extensions_support", "progressive_web_app/enabled"]:
 			if config.has_section_key(options, key) and config.get_value(options, key):

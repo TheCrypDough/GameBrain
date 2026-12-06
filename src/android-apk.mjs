@@ -30,7 +30,16 @@ export function androidApkIdentity(badging, signature) {
     debuggable: /^application-debuggable\r?$/mu.test(badging) };
 }
 
-async function inspect(path, { java, aapt2, apksignerJar }, expected) {
+export function expectedAndroidApkIdentity(application, certificate) {
+  const applicationId = required(application, 'Expected APK application ID', 200);
+  const certificateSha256 = required(certificate, 'APK signing certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
+  if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
+    throw new StudioError('Enter the expected APK application ID and signing certificate SHA-256.');
+  }
+  return { applicationId, certificateSha256 };
+}
+
+export async function inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar }, expected) {
   const results = await Promise.allSettled([
     run(aapt2, ['dump', 'badging', path], tools),
     run(aapt2, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', path], tools),
@@ -98,11 +107,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
     canImport: Boolean(sourceDirectory),
     async attach(fields, save) {
       if (!sourceDirectory) throw new StudioError('Android release APK import is unavailable on this host.', 409);
-      const applicationId = required(fields.apkApplicationId, 'Expected APK application ID', 200);
-      const certificateSha256 = required(fields.apkSigningCertificate, 'APK signing certificate SHA-256', 95).replaceAll(':', '').toLowerCase();
-      if (!packageName.test(applicationId) || !sha256.test(certificateSha256)) {
-        throw new StudioError('Enter the expected APK application ID and signing certificate SHA-256.');
-      }
+      const expected = expectedAndroidApkIdentity(fields.apkApplicationId, fields.apkSigningCertificate);
       const expansionPaths = fields.apkSteamObbFiles?.trim() ? required(fields.apkSteamObbFiles, 'Steam OBB files', 4096)
         .split(/\r?\n/u).map(path => path.trim()).filter(Boolean) : [];
       const names = expansionPaths.map(path => posix.basename(path));
@@ -124,7 +129,7 @@ export function createAndroidApks({ sourceDirectory, storageDirectory, aapt2, ap
         } finally {
           await handle.close();
         }
-        const metadata = await inspect(path, { java, aapt2, apksignerJar }, { applicationId, certificateSha256 });
+        const metadata = await inspectAndroidReleaseApk(path, { java, aapt2, apksignerJar }, expected);
         const steamObbs = [];
         let remaining = nativeArtifactLimits.bytes - snapshot.size;
         for (const [index, input] of expansionPaths.entries()) {
