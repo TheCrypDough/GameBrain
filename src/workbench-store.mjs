@@ -105,8 +105,9 @@ const retestHistory = `
     coalesce(json_extract(c.report, '$.reason'), 'Expected startup line observed and player exited cleanly.'),
     strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at / 1000.0, 'unixepoch'), c.id, c.recent, 'desktop', c.mission_id, c.task_id
   FROM workbench_desktop_finding f
-  JOIN workbench_mission w ON w.finding_id = f.finding_id
-  JOIN (${desktopReceipts}) c ON c.baseline_report = f.report_id AND c.mission_id = w.mission_id
+  JOIN workbench_finding original ON original.id = f.finding_id
+  JOIN revision baseline ON baseline.id = original.revision_id
+  JOIN (${desktopReceipts}) c ON c.baseline_report = f.report_id AND c.project_id = baseline.project_id
 `;
 
 export function createWorkbenchStore(db, write, project, revision, browserQa) {
@@ -287,6 +288,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
     details(projectId, id) {
       const item = finding(projectId, id);
       const original = baseline(projectId, id);
+      const desktop = desktopBaseline(projectId, id);
       const missions = db.prepare(`SELECT m.id, m.title, m.state,
         (SELECT json_extract(j.result, '$.browserQa.outcome') FROM mission_task t JOIN mission_run r ON r.task_id = t.id
          JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
@@ -299,12 +301,13 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
           WHERE t.mission_id = m.id AND r.state IS NOT 'completed') AS complete
         FROM mission m LEFT JOIN workbench_mission w ON w.mission_id = m.id
         WHERE m.project_id = ? AND (w.finding_id = ? OR EXISTS (
-          SELECT 1 FROM mission_task t WHERE t.mission_id = m.id AND json_extract(t.input, '$.browserQa.baselineReport') = ?
-        )) ORDER BY m.rowid DESC`).all(original?.id ?? null, id, projectId, id, original?.id ?? null);
+          SELECT 1 FROM mission_task t WHERE t.mission_id = m.id AND
+            (json_extract(t.input, '$.browserQa.baselineReport') = ? OR json_extract(t.input, '$.desktopStartupBaselineReport') = ?)
+        )) ORDER BY m.rowid DESC`).all(original?.id ?? null, id, projectId, id, original?.id ?? null, desktop?.id ?? null);
       const retests = db.prepare(`WITH retest_history AS (${retestHistory})
         SELECT t.*, v.label FROM retest_history t JOIN revision v ON v.id = t.revision_id
         WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
-      return { item, missions, retests, baseline: original, desktopBaseline: desktopBaseline(projectId, id),
+      return { item, missions, retests, baseline: original, desktopBaseline: desktop,
         candidates: laterRevisions(projectId, item.revision_id) };
     },
     retest(projectId, id, input) {

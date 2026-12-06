@@ -111,7 +111,7 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild))?)?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
@@ -1106,10 +1106,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 : runner.portableEngineConfigured) && { engine: rebuildSource.engine, platform: rebuildSource.platform };
             const desktopRevisions = workbench.desktopRetestRevisions(projectId, details.desktopBaseline, runner.desktopStartupPlatform);
             const mappedRebuild = store.missions.mappedDesktopRebuild(projectId, id, scope);
-            const desktopRebuild = mappedRebuild && runner.networkBuildOptions?.(scope.workspace, scope.agents)
-              ?.find(worker => worker.id === mappedRebuild.source.mapping.agentId);
+            const available = scope ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
+            const desktopRebuild = mappedRebuild && available.find(worker => worker.id === mappedRebuild.source.mapping.agentId);
+            const candidate = store.missions.desktopCandidateRebuild(projectId, id, scope, details.desktopBaseline);
+            const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
+              ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured, desktopRevisions, desktopRebuild }));
+              { browserRevisions, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured,
+                desktopRevisions, desktopRebuild, desktopCandidateRebuild }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
             return await workbenchFiles.serve(request, response, workbench.finding(projectId, id).image);
@@ -1161,6 +1165,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const input = await runner.draftNetworkBuild(source.mapping.agentId, current.workspace, source.mapping);
             const draft = store.missions.draftMappedDesktopRebuild(projectId, id, fields, input,
               (task, metadata) => runner.validateTask(task, metadata));
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'desktop-candidate-rebuild') {
+            const { current, fields, targets, existing } = store.missions.prepareDesktopCandidateRebuild(projectId, id, await formData(request));
+            if (existing) return redirect(response, `${base}/missions/${existing}`);
+            const plans = await Promise.all(targets.map(({ mapping }) =>
+              runner.draftNetworkBuild(mapping.agentId, current.workspace, mapping, portablePlans['test-build'], { sharedSource: true })));
+            const draft = store.missions.draftNetworkMatrix(projectId, fields, plans, (task, metadata) => runner.validateTask(task, metadata));
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'browser-repair') {
