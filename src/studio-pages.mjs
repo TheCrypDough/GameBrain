@@ -1184,9 +1184,9 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-function browserQaStepFields() {
+function browserQaStepFields({ optional = false } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
-    ${area('plan', 'Playtest steps', browserQaPlanLimit)}
+    ${optional ? `<label>Playtest steps<textarea name="plan" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area('plan', 'Playtest steps', browserQaPlanLimit)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
       Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.</p>
     <details><summary>More steps</summary>
@@ -1276,7 +1276,7 @@ export function sourceReviewPage(project, scoped, configured, finding) {
 }
 
 function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-  canConveneGodotWeb }) {
+  canConveneGodotWeb, canConveneBrowserPlaytest }) {
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
@@ -1313,6 +1313,9 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               <input type="hidden" name="expectedScopeId" value="${e(productionScopeId)}">
               <input type="hidden" name="requestId" value="${randomUUID()}">
               ${canConveneGodotWeb ? '<label>Godot Web preset<input name="godotPreset" value="Web" maxlength="100"></label>' : ''}
+              ${canConveneBrowserPlaytest ? `<details><summary>Playtest the browser build</summary>
+                <p class="muted">Add steps to run against the finished Vite or Godot Web export. Studio saves the outcome and a private revision. Leave the steps empty to start a build without a playtest.</p>
+                ${browserQaStepFields({ optional: true })}</details>` : ''}
               <button class="quiet" name="group" value="production-roundtable">Convene and run the recommendation</button>
             </form></details>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted">Post a brief to give the project a starting point.</p>'}
@@ -1358,7 +1361,7 @@ function audienceFeedbackRow(base, item) {
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb } = {}) {
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -1384,7 +1387,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, productionScopeId,
-      canConveneGodotWeb })}
+      canConveneGodotWeb, canConveneBrowserPlaytest })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
@@ -2534,7 +2537,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
-    ${task.browser_build && mission.complete && !edit?.repairBuild ? edit?.browserCandidate
+    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -2542,7 +2545,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : 'Browser playtest steps'}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
-        : '<p>The retest uses the verified export from the Build task.</p>'}
+        : '<p>The playtest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
       ${edit.browserQa.findingId ? `<p><a href="${project}/workbench/${e(edit.browserQa.findingId)}">Source Workbench finding</a></p>` : ''}
       ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
@@ -2552,7 +2555,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
-        ${edit.repair ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+        ${edit.repair || edit.browserQa.source === 'roundtable' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}

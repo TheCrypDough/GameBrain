@@ -12,6 +12,7 @@ const finishedMission = ` AND NOT EXISTS (
     )
     AND json_extract(t.input, '$.browserCandidate') IS NULL
     AND json_extract(t.input, '$.repairBuild') IS NULL
+    AND json_extract(t.input, '$.roundtableRevision') IS NULL
 `;
 
 const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(snapshot) });
@@ -34,7 +35,8 @@ export function createBrowserBuildStore(db) {
       const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
         ${completedBuild} AND j.provider IN ('vite', 'godot') AND (
           (j.provider = 'vite' AND m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL)
-          OR json_extract(t.input, '$.repairBuild.revisionId') = ?)`).get(projectId, revisionId, revisionId);
+          OR json_extract(t.input, '$.repairBuild.revisionId') = ?
+          OR json_extract(t.input, '$.roundtableRevision') = ?)`).get(projectId, revisionId, revisionId, revisionId);
       return result ? record(result) : null;
     }
   };

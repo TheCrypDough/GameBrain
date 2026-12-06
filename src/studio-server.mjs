@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
-import { browserQaPlan, browserQaSpecialist, canPlanBrowserQa } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
@@ -1663,7 +1663,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const { briefId, group, expectedScopeId, requestId, godotPreset } = await formData(request);
+            const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile } = await formData(request);
             if (group !== undefined && !['roundtable', 'production-roundtable'].includes(group)) throw new StudioError('Choose a studio review group.');
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
@@ -1675,8 +1675,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (automatic && (scope.mode !== 'yolo' || scope.id !== expectedScopeId)) {
               throw new StudioError('Review the current Scoped YOLO settings before starting a production roundtable.', 409);
             }
+            const playtest = automatic && plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
+            if (playtest && (!runner.browserQaConfigured || !canRunBrowserQa(scope))) {
+              throw new StudioError('Configure Chromium and allow Test for the Browser Playtest Specialist to run this playtest.', 409);
+            }
             if (automatic) {
-              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId });
+              const existing = missions.productionRoundtable(projectId, { briefId, scopeId: scope.id, requestId, playtest });
               if (existing) return redirect(response, `${index}/${existing}`);
             }
             if (typeof runner.validateTask !== 'function') {
@@ -1686,7 +1690,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!Array.isArray(agents) || reviewTeam(roundtable).some(role => !agents.some(agent => agent?.id === role.id))) {
               throw new StudioError('The local lead team is unavailable. Check the configured local model and available specialists.', 409);
             }
+            if (playtest && !agents.some(agent => agent.id === browserQaSpecialist.id)) {
+              throw new StudioError('The Browser Playtest Specialist is unavailable. Check the configured Chromium executable.', 409);
+            }
             let assignments = await scopedAssignments(runner, agents, scope, automatic);
+            if (playtest) assignments = assignments.filter(({ agentId }) => [browserBuildSpecialist.id, godotSpecialist.id].includes(agentId));
             let recipes;
             if (automatic) {
               const candidates = await Promise.allSettled(assignments.map(assignment =>
@@ -1703,10 +1711,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 } else if (result.reason instanceof StudioError) unavailable.push(result.reason.message);
                 else throw result.reason;
               }
-              if (!recipes.length) throw new StudioError(unavailable[0] ?? 'Configure a scoped local build or test pipeline for the production roundtable.', 409);
+              const missingPipeline = playtest ? 'Configure a scoped Vite or Godot Web build to run the browser playtest.'
+                : 'Configure a scoped local build or test pipeline for the production roundtable.';
+              if (!recipes.length) throw new StudioError(unavailable[0] ?? missingPipeline, 409);
               assignments = eligible;
             }
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId });
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest });
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -1845,6 +1855,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 scope.actions.some(action => runner.roundtablePipelineAgent?.({ agentId, action }))) ? scope.id : undefined,
               canConveneGodotWeb: scope?.agents.includes(godotSpecialist.id) && scope.actions.includes('build') &&
                 runner.roundtablePipelineAgent?.({ agentId: godotSpecialist.id, action: 'build' }),
+              canConveneBrowserPlaytest: runner.browserQaConfigured && canRunBrowserQa(scope) &&
+                [browserBuildSpecialist.id, godotSpecialist.id].some(agentId => scope.agents.includes(agentId) && scope.actions.includes('build') &&
+                  runner.roundtablePipelineAgent?.({ agentId, action: 'build' })),
               modelTrialConfigured: (runner.modelTrialOptions?.length ?? 0) >= 2,
               gameplayConfigured: Boolean(gameplay),
               desktopStartupPlatform: runner.desktopStartupPlatform,

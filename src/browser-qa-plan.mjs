@@ -64,8 +64,11 @@ export function browserQaPlan(input) {
 }
 
 export function canPlanBrowserQa(scope, plannerId) {
-  return Boolean(scope?.agents.includes(browserQaSpecialist.id) && scope.agents.includes(plannerId) &&
-    scope.actions.includes('test') && scope.actions.includes('plan'));
+  return canRunBrowserQa(scope) && scope.agents.includes(plannerId) && scope.actions.includes('plan');
+}
+
+export function canRunBrowserQa(scope) {
+  return Boolean(scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test'));
 }
 
 export function browserQaProposalFormat(controls, visual) {
