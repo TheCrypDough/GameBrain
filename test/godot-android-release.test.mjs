@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createAndroidApks, hasAndroidLauncherAlias } from '../src/android-apk.mjs';
 import { createAndroidBundles } from '../src/android-bundle.mjs';
-import { createAndroidBundleTestTools } from '../src/android-bundle-test.mjs';
+import { createAndroidBundleTestTools } from '../src/android-bundle-splits.mjs';
 import { androidStartupSpecialist, createAndroidStartupRunner } from '../src/android-startup.mjs';
 import { androidBundleReceiptName, androidReleaseReceiptName } from '../src/godot-android-receipt.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
