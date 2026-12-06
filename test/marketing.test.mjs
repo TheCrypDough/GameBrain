@@ -43,7 +43,7 @@ function zipEntries(archive, { includeModes = false } = {}) {
   return entries;
 }
 
-async function desktopFixture(directory, platform) {
+async function desktopFixture(directory, platform, architecture = 'x64') {
   await mkdir(join(directory, 'data'), { recursive: true });
   const executable = platform === 'linux' ? 'game' : 'game.exe';
   const launcher = Buffer.alloc(128);
@@ -51,7 +51,7 @@ async function desktopFixture(directory, platform) {
     launcher.writeUInt32BE(0x7f454c46);
     launcher[4] = 2;
     launcher[5] = 1;
-    launcher.writeUInt16LE(0x3e, 18);
+    launcher.writeUInt16LE(architecture === 'arm64' ? 0xb7 : 0x3e, 18);
   } else {
     launcher.write('MZ');
     launcher.writeUInt32LE(64, 0x3c);
@@ -61,7 +61,7 @@ async function desktopFixture(directory, platform) {
   await writeFile(join(directory, executable), launcher, { mode: 0o755 });
   await writeFile(join(directory, 'data', 'chapter one.pck'), platform);
   await writeFile(join(directory, releaseManifestName), releaseManifestText({
-    engine: 'godot', version: 'fixture', platform, architecture: 'x64', executable, preset: 'Fixture',
+    engine: 'godot', version: 'fixture', platform, architecture, executable, preset: 'Fixture',
     smoke: { resource: 'res://smoke.gd', passed: true },
     boot: { headless: true, frameLimit: 30, marker: 'Scene ready.', passed: true },
     artifacts: await exportedFiles(directory)
@@ -101,8 +101,10 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
 
   const windowsFolder = join(directory, 'windows');
   const linuxFolder = join(directory, 'linux');
+  const linuxArm64Folder = join(directory, 'linux-arm64');
   await desktopFixture(windowsFolder, 'windows');
   await desktopFixture(linuxFolder, 'linux');
+  await desktopFixture(linuxArm64Folder, 'linux', 'arm64');
   async function addRevision(id, label, buildDirectory) {
     const response = await send(`/studio/projects/${id}/revisions`, { label, destination: 'external', buildDirectory,
       url: 'https://example.test/beacon', notes: 'Checked desktop export.' });
@@ -111,16 +113,19 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   }
   const windowsRevision = await addRevision(projectId, 'Windows accepted candidate', windowsFolder);
   const linuxRevision = await addRevision(projectId, 'Linux accepted candidate', linuxFolder);
+  const linuxArm64Revision = await addRevision(projectId, 'Steam Frame candidate', linuxArm64Folder);
   const foreign = await addRevision(otherProject, 'Foreign desktop', windowsFolder);
   const request = { appId: '1000', windowsRevision, windowsFolder, windowsDepot: '1001', linuxRevision, linuxFolder, linuxDepot: '1002' };
   assert.equal((await send(steam, request)).status, 409);
   const approval = { reviewer: 'QA', decision: 'accepted', evidence: 'Verified the packaged build.' };
   store.review(projectId, windowsRevision, approval);
   store.review(projectId, linuxRevision, approval);
+  store.review(projectId, linuxArm64Revision, approval);
   store.review(otherProject, foreign, approval);
   const form = await (await send(steam)).text();
   assert.match(form, /Windows accepted candidate/u);
   assert.match(form, /Linux accepted candidate/u);
+  assert.match(form, /Accepted Linux ARM64 revision[\s\S]*Steam Frame candidate/u);
   assert.match(form, /Accepted build revision/u);
   assert.doesNotMatch(form, /Foreign desktop/u);
   for (const invalid of [{ appId: '4294967296' }, { windowsDepot: '0' }, { linuxDepot: '1001' }, { windowsFolder: '' }]) {
@@ -128,8 +133,11 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   }
   assert.equal((await send(steam, { ...request, windowsRevision: foreign })).status, 409);
   assert.equal((await send(steam, { ...request, windowsRevision: linuxRevision })).status, 409);
+  const armDepot = { linuxArm64Revision, linuxArm64Folder, linuxArm64Depot: '1003' };
+  assert.equal((await send(steam, { ...armDepot, appId: request.appId, linuxArm64Revision: linuxRevision, linuxArm64Folder: linuxFolder })).status, 409);
+  assert.equal((await send(steam, { ...request, ...armDepot, linuxRevision: linuxArm64Revision, linuxFolder: linuxArm64Folder })).status, 409);
 
-  const response = await send(steam, request);
+  const response = await send(steam, { ...request, ...armDepot });
   assert.equal(response.status, 200, response.ok ? undefined : await response.text());
   assert.equal(response.headers.get('content-disposition'), 'attachment; filename="gamebrain-steampipe-1000.zip"');
   const entries = zipEntries(Buffer.from(await response.arrayBuffer()), { includeModes: true });
@@ -139,7 +147,8 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   const app = entries.get(manifest.appScript).bytes.toString();
   assert.match(app, /"Preview" "1"/u);
   assert.doesNotMatch(app, /SetLive|Local"/u);
-  assert.deepEqual(manifest.depots.map(({ id, executable }) => [id, executable]), [['1001', 'game.exe'], ['1002', 'game']]);
+  assert.deepEqual(manifest.depots.map(({ id, executable, architecture, content }) => [id, executable, architecture, content]),
+    [['1001', 'game.exe', 'x64', 'content/windows'], ['1002', 'game', 'x64', 'content/linux'], ['1003', 'game', 'arm64', 'content/linux-arm64']]);
   for (const depot of manifest.depots) {
     assert.match(app, new RegExp(`"${depot.id}" "depot_build_${depot.id}\\.vdf"`, 'u'));
     assert.ok(entries.get(depot.script).bytes.toString().includes(`"ContentRoot" "../${depot.content}"`));

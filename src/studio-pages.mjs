@@ -28,7 +28,7 @@ import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
-import { steamPlatforms } from './steam-kit.mjs';
+import { steamDepotTargets, steamRevisionArchitecture } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -2673,19 +2673,20 @@ function pressAsset(asset, path) {
 export function steamKitPage(project, revisions, { canCheckInstall, candidates, checks }) {
   const base = projectPath(project.id);
   const path = `${base}/marketing`;
-  const fields = Object.entries(steamPlatforms).map(([platform, name]) => {
-    const builds = revisions.filter(revision => revision.platform === platform);
+  const fields = Object.entries(steamDepotTargets).map(([target, { platform, name }]) => {
+    const builds = revisions.filter(revision => revision.platform === platform &&
+      (platform !== 'linux' || (steamRevisionArchitecture(revision.evidence) === 'arm64') === (target === 'linuxArm64')));
     if (!builds.length) return '';
     return `<fieldset class="panel"><legend>${name} depot</legend>
-      <label>Accepted ${name} revision<select name="${platform}Revision"><option value="">Skip ${name}</option>
+      <label>Accepted ${name} revision<select name="${target}Revision"><option value="">Skip ${name}</option>
         ${builds.map(({ id, label, evidence }) => evidence.kind === 'android-apk'
           ? `<option value="${e(id)}">${e(label)} · Version ${e(evidence.versionCode)} · Signed APK</option>`
           : `<option value="${e(id)}">${e(label)} · ${e(evidence.engine)} ·
-          ${e(evidence.unityDesktop?.architecture ?? evidence.desktopLauncher?.architecture ?? evidence.architecture)} ·
+          ${e(steamRevisionArchitecture(evidence))} ·
           ${evidence.jobId ? 'mission export' : 'folder required'}</option>`).join('')}</select></label>
-      <label>${name} depot ID<input name="${platform}Depot" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10"></label>
+      <label>${name} depot ID<input name="${target}Depot" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10"></label>
       ${platform !== 'android' && builds.some(revision => !revision.evidence.jobId) ? `<label>Original ${name} build folder (for revisions without a mission export)
-        <input name="${platform}Folder" maxlength="2048" autocomplete="off" spellcheck="false"></label>` : ''}
+        <input name="${target}Folder" maxlength="2048" autocomplete="off" spellcheck="false"></label>` : ''}
       ${platform === 'android' ? '<p class="muted">Use the Android depot and launch option in Steamworks for Steam Frame.</p>' : ''}
     </fieldset>`;
   }).join('');

@@ -1,0 +1,4 @@
+{
+  "smokeScript": "smoke.gd",
+  "startupMarker": "Frame Relay loaded the OpenXR scene."
+}
