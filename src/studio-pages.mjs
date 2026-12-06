@@ -1135,7 +1135,7 @@ function comparisonPlaytests(base, path, { configured, scope, runs }) {
 }
 
 function comparisonStartupChecks(base, path, [baseline, candidate], { platform, scope, runs }) {
-  const eligible = [baseline, candidate].every(variant => desktopStartupTarget(variant.nativeBuild, platform));
+  const eligible = [baseline, candidate].every(variant => desktopStartupTarget(variant.nativeBuild, platform, process.arch));
   if (!eligible && !runs.length) return '';
   const scoped = scope?.agents.includes(desktopStartupSpecialist.id) && scope.actions.includes('test');
   return `<section class="panel" id="comparison-startup"><h2>Shared desktop startup check</h2>
@@ -1209,7 +1209,7 @@ function releaseDetailsEditor(revision, target) {
 
 function desktopStartupPanel(revision, path, target, platform, canRun, mappedWorker) {
   const checks = revision.desktopStartupChecks ?? [];
-  const eligible = desktopStartupTarget(revision.buildEvidence, platform);
+  const eligible = desktopStartupTarget(revision.buildEvidence, platform, process.arch);
   if (!checks.length && !eligible && !mappedWorker) return '';
   return `<details><summary>Desktop startup${checks.length ? ' · ' + (checks[0].outcome === 'passed' ? 'Passed' : 'Failed') : ''}</summary>
     ${checks.length ? `<ul class="artifact-list">${checks.map(check => `<li>

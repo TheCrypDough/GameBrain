@@ -59,16 +59,17 @@ test('Studio reviews, retests and ships a Godot OpenXR build from its mapped ARM
   if (!externalOrigin) {
     await cp(new URL('../fixtures/godot/frame-relay/', import.meta.url), remote, { recursive: true });
     await writeFile(keyFile, workerKey + '\n', { mode: 0o600 });
-    const projects = new Map([[workspaceKey, { directory: remote, pipeline: 'godot-desktop', preset }],
-      ['wrong-target', { directory: remote, pipeline: 'godot-desktop', preset: 'Linux x64' }]]);
-    await appendFile(join(remote, 'export_presets.cfg'), '\n[preset.1]\nname="Linux x64"\nplatform="Linux"\n[preset.1.options]\n' +
-      'binary_format/architecture="x86_64"\n');
+    const projects = new Map([[workspaceKey, { directory: remote, pipeline: 'godot-desktop', preset }]]);
+    const presets = join(remote, 'export_presets.cfg');
+    const original = await readFile(presets, 'utf8');
+    await writeFile(presets, original.replace('architecture="arm64"', 'architecture="x86_64"'));
     worker = await startBuildWorker({ directory: workerState, projects, accessKey: workerKey, godotEditor });
     const rejected = await fetch(`http://127.0.0.1:${worker.port}/v1/drafts`, { method: 'POST',
       headers: { Authorization: 'Bearer ' + workerKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspace: 'wrong-target', actions: ['build'] }) });
+      body: JSON.stringify({ workspace: workspaceKey, actions: ['build'] }) });
     assert.equal(rejected.status, 409);
     assert.match((await rejected.json()).error, /native architecture/u);
+    await writeFile(presets, original);
   }
   const workerOrigin = externalOrigin ?? 'http://127.0.0.1:' + worker.port;
   const workers = readBuildWorkers(JSON.stringify({ frame: { url: workerOrigin, keyFile, workspaces: { [workspace]: workspaceKey } } }));

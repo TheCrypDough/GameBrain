@@ -268,18 +268,18 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
         if (error.code !== 'ENOENT') throw error;
         return null;
       });
-      if (existing) {
-        await verifyPortableResult({ id: job.id, output_directory: outputDirectory, evidence });
-        if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(outputDirectory, evidence);
-      } else {
+      let output = outputDirectory;
+      if (!existing) {
         staging = await mkdtemp(join(root, 'receiving-'));
-        const output = join(staging, 'build');
+        output = join(staging, 'build');
         await mkdir(output, { mode: 0o700 });
         for (const [index, file] of evidence.artifacts.entries()) {
           await storeArtifact(await client.file(job.id, index), join(output, ...fileParts(file.path)), file);
         }
-        await verifyPortableResult({ id: job.id, output_directory: output, evidence });
-        if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(output, evidence);
+      }
+      await verifyPortableResult({ id: job.id, output_directory: output, evidence });
+      if (evidence.godotDesktop) await verifyMappedGodotDesktopPackage(output, evidence);
+      if (staging) {
         await rename(staging, final);
         staging = undefined;
       }

@@ -53,7 +53,7 @@ export function desktopRecipeStartupAssignment(scope, input, studioPlatform) {
   return { agentId, target: { platform, profile, ...(portable?.runtimeStartup && { runtimeStartup: portable.runtimeStartup }) } };
 }
 
-export function desktopStartupTarget(evidence, platform) {
+export function desktopStartupTarget(evidence, platform, nativeArchitecture) {
   if (!portableBuildPlatforms.includes(platform) || evidence?.platform !== platform) return null;
   if (isManagedGodotDesktop(evidence)) {
     return { path: evidence.executable, architecture: evidence.architecture, profile: 'godot' };
@@ -77,6 +77,7 @@ export function desktopStartupTarget(evidence, platform) {
   const profile = portableStartupProfile(evidence);
   const path = unreal ? evidence.desktopLauncher?.binary : unity?.launcher ?? evidence.desktopLauncher?.path;
   const architecture = unity?.architecture ?? evidence.desktopLauncher?.architecture;
+  if (evidence.godotDesktop && nativeArchitecture && architecture !== nativeArchitecture) return null;
   const file = evidence.artifacts?.find(item => item.path === path);
   if (!file?.bytes || file.symbolicLink !== undefined || !architecture || (platform !== 'windows' && !file.executable) ||
       (platform === 'windows' && !path.toLowerCase().endsWith('.exe'))) return null;
@@ -183,8 +184,8 @@ function sawMarker(text, marker, profile) {
   });
 }
 
-export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog, platform = desktopStartupPlatform }) {
-  const target = desktopStartupTarget(evidence, platform);
+export function prepareDesktopStartup({ run, evidence, revisionId, expectedLog, platform }) {
+  const target = desktopStartupTarget(evidence, platform ?? desktopStartupPlatform, platform === undefined ? process.arch : undefined);
   if (!target || !run.output_directory) throw new StudioError('Choose a verified desktop package with a startup target for this host.', 409);
   const marker = desktopStartupMarker(expectedLog);
   return { run: { id: run.id, output_directory: run.output_directory, evidence: run.evidence ?? evidence,
@@ -206,7 +207,9 @@ export function createDesktopStartupRunner({ jobs, studioState, tools = new Map(
     if (!plan.run) throw new Error('The preceding desktop build has no verified startup target for this host.');
     const { run, revisionId, marker, target, packageSha256, editorReports = [] } = plan;
     const { evidence } = run;
-    if (!isDeepStrictEqual(target, desktopStartupTarget(evidence, desktopStartupPlatform))) throw new Error('The reviewed startup target changed.');
+    if (!isDeepStrictEqual(target, desktopStartupTarget(evidence, desktopStartupPlatform, process.arch))) {
+      throw new Error('The reviewed startup target does not match this host.');
+    }
     for (const entry of editorReports) await verifyEditorReport(entry.reportDirectory, entry.report);
     await verifyDesktopStartupPackage(run);
     const state = await realpath(studioState);
