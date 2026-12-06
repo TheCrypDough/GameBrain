@@ -141,6 +141,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
+const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow)|/trailer/(${uuid}))?$`);
@@ -323,6 +324,12 @@ function npcJson(response, body, status = 200) {
   return response.end(JSON.stringify(body));
 }
 
+function marketingCopyText({ title, creator, revision, copy }, ...details) {
+  return [`${title} · ${revision}`, `By ${creator}`, ...details,
+    ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
+  ].join('\n') + '\n';
+}
+
 async function downloadShareKit(response, store, projectId, releaseId, origin, { format, campaignId }, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
@@ -332,24 +339,33 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
   if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
   const releaseUrl = origin + campaignReleasePath(releaseId, campaign);
   const delivery = releaseDelivery(store, release, origin);
-  const copyText = [`${title} · ${revision}`, `By ${creator}`, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`,
-    ...copy.map(asset => `\n${marketingChannels[asset.channel]} · ${asset.title}\n${asset.copy}`)
-  ].join('\n') + '\n';
+  const summary = { title, creator, format: media, revision, releaseUrl, ...delivery, copy };
+  const copyText = marketingCopyText(summary, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`);
   if (format === 'zip') {
     const cover = store.releaseCovers.get(release.revision_id);
-    const approved = store.marketing.approvedMedia(projectId, release.revision_id);
-    const mediaVersions = cover ? [cover, ...approved.filter(version => version.id !== cover.id)] : approved;
+    const mediaVersions = store.marketing.kitVersions(projectId, release.revision_id, cover);
     if (!mediaVersions.length && !copy.length) throw new StudioError('This release has no approved press assets or marketing copy.', 404);
-    return downloadPressKit(response, release, { title, creator, format: media, revision, releaseUrl, ...delivery, copy }, copyText, mediaVersions, libraryFiles);
+    return downloadPressKit(response, release, summary, copyText, mediaVersions, libraryFiles);
   }
   if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
   response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${format === 'json' ? 'json' : 'txt'}"`);
   if (format === 'json') {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return response.end(JSON.stringify({ title, creator, format: media, revision, releaseUrl, ...delivery, copy }, null, 2));
+    return response.end(JSON.stringify(summary, null, 2));
   }
   response.setHeader('Content-Type', 'text/plain; charset=utf-8');
   return response.end(copyText);
+}
+
+async function downloadPrelaunchKit(response, store, projectId, revisionId, origin, libraryFiles) {
+  const { saved, copy, versions, cover } = store.marketing.prelaunchKit(projectId, revisionId);
+  const { title, creator, media } = store.project(projectId);
+  const announcementUrl = store.announcements.hasPrelaunchAnnouncement(projectId) ? `${origin}/projects/${projectId}` : null;
+  const summary = { title, creator, format: media, revision: saved.label, stage: 'prelaunch',
+    ...(announcementUrl && { announcementUrl }), ...(cover && { cover: { alt: cover.alt_text, sha256: cover.sha256 } }), copy };
+  const details = announcementUrl ? [`Project announcement ${announcementUrl}`] : [];
+  return downloadPressKit(response, saved, summary, marketingCopyText(summary, 'Prelaunch press kit', ...details),
+    versions, libraryFiles, { prelaunch: true });
 }
 
 function httpsOrigin(value, setting, example) {
@@ -2030,6 +2046,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('A selected revision is no longer available for export.', 409);
           }
           return await downloadSteamKit(response, appId, prepared);
+        }
+        const prelaunchKit = path.match(prelaunchKitRoute);
+        if (method === 'GET' && prelaunchKit) {
+          const [, projectId] = prelaunchKit;
+          back = `/studio/projects/${projectId}/marketing#prelaunch-kits`;
+          return await downloadPrelaunchKit(response, store, projectId, url.searchParams.get('revision'), origin, libraryFiles);
         }
         const marketingTarget = path.match(marketingRoute);
         if (marketingTarget) {

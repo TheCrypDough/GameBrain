@@ -152,6 +152,10 @@ The creator's public description of a revision's genre, supported platforms, con
 
 An approved image version and its text description chosen to represent one published revision in Discover and its launch materials.
 
+### Prelaunch press kit
+
+A Studio download of approved copy, pinned press assets and approved cover art for one unreleased revision. It can point readers to a live project announcement while the revision stays private.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

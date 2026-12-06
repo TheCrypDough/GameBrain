@@ -104,6 +104,9 @@ export function createProjectAnnouncementStore(db, write, project, library) {
       });
     },
     publicAnnouncement,
+    hasPrelaunchAnnouncement(projectId) {
+      return Boolean(db.prepare(`SELECT 1 ${publicEntry} AND p.id = ? AND NOT ${hasReleased}`).get(projectId));
+    },
     publicTrailer(projectId, versionId) {
       const entry = publicAnnouncement(projectId);
       if (entry.trailer?.id !== versionId) throw new StudioError('This trailer is unavailable.', 404);

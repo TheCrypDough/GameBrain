@@ -404,25 +404,30 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   const pressPath = `${marketing}/media/${pressId}`;
   assert.match(await (await send(marketing)).text(), /Review Library version[\s\S]*Press use with credit/u);
   const revisionPath = `${project}/revisions/${revisionId}`;
-  assert.equal((await send(`${revisionPath}/publish`, {})).status, 409);
-  const review = { decision: 'accepted', reviewer: 'QA', evidence: 'The station completes.' };
-  assert.equal((await send(`${revisionPath}/review`, review)).status, 303);
-  assert.equal((await send(`${revisionPath}/publish`, {})).status, 303);
-  const release = store.catalog()[0].id;
-  const kit = `${marketing}/releases/${release}/export`;
-  const zip = `${kit}?format=zip`;
-  assert.equal((await send(kit, null, { authorized: false })).headers.get('location'), '/studio/sign-in');
-  assert.equal((await send(zip, null, { authorized: false })).headers.get('location'), '/studio/sign-in');
-  assert.equal((await send(`${other}/releases/${release}/export`)).status, 404);
-  assert.equal((await send(`${marketing}/assets`, { ...draft, title: 'Still private', copy: 'Draft excluded from the kit.' })).status, 303);
-  assert.doesNotMatch(await (await send(`/releases/${release}/export`, null, { authorized: false })).text(), /Launch post|Campaign goal|Private revision notes/u);
-  async function unzip() {
-    const response = await send(zip);
+  const prelaunch = `${marketing}/prelaunch/export?revision=${revisionId}`;
+  assert.equal((await send(prelaunch, null, { authorized: false })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(`${other}/prelaunch/export?revision=${revisionId}`)).status, 404);
+  const prelaunchPreview = await (await send(revisionPath + '/listing-preview')).text();
+  assert.ok(prelaunchPreview.includes(`${marketing}?revision=${revisionId}#prelaunch-kits`));
+  async function unzip(path) {
+    const response = await send(path);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('content-type'), 'application/zip');
     return zipEntries(Buffer.from(await response.arrayBuffer()));
   }
-  assert.deepEqual([...await unzip()].map(([file]) => file), ['press-kit.json', 'release-copy.txt']);
+  const copyOnly = await unzip(prelaunch);
+  assert.deepEqual([...copyOnly.keys()], ['press-kit.json', 'release-copy.txt']);
+  assert.doesNotMatch(copyOnly.get('release-copy.txt').toString(), /example\.test|Private revision notes|Project announcement/u);
+  assert.equal(JSON.parse(copyOnly.get('press-kit.json')).stage, 'prelaunch');
+  assert.deepEqual(store.catalog(), []);
+
+  const announcement = marketing + '/announcement';
+  assert.equal((await send(announcement + '/save', { version: '0', pitch: 'Follow the signal ahead of launch.' })).status, 303);
+  assert.equal(JSON.parse((await unzip(prelaunch)).get('press-kit.json')).announcementUrl, undefined);
+  assert.equal((await send(announcement + '/publish', { version: '1' })).status, 303);
+  assert.equal((await send(`${revisionPath}/publish`, {})).status, 409);
+  const review = { decision: 'accepted', reviewer: 'QA', evidence: 'The station completes.' };
+  assert.equal((await send(`${marketing}/assets`, { ...draft, title: 'Still private', copy: 'Draft excluded from the kit.' })).status, 303);
   assert.equal((await send(`${other}/media/${pressId}/approve`, {})).status, 404);
   await writeFile(join(storageDirectory, versionId), Buffer.alloc(mediaBytes.length));
   assert.equal((await send(`${pressPath}/approve`, {})).status, 409);
@@ -433,6 +438,32 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   const nextVersion = newer.headers.get('location').split('#version-')[1];
   assert.equal((await send(`${libraryPath}/versions/${nextVersion}/pin`, { projectId })).status, 303);
   assert.equal((await send(`${marketing}/media`, { revisionId, versionId: nextVersion })).status, 303);
+  const previewKit = await unzip(prelaunch);
+  const previewManifest = JSON.parse(previewKit.get('press-kit.json'));
+  assert.deepEqual(previewKit.get(previewManifest.media[0].path), mediaBytes);
+  assert.equal(previewManifest.media[0].rights, 'Press use with credit');
+  assert.equal(previewManifest.announcementUrl, `${studio}/projects/${projectId}`);
+  assert.equal((await send(`/projects/${projectId}`, null, { authorized: false })).status, 200);
+  assert.equal(previewManifest.releaseUrl, undefined);
+  assert.equal(previewManifest.destination, undefined);
+  assert.doesNotMatch(previewKit.get('press-kit.json').toString(), /Later composition|Draft excluded|private playtesters|Private revision notes|example\.test/u);
+  assert.match(previewKit.get('release-copy.txt').toString(), /Project announcement http:/u);
+  await writeFile(join(storageDirectory, versionId), Buffer.alloc(mediaBytes.length));
+  assert.equal((await send(prelaunch)).status, 409);
+  await writeFile(join(storageDirectory, versionId), mediaBytes);
+  assert.equal((await send(announcement + '/withdraw', { version: '2' })).status, 303);
+  assert.equal(JSON.parse((await unzip(prelaunch)).get('press-kit.json')).announcementUrl, undefined);
+
+  assert.equal((await send(`${revisionPath}/review`, review)).status, 303);
+  assert.equal((await send(`${revisionPath}/publish`, {})).status, 303);
+  const release = store.catalog()[0].id;
+  const kit = `${marketing}/releases/${release}/export`;
+  const zip = `${kit}?format=zip`;
+  assert.equal((await send(prelaunch)).status, 409);
+  assert.equal((await send(kit, null, { authorized: false })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(zip, null, { authorized: false })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(`${other}/releases/${release}/export`)).status, 404);
+  assert.doesNotMatch(await (await send(`/releases/${release}/export`, null, { authorized: false })).text(), /Launch post|Campaign goal|Private revision notes/u);
 
   await stop();
   await start();
@@ -444,7 +475,7 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.doesNotMatch(text, /Private note|private playtesters|Draft excluded|Private revision notes/u);
   assert.deepEqual((await (await send(`${kit}?format=json`)).json()).copy,
     [{ channel: 'social', title: 'Launch post', copy: releaseCopy }]);
-  const archive = await unzip();
+  const archive = await unzip(zip);
   const manifest = JSON.parse(archive.get('press-kit.json'));
   assert.deepEqual(manifest.media, [{
     path: 'media/001-beacon.png', title: 'Beacon portrait', version: 'Approved composition', kind: 'image', bytes: mediaBytes.length,
@@ -457,7 +488,7 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(zip)).status, 409);
   await writeFile(join(storageDirectory, versionId), mediaBytes);
   store.library.unpin(projectId, versionId);
-  assert.equal(JSON.parse((await unzip()).get('press-kit.json')).media.length, 0);
+  assert.equal(JSON.parse((await unzip(zip)).get('press-kit.json')).media.length, 0);
   assert.equal((await send(pinned, { projectId })).status, 303);
 
   const next = store.addRevision(projectId, { ...revision, label: '0.2' });
@@ -468,7 +499,7 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(kit)).status, 200);
   assert.equal((await send(`${assetPath}/retire`, {})).status, 303);
   assert.equal((await send(kit)).status, 404);
-  assert.deepEqual([...await unzip()].map(([file]) => file), ['press-kit.json', 'media/001-beacon.png']);
+  assert.deepEqual([...await unzip(zip)].map(([file]) => file), ['press-kit.json', 'media/001-beacon.png']);
   assert.equal((await send(`${pressPath}/retire`, {})).status, 303);
   assert.equal((await send(zip)).status, 404);
   assert.match(await (await send(marketing)).text(), /Retired/u);
@@ -481,6 +512,7 @@ test('turns a private campaign and marketing handoff into versioned, approved re
   assert.equal((await send(zip)).status, 404);
   store.withdraw(projectId, newRelease);
   assert.equal((await send(newZip)).status, 404);
+  assert.equal((await send(prelaunch)).status, 409);
 });
 
 test('the launch team turns a frozen brief and revision into independently approved channel copy', { timeout: 150_000 }, async t => {
