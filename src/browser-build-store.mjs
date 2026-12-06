@@ -14,6 +14,7 @@ const finishedMission = ` AND NOT EXISTS (
     AND json_extract(t.input, '$.repairBuild') IS NULL
     AND json_extract(t.input, '$.roundtableRevision') IS NULL
     AND json_extract(t.input, '$.appliedRevision') IS NULL
+    AND json_extract(t.input, '$.browserRebuild.revisionId') IS NULL
 `;
 
 const record = ({ snapshot, ...receipt }) => ({ ...receipt, build: JSON.parse(snapshot) });
@@ -39,8 +40,21 @@ export function createBrowserBuildStore(db) {
           (j.provider = 'vite' AND m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL)
           OR json_extract(t.input, '$.repairBuild.revisionId') = ?
           OR json_extract(t.input, '$.roundtableRevision') = ?
-          OR json_extract(t.input, '$.appliedRevision') = ?)`).get(projectId, revisionId, revisionId, revisionId, revisionId);
+          OR json_extract(t.input, '$.appliedRevision') = ?
+          OR json_extract(t.input, '$.browserRebuild.revisionId') = ?)`).get(projectId, revisionId, revisionId, revisionId, revisionId, revisionId);
       return result ? record(result) : null;
+    },
+    portableSource(projectId, revisionId) {
+      const result = db.prepare(`SELECT t.agent_id AS agentId, j.workspace, t.input
+        ${completedBuild} AND j.provider IN ('portable-engine', 'network-build')
+        AND json_extract(t.input, '$.portable.webExport') = 1
+        AND json_extract(j.result, '$.browserBuild.id') = (
+          SELECT json_extract(web.build, '$.id') FROM revision_web_build web JOIN revision v ON v.id = web.revision_id
+          WHERE v.project_id = ? AND v.id = ?
+        )`).get(projectId, projectId, revisionId);
+      if (!result) return null;
+      const { portable, networkBuild } = JSON.parse(result.input);
+      return { agentId: result.agentId, workspace: result.workspace, engine: portable.engine, platform: portable.platform, networkBuild };
     }
   };
 }

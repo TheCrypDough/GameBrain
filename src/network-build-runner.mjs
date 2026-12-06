@@ -174,8 +174,11 @@ export function createNetworkBuildRunner({ workers, jobs, outputRoot, webBuilds,
       return [...workers.values()].filter(config => agents?.includes(config.agentId) && config.workspaces.has(workspace))
         .map(config => ({ id: config.agentId, name: config.id }));
     },
-    async draft(agentId, workspace) {
+    async draft(agentId, workspace, expectedMapping) {
       const config = target(agentId, workspace);
+      if (expectedMapping && ['agentId', 'key', 'origin'].some(key => config[key] !== expectedMapping[key])) {
+        throw new StudioError('The network build workspace mapping changed since the original export.', 409);
+      }
       const { plan, fingerprint } = await clients.get(agentId).draft(config.key);
       const input = { workspace, portable: plan, networkBuild: { ...config, fingerprint } };
       validate(agentId, 'build', input);

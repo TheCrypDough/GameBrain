@@ -435,9 +435,11 @@ test('a worker browser export resumes transfer and runs its saved playtest in St
   let drop = true;
   let dropped = false;
   let corrupt = false;
+  let draftRequests = 0;
   const queued = [];
   const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs, webBuilds, outputRoot: join(state, 'portable-packages'),
     clock: () => at, async request(url, settings) {
+      if (url.endsWith('/v1/drafts')) draftRequests++;
       const response = await fetch(url, settings);
       if (settings.method === 'POST' && url.includes('/v1/builds/') && response.ok) queued.push(url);
       if (response.ok && url.endsWith('/files/1')) {
@@ -588,4 +590,64 @@ test('a worker browser export resumes transfer and runs its saved playtest in St
   const player = page.frameLocator('iframe');
   await player.getByRole('button', { name: 'Send pulse' }).tap();
   await player.getByText('Remote signal restored.').waitFor();
+  if (!worker) return;
+
+  const failingRoundtable = await post(base + '/missions/lead-review', { group: 'production-roundtable', expectedScopeId: roundtableScope,
+    requestId: randomUUID(), briefId, profile: 'phone', plan: 'tap #pulse\nexpect text #status | Signal restored on channel two.' });
+  await until(() => details(failingRoundtable).complete);
+  const failingMission = `${base}/missions/${JSON.parse(details(failingRoundtable).tasks.at(-1).proposal_missions)[0]}`;
+  await until(() => details(failingMission).complete);
+  const original = store.browserQaJobs.get(project, details(failingMission).tasks[1].delivery_id);
+  assert.equal(original.outcome, 'failed');
+  assert.ok(original.finding_id);
+  const finding = `${base}/workbench/${original.finding_id}`;
+  const action = finding + '/browser-rebuild';
+  const rebuildScope = store.missions.saveScope(project, { ...scope, agentIds: [workerId, browserQaSpecialist.id], actions: ['build', 'test'] });
+  const fields = { scopeId: rebuildScope, requestId: randomUUID() };
+  assert.match(await (await send(finding)).text(), /Draft rebuild and retest/u);
+  const priorDrafts = draftRequests;
+  await assert.rejects(networkBuild.draft(workerId, local, { agentId: workerId, key: 'different-checkout', origin }),
+    /workspace mapping changed/u);
+  assert.equal(draftRequests, priorDrafts);
+  assert.equal((await send(action, { ...fields, scopeId: roundtableScope })).status, 409);
+  const stale = await post(action, fields);
+  assert.equal(details(stale).state, 'draft');
+  const script = join(remote, 'relay.js');
+  await writeFile(script, (await readFile(script, 'utf8')).replace('Remote signal restored.', 'Signal restored on channel two.'));
+  assert.equal(await post(action, fields), stale);
+  assert.equal(draftRequests, priorDrafts + 1);
+  await post(stale + '/authorize', { mode: 'mission', reviewed: details(stale).reviewKey });
+  await until(() => details(stale).tasks[0].run_state === 'failed');
+  assert.match(details(stale).tasks[0].answer, /changed|differs/u);
+  assert.equal(details(stale).tasks[1].delivery_id, null);
+  assert.equal(store.workbench.details(project, original.finding_id).retests.length, 0);
+
+  const rebuild = await post(action, { ...fields, requestId: randomUUID() });
+  const prepared = details(rebuild);
+  assert.equal(prepared.state, 'draft');
+  assert.deepEqual(prepared.tasks.map(task => [task.agent_id, task.action]), [[workerId, 'build'], [browserQaSpecialist.id, 'test']]);
+  const plan = JSON.parse(prepared.tasks[1].input).browserQa;
+  assert.deepEqual([plan.baselineReport, plan.baselineRevision, plan.profile, plan.steps],
+    [original.id, original.revisionId, original.profile, original.steps]);
+  await post(rebuild + '/authorize', { mode: 'mission', reviewed: prepared.reviewKey });
+  await until(() => details(rebuild).complete);
+  const result = store.browserQaJobs.get(project, details(rebuild).tasks[1].delivery_id);
+  assert.deepEqual([result.outcome, result.passed, result.finding_id], ['passed', 2, original.finding_id]);
+  const rebuilt = store.revisionWebBuild(project, result.revisionId).build;
+  assert.equal(result.manifestSha256, webBuildFingerprint(rebuilt));
+  assert.equal(rebuilt.provenance.networkBuild.worker, 'web');
+  assert.notEqual(rebuilt.provenance.sourceSha256, build.provenance.sourceSha256);
+  assert.equal(store.workbench.details(project, original.finding_id).retests[0].report_id, result.id);
+  assert.equal(store.browserQaJobs.get(project, original.id).outcome, 'failed');
+  assert.equal(store.browserBuildJobs.list(project).length, 1);
+  assert.deepEqual(store.catalog().map(release => release.id), [released.id]);
+  const updatedRevision = `${base}/revisions/${result.revisionId}`;
+  assert.equal((await send(updatedRevision + '/publish', {})).status, 409);
+  await post(updatedRevision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The same phone playtest passed on channel two.' });
+  await post(updatedRevision + '/publish', {});
+  const updated = store.catalog().find(release => release.id !== released.id);
+  assert.ok(updated);
+  await page.goto(`${studio}/releases/${updated.id}/play`);
+  await page.frameLocator('iframe').getByRole('button', { name: 'Send pulse' }).tap();
+  await page.frameLocator('iframe').getByText('Signal restored on channel two.').waitFor();
 });

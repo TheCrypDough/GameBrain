@@ -657,5 +657,31 @@ await writeFile(join(folder, entry), await readFile('scene.html'));`);
     await game.getByRole('button', { name: 'Send pulse' }).tap();
     await game.getByRole('button', { name: 'Send pulse' }).tap();
     await game.getByText('Beacon restored.', { exact: true }).waitFor();
+
+    const standaloneRevision = store.projectDetails(project).revisions.find(item => item.label === 'Automatic browser export');
+    const qaPath = await app.post(base + '/workbench/browser-qa', { revisionId: standaloneRevision.id, profile: 'phone',
+      plan: playtest.plan.replace('Beacon restored.', 'Beacon restored on reserve power.') });
+    const qaId = qaPath.split('/').at(-1);
+    await app.post(qaPath + '/authorize', { mode: 'yolo', reviewed: store.missions.details(project, qaId).reviewKey });
+    await app.tick();
+    await app.tick();
+    const original = store.browserQaJobs.get(project, store.missions.details(project, qaId).tasks[0].delivery_id);
+    assert.equal(original.outcome, 'failed');
+    const finding = await app.post(`${base}/workbench/browser-qa/${original.id}/finding`, {});
+    await writeFile(source, scene.replace('Beacon restored.', 'Beacon restored on reserve power.'));
+    await page.goto(app.origin + finding);
+    await page.getByRole('button', { name: 'Draft rebuild and retest' }).click();
+    await page.waitForURL('**/missions/*');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const rebuildPath = new URL(page.url()).pathname;
+    const rebuild = store.missions.details(project, rebuildPath.split('/').at(-1));
+    assert.equal(rebuild.state, 'draft');
+    await app.post(rebuildPath + '/authorize', { mode: 'yolo', reviewed: rebuild.reviewKey });
+    assert.equal((await app.build(rebuild)).run_state, 'completed');
+    const replay = await app.runBrowserCheck(rebuild);
+    assert.deepEqual([replay.outcome, replay.passed, replay.finding_id, replay.steps], ['passed', 4, finding.split('/').at(-1), original.steps]);
+    assert.match(await (await app.send(rebuildPath)).text(), /Open candidate revision/u);
+    assert.deepEqual(store.catalog().map(item => item.id), [release]);
+    assert.equal(store.browserBuildJobs.list(project).length, 1);
   } finally { await browser.close(); }
 });
