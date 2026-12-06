@@ -12,7 +12,7 @@ import { readChunks, regularFile } from './studio-files.mjs';
 const execute = promisify(execFile);
 const presetFile = 'export_presets.cfg';
 const settingsFile = 'gamebrain-godot.json';
-const presetCheckMarker = 'GameBrain verified the Godot Web preset.';
+const presetCheckMarker = 'GameBrain verified the Godot export preset.';
 const outputFiles = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
 const omit = omitBrowserBuildSource('godot');
 
@@ -63,7 +63,7 @@ export async function freezeGodotWeb({ workspace, preset, scratchRoot, studioSta
     try {
       expectedVersion = (await runGodot(executable, ['--version'], scratch, 30_000)).trim();
       if (!/^4\.\d+\./u.test(expectedVersion)) throw new Error('Use an installed Godot 4 editor.');
-      await checkPreset(executable, scratch, workspace, plan.preset);
+      await checkGodotExportPreset(executable, scratch, workspace, plan.preset, 'Web');
     } catch (error) {
       throw new StudioError(`Godot Web is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
@@ -74,14 +74,17 @@ export async function freezeGodotWeb({ workspace, preset, scratchRoot, studioSta
   }
 }
 
-async function checkPreset(executable, scratch, project, preset) {
+export async function checkGodotExportPreset(executable, scratch, project, preset, platform) {
   const checks = join(scratch, 'checks');
   await mkdir(checks);
   await writeFile(join(checks, 'project.godot'), 'config_version=5\n');
-  await copyFile(new URL('./godot-web-preset-check.gd', import.meta.url), join(checks, 'preset-check.gd'));
+  await copyFile(new URL('./godot-export-preset-check.gd', import.meta.url), join(checks, 'preset-check.gd'));
   const log = await runGodot(executable, ['--headless', '--path', checks, '--script', 'res://preset-check.gd',
-    '--', join(project, presetFile), preset], checks, 30_000);
-  if (!log.split(/\r?\n/u).includes(presetCheckMarker)) throw new Error('Godot did not verify the selected Web export preset.');
+    '--', join(project, presetFile), preset, platform], checks, 30_000).catch(error => {
+    const diagnostic = [error.stderr?.trim(), error.stdout?.trim()].filter(Boolean).join('\n');
+    throw new Error(diagnostic || error.message, { cause: error });
+  });
+  if (!log.split(/\r?\n/u).includes(presetCheckMarker)) throw new Error('Godot did not verify the selected export preset.');
 }
 
 export async function buildGodotWeb({ workspace, plan, candidate, browserSource, scratchRoot, studioState, executable, webBuilds }) {
@@ -110,7 +113,7 @@ export async function buildGodotWeb({ workspace, plan, candidate, browserSource,
     if (expectedVersion && (await runGodot(executable, ['--version'], scratch, 30_000)).trim() !== expectedVersion) {
       throw new Error(versionError);
     }
-    await checkPreset(executable, scratch, project, plan.preset);
+    await checkGodotExportPreset(executable, scratch, project, plan.preset, 'Web');
     await runGodot(executable, ['--headless', '--path', project, '--import'], project, 5 * 60_000);
     const smoke = await runGodotSmoke({ directory: project, entry: plan.script, executable });
     if (expectedVersion && smoke.version !== expectedVersion) throw new Error(versionError);

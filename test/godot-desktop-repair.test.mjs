@@ -14,6 +14,8 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
+import { roundtableTeam } from '../src/lead-review.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -60,7 +62,26 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
     }
   };
   const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: state });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, sourceReview, desktopStartup });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'godot-desktop-roundtable-fixture', async installedDigest() { return 'b'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      let content = 'Use the saved native Godot profile.';
+      if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
+      if (packet.assignments) {
+        assert.deepEqual(packet.assignments.map(({ agentId, name, actions }) => [agentId, name, actions]),
+          [[godotSpecialist.id, 'Godot Desktop Build Specialist', ['build']]]);
+        assert.doesNotMatch(JSON.stringify(packet), /sourceSha256|roundtableDesktopPreset|Roundtable Native Preset/u);
+        const option = (title, goal) => ({ title, goal, tradeoff: 'Review the exported native build.',
+          tasks: [{ assignment: packet.assignments[0].number, action: 'build', instructions: 'Build the reviewed Godot workspace.' }] });
+        content = JSON.stringify({ recommendation: 1, rationale: 'Check the native export.', options: [
+          option('Export the relay', 'Check whether the player starts.'), option('Rehearse the export', 'Review a private package.')
+        ] });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, godot, sourceReview, desktopStartup, localText });
   const key = 'fixture-desktop-repair-studio-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
   t.after(async () => {
@@ -301,5 +322,109 @@ test('Godot desktop checks pin the export recipe and repair an actual packaged f
       assert.deepEqual(await readFile(join(workspace, 'tuning.json')), originalTuning);
       t.diagnostic(`Godot ${replay.version} on ${platform}: three pulses failed the shared four-pulse assertion, and the repaired export passed.`);
     });
+  });
+
+  await t.test('roundtable freezes a native Godot preset before producing a checked desktop revision', { skip: !executable, timeout: 180_000 }, async () => {
+    const presetFile = join(workspace, 'export_presets.cfg');
+    const platform = godot.desktopPlatform;
+    const standardPreset = platform === 'windows' ? 'Windows Desktop' : 'Linux Desktop';
+    const customPreset = 'Roundtable Native Preset';
+    const presets = await readFile(presetFile, 'utf8');
+    const renamed = presets.replace(`name="${standardPreset}"`, `name="${customPreset}"`);
+    assert.notEqual(renamed, presets);
+    await writeFile(presetFile, renamed);
+    const briefId = store.postBrief(project, { id: randomUUID(), brief: 'Verify the native weather station in a private revision.' });
+    const expectedScopeId = store.missions.saveScope(project, { ...scopeFields, mode: 'yolo',
+      agentIds: [godotSpecialist.id, desktopStartupSpecialist.id, ...roundtableTeam.map(role => role.id)] });
+    const start = base + '/missions/lead-review';
+    const startupLog = 'Weather Signal tuning: channel 7, 3 pulses.';
+    const fields = { briefId, expectedScopeId, requestId: randomUUID(), group: 'production-roundtable', startupLog, godotDesktopPreset: customPreset };
+    assert.equal((await send(start, { ...fields, godotDesktopPreset: 'Web' })).status, 409);
+    let parent;
+    if (chrome) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const [name, value] = cookie.split('=');
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + base);
+        const brief = page.locator(`#brief-${briefId}`);
+        await brief.getByText('Production roundtable', { exact: true }).click();
+        await brief.getByText('Check the desktop build', { exact: true }).click();
+        await brief.getByLabel('Godot desktop preset').fill(customPreset);
+        await brief.getByLabel('Expected desktop startup line').fill(startupLog);
+        fields.requestId = await brief.locator('[name=requestId]').inputValue();
+        await brief.getByRole('button', { name: 'Convene and run the recommendation' }).click();
+        await page.waitForURL(url => url.pathname.startsWith(base + '/missions/'));
+        parent = new URL(page.url()).pathname;
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      } finally { await browser.close(); }
+    } else parent = await post(start, fields);
+    assert.equal(await post(start, fields), parent);
+    assert.equal((await send(start, { ...fields, godotDesktopPreset: standardPreset })).status, 409);
+    async function handoff(roundtable) {
+      for (let step = 0; step < roundtableTeam.length; step++) await runTask();
+      const lead = details(roundtable).tasks.at(-1);
+      const [id] = Object.values(JSON.parse(lead.proposal_missions));
+      assert.ok(id, lead.answer);
+      return { path: `${base}/missions/${id}`, option: `${roundtable}/tasks/${lead.id}/proposal` };
+    }
+    const scene = join(workspace, 'station-panel.gd');
+    const original = await readFile(scene);
+    const chosen = await handoff(parent);
+    const [buildStep] = details(chosen.path).tasks;
+    const actualPlan = JSON.parse(buildStep.input).godotPackage;
+    assert.equal(actualPlan.preset, customPreset);
+    assert.match(actualPlan.sourceSha256, /^[a-f0-9]{64}$/u);
+    assert.match(actualPlan.expectedVersion, /^4\./u);
+    await writeFile(scene, Buffer.concat([original, Buffer.from('\n# New source after approval.\n')]));
+    try {
+      await runTask();
+      assert.equal(details(chosen.path).tasks[0].run_state, 'failed');
+      assert.match(details(chosen.path).tasks[0].answer, /Godot source changed/u);
+      assert.equal(details(chosen.path).tasks[1].run_state, null);
+    } finally { await writeFile(scene, original); }
+    const alternative = await post(chosen.option, { option: '1' });
+    assert.deepEqual(JSON.parse(details(alternative).tasks[0].input).godotPackage, actualPlan);
+    await post(alternative + '/authorize', { mode: 'yolo', reviewed: details(alternative).reviewKey });
+    await runTask();
+    await runTask();
+    const [built, tested] = details(alternative).tasks;
+    const report = tested.desktop_startup && JSON.parse(tested.desktop_startup);
+    assert.equal(report?.outcome, 'passed', tested.answer ?? tested.last_error);
+    assert.equal(report.buildId, built.delivery_id);
+    const revision = store.projectDetails(project).revisions.find(item => item.id === report.revisionId);
+    assert.equal(revision.buildEvidence.preset, customPreset);
+    assert.equal(revision.buildEvidence.jobId, built.delivery_id);
+    assert.equal(revision.desktopStartupChecks[0].marker, startupLog);
+    const target = `${base}/revisions/${revision.id}`;
+    const archive = await send(target + '/package');
+    assert.equal(archive.status, 200);
+    async function downloadHash(response) {
+      const hash = createHash('sha256');
+      for await (const chunk of response.body) hash.update(chunk);
+      return hash.digest('hex');
+    }
+    const checkedDownload = await downloadHash(archive);
+    assert.equal((await send(target + '/publish', {})).status, 409);
+    await post(target + '/review', { reviewer: 'Fixture owner', decision: 'accepted', evidence: 'Reviewed the native roundtable build.' });
+    await post(target + '/publish', {});
+    const [release] = store.catalog();
+    assert.equal(release.revision_id, revision.id);
+    const publicPackage = await send(`/releases/${release.id}/download`, undefined, false);
+    assert.equal(publicPackage.status, 200);
+    assert.equal(await downloadHash(publicPackage), checkedDownload);
+
+    const failure = await handoff(await post(start, { ...fields, requestId: randomUUID(), startupLog: expectedLog }));
+    await runTask();
+    await runTask();
+    const findingTask = details(failure.path).tasks[1];
+    assert.equal(JSON.parse(findingTask.desktop_startup).outcome, 'failed');
+    assert.ok(findingTask.desktop_finding_id);
+    assert.match(await (await send(`${base}/workbench/${findingTask.desktop_finding_id}`)).text(), /expected line was absent/u);
+    assert.equal(store.catalog()[0].id, release.id);
+    assert.deepEqual(await readFile(scene), original);
+    assert.deepEqual(await readdir(scratchRoot), []);
   });
 });

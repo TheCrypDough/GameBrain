@@ -17,6 +17,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/release-artifacts.mjs';
+import { verifyRevisionBuild } from '../src/revision-build-evidence.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -169,9 +170,13 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
       preset: 'Desktop', executable: godotPlayer, smoke: { resource: 'res://smoke.gd', passed: true },
       boot: { headless: true, frameLimit: 30, marker, passed: true }, artifacts: await exportedFiles(outputDirectory) });
     await writeFile(join(outputDirectory, releaseManifestName), manifest);
-    return { status: 'completed', outputDirectory, manifestHash: createHash('sha256').update(manifest).digest('hex'),
-      answer: 'Saved the fixture Godot package.' };
-  } }), async ready() { return true; } };
+    const manifestHash = createHash('sha256').update(manifest).digest('hex');
+    const godotDesktopBuild = job.input.roundtableDesktopRevision ? { ...await verifyRevisionBuild(outputDirectory, manifestHash), jobId: job.id } : undefined;
+    return { status: 'completed', outputDirectory, manifestHash, data: { godotDesktopBuild }, answer: 'Saved the fixture Godot package.' };
+  } }), async ready() { return true; }, async freezeDesktop(_workspace, preset) {
+    return { platform: desktopStartupPlatform, preset, script: 'smoke.gd', expectedVersion: '4.7.2', startupMarker: marker,
+      expectedLog: marker, settingsHash: '1'.repeat(64), presetHash: '2'.repeat(64), sourceSha256: '3'.repeat(64) };
+  } };
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
     provider: 'ollama', model: 'desktop-roundtable-fixture', async installedDigest() { return 'd'.repeat(64); },
     async complete(request) {
@@ -179,7 +184,10 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
       let content = 'Build the relay and inspect the first startup.';
       if (packet.eligibleSpecialists) content = JSON.stringify({ report: content, nominee: '' });
       if (packet.assignments) {
-        assert.deepEqual(packet.assignments.map(({ agentId, actions }) => [agentId, actions]), [[portableSpecialist.id, ['build']]]);
+        const [assignment] = packet.assignments;
+        assert.equal(packet.assignments.length, 1);
+        assert.ok([portableSpecialist.id, godotSpecialist.id].includes(assignment.agentId));
+        assert.deepEqual(assignment.actions, ['build']);
         assert.doesNotMatch(JSON.stringify(packet), /Relay station ready|desktopLauncher|roundtableStartup/u);
         const option = (title, goal) => ({ title, goal, tradeoff: 'Review the private package.',
           tasks: [{ assignment: packet.assignments[0].number, action: 'build', instructions: 'Build the scoped relay.' }] });
@@ -562,4 +570,19 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.equal(store.projectDetails(project).revisions.some(item => item.id === revisionId), false);
   assert.equal(store.catalog()[0].id, desktopRelease.id);
   assert.deepEqual(await readdir(join(state, 'desktop-startup-work')), []);
+
+  const godotScope = store.missions.saveScope(project, { workspace, mode: 'yolo', actions: ['plan', 'build', 'test'],
+    agentIds: [godotSpecialist.id, desktopStartupSpecialist.id, ...roundtableTeam.map(role => role.id)] });
+  const godotRoundtable = await post(leadRoute, { ...roundtableFields, expectedScopeId: godotScope, requestId: randomUUID(),
+    godotDesktopPreset: 'Desktop' });
+  const godotExport = await recommended(godotRoundtable);
+  await ticks(4);
+  const autoGodot = checkedRevision(godotExport.path);
+  assert.equal(autoGodot.startup.outcome, 'passed');
+  assert.equal(autoGodot.startup.profile, 'godot');
+  assert.equal(autoGodot.saved.buildEvidence.engine, 'godot');
+  const autoGodotPackage = await send(`${home}/revisions/${autoGodot.saved.id}/package`);
+  assert.equal(autoGodotPackage.status, 200);
+  await autoGodotPackage.arrayBuffer();
+  assert.equal(store.catalog()[0].id, desktopRelease.id);
 });

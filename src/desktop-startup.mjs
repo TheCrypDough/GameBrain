@@ -27,9 +27,11 @@ export function desktopStartupMarker(value) {
   return marker;
 }
 
-export function canCheckDesktopRecipe(recipe, platform) {
-  return Boolean(platform && recipe?.platform === platform && recipe.commands?.build?.length &&
-    (recipe.desktopLauncher || recipe.unityDesktop || recipe.unrealDesktop));
+export function canCheckDesktopRecipe({ portable, godotPackage }, platform) {
+  if (!platform) return false;
+  if (godotPackage) return godotPackage.platform === platform && Boolean(godotPackage.expectedVersion && godotPackage.sourceSha256);
+  return Boolean(portable?.platform === platform && portable.commands?.build?.length &&
+    (portable.desktopLauncher || portable.unityDesktop || portable.unrealDesktop));
 }
 
 export function desktopStartupTarget(evidence, platform) {
