@@ -94,6 +94,10 @@ A connection that gives GameBrain a defined set of capabilities for a specific e
 
 An actionable piece of production work with a goal, a project's scope, assigned specialists and acceptance criteria.
 
+### Canvas question
+
+A question addressed to named Studio specialists about a brief or shared handoff. The question and replies are part of the project conversation.
+
 ### Mission approval
 
 A project mode in which a creator authorizes an individual mission before its specialists can execute it.

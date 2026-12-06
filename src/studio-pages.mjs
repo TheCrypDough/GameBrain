@@ -1923,6 +1923,36 @@ function decisionForm(path, decision) {
   </form>`;
 }
 
+function canvasQuestionLink(path, kind, postId) {
+  return `${path}/conversation/question/${kind}/${e(postId)}`;
+}
+
+export function canvasQuestionPage(project, source, scope) {
+  const back = projectPath(project.id);
+  const path = canvasQuestionLink(back, source.kind, source.postId);
+  const recipients = roles => roles.map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${role.id === source.roleId ? ' checked' : ''}>
+    ${e(role.name)}</label>`).join('');
+  return layout('Ask specialists', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
+    <h1>Ask specialists</h1></div><div class="detail-grid studio-grid">
+    <section class="panel"><h2>Source post</h2><p><strong>${e(source.author)}</strong></p>
+      ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
+      <p class="prose">${e(source.body)}</p>
+      ${source.missionId ? `<a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>` : ''}
+    </section><section class="panel"><h2>Question for the team</h2>
+      ${scope ? `<form method="post" action="${path}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        ${area('question', 'Your question', specialistMessageLimit)}
+        <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
+        ${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(member => member.id === source.roleId) ? ' open' : ''}>
+          <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}
+        <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
+          : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
+        <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
+      </form>` : `<a href="${back}/missions?agents=1#scope">Allow Plan for Local specialist conversations in Missions</a>`}
+    </section></div>`, 'studio');
+}
+
 export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
   const back = projectPath(project.id);
   const path = back + '/decisions';
@@ -1960,12 +1990,15 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           <strong>${e(post.author)}</strong><time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></header>
           ${post.role_id ? `<a href="${path}/team/${e(post.role_id)}#message-${e(post.message_id)}">Shared specialist reply</a>`
             : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
+          ${post.canvas_recipients ? `<p class="muted">Asked ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
+          ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
           <p class="prose">${e(post.body)}</p>
+          ${post.kind === 'question' ? '' : `<a class="quiet" href="${canvasQuestionLink(path, post.kind, post.id)}">${handoff ? 'Ask about this reply' : 'Ask specialists about this brief'}</a>`}
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions)}
           </details>` : ''}
-          ${handoff ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
+          ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
@@ -1978,7 +2011,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
               ${roundtableConfigured ? '<button class="quiet" name="group" value="roundtable">Convene project roundtable</button>' : ''}
               <button class="quiet">Ask studio leads</button></form>` : ''}
             </div>`}
-          ${!handoff && productionScopeId ? `<details><summary>Production roundtable</summary>
+          ${post.kind === 'brief' && productionScopeId ? `<details><summary>Production roundtable</summary>
             <p class="muted">The leads propose options and start one recommended mission under Scoped YOLO. It uses your configured build or test commands. Any release still needs review.</p>
             <form method="post" action="${path}/missions/lead-review">
               <input type="hidden" name="briefId" value="${e(post.id)}">
@@ -3758,7 +3791,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>Model SHA-256 <code class="preview-hash">${e(edit.specialistModel.digest)}</code></p></details>`
       : task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
-      : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p></div>` : ''}
+      : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p>
+        ${mission.canvasQuestion && task.run_state === 'completed' ? `<a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>` : ''}</div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions) : ''}
     ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
@@ -3909,7 +3943,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3985,6 +4019,13 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
         <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}
       ${mission.productionDebrief ? `<details><summary>Source production evidence</summary>${debriefEvidence(project, mission.productionDebrief)}</details>` : ''}
+      ${mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
+        ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
+        <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
+        ${mission.canvasQuestion.source.excerpt ? '<p>Source post excerpt</p>' : ''}
+        <a href="${projectPath(project.id)}#conversation">Project conversation</a>
+        ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
+      </details>` : ''}
       ${mission.announcementReview ? `<section aria-labelledby="saved-announcement-evidence"><h2 id="saved-announcement-evidence">Saved announcement evidence</h2>
         <p>Captured <time datetime="${e(mission.announcementReview.capturedAt)}">${e(mission.announcementReview.capturedAt)}</time>
           · ${mission.announcementReview.active ? 'Prelaunch active' : 'Prelaunch closed'}</p>
@@ -4023,7 +4064,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

@@ -20,7 +20,7 @@ import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } 
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
-import { createSpecialistConversations } from './specialist-conversations.mjs';
+import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -480,6 +480,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.canvasQuestion') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Send a new Canvas question to change the source post or recipients.', 409);
+    }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ?
       AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan')) IS NOT NULL`).get(missionId)) {
       throw new StudioError('Start another tool mission to change the brief, candidates or assignments.', 409);
@@ -1019,6 +1022,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(reference && { reference }) } };
   }
 
+  function canvasQuestionSource(projectId, kind, postId) {
+    if (kind === 'brief') {
+      const brief = projectBrief(projectId, postId);
+      return { kind, postId, briefId: postId, author: 'You', body: brief.body };
+    }
+    const row = kind === 'handoff' && db.prepare(`SELECT m.id, m.brief_id, m.goal, t.specialist, t.input, r.answer, c.role_id
+      FROM mission_task t JOIN mission m ON m.id = t.mission_id JOIN mission_run r ON r.task_id = t.id
+      LEFT JOIN specialist_message c ON c.mission_id = m.id
+      WHERE t.id = ? AND m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
+      AND (c.id IS NULL OR c.shared_at IS NOT NULL)`).get(postId, projectId);
+    if (!row) throw new StudioError('Choose a shared Canvas post from this project.', 404);
+    const input = JSON.parse(row.input);
+    const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ?? specialistNamed(row.specialist)?.id;
+    return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
+      ...(roleId && { roleId }), ...(input?.specialistWork?.canvasSource && { previousQuestion: row.goal }) };
+  }
+
   function artMission(projectId, roleId) {
     const current = scope(projectId);
     const role = artReviewSpecialists.find(member => member.id === roleId);
@@ -1049,6 +1069,43 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    canvasQuestionSource,
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
+      const goal = required(question, 'Canvas question', specialistMessageLimit);
+      const roles = [...new Set(roleIds)].map(findSpecialist);
+      if (!roles.length || roles.length > maxMissionTasks || roles.some(role => !role)) {
+        throw new StudioError(`Choose between 1 and ${maxMissionTasks} specialists from the Studio roster.`);
+      }
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
+        }
+        const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id)])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasQuestion.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.canvasQuestion.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
+          return existing.id;
+        }
+        const source = canvasQuestionSource(projectId, kind, postId);
+        const id = create(projectId, { briefId: source.briefId, title: 'Canvas specialist question', goal });
+        for (const [index, role] of roles.entries()) {
+          const input = specialistWork(projectId, source.briefId, role, current);
+          input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
+            excerpt: source.body.length > specialistMessageLimit };
+          input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name) }) };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: 'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     prepareToolSearchForNewBrief(projectId, briefId) {
       // This runs inside the brief's write transaction, so a new brief and its mission become visible together.
       const current = scope(projectId);
@@ -2646,6 +2703,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
+        canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
         projectDecisions: firstInput?.projectDecisions,
@@ -2752,6 +2810,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
+            throw new StudioError('The project scope changed. Open the source post to send a new Canvas question.', 409);
+          }
           if (input?.council?.automaticScopeId && input.council.automaticScopeId !== current.id) {
             throw new StudioError('The scope changed after the automatic review was drafted. Open the revision to draft another review.', 409);
           }
@@ -2899,7 +2960,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               WHERE prior.mission_id = t.mission_id AND prior.position < t.position
                 AND (earlier.state IS NULL OR earlier.state <> 'completed')
                 AND NOT (coalesce(json_extract(t.input, '$.editorRetestBatch'), json_extract(t.input, '$.editorBatchBuild'),
-                  json_extract(t.input, '$.editorBatchStartup')) IS NOT NULL AND
+                  json_extract(t.input, '$.editorBatchStartup'), json_extract(t.input, '$.canvasQuestion')) IS NOT NULL AND
                   COALESCE(earlier.state IN ('failed', 'interrupted', 'cancelled'), 0))
             )
             AND NOT EXISTS (
@@ -3035,7 +3096,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launchWriter = Boolean(input?.specialistWork?.launch?.channel);
-      const priorLimit = input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
