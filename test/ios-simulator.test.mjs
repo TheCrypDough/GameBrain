@@ -70,7 +70,7 @@ test('registers an iOS Simulator worker and verifies Mach-O device and simulator
 });
 
 async function temporaryDevices() {
-  const { stdout } = await execute('/usr/bin/xcrun', ['simctl', 'list', 'devices', '-j'], { timeout: 30_000 });
+  const { stdout } = await execute('/usr/bin/xcrun', ['simctl', 'list', 'devices', '-j'], { timeout: 90_000 });
   return Object.values(JSON.parse(stdout).devices).flat().filter(device => device.name.startsWith('GameBrain iOS ')).map(device => device.udid).sort();
 }
 
@@ -223,6 +223,14 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
     const stored = store.portableEngines.get(project, revision.buildEvidence.jobId);
     await appendFile(join(stored.output_directory, 'ios-simulator-tests.json'), '\n');
     assert.equal((await send(revisionPath + '/package')).status, 409);
+
+    await writeFile(source, original.toString().replace('@"Signal restored"', '@"Still offline"'));
+    const failed = await run(await draft());
+    assert.equal(failed.run_state, 'failed');
+    assert.match(failed.answer ?? failed.last_error, /XCTest did not pass PocketRelayUITests\/RelayPlaytest\/testRestoresSignalAfterThreePulses/u);
+    assert.deepEqual(await temporaryDevices(), originalDevices);
+    assert.equal(store.projectDetails(project).revisions.length, 1);
+    await writeFile(source, original);
   } else {
     assert.ok(artifacts.some(file => file.path === 'PocketRelay.xcarchive/Info.plist'));
     const executable = join(root, 'iOSDeviceApp');

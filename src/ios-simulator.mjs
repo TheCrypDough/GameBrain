@@ -194,11 +194,11 @@ export function checkIOSPlaytestReport(report, tests) {
   const nodes = [...(Array.isArray(report?.testNodes) ? report.testNodes : [])];
   while (nodes.length) {
     const node = nodes.pop();
-    if (Array.isArray(node?.children)) nodes.push(...node.children);
+    if (Array.isArray(node?.children)) for (const child of node.children) nodes.push(child);
     if (node?.nodeType !== 'Test Case') continue;
     const parts = typeof node.nodeIdentifierURL === 'string' ? node.nodeIdentifierURL.split('/') : [];
     const selector = parts.slice(-3).join('/').replace(/\(\)$/u, '');
-    if (node.result !== 'Passed') throw new Error(`XCTest did not pass ${selector || 'a selected test'}.`);
+    if (node.result !== 'Passed') throw new Error(`XCTest did not pass ${tests.includes(selector) ? selector : 'a selected test'}.`);
     observed.push(selector);
   }
   if (!isDeepStrictEqual(observed.sort(), [...tests].sort())) throw new Error('XCTest results did not contain exactly the approved test methods.');
@@ -227,19 +227,32 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function checkPlaytestDevice(report, simulator, runtime) {
+  const devices = report?.devices;
+  if (!Array.isArray(devices) || devices.length !== 1 || devices[0]?.deviceId !== simulator ||
+      devices[0].platform !== 'iOS Simulator' || devices[0].osVersion !== runtime.version || devices[0].osBuildNumber !== runtime.build) {
+    throw new Error('The XCTest result differs from the reviewed iOS Simulator destination.');
+  }
+}
+
 async function checkSimulator(app, identity, config, project, derivedData, scratch) {
   const tests = config.simulatorTests;
   const testRun = tests && await simulatorTestRun(derivedData, app, tests);
   const id = await run(xcrunPath, ['simctl', 'create', 'GameBrain iOS ' + randomUUID(), config.device.id, config.runtime.id]);
   if (!simulatorId.test(id)) throw new Error('CoreSimulator did not return a temporary device ID.');
-  let report;
+  let playtest;
   try {
     await run(xcrunPath, ['simctl', 'bootstatus', id, '-b'], { timeout: 180_000 });
     if (testRun) {
       const result = join(scratch, 'Playtest.xcresult');
-      await run(xcrunPath, playtestArgs(config, testRun, id, result), { cwd: project, timeout: 5 * 60_000 });
-      report = await run(xcrunPath, playtestReportArgs(result));
-      checkIOSPlaytestReport(JSON.parse(report), tests);
+      const failed = await run(xcrunPath, playtestArgs(config, testRun, id, result), { cwd: project, timeout: 5 * 60_000 })
+        .then(() => null, error => error);
+      const report = await run(xcrunPath, playtestReportArgs(result)).catch(error => { throw failed ?? error; });
+      const decoded = JSON.parse(report);
+      checkIOSPlaytestReport(decoded, tests);
+      if (failed) throw failed;
+      checkPlaytestDevice(decoded, id, config.runtime);
+      playtest = { report, deviceId: id };
     } else {
       await run(xcrunPath, ['simctl', 'install', id, app], { timeout: 120_000 });
     }
@@ -261,7 +274,7 @@ async function checkSimulator(app, identity, config, project, derivedData, scrat
     await run(xcrunPath, ['simctl', 'shutdown', id]).catch(() => {});
     await run(xcrunPath, ['simctl', 'delete', id]);
   }
-  return report;
+  return playtest;
 }
 
 export function checkIOSSimulatorReceipt(evidence, config) {
@@ -270,7 +283,7 @@ export function checkIOSSimulatorReceipt(evidence, config) {
   const playtest = receipt?.playtest;
   const tests = config.simulatorTests;
   const validPlaytest = tests ? isDeepStrictEqual(playtest?.tests, tests) && report?.bytes > 0 && report.bytes <= reportLimit &&
-    !report.executable && report.symbolicLink === undefined && /^[a-f0-9]{64}$/u.test(playtest.reportSha256 ?? '') &&
+    !report.executable && report.symbolicLink === undefined && simulatorId.test(playtest.deviceId ?? '') && /^[a-f0-9]{64}$/u.test(playtest.reportSha256 ?? '') &&
     report.sha256 === playtest.reportSha256 : report === undefined && playtest === undefined;
   if (!receipt || receipt.bundleId !== config.bundleId || receipt.app !== config.app || receipt.sdk !== config.sdk ||
       !isDeepStrictEqual(receipt.device, config.device) || !isDeepStrictEqual(receipt.runtime, config.runtime) ||
@@ -296,7 +309,9 @@ export async function verifyIOSSimulatorPackage(directory, receipt) {
       if (!info.size || info.size > reportLimit) throw new Error('The XCTest report size is outside the supported range.');
       const report = await handle.readFile();
       if (sha256(report) !== receipt.playtest.reportSha256) throw new Error('The transferred XCTest report differs from the reviewed result.');
-      checkIOSPlaytestReport(JSON.parse(report), receipt.playtest.tests);
+      const decoded = JSON.parse(report);
+      checkIOSPlaytestReport(decoded, receipt.playtest.tests);
+      checkPlaytestDevice(decoded, receipt.playtest.deviceId, receipt.runtime);
     } finally {
       await handle.close();
     }
@@ -365,21 +380,21 @@ export async function buildIOSBuild(workspace, studioState, plan, outputDirector
       simulator ? join(scratch, 'products') : join(scratch, name);
     await run(xcrunPath, xcodeArgs(config, products, derivedData, simulator), { cwd: project, timeout: 15 * 60_000 });
     const built = simulator ? join(products, name) : products;
-    let receipt, report;
+    let receipt, playtest;
     if (simulator) {
       const identity = await inspectApp(built, config, true);
-      report = await checkSimulator(built, identity, config, project, derivedData, scratch);
+      playtest = await checkSimulator(built, identity, config, project, derivedData, scratch);
       if ((await exactExecutable(join(built, identity.executable))).sha256 !== identity.executableSha256) {
         throw new Error('The built Simulator executable changed during verification.');
       }
       receipt = { ...identity, sdk: config.sdk, runtime: config.runtime, device: config.device, startup: { passed: true, settleMs },
-        ...(report && { playtest: { tests: config.simulatorTests, reportSha256: sha256(report) } }) };
+        ...(playtest && { playtest: { tests: config.simulatorTests, deviceId: playtest.deviceId, reportSha256: sha256(playtest.report) } }) };
     } else {
       receipt = await inspectArchive(built, config);
     }
     await mkdir(outputDirectory, { mode: 0o700 });
     await rename(built, join(outputDirectory, name));
-    if (report) await writeFile(join(outputDirectory, simulatorReport), report, { mode: 0o600 });
+    if (playtest) await writeFile(join(outputDirectory, simulatorReport), playtest.report, { mode: 0o600 });
     return receipt;
   } finally {
     await rm(scratch, { recursive: true, force: true });
