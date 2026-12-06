@@ -66,11 +66,15 @@ test('a mapped native Godot worker builds, stages a proposal, and replays the or
     } });
   const browserQa = createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chromiumPath,
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate });
+  const repairReviews = [];
   const sourceReview = {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
       const [selected] = await readSelected(job.workspace, ['tuning.json'], true);
+      const feedback = job.input.sourceReview.repair;
+      if (feedback) repairReviews.push(feedback);
+      const pulses = feedback && !feedback.tried.length ? 5 : 4;
       return sourceChangeProposal(selected, JSON.stringify({
-        before: '"pulses": 3', after: '"pulses": 4', summary: 'Require four pulses to restore the signal.',
+        before: '"pulses": 3', after: '"pulses": ' + pulses, summary: 'Require ' + pulses + ' pulses to restore the signal.',
         check: 'Replay the four-pulse browser check.'
       }));
     } }),
@@ -132,7 +136,7 @@ test('a mapped native Godot worker builds, stages a proposal, and replays the or
     while (Date.now() - start < 70_000) {
       await worker.tick();
       await runner.stop();
-      clock += 4000;
+      clock += 1000;
       const receipt = details(path);
       const stopped = receipt.tasks.find(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state));
       assert.ok(!stopped, stopped?.answer ?? stopped?.last_error);
@@ -229,4 +233,45 @@ test('a mapped native Godot worker builds, stages a proposal, and replays the or
   await post(corrected + '/publish', {});
   const [updatedRelease] = store.catalog();
   assert.equal(updatedRelease.revision_id, result.revisionId);
+
+  await page.goto(origin + finding);
+  const repairForm = page.locator('form[action$="/browser-repair"]');
+  await page.getByText('Browser repair loop', { exact: true }).click();
+  await repairForm.getByLabel('Browser source file').fill('tuning.json');
+  await repairForm.getByLabel('Repair objective').fill('Require exactly four pulses to restore the signal.');
+  await repairForm.getByLabel('Attempt limit').selectOption('2');
+  await repairForm.getByLabel('Time to start another attempt').selectOption('30');
+  await repairForm.getByRole('button', { name: 'Draft browser repair' }).click();
+  await page.waitForURL('**/missions/*');
+  const repair = new URL(page.url()).pathname;
+  assert.equal(details(repair).tasks.length, 3);
+  assert.equal(details(repair).tasks[1].agent_id, workerId);
+  assert.equal(candidateRequests.length, 1);
+  assert.equal(await worker.tick(), false);
+
+  const repairedTask = await run(repair);
+  const completed = details(repair);
+  assert.equal(completed.tasks.length, 6);
+  assert.equal(completed.browserRepair.status, 'Passed');
+  const firstReport = store.browserQaJobs.get(project, completed.tasks[2].delivery_id);
+  const passedReport = store.browserQaJobs.get(project, repairedTask.delivery_id);
+  assert.deepEqual([firstReport.outcome, passedReport.outcome, passedReport.passed], ['failed', 'passed', 13]);
+  assert.equal(firstReport.finding_id, findingId);
+  assert.equal(passedReport.finding_id, findingId);
+  assert.deepEqual(firstReport.steps, baseline.steps);
+  assert.deepEqual(passedReport.steps, baseline.steps);
+  assert.deepEqual(repairReviews.map(({ tried }) => tried.length), [0, 1]);
+  assert.match(repairReviews[1].tried[0].firstFailed, /4 pulses/u);
+  assert.equal(candidateRequests.length, 3);
+  const [firstAttempt, secondAttempt] = candidateRequests.slice(1).map(request => request.candidate);
+  assert.deepEqual([firstAttempt.baselineSource, secondAttempt.baselineSource], Array(2).fill(plan.inputs.sha256));
+  assert.notEqual(firstAttempt.change.resultHash, secondAttempt.change.resultHash);
+  assert.deepEqual(await readFile(tuning), originalTuning);
+  assert.equal((await client.draft(workspaceKey)).plan.inputs.sha256, plan.inputs.sha256);
+  assert.equal(store.catalog()[0].revision_id, updatedRelease.revision_id);
+  const loopRevision = base + '/revisions/' + passedReport.revisionId;
+  assert.equal((await send(loopRevision + '/publish', {})).status, 409);
+  await post(loopRevision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The bounded repair passed the original check.' });
+  await post(loopRevision + '/publish', {});
+  assert.equal(store.catalog()[0].revision_id, passedReport.revisionId);
 });

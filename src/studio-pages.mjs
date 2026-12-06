@@ -1181,6 +1181,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="scopeId" value="${e(scope.id)}">
           <p>Source Review, ${e(browserRepair.label)} and Browser Playtest will build private candidates from a staged copy and repeat the original failed check. You can review each candidate before publishing.</p>
+          ${browserRepair.mapped ? '<p>Approve the mission to let Studio send each proposed replacement to the original worker for a staged build.</p>' : ''}
           ${input('file', 'Browser source file', 300)}
           ${area('question', 'Repair objective', sourceReviewLimits.question, 'Fix the recorded failure while preserving the rest of the experience.')}
           <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
