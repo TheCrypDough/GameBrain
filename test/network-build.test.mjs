@@ -12,7 +12,7 @@ import { buildDigest, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
-import { createDesktopStartupRunner, desktopStartupPlatform, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
+import { desktopStartupPlatform } from '../src/desktop-startup.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -87,7 +87,12 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
     inputs: ['source.txt', 'build.mjs'], profiles: { windows: profile, linux: profile, macos: profile } }));
   let clock = Date.now();
   const workerOptions = { directory: workerDirectory, projects: new Map([[projectKey, { directory: remote, pipeline: 'portable' }]]),
-    accessKey: key, tools, clock: () => clock };
+    accessKey: key, tools, clock: () => clock,
+    ...(!nativePlayer && { async startupExecute(_file, args, { cwd }) {
+      assert.deepEqual(args, ['--gamebrain-startup-check']);
+      assert.equal(await readFile(join(cwd, 'relay.dat'), 'utf8'), 'Checked worker output');
+      return { code: 0, consoleText: marker + '\n' };
+    } }) };
   let worker = await startBuildWorker(workerOptions);
   const workerPort = worker.port;
   const workerOrigin = 'http://127.0.0.1:' + workerPort;
@@ -103,13 +108,13 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   let droppedArtifact = false;
   let corruptArtifact = false;
   let swapLauncher = false;
-  let reportOtherPlatform = false;
+  let reportUnsupportedStartupPlatform = false;
   const networkBuild = createNetworkBuildRunner({ workers: registry, jobs: store.networkBuildJobs,
     outputRoot: join(studioDirectory, 'portable-packages'), clock: () => clock, async request(url, options) {
       const response = await fetch(url, options);
-      if (reportOtherPlatform && url.endsWith('/v1/drafts') && response.ok) {
+      if (reportUnsupportedStartupPlatform && url.endsWith('/v1/drafts') && response.ok) {
         const { plan } = await response.json();
-        plan.platform = plan.platform === 'windows' ? 'linux' : 'windows';
+        plan.platform = 'macos';
         return Response.json({ plan, fingerprint: buildDigest(plan) });
       }
       if (swapLauncher && options.method === 'GET' && /\/v1\/builds\/[a-f0-9]{64}$/u.test(url) && response.ok) {
@@ -153,13 +158,7 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
       return { complete: true, message: { role: 'assistant', content } };
     }
   } });
-  const desktopStartup = createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: studioDirectory,
-    ...(!nativePlayer && { async execute(_file, args, { cwd }) {
-      assert.deepEqual(args, ['--gamebrain-startup-check']);
-      assert.equal(await readFile(join(cwd, 'relay.dat'), 'utf8'), 'Checked worker output');
-      return { code: 0, consoleText: marker + '\n' };
-    } }) });
-  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText, desktopStartup });
+  const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, networkBuild, localText });
   const missionWorker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const studioKey = 'gamebrain-studio-private-fixture-key';
   const server = createStudioServer({ store, accessKey: studioKey, runner });
@@ -288,8 +287,8 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
 
   const leadRoute = missions + '/lead-review';
   const briefId = store.postBrief(project, { id: randomUUID(), brief: 'Build the relay using the mapped workspace.' });
-  const agents = [workerId, ...roundtableTeam.map(role => role.id), ...(desktopStartup ? [desktopStartupSpecialist.id] : [])];
-  const scope = { mode: 'yolo', agentIds: agents, actions: ['plan', 'build', ...(desktopStartup ? ['test'] : [])] };
+  const agents = [workerId, ...roundtableTeam.map(role => role.id)];
+  const scope = { mode: 'yolo', agentIds: agents, actions: ['plan', 'build', 'test'] };
   const fields = { briefId, group: 'production-roundtable', requestId: randomUUID() };
   const unmapped = store.missions.saveScope(project, { ...scope, workspace: remote });
   assert.equal((await send(leadRoute, { ...fields, expectedScopeId: unmapped })).status, 409);
@@ -340,7 +339,7 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.match(revisionForm, /<option value="download" selected>/u);
   assert.ok(revisionForm.includes(`<option value="${retriedBuild.tasks[0].delivery_id}" selected>`));
   assert.equal(await readFile(join(remote, 'calls'), 'utf8'), callsBefore + 'build\n');
-  if (!desktopStartup) return;
+  if (!desktopStartupPlatform) return;
 
   const player = desktopStartupPlatform === 'windows' ? 'relay.exe' : 'relay';
   await writeTestPlayer(root, join(remote, player));
@@ -348,9 +347,12 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   await writeFile(join(remote, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Relay fixture', version: process.version.slice(1),
     inputs: ['source.txt', 'build.mjs', player], profiles: { [desktopStartupPlatform]: desktopProfile } }));
   const startupFields = { ...fields, requestId: randomUUID(), startupLog: marker };
-  reportOtherPlatform = true;
+  const buildOnlyScope = store.missions.saveScope(project, { ...scope, workspace: local, actions: ['plan', 'build'] });
+  assert.equal((await send(leadRoute, { ...startupFields, expectedScopeId: buildOnlyScope })).status, 409);
+  startupFields.expectedScopeId = store.missions.saveScope(project, { ...scope, workspace: local });
+  reportUnsupportedStartupPlatform = true;
   assert.equal((await send(leadRoute, startupFields)).status, 409);
-  reportOtherPlatform = false;
+  reportUnsupportedStartupPlatform = false;
   let desktopRoundtable;
   if (browser) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -375,8 +377,9 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   assert.equal(checkedMission.complete, true, JSON.stringify(checkedMission.tasks.map(task => task.answer)));
   const [built, tested] = checkedMission.tasks;
   assert.equal(built.delivery_id, lostDelivery);
+  assert.equal(tested.agent_id, workerId);
   const startup = JSON.parse(tested.desktop_startup);
-  assert.deepEqual([startup.outcome, startup.buildId, startup.launcher], ['passed', lostDelivery, player]);
+  assert.deepEqual([startup.outcome, startup.buildId, startup.launcher, startup.worker], ['passed', lostDelivery, player, 'peer']);
   const saved = store.projectDetails(project).revisions.find(item => item.id === startup.revisionId);
   assert.equal(saved.buildEvidence.networkBuild.worker, 'peer');
   assert.equal(saved.desktopStartupChecks[0].buildId, lostDelivery);
@@ -392,8 +395,18 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
   await post(substituted + '/authorize', { mode: 'yolo', reviewed: missionInfo(substituted).reviewKey });
   swapLauncher = true;
   const rejected = await finish(substituted);
+  swapLauncher = false;
   assert.match(rejected.tasks[0].answer, /launcher differs from its approved build plan/u);
   assert.equal(rejected.tasks[1].run_state, null);
+  assert.equal(store.catalog()[0].id, release.id);
+  const failureRoundtable = await post(leadRoute, { ...startupFields, requestId: randomUUID(), startupLog: marker + ' missing' });
+  const failure = await handoff(failureRoundtable);
+  const startupFailure = await finish(failure.path);
+  assert.equal(startupFailure.complete, true);
+  const failedReport = JSON.parse(startupFailure.tasks[1].desktop_startup);
+  assert.deepEqual([failedReport.outcome, failedReport.worker], ['failed', 'peer']);
+  const issue = store.workbench.details(project, startupFailure.tasks[1].desktop_finding_id);
+  assert.equal(issue.desktopBaseline.revisionId, failedReport.revisionId);
   assert.equal(store.catalog()[0].id, release.id);
 });
 

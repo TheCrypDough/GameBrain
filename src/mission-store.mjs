@@ -14,7 +14,7 @@ import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from '
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
-import { canCheckDesktopRecipe, canRunDesktopStartup, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
+import { canCheckDesktopRecipe, desktopStartupPlatform, desktopStartupSpecialist, desktopStartupTarget,
   prepareDesktopStartup } from './desktop-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
@@ -131,6 +131,8 @@ const roundtableParent = `COALESCE(
 const heldByRoundtable = `EXISTS (SELECT 1 FROM mission parent
   WHERE parent.id = ${roundtableParent} AND parent.project_id = m.project_id AND parent.state = 'paused')`;
 const productionRoundtableTask = task => task.agent_id === studioLead.id && task.input && Array.isArray(JSON.parse(task.input).roundtableRecipes);
+const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('test') &&
+  inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds, marketing) {
   function scope(projectId) {
@@ -164,10 +166,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const startupMarker = sourceInput?.roundtableStartup;
     const androidCheck = sourceInput?.roundtableAndroid;
     if (playtest && !canRunBrowserQa(current)) throw new StudioError('Allow Test for the Browser Playtest Specialist to use this option.', 409);
-    if (startupMarker && !canRunDesktopStartup(current)) throw new StudioError('Allow Test for the Local desktop startup tester to use this option.', 409);
     if (androidCheck && !packageCheckScope(current)) throw new StudioError('Allow Godot Build and Test to use this Android option.', 409);
     const frozenInputs = recipes && roundtableInputs(selected.tasks, recipes);
     if (frozenInputs?.some(input => !input)) throw new StudioError('Start a new roundtable to refresh the pipeline recipes.', 409);
+    if (startupMarker && !allowsFrozenDesktopStartup(current, frozenInputs)) {
+      throw new StudioError('Allow Test for the saved desktop startup assignment to use this option.', 409);
+    }
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair };
   }
 
@@ -574,11 +578,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         continue;
       }
       if (startupMarker) {
+        const { desktopStartupAssignment, ...buildInput } = input;
         const revisionId = randomUUID();
-        const buildTaskId = insertTask(id, position++, task, { ...input, roundtableDesktopRevision: revisionId });
-        insertTask(id, position++, { specialist: desktopStartupSpecialist.name, agentId: desktopStartupSpecialist.id, action: 'test',
-          instructions: 'Verify and launch a temporary copy of the preceding desktop build, then record its startup result.' },
-        { workspace: input.workspace, desktopStartup: { revisionId, marker: startupMarker }, roundtableDesktop: { buildTaskId } });
+        const buildTaskId = insertTask(id, position++, task, { ...buildInput, roundtableDesktopRevision: revisionId });
+        const remote = desktopStartupAssignment?.agentId === input.networkBuild?.agentId ? input.networkBuild : null;
+        addDesktopStartup(id, position++, { workspace: input.workspace, id: scopeId },
+          { revisionId, marker: startupMarker, ...(desktopStartupAssignment && { expectedTarget: desktopStartupAssignment.target }) },
+          { roundtableDesktop: { buildTaskId }, ...(remote && { networkBuild: remote }) });
         continue;
       }
       if (!playtest) {
@@ -626,7 +632,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const source = mission(claim.project_id, claim.mission_id);
     const current = scope(claim.project_id);
     if (source.state !== 'ready' || current?.id !== source.scope_id || current.mode !== 'yolo' ||
-        (playtest && !canRunBrowserQa(current)) || (startupMarker && !canRunDesktopStartup(current)) ||
+        (playtest && !canRunBrowserQa(current)) ||
         (androidCheck && !packageCheckScope(current)) || (filmCut && !canRenderCut(current))) {
       return hold('Automatic handoff held because the roundtable was paused or its execution scope changed. Review the options to continue.');
     }
@@ -634,6 +640,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const selected = proposal.options[index];
     const inputs = roundtableInputs(selected.tasks, recipes);
     if (inputs.some(input => !input)) return hold('Automatic handoff held because the recommendation needs a different pipeline. Review the options to continue.');
+    if (startupMarker && !allowsFrozenDesktopStartup(current, inputs)) {
+      return hold('Automatic handoff held because the saved desktop startup assignment is outside the current scope.');
+    }
     const id = saveProposal(claim.project_id, claim.id, index, source.brief_id, selected, inputs, playtest, roundtableRepair, startupMarker, current.id);
     startReady(id, current);
   }
@@ -694,8 +703,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const platform = expected?.platform ?? desktopStartupPlatform;
     if (!run?.output_directory) return null;
     const target = desktopStartupTarget(run.evidence, platform);
-    if (!target || (networkBuild && (run.evidence.networkBuild?.worker !== roundtableDesktop.worker ||
-        target.architecture !== expected.architecture || target.profile !== expected.profile))) return null;
+    if (!target || (expected && target.profile !== expected.profile) ||
+        (expected?.architecture && target.architecture !== expected.architecture) ||
+        (roundtableDesktop.worker && run.evidence.networkBuild?.worker !== roundtableDesktop.worker)) return null;
+    if (networkBuild && !run.evidence.networkBuild?.worker) return null;
     return prepareDesktopStartup({ run, evidence: run.evidence, revisionId, expectedLog: marker, platform });
   }
 
@@ -709,9 +720,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.networkBuild ? 'Mapped desktop retest' : 'Roundtable desktop build';
-    const notes = input.networkBuild ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
-      : 'Native desktop build from the production roundtable.';
+    const label = input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
+    const notes = input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
+      : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
       VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
       .run(plan.revisionId, claim.project_id, `${label} · ${plan.revisionId}`,
@@ -1610,9 +1621,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           actions.length !== 1 || actions[0] !== 'build' || !(input.viteBuild || input.godotWeb || input.portable?.webExport)))) {
           throw new StudioError('Allow a configured browser export and Test for the Browser Playtest Specialist.', 409);
         }
-        if (startupMarker && (playtest || !canRunDesktopStartup(current) || !recipes?.length || recipes.some(recipe =>
-          recipe.actions.length !== 1 || recipe.actions[0] !== 'build' || !canCheckDesktopRecipe(recipe.input, desktopStartupPlatform)))) {
-          throw new StudioError('Allow a native desktop build with a launcher and Test for the Local desktop startup tester.', 409);
+        if (startupMarker && (playtest || !recipes?.length || !allowsFrozenDesktopStartup(current, recipes.map(recipe => recipe.input)) ||
+            recipes.some(({ actions, input }) => actions.length !== 1 || actions[0] !== 'build' ||
+              !canCheckDesktopRecipe(input, input.desktopStartupAssignment?.target.platform ?? desktopStartupPlatform)))) {
+          throw new StudioError('Allow a native desktop Build and its matching Test assignment in the current scope.', 409);
         }
         if (androidCheck && (playtest || startupMarker || !packageCheckScope(current) || !recipes?.length || recipes.some(({ agentId, actions, input }) =>
           agentId !== godotSpecialist.id || actions.length !== 1 || actions[0] !== 'build' || input.godotPackage?.platform !== 'android' ||
@@ -2091,7 +2103,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
         if (plan) input.desktopStartup = plan;
         else if (input.networkBuild) {
-          return { blockedReason: 'The rebuilt package has no verified player for the original platform, CPU architecture, and startup profile.' };
+          const blockedReason = input.desktopStartupBaselineReport
+            ? 'The rebuilt package has no verified player for the original platform, CPU architecture, and startup profile.'
+            : 'The worker package has no verified launcher for the reviewed desktop target.';
+          return { blockedReason };
         }
       }
       if (input?.repairBuild) {

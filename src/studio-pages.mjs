@@ -1378,7 +1378,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
                   <label>Time to start another attempt<select name="minutes">${options(repairMinutes, '15')}</select></label>
                 </details>` : ''}</details>` : ''}
               ${canConveneDesktopStartup ? `<details><summary>Check the desktop build</summary>
-                <p class="muted">Enter a startup log line to build for this host and run the packaged player. Use one test type per roundtable.</p>
+                <p class="muted">Enter a startup log line to check the packaged player on its build host. Use one test type per roundtable.</p>
                 <label>Expected desktop startup line<input name="startupLog" maxlength="${desktopStartupMarkerLimit}"></label>
                 ${canConveneGodotDesktop ? '<label>Godot desktop preset<input name="godotDesktopPreset" maxlength="100" placeholder="Default for this host"></label>' : ''}
               </details>` : ''}
@@ -2717,7 +2717,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
     ${launcher ? `<p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(launcher)}</code></p>` :
       '<p>Check the native launcher from the preceding build.</p>'}
     ${packageSha256 ? `<p>Package SHA-256 <code class="preview-hash">${e(packageSha256)}</code></p>` : ''}
-    ${plan.expectedTarget ? `<p>Original target ${e(plan.expectedTarget.platform)} · ${e(plan.expectedTarget.architecture)} · ${e(plan.expectedTarget.profile)}</p>` : ''}
+    ${plan.expectedTarget ? `<p>Startup target ${e([plan.expectedTarget.platform, plan.expectedTarget.architecture, plan.expectedTarget.profile].filter(Boolean).join(' · '))}</p>` : ''}
     <p>Expected log line <code class="preview-hash">${e(plan.marker)}</code></p>
     ${result ? `<p>${result.outcome === 'passed' ? 'Passed' : 'Failed'} · ${result.observed ? 'Expected line observed' : 'Expected line absent'}
       ${result.worker ? ` · ${e(result.worker)}` : ''}
