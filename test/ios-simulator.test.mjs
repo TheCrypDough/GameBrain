@@ -76,7 +76,7 @@ async function temporaryDevices() {
 
 function testMappedIOS(name, { simulator, env, pipeline: workerPipeline }) {
   test(name, { skip: (process.platform !== 'darwin' || process.env[env] !== '1') && 'Requires a Mac with the selected Xcode SDK.',
-    timeout: 600_000 }, async t => verifyMappedIOS(t, simulator, workerPipeline));
+    timeout: 960_000 }, async t => verifyMappedIOS(t, simulator, workerPipeline));
 }
 
 async function verifyMappedIOS(t, simulator, workerPipeline) {
@@ -142,7 +142,7 @@ async function verifyMappedIOS(t, simulator, workerPipeline) {
   const details = path => store.missions.details(project, path.split('/').at(-1));
   async function run(path) {
     await post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
-    const deadline = Date.now() + 460_000;
+    const deadline = Date.now() + 620_000;
     while (Date.now() < deadline) {
       await missions.tick();
       await runner.stop();

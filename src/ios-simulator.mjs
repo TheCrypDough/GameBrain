@@ -138,9 +138,9 @@ export async function draftIOSBuild(workspace, studioState, simulator) {
   const inputs = await describeWorkspace(workspace, studioState, omit, nativeArtifactLimits);
   const command = (...args) => ({ tool: 'xcrun', args });
   const simulatorSteps = simulator ? [command('simctl', 'create', '{temporarySimulator}', config.device, config.runtime),
-    command('simctl', 'bootstatus', '{simulator}', '-b'),
     ...(config.simulatorTests ? [command(...playtestArgs(reviewed, '{xctestrun}', '{simulator}', '{xcresult}')),
-      command(...playtestReportArgs('{xcresult}'))] : [command('simctl', 'install', '{simulator}', '{products}/' + config.app)]),
+      command(...playtestReportArgs('{xcresult}'))] : [command('simctl', 'bootstatus', '{simulator}', '-b'),
+      command('simctl', 'install', '{simulator}', '{products}/' + config.app)]),
     command('simctl', 'launch', ...(config.simulatorTests ? ['--terminate-running-process'] : []), '{simulator}', config.bundleId)] : [];
   return { platform: 'ios', engine: 'Xcode', version: toolchain.version, inputs, inputPaths: ['.'],
     configSha256: createHash('sha256').update(JSON.stringify(reviewed)).digest('hex'),
@@ -244,10 +244,9 @@ async function checkSimulator(app, identity, config, project, derivedData, scrat
   if (!simulatorId.test(id)) throw new Error('CoreSimulator did not return a temporary device ID.');
   let playtest;
   try {
-    await run(xcrunPath, ['simctl', 'bootstatus', id, '-b'], { timeout: 180_000 });
     if (testRun) {
       const result = join(scratch, 'Playtest.xcresult');
-      const failed = await run(xcrunPath, playtestArgs(config, testRun, id, result), { cwd: project, timeout: 5 * 60_000 })
+      const failed = await run(xcrunPath, playtestArgs(config, testRun, id, result), { cwd: project, timeout: 8 * 60_000 })
         .then(() => null, error => error);
       const report = await run(xcrunPath, playtestReportArgs(result)).catch(error => { throw failed ?? error; });
       const decoded = JSON.parse(report);
@@ -256,6 +255,7 @@ async function checkSimulator(app, identity, config, project, derivedData, scrat
       checkPlaytestDevice(decoded, id, config.runtime);
       playtest = { report, deviceId: id };
     } else {
+      await run(xcrunPath, ['simctl', 'bootstatus', id, '-b'], { timeout: 180_000 });
       await run(xcrunPath, ['simctl', 'install', id, app], { timeout: 120_000 });
     }
     const result = await run(xcrunPath, ['simctl', 'launch', ...(testRun ? ['--terminate-running-process'] : []), id, identity.bundleId], { timeout: 90_000 });
