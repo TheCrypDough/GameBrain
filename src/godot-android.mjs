@@ -5,20 +5,20 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { androidApkIdentity } from './android-apk.mjs';
+import { androidAbis, androidEmulatorSerial, androidLauncher, inspectAndroidEmulator } from './android-emulator.mjs';
 import { prepareGodotExport } from './godot-release.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
 const run = promisify(execFile);
 const godotError = /^(?:SCRIPT ERROR|ERROR):/mu;
-const activityName = /^(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u;
-export const androidAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'];
+export { androidAbis } from './android-emulator.mjs';
 const options = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
 
 export function androidWorkerTools(env = process.env) {
   const { GAMEBRAIN_ANDROID_EMULATOR: serial, GAMEBRAIN_ANDROID_APKSIGNER: apksigner,
     GAMEBRAIN_ANDROID_AAPT2: aapt2, GAMEBRAIN_ANDROID_ADB: adb } = env;
-  return process.platform === 'linux' && /^emulator-[0-9]{4,5}$/u.test(serial ?? '') && apksigner && aapt2 && adb
+  return process.platform === 'linux' && androidEmulatorSerial.test(serial ?? '') && apksigner && aapt2 && adb
     ? { serial, apksigner, aapt2, adb } : undefined;
 }
 
@@ -34,22 +34,11 @@ async function inspectAndroidApk(apk, { aapt2, apksigner }) {
   return { id, abis, certificateSha256, mode: 'debug' };
 }
 
-async function checkEmulator(adb) {
-  const emulator = await adb('shell', 'getprop', 'ro.kernel.qemu');
-  const booted = await adb('shell', 'getprop', 'sys.boot_completed');
-  const api = Number(await adb('shell', 'getprop', 'ro.build.version.sdk'));
-  const abi = await adb('shell', 'getprop', 'ro.product.cpu.abi');
-  if (emulator !== '1' || booted !== '1' || !Number.isInteger(api) || api < 21 || !androidAbis.includes(abi)) {
-    throw new Error('Start the configured Android test emulator and wait for it to finish booting.');
-  }
-  return { api, abi };
-}
-
 const emulatorCommands = tools => async (...args) => (await run(tools.adb, ['-s', tools.serial, ...args], { ...options, timeout: 60_000 })).stdout.trim();
 
 export async function readAndroidEmulator(tools) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
-  return { serial: tools.serial, ...await checkEmulator(emulatorCommands(tools)) };
+  return { serial: tools.serial, ...await inspectAndroidEmulator(emulatorCommands(tools)) };
 }
 
 function requirePlannedEmulator(expected, serial, device, message) {
@@ -68,7 +57,7 @@ async function checkAndroidBoot(adb, apk, application, device, marker, expectedL
     const resolved = await adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.intent.action.MAIN',
       '-c', 'android.intent.category.LAUNCHER', application.id);
     const [owner, activity] = resolved.split(/\r?\n/u).at(-1).split('/');
-    if (owner !== application.id || !activityName.test(activity ?? '')) throw new Error('Android did not resolve a launcher activity for this APK.');
+    if (owner !== application.id || !androidLauncher.test(activity ?? '')) throw new Error('Android did not resolve a launcher activity for this APK.');
     const launched = await adb('shell', 'am', 'start', '-W', '-n', `${owner}/${activity}`);
     if (!/^Status: ok\r?$/mu.test(launched)) throw new Error('Android did not start the exported launcher activity.');
     const processId = () => adb('shell', 'pidof', '-s', application.id).catch(error => {
@@ -111,7 +100,7 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
   executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice, plannedEmulator }) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
   const adb = emulatorCommands(tools);
-  const device = await checkEmulator(adb);
+  const device = await inspectAndroidEmulator(adb);
   const roundtableDeviceError = 'The Android emulator, API or ABI changed after the production roundtable was started.';
   requirePlannedEmulator(plannedEmulator, tools.serial, device, roundtableDeviceError);
   requirePlannedEmulator(expectedDevice, tools.serial, device, 'This Android repair needs the original emulator, Android API and ABI.');
@@ -131,7 +120,7 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
     expectedDevice.certificateSha256 !== application.certificateSha256)) {
     throw new Error('The Android repair package or debug signing certificate changed.');
   }
-  if (plannedEmulator) requirePlannedEmulator(plannedEmulator, tools.serial, await checkEmulator(adb), roundtableDeviceError);
+  if (plannedEmulator) requirePlannedEmulator(plannedEmulator, tools.serial, await inspectAndroidEmulator(adb), roundtableDeviceError);
   const { boot, activity } = await checkAndroidBoot(adb, apk, application, device, readyMarker, expectedLog, inspectBoot);
   const manifest = {
     engine: smoke.engine, version: smoke.version, platform: 'android', architecture: device.abi, preset,

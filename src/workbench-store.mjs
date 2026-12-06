@@ -251,6 +251,19 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       return write(() => recordDesktopFinding(projectId, missionId, taskId));
     },
     recordDesktopFinding,
+    recordAndroidStartupFinding(projectId, missionId, report) {
+      const selected = revision(projectId, report.revisionId);
+      const existing = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
+      if (existing) return existing.finding_id;
+      const id = randomUUID();
+      const title = ('Android startup · ' + selected.label).slice(0, findingLimits.title);
+      const observed = [report.reason, report.applicationId, `Android API ${report.device.api} · ${report.device.abi}`,
+        'APK SHA-256 ' + report.apkSha256].join('\n');
+      db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
+        .run(id, selected.id, title, observed, 'Start the launcher and keep the app process running during the startup check.', now());
+      db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, id);
+      return id;
+    },
     add(projectId, revisionId, input, image) {
       if (!findingId.test(input.id ?? '')) throw new StudioError('Refresh the finding form before saving.');
       const title = required(input.title, 'Finding title', findingLimits.title);

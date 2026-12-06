@@ -14,6 +14,7 @@ import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
+import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage } from './revision-package.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { reviewCouncilSchema } from './review-council.mjs';
@@ -496,6 +497,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     npcCards,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...portableResults },
     desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
+    androidStartupJobs: createLocalJobStore(db, write, 'android-startup'),
     networkBuildJobs: createLocalJobStore(db, write, 'network-build', { retryExpired: true }),
     editorTests: createEditorTestStore(db, stateDirectory),
     library,
@@ -669,6 +671,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         `).all(id).map(({ build_evidence, editor_test, browser_build, model_trial, ...revision }) => {
           const buildEvidence = build_evidence === null ? null : JSON.parse(build_evidence);
           return { ...withReleaseDetails(revision), buildEvidence, listedTarget: listedTargets.includes(revision.id),
+            ...(buildEvidence?.kind === 'android-apk' && { androidStartupChecks: listAndroidStartupChecks(db, id, revision.id, buildEvidence) }),
             editorTest: editor_test === null ? null : JSON.parse(editor_test),
             ...((buildEvidence?.kind === 'portable-engine' || buildEvidence?.engine === 'godot') &&
               { desktopStartupChecks: listDesktopStartupChecks(db, id, revision.id, buildEvidence) }),

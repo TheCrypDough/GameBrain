@@ -986,7 +986,23 @@ function publishRevisionForm(revision, target, { choices, selected, releaseId, l
     <button class="action">${revision.current ? 'Update release destinations' : `Publish ${e(revision.label)}`}</button></form>`;
 }
 
-function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker) {
+function androidStartupPanel(revision, path, target, { configured, allowed }) {
+  if (revision.buildEvidence?.kind !== 'android-apk') return '';
+  const checks = revision.androidStartupChecks ?? [];
+  if (!configured && !checks.length) return '';
+  return `<details><summary>Android startup${checks.length ? ` · ${checks[0].outcome === 'passed' ? 'Passed' : 'Failed'}` : ''}</summary>
+    ${checks.length ? `<ul class="index">${checks.map(check => `<li>
+      <a href="${path}/missions/${e(check.missionId)}#task-${e(check.taskId)}">${check.outcome === 'passed' ? 'Passed' : 'Failed'} startup check</a>
+      · Android API ${e(check.device.api)} · ${e(check.device.abi)}
+      ${check.findingId ? `<a href="${path}/workbench/${e(check.findingId)}">Open Workbench finding</a>` : ''}</li>`).join('')}</ul>` : ''}
+    ${configured && allowed ? `<form method="post" action="${target}/android-startup">
+      <p>Install and start this exact APK on the dedicated test emulator. Studio removes the test installation afterward.</p>
+      <button class="action">Draft Android startup check</button></form>`
+      : configured ? `<a href="${path}/missions">Allow Test for the Android Startup Specialist in Missions</a>` : ''}
+  </details>`;
+}
+
+function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform, canRunDesktopStartup, downloads, mappedWorker, androidStartup) {
   const target = `${path}/revisions/${encodeURIComponent(revision.id)}`;
   return `<article class="revision panel" id="revision-${e(revision.id)}">
     <header><h3>${e(revision.label)}</h3><span class="type">${e(revisionStatus(revision))}</span></header>
@@ -1021,6 +1037,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.modelTrial ? modelTrialEvidence(revision.modelTrial) : ''}
     ${revision.editorTest ? editorTestPanel(revision.editorTest, path) : ''}
     ${desktopStartupPanel(revision, path, target, desktopStartupPlatform, canRunDesktopStartup, mappedWorker)}
+    ${androidStartupPanel(revision, path, target, androidStartup)}
     ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
@@ -1545,7 +1562,8 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckPlay, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
+    modelTrialConfigured, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, canRunAndroidStartup,
+    productionScopeId, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
@@ -1590,7 +1608,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>
       ${revisions.length ? revisions.map(revision => revisionCard(revision, path, gameplayConfigured && (project.media === 'game' || revision.hasWebBuild),
-        desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id))).join('')
+        desktopStartupPlatform, canRunDesktopStartup, downloads, networkStartupWorkers?.get(revision.id),
+        { configured: androidStartupConfigured, allowed: canRunAndroidStartup })).join('')
         : '<p class="empty">This project has no revisions yet.</p>'}
     </section><section class="panel"><h2>Add a revision</h2>
       ${canUploadWeb ? `<details><summary>Upload a browser build</summary>
@@ -2828,6 +2847,20 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   </div>`;
 }
 
+function androidStartupCard(task, plan, project) {
+  const { device, target } = plan;
+  const report = task.android_startup && JSON.parse(task.android_startup);
+  return `<div class="review"><h4>Android startup check</h4>
+    <p><a href="${project}#revision-${e(plan.revisionId)}">Checked revision</a> · <code>${e(target.applicationId)}</code></p>
+    <p>${e(device.serial)} · Android API ${e(device.api)} · ${e(device.abi)}</p>
+    <p>System image <code class="preview-hash">${e(device.fingerprint)}</code></p>
+    <p>APK SHA-256 <code class="preview-hash">${e(target.apk.sha256)}</code></p>
+    ${report ? `<p>${report.outcome === 'passed' ? 'Passed · App process stayed alive' : `Failed · ${e(report.reason)}`}</p>
+      ${report.launcher ? `<p>Launcher <code>${e(report.launcher)}</code></p>` : ''}` : ''}
+    ${task.android_startup_finding ? `<a href="${project}/workbench/${e(task.android_startup_finding)}">Open Workbench finding</a>` : ''}
+  </div>`;
+}
+
 function desktopStartupCard(task, plan, project, missionPath) {
   const result = task.desktop_startup && JSON.parse(task.desktop_startup);
   const launcher = plan.target?.path ?? result?.launcher;
@@ -2873,6 +2906,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.godotDesktop || edit?.godotPackage ? packagedCheckCard(task, edit, mission, path, scope, { godotDesktopRepairPlatform, canRepairAndroid }) : ''}
     ${edit?.editorCheck ? editorCheckCard(task, edit, mission, path, scope, editorRepairEngines, testedBuildEngines) : ''}
     ${edit?.desktopStartup ? desktopStartupCard(task, edit.desktopStartup, project, path) : ''}
+    ${edit?.androidStartup ? androidStartupCard(task, edit.androidStartup, project) : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       ${edit.godotWeb.expectedVersion ? `<p>Godot <code>${e(edit.godotWeb.expectedVersion)}</code></p>
@@ -3058,7 +3092,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -3110,7 +3144,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.narratedCut && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
