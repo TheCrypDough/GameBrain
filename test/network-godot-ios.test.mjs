@@ -173,8 +173,19 @@ test('an approved Godot mission smoke-tests the game and delivers its unsigned X
   assert.deepEqual(await readdir(workspace), []);
   assert.equal((await readdir(source)).includes('.godot'), false);
   assert.equal(await readFile(settingsPath, 'utf8'), settings);
-  await post(home + '/revisions', { label: 'iOS archive', notes: 'Godot gameplay and archive reviewed.', destination: 'download', portableResultId: completed.delivery_id });
-  const [revision] = store.projectDetails(project).revisions;
+  if (macOSTemplate) {
+    await post(mission + '/release-candidate', {});
+    const { artifacts } = store.candidateReview(project, mission.split('/').at(-1));
+    const ios = artifacts.find(artifact => artifact.run.evidence.iosArchive);
+    const [privateRevision] = ios.revisions;
+    assert.equal(privateRevision.primary, false);
+    assert.equal(Boolean(privateRevision.additional), false);
+    assert.equal((await send(mission + '/release-candidate?primary=' + privateRevision.id)).status, 409);
+    assert.equal(artifacts.find(artifact => artifact.run.evidence.platform === 'macos').revisions[0].primary, true);
+  } else {
+    await post(home + '/revisions', { label: 'iOS archive', notes: 'Godot gameplay and archive reviewed.', destination: 'download', portableResultId: completed.delivery_id });
+  }
+  const revision = store.projectDetails(project).revisions.find(item => item.buildEvidence?.jobId === completed.delivery_id);
   const { artifacts, iosArchive } = revision.buildEvidence;
   assert.deepEqual([iosArchive.architecture, iosArchive.signing, iosArchive.godot.preset], ['arm64', 'disabled', preset]);
   assert.equal(iosArchive.godot.templateSha256, plan.godotIOS.template.sha256);

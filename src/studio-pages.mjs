@@ -514,6 +514,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
       </form>` : ''}
       ${draft && !fromDraft ? `<p><a href="${revision}/listing-preview?savedDraft=yes">Open saved release draft</a></p>` : ''}
       ${!published ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#prelaunch-kits">Prepare a prelaunch press kit</a></p>` : ''}
+      ${fromDraft && draftMatches ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#launch-team">Prepare launch copy for this listing</a></p>` : ''}
     </section></div>
     ${!published ? `<section class="panel"><h2>Cover art</h2>
       ${Object.keys(artwork).length ? `<form method="post" action="${revision}/release-cover">${targetFields}
@@ -4053,6 +4054,42 @@ export function productionDebriefPage(project, { evidence, reviewKey }, scope) {
     </div>`, 'studio');
 }
 
+export function candidateReviewPage(project, candidate) {
+  const path = projectPath(project.id);
+  const mission = `${path}/missions/${e(candidate.id)}`;
+  const review = mission + '/release-candidate';
+  const missing = candidate.artifacts.some(artifact => !artifact.revisions.length);
+  const revisions = candidate.artifacts.flatMap(artifact => artifact.revisions);
+  const primary = revisions.filter(revision => revision.primary);
+  const additional = revisions.filter(revision => revision.additional);
+  return layout('Release candidate review', `
+    <div class="hero"><a class="back" href="${mission}">← Mission</a>
+      <h1>Release candidate review</h1><p>${e(project.title)} · ${e(candidate.title)}</p></div>
+    <section class="panel"><h2>Candidate builds</h2>
+      <ul class="index">${candidate.artifacts.map(artifact => `<li><strong>${e(artifact.label)}</strong>
+        ${artifact.revisions.length ? `<ul class="index">${artifact.revisions.map(revision => `<li>
+          <a href="${path}#revision-${e(revision.id)}">${e(revision.label)}</a> ·
+          ${e(revision.held ? 'On hold' : revision.decision === 'accepted' ? 'Accepted' : revision.decision === 'changes' ? 'Needs changes' : 'Awaiting review')}
+          </li>`).join('')}</ul>` : '<p>Ready to attach</p>'}</li>`).join('')}</ul>
+      ${missing ? `<form method="post" action="${review}">
+        <button class="action">Prepare private revisions</button>
+      </form>` : ''}
+    </section>
+    ${primary.length ? `<section class="panel"><h2>Discover listing</h2>
+      <form method="get" action="${review}">
+        <label>Main revision<select name="primary" required>
+          <option value="">Choose a main revision</option>${options(Object.fromEntries(primary.map(revision => [revision.id, revision.label])))}
+        </select></label>
+        <input type="hidden" name="packageSelection" value="yes">
+        ${additional.length ? `<fieldset class="scope-actions"><legend>Additional destinations</legend>
+          ${additional.map(revision => `<label><input type="checkbox" name="package-${e(revision.id)}" value="yes">
+            ${e(revision.additional)} · ${e(revision.label)}</label>`).join('')}
+        </fieldset>` : '<p>Accept a revision with a supported download or storefront to add it here.</p>'}
+        <button class="action">Preview candidate listing</button>
+      </form>
+    </section>` : ''}`, 'studio');
+}
+
 export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -4074,6 +4111,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
       ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its source test before any package step begins.</p>' : ''}
+      ${mission.networkMatrix && mission.complete ? `<p><a class="action" href="${path}/release-candidate">Review candidate builds</a></p>` : ''}
       ${editorRetests ? `<p>${editorRetests.passed} of ${editorRetests.total} editor retests passed · ${editorRetests.failed} still failing ·
         ${editorRetests.unavailable} could not be verified</p>` : ''}
       ${candidateStartup ? `<p>${candidateStartup.length} of ${candidateChecks.length} packaged startup reports ·

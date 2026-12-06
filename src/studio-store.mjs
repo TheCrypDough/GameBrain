@@ -19,10 +19,11 @@ import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-sto
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
 import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
-import { parseReleaseDetails, releaseDetailsSchema, withReleaseDetails } from './release-details.mjs';
+import { parseReleaseDetails, releaseDetailsSchema, releasePlatforms, withReleaseDetails } from './release-details.mjs';
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
+import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
 import { specialistConversationSchema, specialistGuideSchema, specialistModelSchema } from './specialist-conversations.mjs';
@@ -464,6 +465,26 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return row && { id: row.id, targets: JSON.parse(row.targets), reviewKey: row.review_key };
   }
 
+  function launchDestinations(projectId, revisionId) {
+    const names = targets => targets.map(({ platform, architecture, kind, label, channel }) =>
+      ({ platform, kind, label, ...(architecture && { architecture }), ...(channel && { channel }) }));
+    const current = db.prepare(`SELECT r.id FROM listing l JOIN release r ON r.id = l.release_id
+      WHERE l.project_id = ? AND r.revision_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`)
+      .get(projectId, revisionId);
+    const published = current ? names(releaseTargets(current.id)) : [];
+    const draft = listingDraft(projectId, revisionId);
+    let planned = [];
+    if (draft) {
+      try {
+        const preview = listingPreview(projectId, revisionId, draft.targets);
+        if (!preview.held && draft.reviewKey === preview.reviewKey) planned = names(preview.targets);
+      } catch (error) {
+        if (!(error instanceof StudioError)) throw error;
+      }
+    }
+    return { ...(published.length && { published }), ...(planned.length && { planned }) };
+  }
+
   function checkListingDraft(projectId, revisionId, expectedId) {
     const draft = listingDraft(projectId, revisionId);
     if ((draft?.id ?? '') !== expectedId) {
@@ -554,7 +575,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
-  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers);
+  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations);
   const announcements = createProjectAnnouncementStore(db, write, project, library);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements);
@@ -562,6 +583,135 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
+
+  function candidateReview(projectId, missionId) {
+    const mission = missions.details(projectId, missionId);
+    if (!mission.networkMatrix || !mission.complete) throw new StudioError('Choose a completed multiplatform release candidate.', 409);
+    const existing = db.prepare(`SELECT v.id, v.label, v.destination, v.url, v.build_evidence, w.build,
+      (SELECT decision FROM review WHERE revision_id = v.id) AS decision, ${activeHold('v.id')} IS NOT NULL AS held
+      FROM revision v LEFT JOIN revision_web_build w ON w.revision_id = v.id
+      WHERE v.project_id = ? AND v.mission_id = ? ORDER BY v.rowid`).all(projectId, missionId).map(({ build_evidence, build, ...row }) => ({
+        ...row, evidence: JSON.parse(build_evidence), build: JSON.parse(build)
+      }));
+    const artifacts = mission.tasks.filter(task => task.action === 'build').map(task => {
+      const input = JSON.parse(task.input);
+      if (!input.networkMatrix || task.run_state !== 'completed' || !task.delivery_id) {
+        throw new StudioError('The candidate is missing a completed build receipt.', 409);
+      }
+      const browser = input.portable.webExport && browserBuilds.get(projectId, task.delivery_id);
+      const run = !browser && portableResults.get(projectId, task.delivery_id);
+      if ((browser || run).mission_id !== missionId) throw new StudioError('The build belongs to a different candidate.', 409);
+      let evidence = run && (run.evidence.godotAndroid ? mappedAndroidRevision(run) : { ...run.evidence, jobId: run.id });
+      if (evidence && releaseTarget({ evidence: { ...evidence, hostedPackage: true }, destination: 'download' })?.kind === 'download') {
+        evidence = { ...evidence, hostedPackage: true };
+      }
+      const label = browser ? 'Browser build' : evidence.kind === 'android-apk' ? 'Android APK'
+        : evidence.kind === 'android-bundle' ? 'Android App Bundle' : isPrivateIOSPackage(evidence) ? 'iOS archive'
+        : releaseTarget({ evidence, destination: 'download' })?.label ?? releasePlatforms[evidence.platform] ?? evidence.platform;
+      const destination = browser ? 'browser' : evidence.kind === 'android-bundle' ? 'store' : 'download';
+      const revisions = existing.filter(saved => {
+        if (browser) return saved.build?.id === browser.build.id;
+        if (saved.evidence?.kind !== evidence.kind) return false;
+        const file = evidence.apk ?? evidence.bundle;
+        const attached = saved.evidence.apk ?? saved.evidence.bundle;
+        return file ? file.id === attached?.id && file.sha256 === attached.sha256 : saved.evidence.jobId === run.id;
+      }).map(saved => {
+        const target = releaseTarget(saved);
+        return { id: saved.id, label: saved.label, held: Boolean(saved.held), decision: saved.decision,
+          primary: !saved.held && !isPrivateIOSPackage(saved.evidence) && Boolean(saved.build || saved.url || saved.evidence?.hostedPackage),
+          additional: !saved.held && saved.decision === 'accepted' && target?.label };
+      });
+      return { deliveryId: task.delivery_id, label, destination, browser, run, evidence, revisions };
+    });
+    if (artifacts.length !== mission.networkMatrix.workers.length) {
+      throw new StudioError('The candidate is missing build output for a selected worker.', 409);
+    }
+    return { id: missionId, title: mission.title, artifacts };
+  }
+
+  function prepareCandidateRevisions(projectId, missionId, verifiedDeliveries) {
+    return write(() => {
+      const { artifacts } = candidateReview(projectId, missionId);
+      if (!isDeepStrictEqual(artifacts.map(artifact => artifact.deliveryId), verifiedDeliveries)) {
+        throw new StudioError('The release candidate changed. Reopen it and verify the builds again.', 409);
+      }
+      for (const { revisions, label, deliveryId, destination, browser, evidence } of artifacts) {
+        if (revisions.length) continue;
+        const title = `Candidate ${missionId.slice(0, 8)} · ${label}`;
+        const used = db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(projectId, title);
+        insertRevision(projectId, { label: used ? `${title} · ${deliveryId.slice(0, 8)}` : title,
+          notes: 'Verified build from this release candidate.', destination, missionId }, evidence || null, null, browser?.build);
+      }
+    });
+  }
+
+  function insertRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
+    { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters } = {}) {
+    const label = required(input.label, 'Revision label', 80);
+    const testedEditor = buildEvidence?.testedEditor;
+    if (testedEditor && (!editorTest || !isDeepStrictEqual(testedEditor, editorTestReference(editorTest)) ||
+        testedEditor.candidateSha256 !== buildEvidence.inputs?.sha256)) {
+      throw new StudioError('The editor report no longer matches the selected build.', 409);
+    }
+    const url = typeof input.url === 'string' ? input.url.trim() : '';
+    if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
+    if (hostedBuild && (url || input.destination !== 'browser')) {
+      throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
+    }
+    if (liveCharacters && (!hostedBuild || !liveCharacters.selected.length)) {
+      throw new StudioError('Attach a browser build to use live characters in its private preview.');
+    }
+    if (buildEvidence?.kind === 'android-bundle' && (input.destination !== 'store' || hostedBuild || hostVideo)) {
+      throw new StudioError('Choose View storefront for a private Android App Bundle.');
+    }
+    const ios = buildEvidence?.kind === 'apple-distribution' ? buildEvidence : null;
+    if (isPrivateIOSPackage(buildEvidence) && (url || hostedBuild || hostVideo || buildEvidence.hostedPackage || input.destination !== 'download')) {
+      throw new StudioError('Choose Download and keep the iOS package as a private revision.', 409);
+    }
+    if (ios && (input.destination !== 'store' || hostedBuild || hostVideo)) {
+      throw new StudioError('Choose View storefront for App Store Connect build evidence.');
+    }
+    const destination = url && checkedDestination(url, buildEvidence);
+    if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
+      throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
+    }
+    if (buildEvidence?.hostedPackage && (!(buildEvidence.kind === 'android-apk' || hasRevisionPackage(buildEvidence))
+        || url || hostedBuild || hostVideo || input.destination !== 'download')) {
+      throw new StudioError('Choose Download, leave the destination URL empty and select one completed package.');
+    }
+    if (captionTrack) {
+      if (!preview) throw new StudioError('Attach the video with its caption track.');
+      verifyCaptions(captionTrack);
+    }
+    project(projectId);
+    if (filmDraftVersion !== undefined) playableFilms.confirm(projectId, filmDraftVersion);
+    const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
+    if (mission && !mission.complete) throw new StudioError('Link a completed mission as revision evidence.', 409);
+    if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
+      throw new StudioError('That revision label already exists in this project.', 409);
+    }
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, projectId, label,
+      choice(input.destination, destinations, 'destination type'), destination,
+      required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
+    if (preview) {
+      if (db.prepare('SELECT revision_id FROM revision_preview WHERE id = ?').get(preview.id)) {
+        throw new StudioError('This preview is already attached to a revision.', 409);
+      }
+      db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, preview.id, preview.type, preview.size, preview.sha256, Number(hostVideo));
+    }
+    if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
+    if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
+    if (liveCharacters) npcCards.attach(projectId, id, liveCharacters);
+    if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
+      .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
+    return id;
+  }
+
   function saveBrowserCandidate(input, data) {
     const plan = input.browserQa;
     if (!plan?.candidate) return;
@@ -590,6 +740,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     publicationTargets,
     listingPreview,
     listingDraft,
+    candidateReview,
+    prepareCandidateRevisions,
     saveListingDraft(projectId, revisionId, ids, { draftReviewKey, expectedDraftId }) {
       write(() => {
         checkListingDraft(projectId, revisionId, expectedDraftId);
@@ -885,73 +1037,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         `).all(id)
       };
     },
-    addRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
-      { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters } = {}) {
-      const label = required(input.label, 'Revision label', 80);
-      const testedEditor = buildEvidence?.testedEditor;
-      if (testedEditor && (!editorTest || !isDeepStrictEqual(testedEditor, editorTestReference(editorTest)) ||
-          testedEditor.candidateSha256 !== buildEvidence.inputs?.sha256)) {
-        throw new StudioError('The editor report no longer matches the selected build.', 409);
-      }
-      const url = typeof input.url === 'string' ? input.url.trim() : '';
-      if (!url && !preview && !hostedBuild && !buildEvidence) throw new StudioError('Add a destination URL, a preview, or verified build files.');
-      if (hostedBuild && (url || input.destination !== 'browser')) {
-        throw new StudioError('Choose Play in browser with an empty destination URL when attaching a web build.');
-      }
-      if (liveCharacters && (!hostedBuild || !liveCharacters.selected.length)) {
-        throw new StudioError('Attach a browser build to use live characters in its private preview.');
-      }
-      if (buildEvidence?.kind === 'android-bundle' && (input.destination !== 'store' || hostedBuild || hostVideo)) {
-        throw new StudioError('Choose View storefront for a private Android App Bundle.');
-      }
-      const ios = buildEvidence?.kind === 'apple-distribution' ? buildEvidence : null;
-      if (isPrivateIOSPackage(buildEvidence) && (url || hostedBuild || hostVideo || buildEvidence.hostedPackage || input.destination !== 'download')) {
-        throw new StudioError('Choose Download and keep the iOS package as a private revision.', 409);
-      }
-      if (ios && (input.destination !== 'store' || hostedBuild || hostVideo)) {
-        throw new StudioError('Choose View storefront for App Store Connect build evidence.');
-      }
-      const destination = url && checkedDestination(url, buildEvidence);
-      if (hostVideo && (preview?.type !== 'video/mp4' || hostedBuild || url || input.destination !== 'watch')) {
-        throw new StudioError('Choose Watch and leave the destination URL empty to host the finished video.');
-      }
-      if (buildEvidence?.hostedPackage && (!(buildEvidence.kind === 'android-apk' || hasRevisionPackage(buildEvidence))
-          || url || hostedBuild || hostVideo || input.destination !== 'download')) {
-        throw new StudioError('Choose Download, leave the destination URL empty and select one completed package.');
-      }
-      if (captionTrack) {
-        if (!preview) throw new StudioError('Attach the video with its caption track.');
-        verifyCaptions(captionTrack);
-      }
-      return write(() => {
-        project(projectId);
-        if (filmDraftVersion !== undefined) playableFilms.confirm(projectId, filmDraftVersion);
-        const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
-        if (mission && !mission.complete) throw new StudioError('Link a completed mission as revision evidence.', 409);
-        if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
-          throw new StudioError('That revision label already exists in this project.', 409);
-        }
-        const id = randomUUID();
-        db.prepare(`
-          INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, projectId, label,
-          choice(input.destination, destinations, 'destination type'), destination,
-          required(input.notes, 'Revision notes', 2400), now(), mission?.id ?? null, buildEvidence && JSON.stringify(buildEvidence));
-        if (preview) {
-          if (db.prepare('SELECT revision_id FROM revision_preview WHERE id = ?').get(preview.id)) {
-            throw new StudioError('This preview is already attached to a revision.', 409);
-          }
-          db.prepare('INSERT INTO revision_preview (revision_id, id, type, size, sha256, hosted) VALUES (?, ?, ?, ?, ?, ?)')
-            .run(id, preview.id, preview.type, preview.size, preview.sha256, Number(hostVideo));
-        }
-        if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
-        if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
-        if (liveCharacters) npcCards.attach(projectId, id, liveCharacters);
-        if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
-          .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
-        return id;
-      });
+    addRevision(...args) {
+      return write(() => insertRevision(...args));
     },
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {

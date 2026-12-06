@@ -250,21 +250,59 @@ test('a mapped release candidate tests every target against shared source before
   assert.deepEqual(dispatched.slice(cutoff), [['first', 'test'], ['second', 'test'], ['first', 'build'], ['second', 'build']]);
   assert.deepEqual(store.catalog(), []);
 
-  const releases = [];
-  for (const task of details(candidate).tasks.slice(2)) {
-    const run = store.portableEngines.get(project, task.delivery_id);
-    const { platform } = run.evidence;
+  const results = details(candidate).tasks.slice(2).map(task => store.portableEngines.get(project, task.delivery_id));
+  for (const run of results) {
     assert.equal(run.evidence.inputs.contentSha256, inputs[0].contentSha256);
     assert.equal((await readFile(join(run.output_directory, 'relay.dat'), 'utf8')).trim(), 'Shared relay source');
-    await post(base + '/revisions', { label: 'Relay ' + platform, destination: 'download', hostedPackage: 'yes',
-      notes: 'Reviewed the shared source candidate.', portableResultId: run.id });
-    const [revision] = store.projectDetails(project).revisions;
+  }
+  await post(base + '/revisions', { label: 'Already attached relay', destination: 'download', hostedPackage: 'yes',
+    notes: 'Reviewed the shared source candidate.', portableResultId: results[0].id });
+  const [existingRevision] = store.projectDetails(project).revisions;
+  const review = candidate + '/release-candidate';
+  assert.match(await (await send(candidate)).text(), /Review candidate builds/u);
+  assert.equal((await fetch(origin + review, { redirect: 'manual' })).status, 303);
+  const altered = join(results[1].output_directory, 'relay.dat');
+  const originalArtifact = await readFile(altered);
+  await writeFile(altered, Buffer.concat([originalArtifact, Buffer.from(' altered')]));
+  assert.equal((await send(review, {})).status, 409);
+  assert.deepEqual(store.projectDetails(project).revisions.map(item => item.id), [existingRevision.id]);
+  await writeFile(altered, originalArtifact);
+  if (phone) {
+    await phone.goto(origin + candidate);
+    await phone.getByRole('link', { name: 'Review candidate builds' }).click();
+    await phone.getByRole('button', { name: 'Prepare private revisions' }).click();
+    await phone.getByText('Awaiting review', { exact: false }).first().waitFor();
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  }
+  assert.deepEqual(await Promise.all([post(review, {}), post(review, {})]), [review, review]);
+  const attached = store.projectDetails(project).revisions;
+  assert.equal(attached.length, 2);
+  assert.equal(attached.find(item => item.buildEvidence.jobId === results[0].id).id, existingRevision.id);
+  const releases = [];
+  for (const run of results) {
+    const revision = attached.find(item => item.buildEvidence.jobId === run.id);
     const path = base + '/revisions/' + revision.id;
     await post(path + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Checked this worker package.' });
-    releases.push({ id: revision.id, path, platform });
+    releases.push({ id: revision.id, path, platform: run.evidence.platform });
   }
   const [primary, alternate] = releases;
-  await post(primary.path + '/publish', { packageSelection: 'yes', expectedReleaseId: '', ['package-' + alternate.id]: 'yes' });
+  const unrelated = store.addRevision(project, { label: 'Separate storefront revision', destination: 'store',
+    url: 'https://store.steampowered.com/app/123456/', notes: 'Not produced by this candidate.' });
+  await post(base + '/revisions/' + unrelated + '/review', { reviewer: 'Fixture QA', decision: 'accepted', evidence: 'Separate review.' });
+  const query = new URLSearchParams({ primary: primary.id, packageSelection: 'yes', ['package-' + alternate.id]: 'yes' });
+  const foreignQuery = new URLSearchParams(query);
+  foreignQuery.set('package-' + unrelated, 'yes');
+  assert.equal((await send(review + '?' + foreignQuery)).status, 409);
+  const preview = await send(review + '?' + query);
+  assert.equal(preview.status, 303);
+  const previewText = await (await send(preview.headers.get('location'))).text();
+  const draftReviewKey = /name="draftReviewKey" value="([a-f0-9]{64})"/u.exec(previewText)[1];
+  const selection = { packageSelection: 'yes', ['package-' + alternate.id]: 'yes' };
+  await post(primary.path + '/release-draft', { ...selection, draftReviewKey, expectedDraftId: '' });
+  const listingDraft = store.listingDraft(project, primary.id);
+  assert.deepEqual(listingDraft.targets, [alternate.id]);
+  assert.deepEqual(store.catalog(), []);
+  await post(primary.path + '/publish', { ...selection, expectedReleaseId: '', listingReviewKey: draftReviewKey, listingDraftId: listingDraft.id });
   const [publicRelease] = store.catalog();
   const [download] = store.releaseDownloads(publicRelease.id);
   assert.equal(download.platform, alternate.platform);
