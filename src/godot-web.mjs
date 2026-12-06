@@ -95,6 +95,7 @@ export async function checkGodotExportPreset(executable, scratch, project, prese
     throw new Error(diagnostic || error.message, { cause: error });
   });
   if (!log.split(/\r?\n/u).includes(presetCheckMarker)) throw new Error('Godot did not verify the selected export preset.');
+  return log;
 }
 
 export async function buildGodotWeb({ workspace, plan, candidate, browserSource, scratchRoot, studioState, executable, webBuilds }) {

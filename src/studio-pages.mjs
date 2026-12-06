@@ -986,6 +986,14 @@ export function sessionsPage(sessions, currentId) {
     }).join('')}</ul>`, 'studio');
 }
 
+function godotReleaseReceiptPanel(receipt) {
+  if (!receipt) return '';
+  return `<h4>Godot release receipt</h4>
+    <p>Godot ${e(receipt.version)} · ${e(receipt.preset)} · Smoke test ${e(receipt.smoke.resource)}</p>
+    <p>Staged source SHA-256 <code class="preview-hash">${e(receipt.sourceSha256)}</code></p>
+    <p>Receipt SHA-256 <code class="preview-hash">${e(receipt.receiptSha256)}</code></p>`;
+}
+
 function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_at: playCheckedAt }) {
   if (build.kind === 'apple-distribution') {
     return `<details><summary>Verified App Store Connect build</summary>
@@ -1002,10 +1010,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       <p>${e(formatBytes.format(build.apk.size))} bytes${build.abis.length ? ' · ' + e(build.abis.join(', ')) : ''}</p>
       <p>Signing certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
       <p>APK SHA-256 <code class="preview-hash">${e(build.apk.sha256)}</code></p>
-      ${build.godotRelease ? `<h4>Godot release receipt</h4>
-        <p>Godot ${e(build.godotRelease.version)} · ${e(build.godotRelease.preset)} · Smoke test ${e(build.godotRelease.smoke.resource)}</p>
-        <p>Staged source SHA-256 <code class="preview-hash">${e(build.godotRelease.sourceSha256)}</code></p>
-        <p>Receipt SHA-256 <code class="preview-hash">${e(build.godotRelease.receiptSha256)}</code></p>` : ''}
+      ${godotReleaseReceiptPanel(build.godotRelease)}
       ${obbs.length ? `<h4>Steam expansion files</h4><ul class="artifact-list">${obbs.map(file =>
         `<li><code>obb/${e(file.name)}</code> · ${e(formatBytes.format(file.size))} bytes<br>SHA-256 <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>` : ''}
       </details>`;
@@ -1016,6 +1021,7 @@ function buildEvidencePanel(build, { ios_checked_at: iosCheckedAt, play_checked_
       <p>Bundletool ${e(build.bundletoolVersion)} · ${e(formatBytes.format(build.bundle.size))} bytes</p>
       <p>Upload certificate SHA-256 <code class="preview-hash">${e(build.certificateSha256)}</code></p>
       <p>Bundle SHA-256 <code class="preview-hash">${e(build.bundle.sha256)}</code></p>
+      ${godotReleaseReceiptPanel(build.godotRelease)}
       ${playCheckedAt ? `<p>Google Play production confirmed at publication <time datetime="${e(playCheckedAt)}">${e(playCheckedAt.slice(0, 10))}</time>.</p>` :
         build.googlePlay ? '<p>Studio checks the completed Google Play production release and uploaded bundle when you publish.</p>' : ''}
     </details>`;
@@ -2135,12 +2141,13 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       </details>` : ''}
       ${canImportAndroidBundle ? `<details><summary>Attach a signed Android App Bundle</summary>
         <label>AAB file<input name="androidBundleFile" maxlength="1024" placeholder="release/game.aab"></label>
+        <label>Godot App Bundle receipt<input name="androidBundleReceiptFile" maxlength="1024" placeholder="release/godot-android-bundle.json"></label>
         <label>Expected Android package name<input name="androidApplicationId" maxlength="200" placeholder="com.example.game"></label>
         <label>Upload certificate SHA-256<input name="androidUploadCertificate" maxlength="95" autocapitalize="off" spellcheck="false"></label>
         ${canCheckPlay ? `<fieldset class="scope-actions"><legend>Google Play publication</legend>
           <label><input type="checkbox" name="verifyGooglePlay" value="yes"> Verify the production release before publishing on Discover</label>
         </fieldset>` : ''}
-        <p>Choose View storefront and use a file from the configured Android bundle folder. You can add the storefront URL later.</p>
+        <p>Choose View storefront. Enter the AAB file or its Godot receipt, with the expected upload certificate. A receipt supplies the bundle filename and package name. You can add the storefront URL later.</p>
       </details>` : ''}
       ${canCheckApple ? `<details><summary>Verify an iOS build in App Store Connect</summary>
         <label>Apple release channel<select name="iosChannel"><option value="">Choose a channel</option>${options(iosChannels)}</select></label>

@@ -2860,7 +2860,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && resource === 'revisions') {
             if (!revisionId) {
               const fields = await formData(request);
-              const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim());
+              const wantsAndroidBundle = Boolean(fields.androidBundleFile?.trim() || fields.androidBundleReceiptFile?.trim());
               const wantsAndroidApk = Boolean(fields.androidApkFile?.trim() || fields.androidApkReceiptFile?.trim());
               if (fields.apkSteamObbFiles?.trim() && !wantsAndroidApk) {
                 throw new StudioError('Attach a signed release APK with the Steam OBB files.');
