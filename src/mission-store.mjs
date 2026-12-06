@@ -1516,7 +1516,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { current, source, replay } = portableBrowserRebuild(projectId, findingId, scopeId);
         const { portable, networkBuild } = input;
         if (input.workspace !== current.workspace || !portable.webExport || portable.engine !== source.engine ||
-            portable.platform !== source.platform || Boolean(networkBuild) !== Boolean(source.networkBuild) ||
+            portable.platform !== source.platform || portable.godotWeb?.preset !== source.godotPreset ||
+            Boolean(networkBuild) !== Boolean(source.networkBuild) ||
             (networkBuild && ['agentId', 'key', 'origin'].some(key => networkBuild[key] !== source.networkBuild[key]))) {
           throw new StudioError('Rebuild with the original engine, build platform, and workspace mapping.', 409);
         }

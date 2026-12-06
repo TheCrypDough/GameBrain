@@ -54,7 +54,8 @@ export function createBrowserBuildStore(db) {
         )`).get(projectId, projectId, revisionId);
       if (!result) return null;
       const { portable, networkBuild } = JSON.parse(result.input);
-      return { agentId: result.agentId, workspace: result.workspace, engine: portable.engine, platform: portable.platform, networkBuild };
+      return { agentId: result.agentId, workspace: result.workspace, engine: portable.engine, platform: portable.platform, networkBuild,
+        ...(portable.godotWeb && { godotPreset: portable.godotWeb.preset }) };
     }
   };
 }

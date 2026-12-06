@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -18,6 +18,7 @@ const platforms = new Set(['linux', 'windows', 'macos']);
 
 function checkPlan(plan, actions, fingerprint) {
   const commands = plan?.commands;
+  const godot = plan?.godotWeb;
   if (!platforms.has(plan?.platform) || typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
@@ -26,6 +27,9 @@ function checkPlan(plan, actions, fingerprint) {
       Array.isArray(command?.args) && typeof plan.selectedTools?.[command.tool]?.path === 'string') ||
     (actions.includes('test') && (!plan.probe?.line || !commands.test.at(-1)?.line || plan.unityDesktop || plan.unrealDesktop)) ||
     (plan.webExport !== undefined && (plan.webExport !== true || plan.desktopLauncher || plan.unityDesktop || plan.unrealDesktop)) ||
+    (godot && (plan.engine !== 'godot' || !plan.webExport || actions.join() !== 'build' ||
+      typeof godot.script !== 'string' || typeof godot.preset !== 'string' || !buildDigestPattern.test(godot.presetHash ?? '') ||
+      godot.sourceSha256 !== plan.inputs.sha256 || godot.sourceFiles !== plan.inputs.count || godot.expectedVersion !== plan.version)) ||
     !buildDigestPattern.test(fingerprint ?? '') || fingerprint !== buildDigest(plan)) {
     throw new StudioError('The worker did not provide a valid build plan.', 409);
   }
@@ -37,6 +41,12 @@ function checkBrowserEvidence(evidence, plan) {
       provenance.sourceSha256 !== plan.inputs.sha256 || provenance.sourceFiles !== plan.inputs.count ||
       ['platform', 'engine', 'version', 'configSha256'].some(key => provenance[key] !== plan[key])) {
     throw new StudioError('The worker browser export differs from the approved build plan.', 409);
+  }
+  const godot = plan.godotWeb;
+  if (godot && (!isDeepStrictEqual(provenance.godotWeb, { preset: godot.preset, presetSha256: godot.presetHash,
+    smoke: 'res://' + posix.normalize(godot.script.replaceAll('\\', '/')) }) || !Array.isArray(evidence.artifacts) ||
+    !['index.html', 'index.js', 'index.wasm', 'index.pck'].every(path => evidence.artifacts.some(file => file?.path === path && file.bytes > 0)))) {
+    throw new StudioError('The mapped Godot export differs from its reviewed preset or is missing required files.', 409);
   }
   return provenance;
 }
