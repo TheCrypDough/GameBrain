@@ -15,6 +15,7 @@ import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const godot = process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -118,8 +119,10 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ storageDirectory: library });
   const sessionKey = 'weather-private-verification-key';
-  const server = createStudioServer({ store, accessKey: sessionKey, libraryFiles, environmentScratchRoot: scratch });
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const server = createStudioServer({ store, accessKey: sessionKey, libraryFiles, environmentScratchRoot: scratch, webBuilds });
   let browser;
+  let page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -152,7 +155,7 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(10_000);
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
@@ -217,6 +220,140 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   assert.equal(receipt.durationSeconds, 50);
   for (const [name, hash] of Object.entries(receipt.runtimeSha256)) assert.equal(digest(files.get(name)), hash);
   assert.equal(receipt.engine, 'Godot 4');
+
+  await t.test('the saved environment becomes an exact private Three.js revision before release', async () => {
+    const action = path + '/' + saved.id + '/browser';
+    const label = 'Harbor browser rehearsal';
+    const request = new URLSearchParams({ label });
+    assert.equal((await send(action, request, { anonymous: true })).status, 401);
+    assert.equal((await send(action.replace(project, other), request)).status, 404);
+    let screening;
+    if (page) {
+      await page.goto(origin + path + '?timeline=' + saved.id);
+      await page.getByLabel('Browser revision label').fill(label);
+      await page.getByRole('button', { name: 'Build Three.js revision' }).click();
+      await page.waitForURL(/\/revisions\/[0-9a-f-]+\/play$/u);
+      screening = new URL(page.url()).pathname;
+    } else {
+      const response = await send(action, request);
+      assert.equal(response.status, 303, await response.text());
+      screening = response.headers.get('location');
+    }
+    const revisionPath = screening.slice(0, -'/play'.length);
+    const revision = revisionPath.split('/').at(-1);
+    const { build } = store.revisionWebBuild(project, revision);
+    assert.equal(build.provenance.environmentVersion, saved.id);
+    assert.equal(build.provenance.kitVersion, saved.kit_version);
+    assert.equal(build.provenance.files['environment.json'], digest(source));
+    assert.deepEqual(await readdir(scratch), []);
+    assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 409);
+    assert.equal((await send(screening + '/export', undefined, { anonymous: true })).status, 401);
+    const errors = [];
+    if (page) {
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+      await page.reload();
+      const game = page.frameLocator('iframe');
+      await game.getByRole('heading', { name: title }).waitFor();
+      const canvas = game.locator('canvas');
+      await canvas.waitFor();
+      await game.getByLabel('Weather time').fill('15');
+      await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
+      await canvas.click({ position: { x: 135, y: 220 } });
+      await page.keyboard.down('ArrowLeft');
+      await game.getByLabel('Player position').filter({ hasText: /East -[89]\./u }).waitFor();
+      await page.keyboard.up('ArrowLeft');
+      await game.getByRole('button', { name: 'Fly over' }).click();
+      await game.getByRole('button', { name: 'Return to buoy' }).waitFor();
+      await page.keyboard.down('ArrowRight');
+      await game.getByLabel('Player position').filter({ hasText: /East [1-9]/u }).waitFor();
+      await page.keyboard.up('ArrowRight');
+      const frame = page.frames().find(item => item.url().includes('/screen-assets/'));
+      const depth = await frame.evaluate(async () => {
+        const THREE = await import('./vendor/three.module.js');
+        const { weather } = await import('./weather.mjs');
+        const { parseEnvironment, sampleEnvironment } = await import('./environment-sampler.mjs');
+        const profile = parseEnvironment(await (await fetch('./environment.json')).text());
+        profile.storm.thunder = false;
+        profile.storm.clearCoverage = 0;
+        const state = sampleEnvironment(profile, 0);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(360, 240);
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, 1.5, 0.1, 6500);
+        camera.position.y = profile.storm.base + profile.storm.depth * 0.53;
+        camera.updateMatrixWorld();
+        const land = { origin: { east: 0, north: 0 }, wind() {},
+          water: new THREE.Box2(new THREE.Vector2(-48, -48), new THREE.Vector2(48, 48)) };
+        const storm = weather(renderer, scene, profile, land);
+        const columns = scene.getObjectByName('Water surface').geometry.parameters.widthSegments;
+        storm.resize();
+        const red = new THREE.MeshBasicMaterial({ color: 0xff0000, fog: false });
+        function reference(east, distance, size) {
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(size, size), red);
+          panel.position.set(east, camera.position.y, -distance);
+          scene.add(panel);
+          return panel.position.clone().project(camera);
+        }
+        const near = reference(-1.4, 7, 1.1);
+        const far = reference(240, 1100, 160);
+        const gl = renderer.getContext();
+        function contrast(point) {
+          const pixel = new Uint8Array(4);
+          gl.readPixels(Math.floor((point.x + 1) * 180), Math.floor((point.y + 1) * 120), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          return (pixel[0] - Math.max(pixel[1], pixel[2])) / 255;
+        }
+        storm.update(state, camera, false);
+        storm.draw(camera);
+        const clear = [contrast(near), contrast(far)];
+        profile.storm.clearCoverage = 1;
+        storm.update(state, camera, false);
+        storm.draw(camera);
+        const cloud = [contrast(near), contrast(far)];
+        renderer.dispose();
+        return { columns, pixels: [...clear, ...cloud] };
+      });
+      assert.equal(depth.columns, 169);
+      const [clearNear, clearFar, cloudNear, cloudFar] = depth.pixels;
+      assert.ok(clearNear > 0.95 && clearFar > 0.95 && cloudNear > 0.79 && cloudFar < 0.61, JSON.stringify(depth));
+      t.diagnostic(`Three.js cloud depth · near contrast ${cloudNear.toFixed(3)} · far contrast ${cloudFar.toFixed(3)}.`);
+      assert.deepEqual(errors, []);
+    }
+    assert.equal((await send(revisionPath + '/review', new URLSearchParams({ decision: 'accepted', reviewer: 'QA',
+      evidence: 'Verified the pinned Three.js browser revision.' }))).status, 303);
+    assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 303);
+    const [release] = store.catalog();
+    const publicSource = Buffer.from(await (await send(`/play-assets/${release.id}/environment.json`, undefined, { anonymous: true })).arrayBuffer());
+    assert.deepEqual(publicSource, source);
+    if (page) {
+      const viewer = await browser.newPage({ viewport: { width: 390, height: 700 } });
+      const campaign = store.audience.createCampaign(project, { releaseId: release.id, label: 'Storm demo' });
+      await viewer.goto(origin + `/releases/${release.id}/play?campaign=${campaign}`);
+      const game = viewer.frameLocator('iframe');
+      await game.getByLabel('Weather conditions').filter({ hasText: /Wind/u }).waitFor();
+      await Promise.all([
+        viewer.waitForResponse(result => new URL(result.url()).pathname === `/releases/${release.id}/experience`
+          && result.status() === 204 && new URLSearchParams(result.request().postData()).get('phase') === 'start'),
+        game.getByRole('button', { name: 'Move forward' }).click()
+      ]);
+      assert.equal(store.audience.campaignTotals(project).find(row => row.id === campaign).starts, 1);
+      await viewer.close();
+    }
+    store.library.unpin(project, saved.id);
+    assert.equal((await send(action, request)).status, 409);
+    store.library.pin(project, saved.asset_id, saved.id);
+    const kitPath = join(library, saved.kit_version);
+    const modified = Buffer.from(kitBytes);
+    modified[100] ^= 1;
+    await writeFile(kitPath, modified);
+    try {
+      assert.equal((await send(action, new URLSearchParams({ label: 'Changed source' }))).status, 409);
+      assert.equal((await send(`/play-assets/${release.id}/environment.json`, undefined, { anonymous: true })).status, 200);
+      assert.deepEqual(await readdir(scratch), []);
+    } finally {
+      await writeFile(kitPath, kitBytes);
+    }
+  });
 
   for (let i = 0; i < 48; i += 4) {
     const newer = await Promise.all(Array.from({ length: 4 }, (_, j) => send(path,

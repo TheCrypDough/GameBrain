@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Environment</title>
+  <link rel="stylesheet" href="./player.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script>
+  <script type="module" src="./scene.mjs"></script>
+</head>
+<body>
+  <main id="view" aria-label="Playable landscape"></main>
+  <header>
+    <h1 id="title">Environment</h1>
+    <output id="conditions" aria-label="Weather conditions"></output>
+    <output id="position" aria-label="Player position"></output>
+    <p role="status" id="status">Loading landscape…</p>
+  </header>
+  <section class="controls" aria-label="Game controls">
+    <div class="steer" role="group" aria-label="Movement">
+      <button data-direction="up" aria-label="Move forward">↑</button>
+      <button data-direction="left" aria-label="Move left">←</button>
+      <button data-direction="down" aria-label="Move backward">↓</button>
+      <button data-direction="right" aria-label="Move right">→</button>
+    </div>
+    <div class="timeline">
+      <div class="actions">
+        <button id="view-mode">Fly over</button>
+        <button id="play" aria-pressed="true">Pause weather</button>
+        <button id="reset">Reset</button>
+      </div>
+      <label>Weather time <input id="time" type="range" min="0" max="50" step="0.1" value="0"></label>
+      <details id="credits" hidden><summary>Credits</summary><p id="credit-text"></p><a id="terrain-credits" href="./terrain-credits.txt" hidden>Full terrain credits</a></details>
+    </div>
+  </section>
+</body>
+</html>

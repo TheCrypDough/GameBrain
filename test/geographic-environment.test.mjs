@@ -20,6 +20,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
@@ -184,7 +185,8 @@ test('Studio locates a coastal launch on the exact pinned Earth-aligned tile and
   const terrain = createTerrainIntake({ python, blender, scratchRoot: scratch, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
   const city = cityPython && createCityIntake({ python: cityPython, blender, scratchRoot: scratch, libraryFiles,
     loadTerrain: store.library.pinnedTerrain });
-  const server = createStudioServer({ store, accessKey: key, earth, terrain, city, libraryFiles, environmentScratchRoot: scratch });
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, city, libraryFiles, environmentScratchRoot: scratch, webBuilds });
   let browser;
   let page;
   t.after(async () => {
@@ -365,10 +367,23 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       const expected = sampleWater(profile, waves, sampleEnvironment(profile, sample[0]), -1.5, 2, coast);
       assert.ok(Math.abs(sample[8] - expected) < 0.0005);
     }
+    const browserRevision = await send(path + '/' + build.id + '/browser', new URLSearchParams({ label: 'Seattle shore browser rehearsal' }));
+    assert.equal(browserRevision.status, 303, await browserRevision.text());
+    const screening = browserRevision.headers.get('location');
+    const revision = screening.split('/').at(-2);
+    const { build: web } = store.revisionWebBuild(project, revision);
+    assert.equal(web.provenance.files['coastal-waves.bin'], hash(bundle.get('coastal-waves.bin')));
+    if (page) {
+      await page.goto(origin + screening);
+      const player = page.frameLocator('iframe');
+      await player.getByLabel('Weather conditions').filter({ hasText: /Wind/u }).waitFor();
+      await player.getByLabel('Weather time').fill('15');
+      await player.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
+    }
     t.diagnostic(`Seattle water patch · depths ${Math.min(...depths).toFixed(2)} to ${Math.max(...depths).toFixed(2)} m at the authored water level`);
   });
 
-  await t.test('the pinned district rides the same weather timeline with isolated terrain and building collision', { skip: !city }, async () => {
+  await t.test('the pinned district rides the same weather timeline with isolated terrain and building collision', { skip: !city }, async districtTest => {
     const districtGrid = { west: '-700', south: '-700', span: '1400', heightMin: '-500', heightMax: '1000' };
     await post(content + '/terrain', demForm({ title: 'District survey', ...districtGrid }));
     const [cityTile] = store.library.pinnedTerrains(project);
@@ -387,7 +402,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     const [district] = store.library.cities(project);
     const count = useRealCity ? 79 : 2;
     assert.equal(district.receipt.summary.placed, count);
-    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district',
+    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district', woodland: 'yes',
       adjacentTerrain1: cityNeighbor.id };
     const mismatched = await send(path, form({ ...districtFields, terrainVersion: tile.id }));
     assert.equal(mismatched.status, 409);
@@ -412,6 +427,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       await page.getByLabel('Environment title').fill(districtFields.title);
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
       await page.getByLabel('Volumetric clouds').check();
+      await page.getByLabel('Generate wind-reactive woodland').check();
       await page.getByText('Extend the landscape').click();
       await page.locator(`[data-landscape-tile="${cityNeighbor.id}"]`).check();
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
@@ -459,6 +475,32 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     assert.deepEqual(packedProof.geography, cityProof.geography);
     assert.deepEqual(packedProof.clouds, cityProof.clouds);
     assert.equal(packedProof.clouds.length, 5);
+    await districtTest.test('the Three.js revision imports the exact district and woodland', async t => {
+      const action = path + '/' + environment.id + '/browser';
+      const response = await send(action, new URLSearchParams({ label: 'District browser rehearsal' }));
+      assert.equal(response.status, 303, await response.text());
+      const screening = response.headers.get('location');
+      const revision = screening.split('/').at(-2);
+      const { build } = store.revisionWebBuild(project, revision);
+      const sourceFiles = [...combined.keys()].filter(name => name.endsWith('.glb') || ['terrain.json', 'geography.json', 'foliage.json'].includes(name));
+      assert.ok(sourceFiles.includes('foliage.json') && sourceFiles.length >= 6);
+      for (const name of sourceFiles) assert.equal(build.provenance.files[name], hash(combined.get(name)), name);
+      if (page) {
+        const errors = [];
+        const collect = message => { if (message.type() === 'error') errors.push(message.text()); };
+        page.on('console', collect);
+        await page.goto(origin + screening);
+        const game = page.frameLocator('iframe');
+        await game.getByLabel('Weather conditions').filter({ hasText: /Wind/u }).waitFor();
+        await game.getByLabel('Weather time').fill('15');
+        await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
+        await game.getByRole('button', { name: 'Fly over' }).click();
+        await game.getByRole('button', { name: 'Return to buoy' }).waitFor();
+        assert.deepEqual(errors, []);
+        page.off('console', collect);
+      }
+      t.diagnostic(`Three.js revision retained ${sourceFiles.length} exact terrain, district and woodland files.`);
+    });
     if (!useRealCity) {
       const probe = join(root, 'verify-courtyard.gd');
       await writeFile(probe, `extends SceneTree
