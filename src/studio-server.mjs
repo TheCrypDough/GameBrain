@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { createKimodoRunner, kimodoDraft, kimodoSpecialist } from './kimodo-runner.mjs';
+import { createGenieRunner, geniePreviewDraft, genieSpecialist } from './genie-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
@@ -138,6 +139,7 @@ const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfie
 const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
+const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
 const kimodoGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/generate(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
@@ -668,6 +670,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const kimodoTarget = path.match(kimodoGenerationRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
+      const geniePreviewTarget = path.match(geniePreviewRoute);
       const generation = path.match(artGenerationRoute);
       const gameDesignTarget = path.match(gameDesignRoute);
       const workbenchTarget = path.match(workbenchRoute);
@@ -682,7 +685,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || ['blend', 'bvh'].includes(kimodoTarget?.[3])
-        || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || generation?.[3] === 'preview'
+        || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
       const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
@@ -1996,13 +1999,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#earth-' + saved.versionId);
           }
         }
+        if (geniePreviewTarget) {
+          const [, projectId, id, operation] = geniePreviewTarget;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/project-genie';
+          if (!operation && method === 'POST') {
+            if (!await runner.genieWorldReady?.() || !reviewMedia) throw new StudioError('Genie world previews are unavailable on this host.', 409);
+            const input = geniePreviewDraft(await formData(request));
+            runner.validateTask({ agentId: genieSpecialist.id, action: 'render' }, { geniePreview: input });
+            const draft = store.missions.draftGeniePreview(projectId, input);
+            return redirect(response, base + '/missions/' + draft);
+          }
+          if (reviewMedia && operation === 'video' && (method === 'GET' || method === 'HEAD')) {
+            return await reviewMedia.serve(request, response, store.content.geniePreview(projectId, id).preview);
+          }
+          if (reviewMedia && libraryFiles && operation === 'library' && method === 'POST') {
+            const capture = store.content.geniePreview(projectId, id);
+            const pinned = await pinRender(projectId, capture.id, capture.preview,
+              { title: capture.title, label: 'Genie world preview', tool: 'Google Genie 4' }, 'genie-preview.mp4');
+            return redirect(response, '/studio/library/assets/' + pinned.assetId + '#version-' + pinned.versionId);
+          }
+        }
         const genieTarget = path.match(projectGenieRoute);
         if (genieTarget) {
           const [, projectId] = genieTarget;
           const project = store.project(projectId);
           back = path;
-          if (method === 'GET') return page(response, geniePlaythroughPage(project, Boolean(libraryFiles && await genie?.ready()),
-            store.library.geniePlaythroughs(projectId)));
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            const [intakeReady, previewReady] = await Promise.all([genie?.ready(), runner.genieWorldReady?.()]);
+            return page(response, geniePlaythroughPage(project, Boolean(libraryFiles && intakeReady),
+              store.library.geniePlaythroughs(projectId),
+              { ready: Boolean(reviewMedia && previewReady), scope: store.missions.scope(projectId), captures: store.content.geniePreviews(projectId) }));
+          }
           if (method === 'POST') {
             if (!genie || !libraryFiles) throw new StudioError('Project Genie playthrough imports are unavailable on this host.', 409);
             const saved = await genie.receive(request, (input, media) => libraryFiles.retainFilePair(media, null,
@@ -3598,6 +3627,8 @@ async function start() {
     keyFile: process.env.GAMEBRAIN_SORCERESS_KEY_FILE, mediaOrigin: process.env.GAMEBRAIN_SORCERESS_MEDIA_ORIGIN }) : undefined;
   const googleImage = process.env.GAMEBRAIN_GOOGLE_IMAGE_KEY_FILE ? createGoogleImageRunner({ jobs: store.googleImageJobs, libraryFiles,
     keyFile: process.env.GAMEBRAIN_GOOGLE_IMAGE_KEY_FILE }) : undefined;
+  const genieWorld = process.env.GAMEBRAIN_GENIE_KEY_FILE ? createGenieRunner({ jobs: store.genieJobs, reviewMedia,
+    scratchRoot: join(directory, 'render-work'), keyFile: process.env.GAMEBRAIN_GENIE_KEY_FILE }) : undefined;
   const higgsfield = process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE ? createHiggsfieldRunner({ jobs: store.higgsfieldJobs,
     scratchRoot: join(directory, 'render-work'), reviewMedia, keyFile: process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE,
     mediaOrigin: process.env.GAMEBRAIN_HIGGSFIELD_MEDIA_ORIGIN }) : undefined;
@@ -3628,7 +3659,7 @@ async function start() {
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, desktopStartup, androidStartup,
-    voice, music, tripo, higgsfield, sorceress, googleImage, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
+    voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,

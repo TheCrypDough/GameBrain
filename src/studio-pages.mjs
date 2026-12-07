@@ -21,6 +21,7 @@ import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
 import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { googleImageModel, googleImagePromptLimit, googleImageRatios, googleImageSpecialist } from './google-image-runner.mjs';
+import { genieDirections, geniePreviewSeconds, geniePromptLimit, genieSpecialist } from './genie-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
@@ -954,7 +955,8 @@ function assetVersion(asset, version, projects, pins) {
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
-        sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission', kimodo: 'Source Kimodo mission' })[version.source_kind]
+        sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission', kimodo: 'Source Kimodo mission',
+        genie: 'Source Genie mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.blender_motion_asset ? `<p>Pinned motion source <a href="${assetPath(version.blender_motion_asset)}#version-${e(version.blender_motion_version)}">${e(version.blender_motion_title)}</a></p>
@@ -2851,7 +2853,7 @@ export function earthCamerasPage(project, ready, cameras) {
     </section></div>`, 'studio');
 }
 
-export function geniePlaythroughPage(project, ready, playthroughs) {
+export function geniePlaythroughPage(project, ready, playthroughs, { ready: previewReady, scope, captures }) {
   const base = projectPath(project.id);
   const path = base + '/content/project-genie';
   return layout('Project Genie playthroughs', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
@@ -2874,7 +2876,24 @@ export function geniePlaythroughPage(project, ready, playthroughs) {
         ${item.source ? `<a class="quiet" href="${e(item.source)}" rel="noreferrer" target="_blank">Open Experience ↗</a>` : ''}
       </li>`).join('')}</ul>` : '<p class="empty">No playthroughs imported yet.</p>'}
       <p><a href="${base}/content">Open cuts in Content Studio</a></p>
-    </section></div>`, 'studio');
+    </section></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Generate a Genie 4 world preview</h2>
+      ${!previewReady ? '<p>Configure a paid-tier Gemini API key, FFmpeg and FFprobe on the Studio host.</p>'
+        : !(scope?.agents.includes(genieSpecialist.id) && scope.actions.includes('render'))
+          ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Genie World Prototyping Specialist</a>.</p>`
+          : `<form method="post" action="${path}/preview">
+            ${input('title', 'World preview title', 100)}
+            ${area('prompt', 'World description', geniePromptLimit)}
+            <label>Camera movement<select name="direction">${options(genieDirections)}</select></label>
+            <p class="muted">Review the scene before authorizing one billable session. Studio records ${geniePreviewSeconds} seconds of picture and stereo audio.</p>
+            <button class="action">Draft Genie world preview</button></form>`}
+      </section><section><h2>Generated previews</h2>
+      ${captures.length ? `<ul class="index">${captures.map(capture => `<li class="panel" id="genie-preview-${e(capture.id)}">
+        <h3>${e(capture.title)}</h3>
+        <video src="${path}/preview/${e(capture.id)}/video" controls playsinline preload="metadata" style="width:100%" aria-label="${e(capture.title)}"></video>
+        <div class="row"><a href="${base}/missions/${e(capture.mission_id)}">Source mission</a>
+          <form method="post" action="${path}/preview/${e(capture.id)}/library"><button class="quiet">Pin preview to Library</button></form></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No generated previews yet.</p>'}</section></div>`, 'studio');
 }
 
 export function somaMotionPage(project, ready, motions) {
@@ -4293,6 +4312,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="prose">${e(edit.googleImage.prompt)}</p>
       ${task.google_image_receipt ? `<p>Provider interaction <code>${e(task.google_image_receipt)}</code></p>` : ''}
       <a href="${project}/art-direction/generate">${task.run_state === 'completed' ? 'Inspect the result and pin for review' : 'Open art generation'}</a></div>` : ''}
+    ${edit?.geniePreview ? `<div class="review"><h4>Genie world preview</h4>
+      <p>${e(edit.geniePreview.model)} · ${e(edit.geniePreview.seconds)} seconds of recorded footage · ${e(genieDirections[edit.geniePreview.direction])}</p>
+      <p class="prose">${e(edit.geniePreview.prompt)}</p>
+      <a href="${project}/content/project-genie${task.run_state === 'completed' ? '#genie-preview-' + e(task.delivery_id) : ''}">Open Project Genie</a></div>` : ''}
     ${edit?.higgsfieldShot ? `<div class="review"><h4>${edit.higgsfieldShot.existingId ? 'Import Higgsfield shot' : 'Generate Higgsfield shot'}</h4>
       ${edit.higgsfieldShot.existingId ? `<p>Existing request <code>${e(edit.higgsfieldShot.existingId)}</code></p>` : `
         <p><code>${e(edit.higgsfieldShot.model)}</code> · ${e(edit.higgsfieldShot.duration)} s · ${e(edit.higgsfieldShot.resolution)}
@@ -4345,7 +4368,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4529,7 +4552,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -4574,6 +4597,10 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.googleImageCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="google-image" required>
               Send this prompt to Google and authorize one billable image request.</label></fieldset>` : ''}
+          ${mission.genieCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="genie" required>
+              Send this scene description to Google and authorize one live session. Google bills generated output by the second, and the session can generate more footage than Studio saves.</label>
+              <a href="https://aistudio.google.com/docs/pricing#genie-4" rel="noreferrer" target="_blank">Google Genie pricing ↗</a></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

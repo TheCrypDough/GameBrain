@@ -20,6 +20,7 @@ import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { sorceressSpecialist } from './sorceress-runner.mjs';
 import { googleImageSpecialist } from './google-image-runner.mjs';
+import { genieSpecialist } from './genie-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -27,7 +28,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
 import { modelTrialSpecialist } from './model-trial.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, voice, music, tripo, higgsfield, sorceress, googleImage,
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld,
   sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial, desktopStartup, androidStartup }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
@@ -43,6 +44,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [tripoSpecialist.id, { specialist: tripoSpecialist, runner: tripo }],
     [sorceressSpecialist.id, { specialist: sorceressSpecialist, runner: sorceress }],
     [googleImageSpecialist.id, { specialist: googleImageSpecialist, runner: googleImage }],
+    [genieSpecialist.id, { specialist: genieSpecialist, runner: genieWorld }],
     [higgsfieldSpecialist.id, { specialist: higgsfieldSpecialist, runner: higgsfield }],
     [sourceSpecialist.id, { specialist: sourceSpecialist, runner: sourceReview }],
     [browserBuildSpecialist.id, { specialist: browserBuildSpecialist, runner: browserBuild }],
@@ -132,6 +134,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === tripoSpecialist.id && action === 'build') tripo.validate(input?.tripoModel);
     if (agentId === sorceressSpecialist.id && action === 'build') sorceress.validate(input?.sorceressImage);
     if (agentId === googleImageSpecialist.id && action === 'build') googleImage.validate(input?.googleImage);
+    if (agentId === genieSpecialist.id && action === 'render') genieWorld.validate(input?.geniePreview);
     if (agentId === higgsfieldSpecialist.id && action === 'render') higgsfield.validate(input?.higgsfieldShot);
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
@@ -181,12 +184,12 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     kimodoConfigured: Boolean(kimodo),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,
-        sourceReady, browserQaReady, sorceressReady, googleImageReady, kimodoReady] = await Promise.all([
+        sourceReady, browserQaReady, sorceressReady, googleImageReady, kimodoReady, genieReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
         higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false), sorceress?.ready(), googleImage?.ready(),
-        kimodo?.ready().catch(() => false)
+        kimodo?.ready().catch(() => false), genieWorld?.ready()
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id) && !item?.id?.startsWith?.(buildWorkerPrefix)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine?.hasPortableTools ? [portableSpecialist] : []),
@@ -199,6 +202,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(sorceressReady ? [sorceressSpecialist] : []),
         ...(googleImageReady ? [googleImageSpecialist] : []),
         ...(kimodoReady ? [kimodoSpecialist] : []),
+        ...(genieReady ? [genieSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
         ...(modelTrial ? [modelTrialSpecialist] : []),
         ...(filmAssembly ? [filmAssemblySpecialist] : []),
@@ -321,6 +325,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     tripoReady() { return tripo?.ready() ?? false; },
     sorceressReady() { return sorceress?.ready() ?? false; },
     googleImageReady() { return googleImage?.ready() ?? false; },
+    genieWorldReady() { return genieWorld?.ready() ?? false; },
     async draftSorceress(input) {
       if (!await sorceress?.ready()) throw new StudioError('Sorceress generation is unavailable on this host.', 409);
       return sorceress.draft(input);
@@ -350,7 +355,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), filmAssembly?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
         higgsfield?.stop(), sorceress?.stop(), googleImage?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
-        modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop(), kimodo?.stop()]);
+        modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop(), kimodo?.stop(), genieWorld?.stop()]);
     }
   };
 }
