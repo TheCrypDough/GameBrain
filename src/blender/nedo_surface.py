@@ -99,7 +99,8 @@ def transfer_surface(mesh, path):
     for name, values in uv_data.items():
         mesh.uv_layers.new(name=name, do_init=False).uv.foreach_set("vector", values.ravel())
     for name, values in color_data.items():
-        mesh.color_attributes.new(name=name, type="FLOAT_COLOR", domain="CORNER").data.foreach_set("color", values.ravel())
+        # Blender 4.4 only writes byte colors to Alembic.
+        mesh.color_attributes.new(name=name, type="BYTE_COLOR", domain="CORNER").data.foreach_set("color", values.ravel())
     for obj in imported:
         bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.orphans_purge(do_recursive=True)

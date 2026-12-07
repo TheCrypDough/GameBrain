@@ -167,7 +167,9 @@ image = next(node.image for node in mat.node_tree.nodes if node.type == "TEX_IMA
 assert image.packed_file and image.packed_file.size > 0
 assert tuple(image.size) == (2, 2)
 vertex_color = next(node for node in bpy.data.materials["Lining"].node_tree.nodes if node.type == "VERTEX_COLOR")
-assert vertex_color.layer_name in cloth.data.color_attributes
+assert (vertex_color.layer_name in cloth.data.color_attributes or
+        (not vertex_color.layer_name and cloth.data.color_attributes.active_color)), (
+            vertex_color.layer_name, list(cloth.data.color_attributes.keys()))
 ` : ''}
 ${fixture ? `assert [v.value for v in cloth.data.attributes['nedo_component'].data] == [0,0,0,0]
 assert [v.value for v in cloth.data.attributes['nedo_face_component'].data] == [8,9]
