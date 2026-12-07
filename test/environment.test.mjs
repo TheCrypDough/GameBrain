@@ -231,9 +231,12 @@ func run() -> void:
 	quit()
 `;
     await writeFile(join(packageRoot, 'render-probe.gd'), captureTest);
+    const profile = join(root, 'godot-render-profile');
+    await mkdir(profile);
+    // Independent render probes must not initialize the same Godot shader cache concurrently.
     const { stdout, stderr } = await promisify(execFile)(godot,
       ['--path', packageRoot, '--audio-driver', 'Dummy', '--resolution', '640x384', '--script', 'res://render-probe.gd'],
-      { timeout: 30_000, windowsHide: true });
+      { env: { ...process.env, APPDATA: profile, XDG_DATA_HOME: profile }, timeout: 30_000, windowsHide: true });
     assert.match(stdout, /GameBrain environment stage ready/u);
     assert.doesNotMatch(stdout + stderr, /shader compilation failed|shader error|script error|^ERROR:/imu);
     const result = /^RENDER_CHECK (\d+) (\d+) (\d+)$/mu.exec(stdout);

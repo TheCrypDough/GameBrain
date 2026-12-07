@@ -85,8 +85,12 @@ async function playPack(root, kitRoot, label, script = join(kitRoot, 'smoke.gd')
     { cwd: isolated, timeout: 30_000, windowsHide: true });
   assert.doesNotMatch(packLog + '\n' + packErrors, /^(?:SCRIPT ERROR|ERROR):/mu);
   if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_RENDER === '1') {
+    const profile = join(isolated, 'godot-render-profile');
+    await mkdir(profile);
     const { stdout, stderr } = await run(godot, ['--main-pack', pack, '--audio-driver', 'Dummy',
-      '--resolution', '640x384', '--quit-after', '12'], { cwd: isolated, timeout: 30_000, windowsHide: true });
+      '--resolution', '640x384', '--quit-after', '12'], {
+      cwd: isolated, env: { ...process.env, APPDATA: profile, XDG_DATA_HOME: profile }, timeout: 30_000, windowsHide: true
+    });
     assert.match(stdout, /OpenGL API/iu);
     assert.match(stdout, /GameBrain environment stage ready\./u);
     assert.doesNotMatch(stdout + '\n' + stderr, /shader compilation failed|shader error|script error|^ERROR:/imu);
