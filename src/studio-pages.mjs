@@ -20,6 +20,7 @@ import { coverAltLimit } from './release-cover-store.mjs';
 import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
 import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
+import { googleImageModel, googleImagePromptLimit, googleImageRatios, googleImageSpecialist } from './google-image-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
@@ -815,22 +816,31 @@ export function artGenerationPage(project, configured, images, scope) {
   const projectUrl = projectPath(project.id);
   const base = projectUrl + '/art-direction';
   const path = base + '/generate';
-  const allowed = scope?.agents.includes(sorceressSpecialist.id) && scope.actions.includes('build');
+  function providerForm({ provider, title, agent, ready, limit, ratios, instructions, button, requirements }) {
+    const allowed = scope?.agents.includes(agent.id) && scope.actions.includes('build');
+    return `<section class="panel"><h2>${e(title)}</h2>
+      ${ready && allowed ? `<form method="post" action="${path}">
+        <input type="hidden" name="provider" value="${e(provider)}">
+        ${input('title', 'Image title', 100)}${area('prompt', 'Image prompt', limit)}
+        <label>Aspect ratio<select name="ratio">${options(ratios, '1:1')}</select></label>
+        <p>${e(instructions)}</p><button class="action">${e(button)}</button>
+      </form>` : ready ? `<p><a href="${projectUrl}/missions">Allow Build for ${e(agent.name)}</a> to draft artwork.</p>`
+        : `<p>${e(requirements)}</p>`}</section>`;
+  }
   return layout('Generate artwork', `
     <div class="hero"><a class="back" href="${base}">← Art Direction</a>
-      <h1>Generate artwork</h1><p>Draft one still image with Sorceress Z-Image.</p></div>
-    <section class="panel"><h2>Image brief</h2>
-      ${configured && allowed ? `<form method="post" action="${path}">
-        ${input('title', 'Image title', 100)}${area('prompt', 'Image prompt', sorceressPromptLimit)}
-        <label>Aspect ratio<select name="ratio">${options(sorceressRatios, '1:1')}</select></label>
-        <p>Review the provider quote and prompt in the mission before sending the request.</p>
-        <button class="action">Draft art generation</button>
-      </form>` : configured ? `<p><a href="${projectUrl}/missions">Allow Build for the Sorceress specialist</a> to draft artwork.</p>`
-        : '<p>Configure a Sorceress API key on the Studio host to draft artwork.</p>'}
-    </section>
+      <h1>Generate artwork</h1></div>
+    <div class="detail-grid studio-grid">
+      ${providerForm({ provider: 'sorceress', title: 'Sorceress Z-Image', agent: sorceressSpecialist, ready: configured.sorceress,
+        limit: sorceressPromptLimit, ratios: sorceressRatios, instructions: 'Review the provider quote and prompt in the mission before sending the request.',
+        button: 'Draft art generation', requirements: 'Configure a Sorceress API key on the Studio host to draft artwork.' })}
+      ${providerForm({ provider: 'google-image', title: 'Google Nano Banana 2.1', agent: googleImageSpecialist, ready: configured.google,
+        limit: googleImagePromptLimit, ratios: googleImageRatios, instructions: 'Draft one 1K PNG. Review the prompt and authorize one billable request in the mission.',
+        button: 'Draft Google image', requirements: 'Configure a Gemini API key and FFmpeg on the Studio host to draft Google artwork.' })}
+    </div>
     ${images.length ? `<section class="panel"><h2>Generated images</h2>
       <ul class="index">${images.map(image => `<li class="revision panel">
-        <h3>${e(image.title)}</h3><img class="library-preview" alt="${e(image.title)}"
+        <h3>${e(image.title)}</h3><p>${e(image.model)}</p><img class="library-preview" alt="${e(image.title)}"
           src="${path}/${e(image.id)}/preview" loading="lazy" decoding="async">
         <div class="row"><a href="${projectUrl}/missions/${e(image.mission_id)}">Source mission</a>
           <form method="post" action="${path}/${e(image.id)}/library"><button class="quiet">Pin and review in Art Direction</button></form></div>
@@ -942,7 +952,7 @@ function assetVersion(asset, version, projects, pins) {
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
-        sorceress: 'Source Sorceress mission' })[version.source_kind]
+        sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
@@ -4144,6 +4154,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="prose">${e(edit.sorceressImage.prompt)}</p>
       ${task.sorceress_job ? `<p>Provider job <code>${e(task.sorceress_job)}</code></p>` : ''}
       <a href="${project}/art-direction/generate">${task.run_state === 'completed' ? 'Inspect the result and pin for review' : 'Open art generation'}</a></div>` : ''}
+    ${edit?.googleImage ? `<div class="review"><h4>Google image generation</h4>
+      <p>${e(googleImageModel)} · ${e(edit.googleImage.ratio)} · 1K PNG</p>
+      <p class="prose">${e(edit.googleImage.prompt)}</p>
+      ${task.google_image_receipt ? `<p>Provider interaction <code>${e(task.google_image_receipt)}</code></p>` : ''}
+      <a href="${project}/art-direction/generate">${task.run_state === 'completed' ? 'Inspect the result and pin for review' : 'Open art generation'}</a></div>` : ''}
     ${edit?.higgsfieldShot ? `<div class="review"><h4>${edit.higgsfieldShot.existingId ? 'Import Higgsfield shot' : 'Generate Higgsfield shot'}</h4>
       ${edit.higgsfieldShot.existingId ? `<p>Existing request <code>${e(edit.higgsfieldShot.existingId)}</code></p>` : `
         <p><code>${e(edit.higgsfieldShot.model)}</code> · ${e(edit.higgsfieldShot.duration)} s · ${e(edit.higgsfieldShot.resolution)}
@@ -4187,7 +4202,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4371,7 +4386,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
@@ -4413,6 +4428,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           ${mission.sorceressCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
             <label><input type="checkbox" name="providerCredits" value="sorceress" required>
               Send this prompt to Sorceress and approve the quoted credits for one image.</label></fieldset>` : ''}
+          ${mission.googleImageCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>
+            <label><input type="checkbox" name="providerCredits" value="google-image" required>
+              Send this prompt to Google and authorize one billable image request.</label></fieldset>` : ''}
           <button class="action" ${mission.tasks.length ? '' : 'disabled'}>${scope.mode === 'yolo' ? 'Mark ready to dispatch' : 'Approve mission and queue work'}</button>
         </form>`
         : mission.state === 'draft' ? `<p><a href="${index}#scope">Configure the project scope</a> before starting.</p>` : ''}

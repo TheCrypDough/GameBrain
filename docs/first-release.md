@@ -4,6 +4,8 @@ Founder scope confirmed 2026-12-04. The first release is meant to demonstrate bu
 
 GameBrain has one public discovery site for games, films and other content. A release can offer browser play, a watch or screening destination, a storefront, or an authorized download. Creators can share listings to people, social channels and platforms and export the release or associated promotional assets. Connections that post on an external account require the relevant authorization.
 
+See [Production connections](production-connections.md) for the requested host, current engine versions, named creative providers and their remaining qualification work.
+
 ## Studio and integrations
 
 On 2026-12-05, an owner brief entered in the desktop browser became a mission draft, and the original post remained visible on the draft. The project's Canvas also displayed the draft at 375 pixels without horizontal overflow. The automated Studio suite passed on Windows and in the official x86-64 Arch Linux container with Node.js 24.22.3. The suite covers SQLite, mission forms, authorization and fixture handoffs. A native Omarchy 4.6 desktop run and live engine and provider integration remain to be verified. [Omarchy development tools](https://omarchy.org/manual/development-tools/)
@@ -181,6 +183,12 @@ The native FFmpeg check decoded moments from the finished film to verify the sel
 Studio drafts a single request to Google Lyria 3.5. The mission presents the exact prompt and requires approval to send it and use paid API access in both execution modes. Studio verifies the returned stereo MP3 with FFmpeg, then offers a private audition and a Library pin with a link to the source mission. A cut can use an excerpt of the exact pinned version. Studio keeps the Gemini API key in a host-only file and does not automatically retry generation.
 
 The connector test simulated the Google Interactions response with a real stereo MP3. Native FFmpeg verified the file and rendered the selected excerpt into a cut. A 390-pixel Chrome session auditioned the private track and pinned it to Library. The test checked explicit approval under Scoped YOLO, one request per approved mission, cross-project and anonymous access, duplicate pinning, and a failed provider response. A live Google request requires a configured, authorized paid Gemini project. [Google Lyria REST examples](https://aistudio.google.com/docs/music-generation) · [Connector test](../test/lyria.test.mjs)
+
+### Google image generation
+
+Art Direction can draft one text-to-image mission using Nano Banana 2.1. Studio requires explicit approval to send the prompt and make one billable Gemini Interactions request in either execution mode. It decodes one inline 1K PNG at the selected output dimensions with FFmpeg, keeps the PNG bytes as returned, and links the result to the original mission when the creator pins it for review. A provider failure stops the job before another paid request.
+
+A 390 CSS-pixel Chrome session drafted the image and decoded the provider fixture at the requested size. Tests verified the exact outbound request, anonymous and cross-project access checks, idempotent Library pinning, approval in both execution modes, and the exact bytes of the reviewed Discover cover. The test also rejected a PNG at the wrong dimensions and a truncated file with the right dimensions. Live Google generation remains a separate qualification. [Google Interactions image generation](https://aistudio.google.com/docs/image-generation) · [Google image test](../test/google-image.test.mjs)
 
 ### Blender shot rendering
 

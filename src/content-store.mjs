@@ -110,8 +110,8 @@ const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS miss
 const completedTripo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'tripo' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
-const completedSorceress = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
-  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'sorceress' AND j.status = 'completed'
+const completedImage = `SELECT j.id, j.created_at, j.result, j.provider, m.id AS mission_id ${completedTask}
+  WHERE m.project_id = ? AND j.action = 'build' AND j.provider IN ('sorceress', 'google-image') AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
 
 function renderRecord({ result, ...row }) {
@@ -246,10 +246,10 @@ export function createContentStore(db, write, project, storyboards) {
       return renderRecord(row);
     },
     generatedArt(projectId) {
-      return db.prepare(`${completedSorceress} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+      return db.prepare(`${completedImage} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
     },
     generatedImage(projectId, jobId) {
-      const row = db.prepare(`${completedSorceress} AND j.id = ?`).get(projectId, jobId);
+      const row = db.prepare(`${completedImage} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('This generated image is unavailable in this project.', 404);
       return renderRecord(row);
     },
