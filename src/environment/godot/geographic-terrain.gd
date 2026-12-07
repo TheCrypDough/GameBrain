@@ -10,9 +10,23 @@ var building_count := 0
 var terrain_count := 0
 
 func load_terrain(geography: Dictionary) -> bool:
-	var content: Node
 	var city: Dictionary = geography.get("city", {})
+	var placement: Dictionary = geography.placement
+	highest = float(geography.elevation.max)
+	lowest = float(geography.elevation.min)
+	highest_roof = maxf(highest, float(city.get("highestRoof", 0.0)) - float(placement.up))
+	position = Vector3(-float(placement.east), -float(placement.up), float(placement.north))
 	var path := "res://terrain.glb" if city.is_empty() else "res://district.glb"
+	if not load_tile(path, city):
+		return false
+	var neighbors: Array = geography.get("landscape", {}).get("neighbors", [])
+	for tile in neighbors:
+		if not load_tile("res://" + str(tile.model), {}):
+			return false
+	return terrain_count == 1 + neighbors.size() and building_count == int(city.get("buildings", 0))
+
+func load_tile(path: String, city: Dictionary) -> bool:
+	var content: Node
 	# The editor can supply an imported scene. A freshly extracted kit can read the GLB directly.
 	if ResourceLoader.exists(path, "PackedScene"):
 		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
@@ -27,11 +41,6 @@ func load_terrain(geography: Dictionary) -> bool:
 		if content:
 			content.free()
 		return false
-	var placement: Dictionary = geography.placement
-	highest = float(geography.elevation.max)
-	lowest = float(geography.elevation.min)
-	highest_roof = maxf(highest, float(city.get("highestRoof", 0.0)) - float(placement.up))
-	position = Vector3(-float(placement.east), -float(placement.up), float(placement.north))
 	add_child(content)
 	var meshes := content.find_children("*", "MeshInstance3D", true, false)
 	if content is MeshInstance3D:
@@ -55,7 +64,7 @@ func load_terrain(geography: Dictionary) -> bool:
 			terrain_count += 1
 		else:
 			building_count += 1
-	return terrain_count == 1 and building_count == int(city.get("buildings", 0))
+	return true
 
 func matches_terrain(mesh: Mesh, signature: Dictionary) -> bool:
 	if mesh.get_surface_count() != 1:

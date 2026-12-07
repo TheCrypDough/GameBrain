@@ -39,6 +39,18 @@ func run() -> void:
 				fail("The generated terrain recipe is missing or differs from the saved geography.")
 				return
 			placement_proof["recipeSha256"] = recipe_sha
+		var neighbors: Array = stage.geography.get("landscape", {}).get("neighbors", [])
+		var checked_records := []
+		for tile in neighbors:
+			if FileAccess.get_sha256("res://" + str(tile.record)) != tile.recordSha256:
+				fail("A companion terrain receipt is missing or differs from the saved geography.")
+				return
+			if tile.has("recipe") and FileAccess.get_sha256("res://" + str(tile.recipe)) != tile.recipeSha256:
+				fail("A companion terrain recipe is missing or differs from the saved geography.")
+				return
+			checked_records.push_back(tile.recordSha256)
+		if not checked_records.is_empty():
+			placement_proof["companionReceipts"] = checked_records
 	var sample_output := []
 	var end: float = stage.sampler.profile.keyframes.back().at
 	for timestamp in [0.0, end * 0.145, end * 0.3, end * 0.7, end, end + 9.0]:

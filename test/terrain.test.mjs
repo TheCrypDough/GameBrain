@@ -314,7 +314,7 @@ func verify():
     t.diagnostic(`Godot raycast hit the imported terrain at ${actual.toFixed(3)} m.`);
   }
 
-  await t.test('a seeded coast keeps its exact recipe, two seams, and working exported Godot weather', async () => {
+  await t.test('a seeded landscape keeps its recipes and shared edges in exported Godot weather', async () => {
     const fields = { ...generatedFields, cameraVersion: camera.id, latitude: '', longitude: '' };
     const route = terrainPath + '?source=procedural&camera=' + camera.id;
     function generatorForm(overrides = {}) {
@@ -362,10 +362,12 @@ func verify():
     const eastTile = { west: '-0.125', title: 'East of coast', cameraVersion: '',
       latitude: String(latitude), longitude: String(longitude) };
     const northTile = { south: '512.125', title: 'North of coast', cameraVersion: alternate.id };
+    const neighbors = {};
     for (const [offset, edge] of [[eastTile, 'east'], [northTile, 'north']]) {
       const location = await post(route, generatorForm(offset));
       const reopened = new URL(location, origin);
       const [next] = store.library.terrains(project);
+      neighbors[edge] = next;
       assert.equal(reopened.searchParams.get('tile'), next.id);
       assert.equal(next.receipt.camera?.sceneVersion ?? '', offset.cameraVersion);
       if (page) {
@@ -383,17 +385,79 @@ func verify():
         else assert.equal(coastHeight(0, index), nextHeight(64, index));
       }
     }
+    store.library.unpin(project, alternate.source_version);
+    if (page) {
+      await page.reload();
+      assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), alternate.id);
+      await page.getByText('Saved camera unavailable').waitFor({ state: 'attached' });
+    }
+    assert.equal((await send(route, generatorForm(northTile))).status, 409);
 
     const environmentPath = content + '/environment';
-    await post(environmentPath, new URLSearchParams({ title: 'Storm on the generated coast',
-      timeline: JSON.stringify(environmentDefaults), terrainVersion: coast.id, waterUp: '0', waterSpan: '96' }));
+    const landscapeTitle = 'Storm across the generated coast';
+    const weatherFields = { title: landscapeTitle, timeline: JSON.stringify(environmentDefaults), terrainVersion: coast.id,
+      waterUp: '0', waterSpan: '96', launchEast: '-0.125', launchNorth: '-300' };
+    const weatherForm = (extra = {}) => new URLSearchParams({ ...weatherFields, ...extra });
+    const gap = await send(environmentPath, weatherForm({ adjacentTerrain1: neighbors.east.id, adjacentTerrain2: neighbors.north.id }));
+    assert.equal(gap.status, 409);
+    assert.match(await gap.text(), /every cell in the rectangular terrain layout/u);
+    assert.equal((await send(environmentPath, weatherForm())).status, 409, 'The water patch crosses the primary tile boundary.');
+    await post(route, generatorForm({ ...eastTile, title: 'Mismatched east', seed: '31417' }));
+    const [mismatch] = store.library.terrains(project);
+    const seam = await send(environmentPath, weatherForm({ adjacentTerrain1: mismatch.id }));
+    assert.equal(seam.status, 409);
+    assert.match(await seam.text(), /elevations differ along a shared edge/u);
+    const cornerRights = 'Internal landscape review only';
+    await post(route, generatorForm({ ...eastTile, title: 'Northeast of coast', south: northTile.south, rights: cornerRights }));
+    const [corner] = store.library.terrains(project);
+    const selected = [neighbors.east, neighbors.north, corner].map(tile => tile.id);
+    if (page) {
+      await page.goto(origin + environmentPath + '?terrain=' + coast.id);
+      await page.getByText('Extend the landscape').click();
+      for (const [index, version] of selected.entries()) await page.getByLabel(`Additional terrain tile ${index + 1}`).selectOption(version);
+      await page.getByLabel('Environment title').fill(landscapeTitle);
+      await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
+      await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
+      await page.getByRole('button', { name: 'Save environment and build kit' }).click();
+      await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      for (const [index, version] of selected.toSorted().entries()) {
+        assert.equal(await page.getByLabel(`Additional terrain tile ${index + 1}`).inputValue(), version);
+      }
+    } else await post(environmentPath, weatherForm({
+      adjacentTerrain1: selected[0], adjacentTerrain2: selected[1], adjacentTerrain3: selected[2]
+    }));
     const [weather] = store.library.environments(project);
+    const savedKit = store.library.version(weather.kit_asset, weather.kit_version);
+    assert.ok(savedKit.rights.includes(cornerRights));
+    assert.ok(savedKit.rights.includes(fields.rights));
     const weatherKit = await readKit(Buffer.from(await (await download(weather.kit_asset, weather.kit_version)).arrayBuffer()));
     const geography = JSON.parse(weatherKit.get('geography.json'));
     assert.equal(geography.terrain.sceneVersion, coast.id);
     assert.equal(geography.terrain.recipeSha256, hash(recipe));
     assert.deepEqual(weatherKit.get('terrain-recipe.json'), recipe);
     assert.deepEqual(weatherKit.get('terrain.glb'), coastKit.get('terrain.glb'));
+    const adjacent = geography.landscape.neighbors;
+    assert.equal(geography.landscape.bounds.eastMeters - geography.landscape.bounds.westMeters, 2048);
+    assert.equal(geography.landscape.bounds.northMeters - geography.landscape.bounds.southMeters, 2048);
+    for (const terrain of adjacent) {
+      const savedTile = [neighbors.east, neighbors.north, corner].find(tile => tile.id === terrain.sceneVersion);
+      const original = await readKit(Buffer.from(await (await download(savedTile.kit_asset, savedTile.kit_version)).arrayBuffer()));
+      assert.deepEqual(weatherKit.get(terrain.model), original.get('terrain.glb'));
+      assert.deepEqual(weatherKit.get(terrain.record), original.get('terrain.json'));
+      assert.deepEqual(weatherKit.get(terrain.recipe), original.get('terrain-recipe.json'));
+      assert.equal(terrain.attribution.credit, savedTile.receipt.source.credit);
+    }
+    const repeat = await post(environmentPath, weatherForm({
+      adjacentTerrain3: selected[0], adjacentTerrain1: selected[1], adjacentTerrain2: selected[2]
+    }));
+    assert.equal(new URL(repeat, origin).searchParams.get('timeline'), weather.id);
+    store.library.unpin(project, corner.kit_version);
+    assert.equal((await send(environmentPath, weatherForm({
+      adjacentTerrain1: selected[0], adjacentTerrain2: selected[1], adjacentTerrain3: selected[2]
+    }))).status, 409);
+    assert.equal((await download(weather.kit_asset, weather.kit_version)).status, 200);
+
     if (godot) {
       const engine = join(root, 'generated-weather');
       const pack = join(root, 'generated-weather.pck');
@@ -408,17 +472,42 @@ func verify():
         { cwd: empty, timeout: 30_000, windowsHide: true });
       assert.doesNotMatch(played.stdout + '\n' + played.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
       const proof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(played.stdout)[1]);
-      assert.equal(proof.geography.terrainColliders, 1);
+      assert.equal(proof.geography.terrainColliders, 4);
       assert.equal(proof.geography.recipeSha256, hash(recipe));
-      t.diagnostic(`Generated coast · 130 matching edge samples · Godot pack retained recipe ${hash(recipe)}.`);
+      assert.deepEqual(proof.geography.companionReceipts, adjacent.map(tile => tile.recordSha256));
+      const cross = join(engine, 'landscape-probe.gd');
+      await writeFile(cross, `extends SceneTree
+func _initialize() -> void:
+    verify.call_deferred()
+func verify() -> void:
+    var stage = load("res://environment.tscn").instantiate()
+    root.add_child(stage)
+    stage.holding = true
+    await physics_frame
+    await physics_frame
+    var samples := []
+    for point in [Vector2(-0.02, 0), Vector2(0.02, 0), Vector2(-1, -900), Vector2(1, -900)]:
+        var height: float = stage.terrain.ground_at(point.x, point.y)
+        if not is_finite(height):
+            push_error("A landscape quadrant is missing collision.")
+            quit(1)
+            return
+        samples.push_back(height)
+    stage.float_body.position.x = -0.25
+    stage.float_body.linear_velocity.x = 1.5
+    for frame in range(60):
+        await physics_frame
+    print("LANDSCAPE_CHECK " + JSON.stringify([samples, stage.float_body.position.x]))
+    quit()
+`);
+      const crossed = await run(godot, ['--headless', '--main-pack', pack, '--script', cross],
+        { cwd: empty, timeout: 30_000, windowsHide: true });
+      assert.doesNotMatch(crossed.stdout + '\n' + crossed.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      const [ground, buoyEast] = JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(crossed.stdout)[1]);
+      assert.ok(Math.abs(ground[0] - ground[1]) < 0.03, 'Collision should agree beside the seam.');
+      assert.ok(buoyEast > 0, 'The buoy crossed the seam.');
+      t.diagnostic(`Four terrain colliders · submerged seam delta ${Math.abs(ground[0] - ground[1]).toFixed(4)} m · buoy crossed to ${buoyEast.toFixed(2)} m east.`);
     }
-    store.library.unpin(project, alternate.source_version);
-    if (page) {
-      await page.reload();
-      assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), alternate.id);
-      await page.getByText('Saved camera unavailable').waitFor({ state: 'attached' });
-    }
-    assert.equal((await send(route, generatorForm(northTile))).status, 409);
   });
   store.library.unpin(project, camera.source_version);
   assert.equal((await send(terrainPath, demForm())).status, 409);

@@ -2089,11 +2089,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);
             const fields = environmentInput(await formData(request, 128 * 1024));
-            const terrain = fields.placement && store.library.pinnedTerrain(projectId, fields.placement.terrainVersion);
+            const loadTerrain = id => {
+              const terrain = store.library.pinnedTerrain(projectId, id);
+              return { terrain, kit: store.library.version(terrain.kit_asset, terrain.kit_version) };
+            };
+            const primary = fields.placement && loadTerrain(fields.placement.terrainVersion);
             const city = fields.placement?.cityVersion && store.library.pinnedCity(projectId, fields.placement.cityVersion);
-            if (city && city.terrain_version !== terrain.id) throw new StudioError('Select the original terrain for this city district.', 409);
-            const terrainSource = terrain && { terrain, placement: fields.placement, libraryFiles,
-              kit: store.library.version(terrain.kit_asset, terrain.kit_version),
+            if (city && city.terrain_version !== primary.terrain.id) throw new StudioError('Select the original terrain for this city district.', 409);
+            const terrainSource = primary && { ...primary, placement: fields.placement, libraryFiles,
+              companions: (fields.placement.adjacentTerrain ?? []).map(loadTerrain),
               citySource: city && { city, kit: store.library.version(city.kit_asset, city.kit_version) } };
             const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot, terrainSource,
               retain: (source, kit, receipt) => libraryFiles.retainFilePair(source, kit,

@@ -51,6 +51,41 @@ function accessorLayout(dataset, accessor, elementBytes) {
   return { offset: viewStart + accessorStart, stride };
 }
 
+export async function terrainMeshEdges(glb, grid) {
+  const dataset = await meshSignatures(glb);
+  const [{ position, signature }] = dataset.meshes;
+  if (dataset.meshes.length !== 1 || position.componentType !== 5126 ||
+      signature.vertices < grid.rows * grid.columns || signature.indices !== 6 * (grid.rows - 1) * (grid.columns - 1)) {
+    throw new Error('Invalid terrain grid geometry.');
+  }
+  const { offset, stride } = accessorLayout(dataset, position, 12);
+  const edges = { west: Array(grid.rows).fill(NaN), east: Array(grid.rows).fill(NaN),
+    north: Array(grid.columns).fill(NaN), south: Array(grid.columns).fill(NaN) };
+  const step = grid.metersPerSample;
+  const tolerance = 0.005;
+  function retain(edge, index, value) {
+    if (Number.isFinite(edge[index]) && Math.abs(edge[index] - value) > tolerance) throw new Error('Conflicting terrain edge vertices.');
+    edge[index] = value;
+  }
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    const at = offset + vertex * stride;
+    const east = dataset.binary.readFloatLE(at);
+    const height = dataset.binary.readFloatLE(at + 4);
+    const north = -dataset.binary.readFloatLE(at + 8);
+    const col = Math.round((east - grid.westMeters) / step);
+    const row = Math.round((grid.northMeters - north) / step);
+    if (![east, height, north].every(Number.isFinite) || row < 0 || row >= grid.rows || col < 0 || col >= grid.columns ||
+        Math.abs(east - grid.westMeters - col * step) > tolerance ||
+        Math.abs(grid.northMeters - north - row * step) > tolerance) throw new Error('Terrain mesh leaves its saved grid.');
+    if (col === 0) retain(edges.west, row, height);
+    if (col === grid.columns - 1) retain(edges.east, row, height);
+    if (row === 0) retain(edges.north, col, height);
+    if (row === grid.rows - 1) retain(edges.south, col, height);
+  }
+  if (Object.values(edges).some(edge => !edge.every(Number.isFinite))) throw new Error('A terrain mesh edge is incomplete.');
+  return edges;
+}
+
 function buildingFootprint(dataset, mesh) {
   const { binary } = dataset;
   const { position, indices, signature: { min, max } } = mesh;
