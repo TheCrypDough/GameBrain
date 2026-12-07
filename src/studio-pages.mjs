@@ -21,6 +21,7 @@ import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
 import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { releaseTarget } from './release-targets.mjs';
+import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { canConveneLeads, roundtableTeam } from './lead-review.mjs';
@@ -380,7 +381,8 @@ export function publicRelease(entry, origin, submitted, campaign,
   const storefronts = targets.filter(item => item.kind === 'store');
   const action = releaseAction(entry, target);
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
-  const playUrl = campaign && (entry.hasWebBuild || entry.hasHostedVideo) ? `${entry.url}?campaign=${campaign}` : entry.url;
+  const destinationUrl = target?.platform === 'steam' ? steamCampaignUrl(entry.url, campaign)
+    : campaign && (entry.hasWebBuild || entry.hasHostedVideo) ? `${entry.url}?campaign=${campaign}` : entry.url;
   const campaignField = campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : '';
   const graph = entry.coverAlt ? { title: entry.title, type: 'website', url: origin + path,
     image: origin + path + '/cover', 'image:alt': entry.coverAlt } : null;
@@ -393,7 +395,7 @@ export function publicRelease(entry, origin, submitted, campaign,
       <p class="prose">${e(entry.description)}</p>
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
-      <a class="action" href="${e(playUrl)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
+      <a class="action" href="${e(destinationUrl)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
       ${androidMinimum(target)}
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
@@ -417,7 +419,7 @@ export function publicRelease(entry, origin, submitted, campaign,
         ${androidMinimum(option)}</li>`;
     }).join('')}</ul></section>` : ''}
     ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
-      <a href="${e(option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
+      <a href="${e(option.platform === 'steam' ? steamCampaignUrl(option.url, campaign) : option.url)}" rel="noreferrer" target="_blank" data-release-activity="${path}/activity" data-campaign="${e(campaign)}"
         data-destination-key="${e(option.id)}">${e(storefrontAction(option))} ↗</a> ·
       <a href="${releasePath(option.id)}">Feedback for ${e(option.revision)}</a></li>`).join('')}</ul></section>` : ''}
     <section class="panel feedback" id="ratings" aria-labelledby="ratings-title">
@@ -3180,6 +3182,44 @@ function hostedExperienceCounts({ starts, completions }) {
     · ${formatBytes.format(completions)} ${completions === 1 ? 'completion' : 'completions'}</p>` : '';
 }
 
+function steamReportSummary(report) {
+  return `<time datetime="${e(report.first_day)}">${e(report.first_day)}</time> to
+    <time datetime="${e(report.last_day)}">${e(report.last_day)}</time> · ${steamMetricEntries(report)
+      .map(([label, value]) => `${e(label)} ${formatBytes.format(value)}`).join(' · ')}`;
+}
+
+function steamReportForm(base, campaignId, targetId, report) {
+  return `<form method="post" action="${base}/audience/steam-report">
+    <input type="hidden" name="campaignId" value="${e(campaignId)}">
+    <input type="hidden" name="targetId" value="${e(targetId)}">
+    ${report ? `<input type="hidden" name="reportId" value="${e(report.id)}">
+      <input type="hidden" name="version" value="${e(report.version)}">
+      <input type="hidden" name="firstDay" value="${e(report.first_day)}">
+      <input type="hidden" name="lastDay" value="${e(report.last_day)}">`
+    : `<label>First report date<input type="date" name="firstDay" required></label>
+      <label>Last report date<input type="date" name="lastDay" required></label>`}
+    ${Object.entries(steamMetrics).map(([key, label]) => `<label>${e(label)}<input type="number" min="0" step="1"
+      name="${key}" value="${e(report?.[key])}"></label>`).join('')}
+    <button class="quiet">${report ? 'Update Steamworks results' : 'Save Steamworks results'}</button></form>`;
+}
+
+function steamCampaignResults(base, link, archived) {
+  return link.steamDestinations.map(target => {
+    const reports = link.steamReports.filter(row => row.target_id === target.targetId);
+    return `<section class="review"><h4>Steamworks · App ${e(target.appId)}</h4>
+      ${archived || !target.available ? '' : `<label>Steam campaign link<input readonly value="${e(steamCampaignUrl(target.url, link.id))}"></label>`}
+      <details><summary>Record Steamworks results</summary>
+        <p>In Steamworks UTM Analytics, filter to this app, source “gamebrain,” medium “release,” and the campaign below. Use the same dates here. Leave unreported counts blank.</p>
+        <label>Steamworks campaign filter<input readonly value="${e(steamCampaignTag(link.id))}"></label>
+        ${steamReportForm(base, link.id, target.targetId)}</details>
+      ${reports.length ? `<ul class="index">${reports.map(report => `<li id="steam-report-${e(report.id)}">
+        <p>${steamReportSummary(report)}</p><p class="muted">Recorded from Steamworks on
+          <time datetime="${e(report.recorded_at)}">${formatUtc.format(new Date(report.recorded_at))} UTC</time></p>
+        <details><summary>Update report counts</summary>${steamReportForm(base, link.id, target.targetId, report)}</details>
+      </li>`).join('')}</ul>` : ''}</section>`;
+  }).join('');
+}
+
 function launchPlacement(item, releases, base, origin, activity, scope) {
   const path = `${base}/launch/${e(item.id)}`;
   const available = item.release_available && !item.retired_at && !item.cancelled_at;
@@ -3328,6 +3368,7 @@ export function audiencePage({ project, releases, links }, origin, announcement,
           ${analysis(link.release_id, link.id)}
           ${status(release) ? `<p class="muted">${e(status(release))}</p>`
             : `<label>Campaign URL<input readonly value="${e(origin + campaignReleasePath(link.release_id, link.id))}"></label>`}
+          ${steamCampaignResults(base, link, Boolean(status(release)))}
         </div></li>`;
       }).join('')}</ul>` : '<p>Create a link for a specific channel or outreach effort.</p>'}
     </section>`, 'studio');
@@ -4306,6 +4347,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           · ${formatBytes.format(mission.launch.followUp.opens)} release ${mission.launch.followUp.opens === 1 ? 'open' : 'opens'}</p>
         <p>Captured <time datetime="${e(mission.launch.followUp.capturedAt)}">${e(mission.launch.followUp.capturedAt)}</time></p>
         ${hostedExperienceCounts(mission.launch.followUp)}
+        ${mission.launch.followUp.steamReports?.length ? `<details><summary>Saved Steamworks results</summary><ul class="index">${mission.launch.followUp.steamReports.map(report =>
+          `<li>App ${e(report.appId)} · ${steamReportSummary(report)}</li>`).join('')}</ul></details>` : ''}
         ${mission.launch.followUp.destinations.length ? `<ul class="index">${mission.launch.followUp.destinations.map(({ label, clicks }) =>
           `<li>${e(label)} · ${formatBytes.format(clicks)} ${clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul>` : ''}
         <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>

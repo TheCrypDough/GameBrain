@@ -9,6 +9,7 @@ import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { audienceSchema, createAudienceStore, destinationActivitySchema, experienceActivitySchema } from './audience-store.mjs';
+import { createSteamCampaignStore, steamCampaignSchema } from './steam-campaign.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
 import { createProjectDecisions, projectDecisionSchema } from './project-decisions.mjs';
@@ -264,7 +265,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 65) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 66) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -333,6 +334,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 62) db.exec(playTestingSchema);
       if (version <= 63) db.exec(placementPressSchema);
       if (version <= 64) db.exec(experienceActivitySchema);
+      if (version <= 65) db.exec(steamCampaignSchema);
     });
   } catch (error) {
     db.close();
@@ -599,7 +601,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations);
-  const audience = createAudienceStore(db, write, project, release);
+  const steamCampaigns = createSteamCampaignStore(db, write);
+  const audience = createAudienceStore(db, write, project, release, steamCampaigns);
   const launchPlan = createLaunchPlanStore(db, write, project, release,
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
   const announcements = createProjectAnnouncementStore(db, write, project, library);
@@ -792,6 +795,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseParent,
     creators,
     audience,
+    steamCampaigns,
     launchPlan,
     announcements,
     steamInstalls: createSteamInstallStore(db, write, project),

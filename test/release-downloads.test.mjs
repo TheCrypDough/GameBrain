@@ -160,6 +160,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   }
 
   let campaign;
+  let steamReportId;
+  const metrics = { firstDay: '2026-12-01', lastDay: '2026-12-04', visits: '12', trusted: '10', tracked: '7', wishlists: '3', purchases: '1' };
   let visitor;
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
     const { chromium } = await import('playwright-core');
@@ -200,7 +202,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       assert.equal(published.status(), 303);
       const [listed] = studio.catalog();
       campaign = studio.audience.createCampaign(project, { releaseId: listed.id, label: 'Developer newsletter' });
-      await page.context().route(steamUrl, route => route.fulfill({ body: 'Local storefront fixture.' }));
+      await page.context().route(url => url.origin + url.pathname === steamUrl, route => route.fulfill({ body: 'Local storefront fixture.' }));
       await page.goto(origin + '/releases/' + listed.id + '?campaign=' + campaign);
       await page.getByRole('link', { name: 'Download Windows · x64' }).waitFor();
       await page.getByRole('link', { name: 'Download Linux · x64' }).waitFor();
@@ -220,7 +222,20 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
         page.waitForEvent('popup'), opened(), page.getByRole('link', { name: 'View on Steam' }).click()
       ]);
       assert.equal(storefrontClick.status(), 204);
+      const tagged = new URL(popup.url());
+      assert.deepEqual(Object.fromEntries(tagged.searchParams), { utm_source: 'gamebrain', utm_medium: 'release', utm_campaign: `gamebrain-${campaign}` });
       await popup.close();
+      await page.goto(`${origin}${base}/marketing/audience#campaign-${campaign}`);
+      const card = page.locator('#campaign-' + campaign);
+      await card.getByText('Record Steamworks results', { exact: true }).click();
+      assert.equal(await card.getByLabel('Steamworks campaign filter').inputValue(), `gamebrain-${campaign}`);
+      const form = card.locator('form').filter({ has: page.getByRole('button', { name: 'Save Steamworks results' }) });
+      for (const [name, value] of Object.entries(metrics)) await form.locator(`[name="${name}"]`).fill(value);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await form.getByRole('button', { name: 'Save Steamworks results' }).click();
+      await page.waitForURL('**/audience#steam-report-*');
+      steamReportId = new URL(page.url()).hash.slice('#steam-report-'.length);
+      assert.match(await card.locator('#steam-report-' + steamReportId).innerText(), /Wishlist additions 3 · Purchases 1/u);
     } finally { await browser.close(); }
   } else {
     await post(mainPath + '/release-draft', { ...draftForm, draftReviewKey: reviewedKey, expectedDraftId: savedDraft.id });
@@ -248,6 +263,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.equal(delivery.destination.url, origin + releasePath + '/play');
   assert.equal(studio.audience.projectReport(project).releases.filter(item => item.current).length, 4);
   const [storefront] = delivery.storefronts;
+  assert.equal(storefront.url, steamUrl);
   const steamId = new URL(storefront.releaseUrl).pathname.split('/').at(-1);
   const windowsId = new URL(delivery.downloads.find(item => item.platform === 'windows').releaseUrl).pathname.split('/').at(-1);
   const activityPath = releasePath + '/activity';
@@ -275,6 +291,31 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.doesNotMatch(JSON.stringify(delivery), /Developer newsletter|destination_key|clicks/u);
   const analysisPage = base + '/marketing/audience';
   const analysisRoute = analysisPage + '/analysis';
+  const steamReportRoute = analysisPage + '/steam-report';
+  const record = { campaignId: campaign, targetId: steamId, ...metrics };
+  if (!steamReportId) steamReportId = (await post(steamReportRoute, record)).split('#steam-report-')[1];
+  assert.equal(await post(steamReportRoute, record), `${analysisPage}#steam-report-${steamReportId}`);
+  assert.equal((await request(steamReportRoute, record, false)).status, 401);
+  assert.equal((await request(steamReportRoute.replace(project, other), record)).status, 404);
+  assert.equal((await request(steamReportRoute, { ...record, targetId: windowsId })).status, 404);
+  assert.equal((await request(steamReportRoute, { ...record, firstDay: '2026-02-30' })).status, 400);
+  assert.equal((await request(steamReportRoute, { ...record, tracked: '13' })).status, 400);
+  assert.equal((await request(steamReportRoute, { ...record, purchases: '2' })).status, 409);
+  assert.equal((await request(steamReportRoute, { ...record, firstDay: '2026-12-03', lastDay: '2026-12-05' })).status, 409);
+  const storedReport = () => studio.audience.projectReport(project).links.find(link => link.id === campaign).steamReports[0];
+  assert.deepEqual([storedReport().appId, storedReport().purchases, storedReport().activations], ['123456', 1, null]);
+  const copy = studio.marketing.addCopy(project, { revisionId: main, channel: 'social', title: 'Station release', copy: 'Restore the station.' });
+  studio.marketing.approveCopy(project, copy, '1');
+  const kit = await (await request(`${base}/marketing/releases/${release.id}/export?format=json&campaign=${campaign}`)).json();
+  assert.equal(new URL(kit.storefronts[0].url).searchParams.get('utm_campaign'), `gamebrain-${campaign}`);
+  assert.doesNotMatch(JSON.stringify(kit), /Wishlist additions|recorded_at|purchases/i);
+  const steamCampaign = studio.audience.createCampaign(project, { releaseId: steamId, label: 'Direct storefront page' });
+  const primaryCopy = studio.marketing.addCopy(project, { revisionId: steam, channel: 'store', title: 'Steam release', copy: 'Restore the station.' });
+  studio.marketing.approveCopy(project, primaryCopy, '1');
+  const steamKit = await (await request(`${base}/marketing/releases/${steamId}/export?format=json&campaign=${steamCampaign}`)).json();
+  assert.equal(new URL(steamKit.destination.url).searchParams.get('utm_campaign'), `gamebrain-${steamCampaign}`);
+  const primaryPage = await (await request(`/releases/${steamId}?campaign=${steamCampaign}`, undefined, false)).text();
+  assert.ok(primaryPage.includes(`utm_campaign=gamebrain-${steamCampaign}" data-release-activity`));
   assert.match(await (await request(analysisPage)).text(), /Clicks by destination[\s\S]*Steam · Steam page[\s\S]*1 click/u);
   assert.equal((await request(analysisRoute, { releaseId: release.id, campaignId: campaign }, false)).status, 401);
   assert.equal((await request(analysisRoute, { releaseId: steamId, campaignId: campaign })).status, 404);
@@ -283,6 +324,11 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const analysisId = analysis.split('/').at(-1);
   const draft = studio.missions.details(project, analysisId);
   assert.match(draft.goal, /Developer newsletter[\s\S]*1 release open[\s\S]*Steam · Steam page: 1[\s\S]*Windows · x64 · Windows build: 1/u);
+  assert.match(draft.goal, /Steamworks, manually recorded · App 123456 · 2026-12-01 to 2026-12-04: .*purchases 1/u);
+  await post(steamReportRoute, { ...record, reportId: steamReportId, version: '1', purchases: '2' });
+  assert.equal((await request(steamReportRoute, { ...record, reportId: steamReportId, version: '1', purchases: '3' })).status, 409);
+  assert.equal(storedReport().purchases, 2);
+  assert.equal(studio.missions.details(project, analysisId).goal, draft.goal);
   assert.deepEqual(draft.tasks.map(({ specialist, action }) => [specialist, action]), [['Campaign Analyst', 'plan']]);
   assert.equal(await worker.tick(), false);
   assert.equal(analysisRuns, 0);
@@ -292,6 +338,17 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.equal(await worker.tick(), true);
   assert.equal(studio.missions.details(project, analysisId).complete, true);
   assert.equal(analysisRuns, 1);
+  const placementId = randomUUID();
+  const launch = base + '/marketing/launch';
+  const placement = `${launch}/${placementId}`;
+  await post(launch, { requestId: placementId, assetId: copy, destination: 'Studio social account', day: '2026-12-05' });
+  await post(placement + '/prepare', { releaseId: release.id });
+  await post(placement + '/deliver', { receipt: 'Fixture delivery' });
+  const placementCampaign = studio.launchPlan.handoff(project, placementId).campaign_id;
+  await post(steamReportRoute, { ...record, campaignId: placementCampaign });
+  const followUpPath = await post(placement + '/follow-up', { requestId: randomUUID(), scopeId: studio.missions.scope(project).id });
+  const followUpEvidence = studio.missions.details(project, followUpPath.split('/').at(-1)).launch.followUp;
+  assert.deepEqual(followUpEvidence.steamReports.map(row => [row.campaign_id, row.purchases, row.activations]), [[placementCampaign, 1, null]]);
   for (const { platform, url, releaseUrl } of delivery.downloads) {
     const response = await request(new URL(url).pathname, undefined, false);
     assert.equal(response.status, 200);
@@ -332,6 +389,9 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   await post(mainPath + '/publish', { packageSelection: 'yes', expectedReleaseId: release.id, ['package-' + windows.id]: 'yes' });
   const [updated] = studio.catalog();
   assert.notEqual(updated.id, release.id);
+  assert.equal(storedReport().purchases, 2);
+  const newCampaign = studio.audience.createCampaign(project, { releaseId: updated.id, label: 'Next publication' });
+  assert.equal((await request(steamReportRoute, { ...record, campaignId: newCampaign })).status, 404);
   assert.equal((await request('/releases/' + updated.id + '/activity', { ...invalid, destination: steamId }, false)).status, 404);
   assert.equal(studio.releaseDownloads(updated.id).length, 1);
   assert.equal(studio.releaseDownloads(release.id).length, 2);
@@ -348,7 +408,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
-      DROP TABLE release_experience_daily;
+      DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily;
       DROP TABLE release_experience_seen;
       DROP TABLE revision_play_test;
       DROP TABLE project_follow_origin;

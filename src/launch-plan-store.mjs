@@ -80,7 +80,8 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
       return { placementId: id, releaseId: row.release_id, revisionId: row.revision_id, channel: row.channel,
         sentCopy: { title: row.title, copy: row.copy }, deliveredAt: row.delivered_at, capturedAt: new Date().toISOString(),
         visits: link.visits, opens: link.opens, clicks: link.clicks, starts: link.starts, completions: link.completions,
-        destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })) };
+        destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })),
+        ...(link.steamReports.length && { steamReports: link.steamReports.slice(0, 8) }) };
     },
     details(projectId) {
       const placements = db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,

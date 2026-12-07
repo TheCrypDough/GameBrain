@@ -102,6 +102,8 @@ Hosted films record when playback starts and when a viewer reaches the end after
 
 Under **Marketing → Share kits**, choose **Export with a campaign link** and select a campaign for that release. The text, JSON and press kit ZIP carry a link to the release page with campaign attribution. Share that page to count visits and destination clicks in Audience activity. [Campaign share kit verification](docs/first-release.md#campaign-share-kits)
 
+For a release with a Steam destination, its campaign link and share kit also carry the Steamworks UTM tags. In **Marketing → Audience activity**, open **Record Steamworks results** under that campaign to save the dashboard counts for the displayed App ID and date range. The recorded numbers are available to the Campaign Analyst and placement follow-up team. [Steamworks campaign evidence](docs/first-release.md#steamworks-campaign-results)
+
 Visitors can create a **Community** account with a handle and password. Each account can add or remove one upvote per published project. The vote carries across release updates, and Discover ranks current listings under **Most upvoted**. Community accounts have their own sign-in, separate from the Studio operator. [Community upvote evidence](docs/first-release.md#community-accounts-and-upvotes)
 
 On a release page, a signed-in player can save, change or remove a one-to-five-star rating for that revision. The page shows the average and total count, and Studio shows the same summary beside the revision. A new revision starts with its own ratings. [Rating evidence](docs/first-release.md#revision-ratings)

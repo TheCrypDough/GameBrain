@@ -52,6 +52,7 @@ import { canConveneCouncil, councilPacket, councilSpecialist, hasCouncilEvidence
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { downloadRevisionPackage, hasRevisionPackage, isPrivateIOSPackage, verifyRevisionPackage } from './revision-package.mjs';
 import { releaseTarget } from './release-targets.mjs';
+import { steamCampaignUrl } from './steam-campaign.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -154,7 +155,7 @@ const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
-const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review))?$`);
+const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review|steam-report))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid}))?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
 const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel|follow-up))?$`);
@@ -302,16 +303,17 @@ function androidDownloadDetails(target) {
   return target?.platform === 'android' && target.kind === 'download' ? { format: 'APK', minSdk: target.minSdk, abis: target.abis } : {};
 }
 
-function releaseDelivery(store, release, origin) {
+function releaseDelivery(store, release, origin, campaign) {
   const watch = `${origin}/releases/${release.id}/watch`;
   const targets = store.releaseTargets(release.id);
   const downloads = targets.filter(item => item.kind === 'download');
   const storefronts = targets.filter(item => item.kind === 'store');
-  const primaryPackage = release.hasHostedPackage && releaseTarget({ destination: release.destination, url: release.url,
+  const primary = (release.hasHostedPackage || (campaign && release.destination === 'store')) && releaseTarget({ destination: release.destination, url: release.url,
     evidence: store.revisionBuildEvidence(release.project_id, release.revision_id) });
-  return { destination: { type: release.destination, url: releaseDestination(release, origin),
-      ...(primaryPackage?.kind === 'download' && { platform: primaryPackage.platform,
-        ...(primaryPackage.architecture && { architecture: primaryPackage.architecture }), ...androidDownloadDetails(primaryPackage) }),
+  const primaryUrl = releaseDestination(release, origin);
+  return { destination: { type: release.destination, url: primary?.platform === 'steam' ? steamCampaignUrl(primaryUrl, campaign) : primaryUrl,
+      ...(primary?.kind === 'download' && { platform: primary.platform,
+        ...(primary.architecture && { architecture: primary.architecture }), ...androidDownloadDetails(primary) }),
       ...(release.ios_channel && { platform: 'ios', channel: release.ios_channel, checkedAt: release.ios_checked_at }),
       ...(release.play_checked_at && { platform: 'android', channel: 'production', checkedAt: release.play_checked_at }) },
     ...(release.releaseDetails && { releaseDetails: release.releaseDetails }),
@@ -322,7 +324,8 @@ function releaseDelivery(store, release, origin) {
       url: `${origin}/releases/${target.id}/download`, releaseUrl: `${origin}/releases/${target.id}`
     })) }),
     ...(storefronts.length && { storefronts: storefronts.map(({ id, platform, channel, revision, url, checkedAt }) => ({
-      platform, ...(channel && { channel }), revision, url, ...(checkedAt && { checkedAt }), releaseUrl: `${origin}/releases/${id}`
+      platform, ...(channel && { channel }), revision, url: platform === 'steam' ? steamCampaignUrl(url, campaign) : url,
+      ...(checkedAt && { checkedAt }), releaseUrl: `${origin}/releases/${id}`
     })) }),
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
     ...(release.hasWebBuild && release.hasWebDownload &&
@@ -371,7 +374,7 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
   const campaign = campaignId && store.audience.campaign(releaseId, campaignId);
   if (campaignId && !campaign) throw new StudioError('Choose a campaign from this release.', 404);
   const releaseUrl = origin + campaignReleasePath(releaseId, campaign);
-  const delivery = releaseDelivery(store, release, origin);
+  const delivery = releaseDelivery(store, release, origin, campaign);
   const summary = { title, creator, format: media, revision, releaseUrl, ...delivery, copy };
   const copyText = marketingCopyText(summary, `Release page ${releaseUrl}`, `Destination ${delivery.destination.url}`);
   if (format === 'zip') {
@@ -2143,6 +2146,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (audienceTarget) {
           const [, projectId, action] = audienceTarget;
           back = `/studio/projects/${projectId}/marketing/audience`;
+          if (action === 'steam-report') {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            const fields = await formData(request);
+            const id = store.steamCampaigns.record(projectId, fields);
+            return redirect(response, `${back}#steam-report-${id}`);
+          }
           if (action === 'announcement') {
             if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
             const id = store.announcements.createCampaign(projectId, await formData(request));
