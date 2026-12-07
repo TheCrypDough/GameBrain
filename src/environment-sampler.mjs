@@ -1,0 +1,99 @@
+// Portable environment timeline. Coordinates are metres east, north and up.
+const tau = 2 * Math.PI;
+const waveBands = [[0.56, 7.5, 1.7, 0.16], [0.30, 4.2, 2.5, 0.93], [0.14, 2.1, 3.6, -0.62]];
+const interpolate = (a, b, ratio) => a + (b - a) * ratio;
+const between = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
+
+export const environmentSourceLimit = 24 * 1024;
+const ranges = {
+  at: [0, 900], windEast: [-50, 50], windNorth: [-50, 50], gust: [0, 35], rain: [0, 250],
+  visibility: [10, 20_000], waveHeight: [0, 6], currentEast: [-8, 8], currentNorth: [-8, 8]
+};
+
+function record(value, keys, message) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).length !== keys.length || keys.some(key => !Object.hasOwn(value, key))) throw new Error(message);
+}
+
+function number(value, range, label) {
+  if (!Number.isFinite(value) || value < range[0] || value > range[1]) {
+    throw new Error(`${label} must be between ${range[0]} and ${range[1]}.`);
+  }
+  return value === 0 ? 0 : value;
+}
+
+export function parseEnvironment(source) {
+  if (typeof source !== 'string' || !source.trim() || source.length > environmentSourceLimit) {
+    throw new Error('Enter an environment timeline of up to 24 KiB.');
+  }
+  let profile;
+  try { profile = JSON.parse(source); }
+  catch { throw new Error('Enter a valid environment timeline JSON object.'); }
+  record(profile, ['schema', 'seed', 'waterLevel', 'keyframes'], 'Use schema, seed, waterLevel, and keyframes in the environment timeline.');
+  if (profile.schema !== 1 || !Number.isInteger(profile.seed) || profile.seed < 0 || profile.seed >= 2 ** 31
+      || !Array.isArray(profile.keyframes) || profile.keyframes.length < 2 || profile.keyframes.length > 48) {
+    throw new Error('Use schema 1, a nonnegative 31-bit integer seed, and 2 to 48 keyframes.');
+  }
+  const waterLevel = number(profile.waterLevel, [-5, 5], 'Water level');
+  const keyframes = profile.keyframes.map((frame, index) => {
+    const label = `Keyframe ${index + 1}`;
+    record(frame, Object.keys(ranges), `${label} needs each of the nine weather and timing fields.`);
+    return Object.fromEntries(Object.entries(ranges).map(([field, range]) => [field, number(frame[field], range, `${label} ${field}`)]));
+  });
+  if (keyframes[0].at !== 0 || keyframes.some((frame, i) => i > 0 && frame.at - keyframes[i - 1].at < 0.1 - 1e-9)) {
+    throw new Error('Start at zero and leave at least 0.1 seconds between successive keyframes.');
+  }
+  return { schema: 1, seed: profile.seed, waterLevel, keyframes };
+}
+
+export function environmentWaves(seed) {
+  const angle = seed % 360 / 360 * tau;
+  return waveBands.map(([share, wavelength, radiansPerSecond, offset], band) => ({
+    share, east: Math.cos(angle + offset), north: Math.sin(angle + offset), waveNumber: tau / wavelength,
+    radiansPerSecond, phase: ((seed + 53 * band) % 997) / 997 * tau
+  }));
+}
+
+export function sampleEnvironment(profile, seconds) {
+  const keys = profile.keyframes;
+  const time = Math.max(0, seconds);
+  const keyTime = between(time, 0, keys.at(-1).at);
+  const index = keys.findIndex(key => key.at >= keyTime);
+  const left = keys[Math.max(0, index - 1)];
+  const right = keys[index];
+  const ratio = left === right ? 0 : (keyTime - left.at) / (right.at - left.at);
+  const at = field => interpolate(left[field], right[field], ratio);
+  const windEast = at('windEast');
+  const windNorth = at('windNorth');
+  const speed = Math.hypot(windEast, windNorth);
+  const seedPhase = profile.seed % 997 / 997 * tau;
+  const gustSignal = 0.5 + 0.3 * Math.sin(time * 1.4 + seedPhase) + 0.2 * Math.sin(time * 2.7 + seedPhase * 2);
+  const gustScale = gustSignal * at('gust') / Math.max(speed, 1.5);
+  const gust = speed * gustScale;
+  const waveHeight = at('waveHeight');
+  let driftEast = (time - keyTime) * at('currentEast');
+  let driftNorth = (time - keyTime) * at('currentNorth');
+  // Integrate the current so changing its speed preserves wave phase.
+  for (let i = 1; i <= index; i++) {
+    const start = keys[i - 1];
+    const end = keys[i];
+    const elapsed = Math.min(keyTime, end.at) - start.at;
+    const fraction = elapsed / (end.at - start.at);
+    driftEast += elapsed * (start.currentEast + fraction * (end.currentEast - start.currentEast) / 2);
+    driftNorth += elapsed * (start.currentNorth + fraction * (end.currentNorth - start.currentNorth) / 2);
+  }
+  return { time, windEast: windEast * (1 + gustScale), windNorth: windNorth * (1 + gustScale),
+    gust, rain: at('rain'), visibility: at('visibility'), waveHeight, windChop: waveHeight * 0.17 * Math.min((speed + gust) / 25, 1),
+    currentEast: at('currentEast'), currentNorth: at('currentNorth'), driftEast, driftNorth };
+}
+
+export function sampleWater(profile, waves, state, east, north) {
+  let elevation = profile.waterLevel;
+  for (const [index, wave] of waves.entries()) {
+    const phase = wave.waveNumber * (wave.east * (east - state.driftEast) + wave.north * (north - state.driftNorth))
+      - state.time * wave.radiansPerSecond + wave.phase;
+    const amplitude = (state.waveHeight * wave.share + (index === 2 ? state.windChop : 0)) / 2;
+    elevation += amplitude * Math.sin(phase);
+  }
+  return elevation;
+}

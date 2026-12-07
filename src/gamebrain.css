@@ -144,6 +144,13 @@ input, textarea, select {
   padding: 8px 10px; background: var(--canvas); color: var(--ink);
 }
 textarea { resize: vertical; }
+.environment-preview canvas { display: block; width: 100%; border-radius: 3px; background: #13585e; }
+.environment-preview input[type="range"] { padding-inline: 0; accent-color: var(--accent); }
+.environment-preview .row { margin: 12px 0; }
+.environment-json { font-family: var(--mono); font-size: .86rem; }
+.environment-keyframes { border: 1px solid var(--rule); border-radius: 3px; margin: 0 0 12px; padding: 12px; min-inline-size: 0; }
+.environment-keyframes legend { padding-inline: 5px; }
+.environment-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 0 10px; }
 .action, .quiet {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 41px;
   border: 1px solid var(--accent); border-radius: 3px; padding: 7px 13px;

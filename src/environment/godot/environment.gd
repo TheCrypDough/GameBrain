@@ -1,0 +1,269 @@
+extends Node3D
+
+const Sampler = preload("res://sampler.gd")
+const WaterShader = preload("res://water.gdshader")
+const PROBES: Array[Vector3] = [
+	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
+	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
+]
+const VIEW_WATER := Rect2(-28.0, -17.0, 56.0, 34.0)
+
+var sampler: Sampler
+var clock := 0.0
+var conditions: Dictionary
+var float_body: RigidBody3D
+var atmosphere: Environment
+var sunlight: DirectionalLight3D
+var water_material: ShaderMaterial
+var rain_mesh: MultiMesh
+var rain_seeds: Array[Vector3] = []
+var reeds: Array[Node3D] = []
+var hud: Label
+var water_level := 0.0
+var holding := false
+var reset_held := false
+
+func _ready() -> void:
+	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://environment.json"))
+	if not source is Dictionary or source.get("schema") != 1 or not source.get("keyframes") is Array or source.keyframes.size() < 2:
+		push_error("Open this project beside a GameBrain environment.json.")
+		set_physics_process(false)
+		return
+	sampler = Sampler.new(source)
+	water_level = float(source.waterLevel)
+	setup_view()
+	setup_water()
+	setup_buoy()
+	setup_shore(source.seed)
+	setup_rain(source.seed)
+	update_environment(1.0 / 60.0)
+	print("GameBrain environment stage ready.")
+
+func material(color: Color, roughness: float = 0.8) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = color
+	result.roughness = roughness
+	return result
+
+func mesh_object(parent: Node3D, mesh: Mesh, surface: Material, position_at: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = surface
+	node.position = position_at
+	parent.add_child(node)
+	return node
+
+func box(parent: Node3D, extent: Vector3, color: Material, center: Vector3) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = extent
+	return mesh_object(parent, mesh, color, center)
+
+func obstacle(extent: Vector3, color: Material, center: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = center
+	add_child(body)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = extent
+	collider.shape = shape
+	body.add_child(collider)
+	box(body, extent, color, Vector3.ZERO)
+
+func setup_view() -> void:
+	var world := WorldEnvironment.new()
+	atmosphere = Environment.new()
+	atmosphere.background_mode = Environment.BG_COLOR
+	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	atmosphere.ambient_light_color = Color("#aac5d4")
+	atmosphere.ambient_light_energy = 0.55
+	atmosphere.fog_enabled = true
+	atmosphere.fog_mode = Environment.FOG_MODE_DEPTH
+	atmosphere.fog_density = 1.0
+	atmosphere.fog_depth_curve = 1.45
+	world.environment = atmosphere
+	add_child(world)
+	sunlight = DirectionalLight3D.new()
+	sunlight.rotation_degrees = Vector3(-47.0, -32.0, 0.0)
+	sunlight.shadow_enabled = true
+	add_child(sunlight)
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.position = Vector3(24.0, water_level + 22.0, 29.0)
+	camera.look_at(Vector3(0.0, water_level + 0.2, -1.0))
+	camera.current = true
+	camera.fov = 49.0
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = Label.new()
+	hud.position = Vector2(24.0, 20.0)
+	hud.add_theme_font_size_override("font_size", 17)
+	hud.add_theme_constant_override("outline_size", 6)
+	hud.add_theme_color_override("font_outline_color", Color("#101d23"))
+	layer.add_child(hud)
+
+func setup_water() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = VIEW_WATER.size
+	plane.subdivide_width = 111
+	plane.subdivide_depth = 67
+	water_material = ShaderMaterial.new()
+	water_material.shader = WaterShader
+	for i in range(sampler.waves.size()):
+		var wave: Dictionary = sampler.waves[i]
+		var direction: Vector2 = wave.direction
+		water_material.set_shader_parameter(["wave_a", "wave_b", "wave_c"][i],
+			Vector4(direction.x, direction.y, wave.wave_number, wave.speed))
+	water_material.set_shader_parameter("phase_offsets", Vector3(sampler.waves[0].phase, sampler.waves[1].phase, sampler.waves[2].phase))
+	water_material.set_shader_parameter("shares", Vector3(sampler.waves[0].share, sampler.waves[1].share, sampler.waves[2].share))
+	var surface := mesh_object(self, plane, water_material, Vector3(0.0, water_level, 0.0))
+	surface.extra_cull_margin = 3.6
+
+func setup_buoy() -> void:
+	float_body = RigidBody3D.new()
+	float_body.mass = 78.0
+	float_body.linear_damp = 0.30
+	float_body.angular_damp = 1.6
+	float_body.can_sleep = false
+	float_body.position = Vector3(-7.0, water_level + 0.9, 4.0)
+	add_child(float_body)
+	var hull := BoxShape3D.new()
+	hull.size = Vector3(1.3, 0.48, 1.8)
+	var shape := CollisionShape3D.new()
+	shape.shape = hull
+	float_body.add_child(shape)
+	box(float_body, hull.size, material(Color("#e17b30"), 0.42), Vector3.ZERO)
+	box(float_body, Vector3(1.12, 0.15, 1.55), material(Color("#f3d8a2")), Vector3(0.0, 0.28, 0.0))
+	var mast := material(Color("#23393d"))
+	box(float_body, Vector3(0.08, 0.89, 0.08), mast, Vector3(0.0, 0.72, 0.0))
+	box(float_body, Vector3(0.40, 0.22, 0.04), material(Color("#fd7242")), Vector3(0.16, 1.12, 0.0))
+
+func setup_shore(seed_value: int) -> void:
+	var stone := material(Color("#434947"))
+	var sand := material(Color("#97896c"))
+	obstacle(Vector3(55.8, 0.86, 5.0), sand, Vector3(0.0, water_level - 0.06, -15.8))
+	obstacle(Vector3(11.5, 0.8, 1.6), stone, Vector3(-9.0, water_level + 0.2, -10.8))
+	obstacle(Vector3(2.2, 0.72, 4.7), stone, Vector3(-3.4, water_level + 0.16, -11.9))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var leaf := material(Color("#829269"), 0.92)
+	var tip_color := material(Color("#c4b588"), 0.87)
+	for i in range(72):
+		var reed := Node3D.new()
+		reed.position = Vector3(rng.randf_range(-23.0, 23.0), water_level + 0.22, rng.randf_range(-15.9, -12.55))
+		add_child(reed)
+		var height := rng.randf_range(0.48, 1.49)
+		box(reed, Vector3(0.085, height, 0.08), leaf, Vector3.UP * height * 0.5)
+		box(reed, Vector3(0.11, 0.21, 0.12), tip_color, Vector3.UP * height)
+		reeds.append(reed)
+
+func setup_rain(seed_value: int) -> void:
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.026, 0.54, 0.027)
+	rain_mesh = MultiMesh.new()
+	rain_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	rain_mesh.mesh = streak
+	rain_mesh.instance_count = 240
+	var rain_node := MultiMeshInstance3D.new()
+	rain_node.multimesh = rain_mesh
+	rain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_node.material_override = material(Color("#c1d7df"))
+	add_child(rain_node)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 173
+	for i in range(rain_mesh.instance_count):
+		rain_seeds.append(Vector3(rng.randf(), rng.randf(), rng.randf()))
+
+func _physics_process(delta: float) -> void:
+	var wants_reset := Input.is_physical_key_pressed(KEY_R)
+	if wants_reset and not reset_held:
+		restart()
+	reset_held = wants_reset
+	if not holding:
+		clock += delta
+	update_environment(delta)
+	apply_buoyancy(delta)
+
+func restart() -> void:
+	clock = 0.0
+	reset_buoy()
+
+func reset_buoy() -> void:
+	float_body.global_transform = Transform3D(Basis.IDENTITY, Vector3(-7.0, water_level + 0.9, 4.0))
+	float_body.linear_velocity = Vector3.ZERO
+	float_body.angular_velocity = Vector3.ZERO
+
+func update_environment(delta: float) -> void:
+	conditions = sampler.sample(clock)
+	var rain: float = conditions.rain
+	var visibility: float = conditions.visibility
+	var wind: Vector2 = conditions.wind
+	var wet := clampf(rain / 46.0, 0.0, 1.0)
+	var sky := Color("#a9bfc4").lerp(Color("#4b656e"), wet)
+	atmosphere.background_color = sky
+	atmosphere.fog_light_color = sky
+	atmosphere.fog_depth_begin = visibility * 0.13
+	atmosphere.fog_depth_end = visibility * 1.6
+	sunlight.light_energy = lerpf(1.4, 0.53, wet)
+	water_material.set_shader_parameter("time_seconds", conditions.time)
+	water_material.set_shader_parameter("wave_height", conditions.wave_height)
+	water_material.set_shader_parameter("wind_chop", conditions.wind_chop)
+	water_material.set_shader_parameter("water_drift", conditions.drift)
+	water_material.set_shader_parameter("rainfall", rain)
+	animate_reeds(wind, delta)
+	animate_rain(wind, wet)
+	hud.text = "Breakwater   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\nArrow keys or WASD steer   ·   R resets" % [
+		clock, rain, wind.length(), visibility
+	]
+
+func animate_reeds(wind: Vector2, delta: float) -> void:
+	for i in range(reeds.size()):
+		var reed := reeds[i]
+		var flutter := 0.76 + 0.24 * sin(clock * 4.2 + reed.position.x * 0.51 + i * 0.18)
+		var separation := Vector2(reed.position.x - float_body.position.x, float_body.position.z - reed.position.z)
+		var proximity := clampf(1.0 - separation.length() / 2.1, 0.0, 1.0)
+		var lean := wind * (0.023 * flutter) + separation.normalized() * proximity * 0.62
+		lean = lean.limit_length(0.93)
+		var response := 1.0 - exp(-5.0 * delta)
+		reed.rotation.x = lerpf(reed.rotation.x, -lean.y, response)
+		reed.rotation.z = lerpf(reed.rotation.z, -lean.x, response)
+
+func animate_rain(wind: Vector2, wet: float) -> void:
+	rain_mesh.visible_instance_count = roundi(wet * rain_mesh.instance_count)
+	var drift := Vector3(wind.x * 0.32, -13.0, -wind.y * 0.32)
+	var orientation := Basis(Quaternion(Vector3.DOWN, drift.normalized()))
+	for i in range(rain_mesh.visible_instance_count):
+		var seed_point := rain_seeds[i]
+		var point := Vector3(
+			fposmod(seed_point.x * 52.0 + clock * drift.x, 52.0) - 26.0,
+			water_level + fposmod(seed_point.y * 15.0 + clock * drift.y, 15.0),
+			fposmod(seed_point.z * 32.0 + clock * drift.z, 32.0) - 16.0
+		)
+		rain_mesh.set_instance_transform(i, Transform3D(orientation, point))
+
+func apply_buoyancy(delta: float) -> void:
+	var previous := sampler.sample(clock - delta)
+	for probe in PROBES:
+		var offset := float_body.global_basis * probe
+		var point := float_body.global_position + offset
+		if not VIEW_WATER.has_point(Vector2(point.x, point.z)):
+			continue
+		var east_north := Vector2(point.x, -point.z)
+		var surface := sampler.water(conditions, east_north)
+		var depth := surface - point.y
+		if depth <= 0.0:
+			continue
+		var speed := (float_body.linear_velocity + float_body.angular_velocity.cross(offset)).y
+		var surface_speed := (surface - sampler.water(previous, east_north)) / delta
+		var lift := clampf(minf(depth, 1.1) * 1350.0 - (speed - surface_speed) * 130.0, 0.0, 1500.0)
+		float_body.apply_force(Vector3.UP * lift, offset)
+	if VIEW_WATER.has_point(Vector2(float_body.position.x, float_body.position.z)) and float_body.position.y < water_level + 0.8:
+		var current: Vector2 = conditions.current
+		var wind: Vector2 = conditions.wind
+		var velocity := float_body.linear_velocity
+		var drag := (Vector3(current.x, 0.0, -current.y) - Vector3(velocity.x, 0.0, velocity.z)) * 59.0
+		float_body.apply_central_force(drag + Vector3(wind.x, 0.0, -wind.y) * 2.4)
+	var east := int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
+	var south := int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+	float_body.apply_central_force(Vector3(east, 0.0, south).limit_length() * 160.0)
+	if float_body.position.y < water_level - 7.0:
+		reset_buoy()

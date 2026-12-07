@@ -81,6 +81,7 @@ import { createEarthIntake } from './google-earth.mjs';
 import { createTerrainIntake } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake } from './nedo-intake.mjs';
+import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -92,7 +93,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -100,6 +101,10 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
+const environmentScripts = new Map(await Promise.all([
+  ['/environment/preview.js', './environment-browser.js'],
+  ['/environment/sampler.mjs', './environment-sampler.mjs']
+].map(async ([path, source]) => [path, await readFile(new URL(source, import.meta.url), 'utf8')])));
 const audienceBrowser = await readFile(new URL('./audience-browser.js', import.meta.url));
 const releaseActivityScript = Buffer.concat([audienceBrowser, await readFile(new URL('./release-activity.js', import.meta.url))]);
 const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, await readFile(new URL('./release-experience.js', import.meta.url))]);
@@ -145,6 +150,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -465,7 +471,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay, environmentScratchRoot,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -699,6 +705,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method !== 'GET' && method !== 'POST' &&
           !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
+      }
+      if (method === 'GET' && environmentScripts.has(path)) {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(environmentScripts.get(path));
       }
       if (method === 'POST' && request.headers.origin !== origin
           && !(npcDialogue && (request.headers.origin === 'null' || request.headers.origin === undefined))) {
@@ -2048,6 +2058,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await nedo.receive(request, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
               (blend, bundle) => store.library.saveNedo(projectId, input, blend, bundle, receipt)));
             return redirect(response, path + '#nedo-' + saved.versionId);
+          }
+        }
+        const environmentTarget = path.match(environmentRoute);
+        if (environmentTarget) {
+          const [, projectId] = environmentTarget;
+          const project = store.project(projectId);
+          back = path;
+          const configured = Boolean(libraryFiles && environmentScratchRoot);
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            const selection = url.searchParams.get('timeline');
+            const draft = selection ? store.library.environment(projectId, selection) : null;
+            return page(response, environmentPage(project, configured, store.library.environments(projectId), draft));
+          }
+          if (method === 'POST') {
+            if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);
+            const fields = environmentInput(await formData(request, 128 * 1024));
+            const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot,
+              retain: (source, kit, receipt) => libraryFiles.retainFilePair(source, kit,
+                (profile, bundle) => store.library.saveEnvironment(projectId, fields, profile, bundle, receipt)) });
+            return redirect(response, `${path}?timeline=${saved.versionId}`);
           }
         }
         if (geniePreviewTarget) {
@@ -3740,6 +3771,7 @@ async function start() {
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay,
+    environmentScratchRoot: join(directory, 'render-work'),
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())

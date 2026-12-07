@@ -1,0 +1,229 @@
+import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater } from '/environment/sampler.mjs';
+
+const root = document.querySelector('[data-environment-preview]');
+const timeline = document.querySelector('[name=timeline]');
+const play = root.querySelector('[data-play]');
+const scrub = root.querySelector('[type=range]');
+const canvas = root.querySelector('canvas');
+const context = canvas.getContext('2d');
+const output = root.querySelector('[data-conditions]');
+const status = root.querySelector('[data-preview-status]');
+const editor = document.querySelector('[data-keyframe-editor]');
+const form = editor.closest('form');
+const keyframes = editor.querySelector('[data-keyframes]');
+const inputs = [...editor.querySelectorAll('[data-keyframe-field]')];
+const editorStatus = editor.querySelector('[data-keyframe-status]');
+const add = editor.querySelector('[data-add-keyframe]');
+const remove = editor.querySelector('[data-remove-keyframe]');
+let profile;
+let waves;
+let frame = 0;
+let started = null;
+let position = 0;
+let selected = 0;
+
+function sky(wet) {
+  return `rgb(${Math.round(164 - wet * 69)}, ${Math.round(199 - wet * 75)}, ${Math.round(203 - wet * 69)})`;
+}
+
+function draw(time) {
+  if (!profile) return;
+  const state = sampleEnvironment(profile, time);
+  position = time;
+  scrub.value = time;
+  scrub.setAttribute('aria-valuetext', `${time.toFixed(1)} seconds`);
+  output.textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(1)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s · Visibility ${Math.round(state.visibility)} m`;
+  if (!context) return;
+
+  const { width, height } = canvas;
+  const wet = Math.min(state.rain / 46, 1);
+  const horizon = height * 0.42;
+  const waterAt = (x, depth) => sampleWater(profile, waves, state, x / 16 - 22, depth) - profile.waterLevel;
+  context.fillStyle = sky(wet);
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = '#4a6264';
+  context.beginPath();
+  context.moveTo(0, horizon);
+  for (let x = 0; x <= width; x += 20) {
+    const ridge = Math.sin(x * 0.014) * Math.cos(x * 0.032) * 14 + Math.sin(x * 0.006) * 15;
+    context.lineTo(x, horizon - 24 - ridge);
+  }
+  context.lineTo(width, horizon + 16);
+  context.lineTo(0, horizon + 16);
+  context.fill();
+  context.globalAlpha = Math.max(0, 1 - state.visibility / 240) * 0.75;
+  context.fillStyle = sky(wet);
+  context.fillRect(0, 0, width, horizon + 16);
+  context.globalAlpha = 1;
+  context.fillStyle = '#13585e';
+  context.fillRect(0, horizon + 10, width, height - horizon);
+
+  for (let depth = 0; depth < 9; depth++) {
+    context.beginPath();
+    for (let x = 0; x <= width; x += 8) {
+      const y = horizon + 20 + depth ** 1.42 * 8 - waterAt(x, depth * 1.8) * (8 + depth * 1.9);
+      if (x === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.lineWidth = 1.4;
+    context.strokeStyle = depth % 3 === 0 ? '#5b9694' : '#317578';
+    context.stroke();
+  }
+
+  const buoyX = width * 0.49 + Math.sin(state.driftEast / 8) * width * 0.16;
+  const buoyY = height * 0.68 - waterAt(buoyX, 8) * 20;
+  context.fillStyle = '#e79258';
+  context.fillRect(buoyX - 15, buoyY - 3, 30, 8);
+  context.fillRect(buoyX, buoyY - 24, 3, 23);
+  context.fillRect(buoyX + 3, buoyY - 23, 14, 7);
+
+  context.fillStyle = '#293d3c';
+  context.beginPath();
+  context.moveTo(0, height);
+  context.lineTo(0, height - 35);
+  context.lineTo(width * 0.25, height - 17);
+  context.lineTo(width * 0.51, height);
+  context.fill();
+  context.strokeStyle = '#b4bd86';
+  for (let i = 0; i < 27; i++) {
+    const x = 3 + i * 11;
+    const base = height - 34 + i * 0.91;
+    const rise = 12 + 12 * (1 + Math.sin(i * 2.7 + profile.seed)) / 2;
+    const bend = state.windEast * 0.67 * (0.7 + 0.3 * Math.sin(time * 4.2 + i * 0.56));
+    context.beginPath();
+    context.moveTo(x, base);
+    context.quadraticCurveTo(x, base - rise * 0.6, x + bend, base - rise);
+    context.stroke();
+  }
+
+  context.strokeStyle = 'rgba(218, 242, 242, 0.42)';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let i = 0; i < Math.round(120 * wet); i++) {
+    const x = ((i * 137 + time * state.windEast * 10) % width + width) % width;
+    const y = (i * 89 + time * 174) % height;
+    context.moveTo(x, y);
+    context.lineTo(x + state.windEast * 0.31, y + 10);
+  }
+  context.stroke();
+}
+
+function pause() {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  started = null;
+  play.textContent = 'Play preview';
+}
+
+function tick(now) {
+  started ??= now - position * 1000;
+  const time = Math.min(Number(scrub.max), (now - started) / 1000);
+  if (time - position > 0.03 || time === Number(scrub.max)) draw(time);
+  if (time === Number(scrub.max)) pause();
+  else frame = requestAnimationFrame(tick);
+}
+
+function loadTimeline() {
+  pause();
+  try {
+    profile = parseEnvironment(timeline.value);
+    waves = environmentWaves(profile.seed);
+    scrub.max = profile.keyframes.at(-1).at;
+    play.disabled = false;
+    scrub.disabled = false;
+    status.textContent = '';
+    editor.disabled = false;
+    selected = Math.min(selected, profile.keyframes.length - 1);
+    displayKeyframes();
+    draw(Math.min(Number(scrub.max), position));
+  } catch (error) {
+    profile = undefined;
+    play.disabled = true;
+    scrub.disabled = true;
+    editor.disabled = true;
+    status.textContent = error.message;
+  }
+}
+
+function displayKeyframes() {
+  const keys = profile.keyframes;
+  keyframes.replaceChildren(...keys.map((key, index) => new Option(`${key.at} s`, index)));
+  keyframes.value = selected;
+  for (const input of inputs) {
+    input.value = keys[selected][input.dataset.keyframeField];
+    input.readOnly = selected === 0 && input.dataset.keyframeField === 'at';
+  }
+  add.disabled = keys.length >= 48;
+  remove.disabled = selected === 0 || keys.length <= 2;
+}
+
+function updateKeyframes(keys, selectedIndex) {
+  try {
+    const source = JSON.stringify({ ...profile, keyframes: keys }, null, 2);
+    parseEnvironment(source);
+    timeline.value = source;
+    selected = selectedIndex;
+    editorStatus.textContent = '';
+    loadTimeline();
+    draw(keys[selected].at);
+  } catch (error) {
+    editorStatus.textContent = error.message;
+  }
+}
+
+function editKeyframe(input) {
+  const keys = profile.keyframes.map(key => ({ ...key }));
+  keys[selected][input.dataset.keyframeField] = input.valueAsNumber;
+  updateKeyframes(keys, selected);
+}
+
+editor.addEventListener('change', event => {
+  if (event.target === keyframes) {
+    pause();
+    selected = Number(keyframes.value);
+    editorStatus.textContent = '';
+    displayKeyframes();
+    draw(profile.keyframes[selected].at);
+  } else if (event.target.dataset.keyframeField) {
+    editKeyframe(event.target);
+  }
+});
+add.addEventListener('click', () => {
+  const keys = [...profile.keyframes];
+  const previous = keys[selected];
+  const next = keys[selected + 1];
+  const at = next ? (previous.at + next.at) / 2 : Math.min(900, previous.at + 5);
+  const rounded = Math.round(at * 1000) / 1000;
+  keys.splice(selected + 1, 0, { ...previous, at: rounded });
+  updateKeyframes(keys, selected + 1);
+});
+remove.addEventListener('click', () => {
+  const keys = profile.keyframes.filter((_, index) => index !== selected);
+  updateKeyframes(keys, selected - 1);
+});
+
+play.addEventListener('click', () => {
+  if (frame) return pause();
+  if (position >= Number(scrub.max)) draw(0);
+  play.textContent = 'Pause preview';
+  frame = requestAnimationFrame(tick);
+});
+scrub.addEventListener('input', () => {
+  pause();
+  draw(Number(scrub.value));
+});
+timeline.addEventListener('change', () => {
+  editorStatus.textContent = '';
+  loadTimeline();
+});
+form.addEventListener('submit', event => {
+  const focused = document.activeElement;
+  if (profile && inputs.includes(focused) && focused.valueAsNumber !== profile.keyframes[selected][focused.dataset.keyframeField]) {
+    editKeyframe(focused);
+  }
+  if (status.textContent || editorStatus.textContent) event.preventDefault();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+editor.hidden = false;
+document.querySelector('[data-environment-json]').open = false;
+loadTimeline();
