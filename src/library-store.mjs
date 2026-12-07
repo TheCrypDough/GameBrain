@@ -148,6 +148,18 @@ export const nedoSchema = `
   PRAGMA user_version = 72;
 `;
 
+export const environmentSchema = `
+  CREATE TABLE library_environment (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    source_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    kit_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    profile TEXT NOT NULL CHECK(json_valid(profile)),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 73;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -191,6 +203,11 @@ const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.i
   FROM library_nedo n JOIN library_version v ON v.id = n.scene_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = n.kit_version
   WHERE n.project_id = ?`;
+
+const environments = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, e.profile
+  FROM library_environment e JOIN library_version v ON v.id = e.source_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = e.kit_version
+  WHERE e.project_id = ?`;
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
@@ -552,6 +569,35 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, packaged.versionId);
         db.prepare('INSERT INTO library_nedo VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
+        return saved;
+      });
+    },
+    environments(projectId) {
+      return db.prepare(`${environments} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
+        .map(row => ({ ...row, profile: JSON.parse(row.profile) }));
+    },
+    environment(projectId, versionId) {
+      const row = db.prepare(`${environments} AND v.id = ?`).get(projectId, versionId);
+      if (!row) throw new StudioError('Environment timeline not found for this project.', 404);
+      return { ...row, profile: JSON.parse(row.profile) };
+    },
+    saveEnvironment(projectId, input, profile, kit, receipt) {
+      return write(() => {
+        project(projectId);
+        if (profile.sha256 !== receipt.profileSha256) throw new StudioError('The saved environment profile does not match the kit.', 409);
+        const fingerprint = createHash('sha256').update(JSON.stringify([input.title, receipt])).digest('hex');
+        const previous = db.prepare(`${environments} AND e.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.kit_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const saved = saveVersion(null, { title: input.title, tool: 'GameBrain', label: 'Environment timeline' }, profile);
+        const packaged = saveVersion(null, { title: input.title + ' Godot kit', tool: 'GameBrain', label: 'Playable environment project' }, kit);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, packaged.versionId);
+        db.prepare('INSERT INTO library_environment VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
+          packaged.versionId, JSON.stringify(input.profile));
         return saved;
       });
     },

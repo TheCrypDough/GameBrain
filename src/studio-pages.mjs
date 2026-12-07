@@ -66,6 +66,8 @@ import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { terrainGridSizes } from './terrain-intake.mjs';
+import { environmentDefaults } from './environment-kit.mjs';
+import { environmentSourceLimit } from './environment-sampler.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -2389,6 +2391,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
         <a class="quiet" href="${path}/content/city">City districts</a>
         <a class="quiet" href="${path}/content/deformation">Cloth and deformation</a>
+        <a class="quiet" href="${path}/content/environment">Weather and water</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
@@ -2904,6 +2907,40 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
     </section></div>`, 'studio');
+}
+
+export function environmentPage(project, configured, drafts, draft) {
+  const base = projectPath(project.id);
+  const path = base + '/content/environment';
+  return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
+    <div class="detail-grid studio-grid environment-grid">
+      <section class="panel environment-preview" data-environment-preview><h2>Timeline preview</h2>
+        <canvas width="760" height="390" role="img" aria-label="Weather preview with waves, reeds and rain">Weather conditions are shown below.</canvas>
+        <p class="muted" data-conditions></p>
+        <div class="row"><button class="quiet" type="button" data-play>Play preview</button></div>
+        <label>Timeline position in seconds<input type="range" min="0" max="50" step="0.01" value="0"></label>
+        <p role="status" class="error" data-preview-status></p>
+      </section>
+      <section class="panel"><h2>Environment timeline</h2>
+        <form method="post" action="${path}">
+          <label>Environment title<input name="title" maxlength="100" value="${e(draft?.title ?? 'Breakwater storm')}" required></label>
+          <label>Timeline JSON<textarea name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea></label>
+          <details><summary>Field units</summary>
+            <p>Use seconds for <code>at</code>, metres per second for wind, gust and current, millimetres per hour for rain, and metres for visibility, water level and wave height. East and north are positive. Wave height is the baseline peak-to-trough height before wind chop.</p>
+          </details>
+          ${configured ? '<button class="action">Save environment and build kit</button>' : '<p>Configure Studio Library to save and export environments.</p>'}
+        </form>
+      </section>
+    </div>
+    <section class="panel"><h2>Recent environments</h2>
+      ${drafts.length ? `<ul class="index">${drafts.map(entry => `<li class="project-row">
+        <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s</p></div>
+        <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
+          <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
+          <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No environments saved yet.</p>'}
+    </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
 }
 
 export function nedoPage(project, configured, runs) {

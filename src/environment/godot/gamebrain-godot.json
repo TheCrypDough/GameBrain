@@ -1,0 +1,4 @@
+{
+  "smokeScript": "smoke.gd",
+  "startupMarker": "GameBrain environment stage ready."
+}
