@@ -4,13 +4,15 @@ const dt = 1 / 120;
 const iterations = 6;
 const v3 = values => new THREE.Vector3(...values);
 
-export function clothSimulation(model) {
-  if (model.schema !== 1 || model.positions.length !== model.rows * model.columns) throw new Error('Invalid live cloth geometry.');
+export function clothSimulation(model, fitting) {
+  if (model.schema !== 1 || (!fitting && model.positions.length !== model.rows * model.columns)) throw new Error('Invalid live cloth geometry.');
   const { positions: rest, columns, links, fabric, collider, area } = model;
   const points = rest.map(v3);
   const previous = rest.map(v3);
   const velocity = rest.map(() => new THREE.Vector3());
   const force = rest.map(() => new THREE.Vector3());
+  const movable = rest.map((_, i) => i).filter(i => fitting ? !fitting.pins.has(i) : i >= columns);
+  const normals = fitting ? rest.map(() => new THREE.Vector3()) : null;
   const inverseMass = new Float64Array(points.length);
   const lambda = new Float64Array(links.length);
   const contact = new Uint8Array(points.length);
@@ -24,11 +26,13 @@ export function clothSimulation(model) {
     for (let i = 0; i < rest.length; i++) {
       points[i].fromArray(rest[i]);
       velocity[i].set(0, 0, 0);
-      if (i >= columns) collide(points[i]);
     }
+    fitting?.pose(0, points, true);
+    for (const i of movable) collide(points[i]);
   }
 
   function collide(point) {
+    if (fitting) return fitting.contact(point);
     const side = collider.halfWidth - Math.abs(point.x);
     const end = collider.halfLength - Math.abs(point.z);
     const top = collider.deck - point.y;
@@ -61,12 +65,25 @@ export function clothSimulation(model) {
     wetness += (target - wetness) * (1 - Math.exp(-(target > wetness ? fabric.absorption : .12) * dt));
     const density = fabric.density * (1 + fabric.wetGain * wetness);
     const loss = Math.exp(-(1.9 + wetness * .75) * dt);
-    for (let i = columns; i < points.length; i++) {
+    if (fitting) {
+      fitting.pose(dt, points);
+      for (const value of normals) value.set(0, 0, 0);
+      for (const [a, b, c] of model.triangles) {
+        normal.subVectors(points[b], points[a]).cross(tangent.subVectors(points[c], points[a]));
+        normals[a].add(normal);
+        normals[b].add(normal);
+        normals[c].add(normal);
+      }
+    }
+    for (const i of movable) {
       const at = points[i];
-      const col = i % columns;
-      normal.subVectors(points[col === columns - 1 ? i : i + 1], points[col === 0 ? i : i - 1]);
-      tangent.subVectors(points[Math.min(i + columns, points.length - columns + col)], points[i - columns]);
-      normal.cross(tangent).normalize();
+      if (fitting) normal.copy(normals[i]).normalize();
+      else {
+        const col = i % columns;
+        normal.subVectors(points[col === columns - 1 ? i : i + 1], points[col === 0 ? i : i - 1]);
+        tangent.subVectors(points[Math.min(i + columns, points.length - columns + col)], points[i - columns]);
+        normal.cross(tangent).normalize();
+      }
       flow.subVectors(wind, velocity[i]).clampLength(0, 31);
       const incidence = normal.dot(flow);
       force[i].copy(normal).multiplyScalar(.44 * incidence * Math.abs(incidence) / density)
@@ -74,7 +91,7 @@ export function clothSimulation(model) {
       inverseMass[i] = 1 / (area[i] * density);
       previous[i].copy(at);
     }
-    for (let i = columns; i < points.length; i++) {
+    for (const i of movable) {
       velocity[i].multiplyScalar(loss).addScaledVector(force[i], dt).addScaledVector(gravity, dt);
       points[i].addScaledVector(velocity[i], dt);
     }
@@ -85,19 +102,21 @@ export function clothSimulation(model) {
         const [a, b, length, compliance] = links[i];
         const difference = edge.subVectors(points[a], points[b]);
         const distance = difference.length();
-        if (distance < 1e-7) continue;
+        if (distance < 1e-7 || (inverseMass[a] === 0 && inverseMass[b] === 0)) continue;
         const alpha = compliance / (dt * dt);
         const correction = (length - distance - alpha * lambda[i]) / (inverseMass[a] + inverseMass[b] + alpha);
         lambda[i] += correction;
         points[a].addScaledVector(difference, inverseMass[a] * correction / distance);
         points[b].addScaledVector(difference, -inverseMass[b] * correction / distance);
       }
-      for (let i = columns; i < points.length; i++) {
-        if (collide(points[i])) contact[i] = 1;
+      if (!fitting || pass === 0 || pass === iterations - 1) {
+        for (const i of movable) {
+          if (collide(points[i])) contact[i] = 1;
+        }
       }
     }
     contacts = 0;
-    for (let i = columns; i < points.length; i++) {
+    for (const i of movable) {
       contacts += contact[i];
       velocity[i].subVectors(points[i], previous[i]).multiplyScalar((contact[i] ? .76 : 1) / dt).clampLength(0, 12);
     }

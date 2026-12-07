@@ -83,6 +83,7 @@ import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs'
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
+import { stageLiveFitting } from './nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
@@ -156,7 +157,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live))?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -2096,7 +2097,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
         }
         if (nedoTarget) {
-          const [, projectId, operation, job, output, sceneVersion] = nedoTarget;
+          const [, projectId, operation, job, output, sceneVersion, reuse] = nedoTarget;
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = base + '/content/deformation';
@@ -2104,6 +2105,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (sceneVersion) {
             if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
             if (!libraryFiles) throw new StudioError('Deformation storage is unavailable on this host.', 409);
+            if (reuse === 'live') {
+              if (!webBuilds || !environmentScratchRoot) throw new StudioError('Browser builds are unavailable on this host.', 409);
+              const source = store.library.nedoLiveSource(projectId, sceneVersion);
+              const revision = await stageLiveFitting({ source, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                  throw new StudioError('Sign in again before creating the browser revision.', 401);
+                }
+                const current = store.library.nedoLiveSource(projectId, sceneVersion);
+                if (current.kit.id !== source.kit.id || current.kit.sha256 !== source.kit.sha256) {
+                  throw new StudioError('The pinned fitting changed while the browser build was assembled.', 409);
+                }
+                return store.addRevision(projectId, { label: source.run.title.slice(0, 65) + ' · live fitting', destination: 'browser',
+                  notes: 'Live cloth on the sampled body proxy from the pinned NeDO fitting.' }, null, null, build);
+              });
+              return redirect(response, `${base}/revisions/${revision}/play`);
+            }
             await pinNedoAnimation({ library: store.library, libraryFiles, projectId, sceneVersion, scratchRoot: environmentScratchRoot });
             return redirect(response, back + '#nedo-' + sceneVersion);
           }
@@ -2137,7 +2154,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const garmentAssets = nedoRunner?.canPrepareAssets
               ? store.library.browserAssets(projectId).filter(asset => /\.glb$/iu.test(asset.filename) && asset.size <= nedoSurfaceLimit) : undefined;
             return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId), {
-              recipes, garmentAssets, scope: store.missions.scope(projectId), simulations: store.content.nedoSimulations(projectId)
+              recipes, garmentAssets, scope: store.missions.scope(projectId), simulations: store.content.nedoSimulations(projectId),
+              liveBuilds: Boolean(libraryFiles && webBuilds && environmentScratchRoot)
             }));
           }
           if (method === 'POST') {

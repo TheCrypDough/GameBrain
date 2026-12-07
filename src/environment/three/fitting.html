@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live garment fitting</title>
+  <link rel="stylesheet" href="./fitting.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script>
+  <script type="module" src="./fitting-player.mjs"></script>
+</head>
+<body>
+  <main>
+    <div class="viewport" id="view" aria-label="Live garment viewport">
+      <header><h1 id="title">Live garment fitting</h1><p role="status" id="status">Loading garment and body motion…</p></header>
+    </div>
+    <fieldset id="controls" disabled>
+      <legend>Fitting controls</legend>
+      <div class="sliders">
+        <label>Wind <output id="wind-value" for="wind">0 m/s</output><input id="wind" type="range" min="0" max="18" step="1" value="0"></label>
+        <label>Rain <output id="rain-value" for="rain">0 mm/h</output><input id="rain" type="range" min="0" max="62" step="1" value="0"></label>
+        <label>View <input id="view-angle" type="range" min="0" max="360" step="1" value="32" aria-label="View angle"></label>
+      </div>
+      <div class="actions">
+        <button id="motion" aria-pressed="true">Body motion</button>
+        <button id="proxy" aria-pressed="true">Show proxy</button>
+        <button id="reset">Reset fitting</button>
+      </div>
+    </fieldset>
+    <details><summary>Source assets and usage rights</summary><ul id="credits"></ul></details>
+  </main>
+</body>
+</html>

@@ -67,6 +67,7 @@ import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
+import { liveFittingInputs } from './nedo-live-data.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
@@ -3139,7 +3140,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
 }
 
-export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [] } = {}) {
+export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [], liveBuilds } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
   const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
@@ -3228,7 +3229,9 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
           ${run.runtime_pinned ? `<a href="${assetPath(run.runtime_asset)}#version-${e(run.runtime_version)}">Open animated glTF</a>
             ${mayBuild ? `<a href="${base}/missions/browser-assets?asset=${e(run.runtime_version)}">Use in browser build</a>` : ''}`
             : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
-              `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}</div></li>`;
+              `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}
+          ${liveBuilds && run.sources_pinned && liveFittingInputs(run.receipt.generation) ?
+            `<form method="post" action="${path}/${e(run.id)}/live"><button class="quiet">Build live fitting</button></form>` : ''}</div></li>`;
       }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
     </section></div></div>`, 'studio');
 }
