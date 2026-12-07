@@ -55,7 +55,7 @@ last_probe = dict(step=15,time=.05,edge_max=1.07,edge_p99=1.03,body_max_depth_mm
 `;
 
 async function verifyBake(root, imported, fixture) {
-  const probe = `import bpy, math, sys
+  const probe = `import bpy, math, numpy as np, sys
 from pathlib import Path
 scene = bpy.context.scene
 end = scene.frame_end
@@ -71,9 +71,16 @@ def coordinates(scene, obj, frame):
     return [tuple(v.co) for v in mesh.vertices]
 initial, final = (coordinates(scene, cloth, frame) for frame in (1,end))
 assert initial != final
+def equal_vertices(actual, expected):
+    return len(actual) == len(expected) and all(
+        math.isclose(a,b,abs_tol=.00002) for x,y in zip(actual,expected) for a,b in zip(x,y))
+with np.load(sys.argv[-2], allow_pickle=False) as source:
+    for actual, index in ((initial,0),(final,-1)):
+        expected = [(x,-z,y) for x,y,z in source["positions"][index]]
+        assert equal_vertices(actual, expected), index
 ${fixture ? `assert [v.value for v in cloth.data.attributes['nedo_component'].data] == [0,0,0,1,1,1]
 assert [v.value for v in cloth.data.attributes['nedo_face_component'].data] == [8,9]
-assert math.isclose(initial[0][2],1,abs_tol=1e-6) and math.isclose(final[0][2],1.6,abs_tol=1e-6)
+assert math.isclose(initial[0][2],1,abs_tol=1e-6) and math.isclose(final[0][2],1.6,abs_tol=1e-6), (initial[0],final[0])
 assert math.isclose(coordinates(scene,cloth,3)[0][2],1.3,abs_tol=1e-6)
 intermediate = coordinates(scene,cloth,3.5)[0][2]
 assert math.isclose(intermediate,1.45,abs_tol=1e-5), intermediate` : ''}
@@ -84,14 +91,16 @@ scene = bpy.context.scene
 scene.render.fps, scene.render.fps_base = fps, fps_base
 bpy.ops.wm.alembic_import(filepath=str(cache), as_background_job=False)
 cloth = bpy.data.objects['Deforming_Surface']
+for modifier in cloth.modifiers:
+    if modifier.type == 'MESH_SEQUENCE_CACHE':
+        modifier.use_vertex_interpolation = True
 ${fixture ? `assert math.isclose(coordinates(scene,cloth,3.5)[0][2],1.45,abs_tol=1e-5)` : ''}
 for expected, frame in ((initial,1),(final,end)):
     actual = coordinates(scene, cloth, frame)
-    assert len(actual) == len(expected)
-    assert all(math.isclose(a,b,abs_tol=.00002) for x,y in zip(actual,expected) for a,b in zip(x,y))
+    assert equal_vertices(actual, expected), frame
 print("GameBrain Alembic vertex verification passed")`;
   const { stdout } = await run(blender, ['--background', '--disable-autoexec', join(root, 'deformation.blend'),
-    '--python-exit-code', '1', '--python-expr', probe, '--', join(root, 'deformation.abc')], { timeout: 30_000 });
+    '--python-exit-code', '1', '--python-expr', probe, '--', join(root, 'verified-rollout.npz'), join(root, 'deformation.abc')], { timeout: 30_000 });
   assert.match(stdout, /GameBrain Alembic vertex verification passed/u);
 }
 
@@ -198,7 +207,8 @@ async function checkImport(t, { providerRun = false } = {}) {
   assert.deepEqual(JSON.parse(kit.get('deformation.json')), receipt);
   assert.doesNotMatch(JSON.stringify(receipt), /private\/owner/u);
   const sceneBytes = Buffer.from(await (await get(imported.asset_id, imported.id)).arrayBuffer());
-  await Promise.all([writeFile(join(root, 'deformation.blend'), sceneBytes), writeFile(join(root, 'deformation.abc'), kit.get('deformation.abc'))]);
+  await Promise.all([writeFile(join(root, 'deformation.blend'), sceneBytes), writeFile(join(root, 'deformation.abc'), kit.get('deformation.abc')),
+    writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
   await verifyBake(root, receipt, !providerRun);
 }
 

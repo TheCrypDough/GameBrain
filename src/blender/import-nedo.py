@@ -9,6 +9,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from bpy_extras.anim_utils import action_get_channelbag_for_slot
 from numpy.lib import format as npy
 
 
@@ -128,15 +129,21 @@ def bake_mesh(collection, name, samples, triangles, frame_positions):
     collection.objects.link(obj)
     obj.select_set(True)
     obj.shape_key_add(name="Basis")
-    for index, (frame, sample) in enumerate(zip(frame_positions[1:], samples[1:]), 1):
+    keys = obj.data.shape_keys
+    keys.use_relative = False
+    for index, sample in enumerate(samples[1:], 1):
         key = obj.shape_key_add(name=f"Sample {index:03d}", from_mix=False)
         key.points.foreach_set("co", coordinates(sample).ravel())
-        key.keyframe_insert("value", frame=float(frame_positions[index - 1]))
-        key.value = 1.0
-        key.keyframe_insert("value", frame=float(frame))
-        if index + 1 < len(frame_positions):
-            key.value = 0.0
-            key.keyframe_insert("value", frame=float(frame_positions[index + 1]))
+    for key, frame in zip(keys.key_blocks, frame_positions):
+        key.interpolation = "KEY_LINEAR"
+        keys.eval_time = key.frame
+        if not keys.keyframe_insert("eval_time", frame=int(frame)):
+            raise ValueError(f"Blender could not key the {name} sample at frame {frame}.")
+    animation = keys.animation_data
+    channels = action_get_channelbag_for_slot(animation.action, animation.action_slot)
+    timing = channels.fcurves.find("eval_time")
+    for point in timing.keyframe_points:
+        point.interpolation = "LINEAR"
     return obj
 
 
@@ -170,7 +177,6 @@ def build(rollout, metrics_path, scene_path, alembic, receipt_path):
     metrics = measured_checkpoints(metrics_path, total, duration)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
     scene.render.fps = round(1 / export_interval)
