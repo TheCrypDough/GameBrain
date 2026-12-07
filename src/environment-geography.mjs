@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
-import { copernicusNotices, terrainCreditsFile } from './copernicus-elevation.mjs';
+import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -137,7 +137,7 @@ async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
     const modelNames = regional ? chunks.map(chunk => chunk.model) : ['district.glb'];
     const pathMap = Object.fromEntries(modelNames.map(name => [name, join(scratch, name)]));
     const creditedTiles = [city.receipt.terrain, ...(city.receipt.companions ?? [])];
-    const notices = copernicusNotices(creditedTiles.map(tile => tile.source));
+    const notices = terrainNotices(creditedTiles.map(tile => tile.source));
     await stageArchive(libraryFiles, kit, archivePath);
     const files = await readGeographicFiles(archivePath, { ...cityBytes,
       ...(notices && { [terrainCreditsFile]: 4096 }),
@@ -261,7 +261,7 @@ export async function loadGeographicTerrain({ terrain, kit }, libraryFiles, scra
   try {
     await stageArchive(libraryFiles, kit, archivePath);
     const generated = terrain.receipt.source.kind === 'procedural';
-    const notices = copernicusNotices([terrain.receipt.source]);
+    const notices = terrainNotices([terrain.receipt.source]);
     const limits = { ...terrainBytes, ...(generated && { [generatedTerrainSource]: 8 * 1024 }),
       ...(notices && { [terrainCreditsFile]: 4096 }) };
     const { 'heightmap.png': heightmap, ...files } = await readGeographicFiles(archivePath, limits, {
@@ -347,7 +347,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     ...((district || neighbors.length) && { attribution: { elevation: attribution(receipt.source),
       ...(district && { footprints: attribution(district.source) }) } }) };
   const models = { ...(!district || district.city.chunks ? { 'terrain.glb': files['terrain.glb'] } : {}), ...district?.files };
-  const notices = copernicusNotices(tiles.map(tile => tile.receipt.source));
+  const notices = terrainNotices(tiles.map(tile => tile.receipt.source));
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     ...(notices && { [terrainCreditsFile]: notices }),

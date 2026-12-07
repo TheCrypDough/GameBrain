@@ -43,7 +43,7 @@ tile = bpy.data.objects.new(terrain["title"], mesh)
 collection.objects.link(tile)
 tile["Terrain minimum Z (m)"] = terrain["heightmap"]["elevationMinimumMeters"]
 tile["Terrain maximum Z (m)"] = terrain["heightmap"]["elevationMaximumMeters"]
-has_credits = "geocells" in terrain["source"]
+has_credits = "geocells" in terrain["source"] or "subsets" in terrain["source"]
 if has_credits:
     tile["Terrain credit"] = terrain["source"]["credit"]
     tile["Terrain usage rights"] = terrain["source"]["rights"]

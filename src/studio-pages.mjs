@@ -2861,6 +2861,7 @@ export function earthCamerasPage(project, ready, cameras) {
           <a href="${base}/content/terrain?camera=${e(camera.id)}">Build terrain for this camera</a>
           <a href="${base}/content/terrain?source=usgs&amp;camera=${e(camera.id)}">Download USGS terrain for this camera</a>
           <a href="${base}/content/terrain?source=copernicus&amp;camera=${e(camera.id)}">Download Copernicus terrain for this camera</a>
+          <a href="${base}/content/terrain?source=etopo&amp;camera=${e(camera.id)}">Download NOAA coastal relief for this camera</a>
           <a href="${assetPath(camera.source_asset)}#version-${e(camera.source_version)}">Original tracking JSON</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No Earth Studio cameras imported yet.</p>'}
     </section></div>`, 'studio');
@@ -2872,8 +2873,10 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
   const generated = source === 'procedural';
   const usgs = source === 'usgs';
   const copernicus = source === 'copernicus';
-  const downloaded = usgs || copernicus;
-  const providers = { 'usgs-3dep': 'USGS 3DEP · ', 'copernicus-glo30': 'Copernicus GLO-30 · ', 'copernicus-glo90': 'Copernicus GLO-90 · ' };
+  const etopo = source === 'etopo';
+  const downloaded = usgs || copernicus || etopo;
+  const providers = { 'usgs-3dep': 'USGS 3DEP · ', 'copernicus-glo30': 'Copernicus GLO-30 · ', 'copernicus-glo90': 'Copernicus GLO-90 · ',
+    'noaa-etopo-2022': 'NOAA ETOPO · ' };
   const cameraOptions = Object.fromEntries(cameras.map(camera => [camera.id, camera.title]));
   const cameraQuery = selected ? '&amp;camera=' + e(encodeURIComponent(selected)) : '';
   const activeTab = 'aria-current="page"';
@@ -2902,6 +2905,7 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
         <a href="${path}?source=elevation${cameraQuery}" ${source === 'elevation' ? activeTab : ''}>Import elevation</a>
         <a href="${path}?source=usgs${cameraQuery}" ${usgs ? activeTab : ''}>Download USGS elevation</a>
         <a href="${path}?source=copernicus${cameraQuery}" ${copernicus ? activeTab : ''}>Download Copernicus elevation</a>
+        <a href="${path}?source=etopo${cameraQuery}" ${etopo ? activeTab : ''}>Download NOAA coastal relief</a>
         <a href="${path}?source=procedural${cameraQuery}" ${generated ? activeTab : ''}>Generate terrain</a>
       </nav>
       ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}?source=${e(source)}${cameraQuery}">
@@ -2911,7 +2915,9 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
           <p class="muted">Studio sends the selected bounds to the USGS 3D Elevation Program for the contiguous United States and pins the returned GeoTIFF.</p>` : copernicus ? `
           <input type="hidden" name="mode" value="copernicus">
           <label>Copernicus dataset<select name="dataset">${options(copernicusOptions, 'glo30')}</select></label>
-          <p class="muted">Download the public geocells that cover your region. Copernicus measures the surface, including roofs and vegetation. Use GLO-90 if the 30 m tiles are unavailable.</p>` : `
+          <p class="muted">Download the public geocells that cover your region. Copernicus measures the surface, including roofs and vegetation. Use GLO-90 if the 30 m tiles are unavailable.</p>` : etopo ? `
+          <input type="hidden" name="mode" value="etopo">
+          <p class="muted">Build land and seafloor from NOAA ETOPO 2022. Studio requests the selected extent on a 15-arc-second grid, roughly 460 m north to south.</p>` : `
           <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
           <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>`}
         <label>Earth Studio camera<select name="cameraVersion">
@@ -2946,7 +2952,7 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
           ${input('rights', 'Elevation usage rights', 400)}
           <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>`}`}
         <button class="action">${generated ? 'Generate terrain and pin' : usgs ? 'Download USGS terrain and pin' :
-          copernicus ? 'Download Copernicus terrain and pin' : 'Build terrain and pin'}</button>
+          copernicus ? 'Download Copernicus terrain and pin' : etopo ? 'Download NOAA relief and pin' : 'Build terrain and pin'}</button>
       </form>` : '<p>Configure native Blender and Python with Rasterio on the Studio host.</p>'}
     </section><section><h2>Terrain tiles</h2>
       ${tiles.length ? `<ul class="index">${tiles.map(tile => `<li class="project-row" id="terrain-${e(tile.id)}">

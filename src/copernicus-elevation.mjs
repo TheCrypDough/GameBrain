@@ -15,12 +15,6 @@ const datasets = {
   glo90: { label: 'GLO-90 · 90 m', metres: 90, code: 30, rows: 1200, limit: 8 * mib }
 };
 export const copernicusOptions = Object.fromEntries(Object.entries(datasets).map(([id, data]) => [id, data.label]));
-export const terrainCreditsFile = 'terrain-credits.txt';
-
-export function copernicusNotices(sources) {
-  const notices = new Set(sources.filter(source => source.geocells).map(({ credit, rights }) => `${credit}\n\n${rights}`));
-  return notices.size ? Buffer.from([...notices].join('\n\n') + '\n') : null;
-}
 
 export function copernicusSource(selected) {
   const dataset = choice(selected, copernicusOptions, 'Copernicus dataset');

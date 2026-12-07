@@ -6,7 +6,8 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
-import { copernicusNotices, copernicusSource, stageCopernicus, terrainCreditsFile } from './copernicus-elevation.mjs';
+import { copernicusSource, stageCopernicus } from './copernicus-elevation.mjs';
+import { etopoSource, stageEtopo } from './etopo-elevation.mjs';
 import { earthRadius, earthTracking } from './google-earth.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { inspectGlb } from './glb-model.mjs';
@@ -14,10 +15,12 @@ import { readMultipartForm } from './multipart-form.mjs';
 import { rasterImageTypes } from './raster-image.mjs';
 import { regularFile } from './studio-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { fetchUsgsElevation, usgsTerrainSource } from './usgs-elevation.mjs';
 
 const raster = fileURLToPath(new URL('./terrain-raster.py', import.meta.url));
 const mosaic = fileURLToPath(new URL('./copernicus-mosaic.py', import.meta.url));
+const etopoGrid = fileURLToPath(new URL('./etopo-grid.py', import.meta.url));
 const sceneScript = fileURLToPath(new URL('./blender/import-terrain.py', import.meta.url));
 const runFile = promisify(execFile);
 const demByteLimit = 64 * 1024 * 1024;
@@ -25,15 +28,15 @@ const commonKeys = ['title', 'cameraVersion', 'latitude', 'longitude', 'west', '
   'tileColumns', 'tileRows'];
 const rangeKeys = ['verticalOffset', 'heightMin', 'heightMax'];
 const rasterKeys = new Set([...commonKeys, ...rangeKeys, 'elevation', 'verticalDatum', 'credit', 'rights', 'sourceUrl']);
-const usgsKeys = new Set([...commonKeys, ...rangeKeys, 'mode']);
-const copernicusKeys = new Set([...usgsKeys, 'dataset']);
+const downloadKeys = new Set([...commonKeys, ...rangeKeys, 'mode']);
+const copernicusKeys = new Set([...downloadKeys, 'dataset']);
 const generatedKeys = new Set([...commonKeys, 'mode', 'landform', 'seed', 'scale', 'elevationBase', 'relief', 'rights']);
 export const terrainGridSizes = { 33: '33 × 33', 65: '65 × 65', 129: '129 × 129', 257: '257 × 257', 513: '513 × 513' };
 export const terrainRegionSizes = { 1: '1', 2: '2', 3: '3', 4: '4' };
 export const terrainLimits = { offset: 50_000, minSpan: 16, maxSpan: 20_000 };
 export const terrainLandforms = { coast: 'Coast', hills: 'Rolling hills', mountains: 'Mountain ridges' };
 export const generatedTerrainSource = 'terrain-recipe.json';
-export const terrainDownloadModes = ['usgs', 'copernicus'];
+export const terrainDownloadModes = ['usgs', 'copernicus', 'etopo'];
 const modes = ['procedural', ...terrainDownloadModes];
 const invalidForm = () => new StudioError('Choose a terrain recipe, a public elevation download, or one georeferenced elevation GeoTIFF.');
 
@@ -101,6 +104,7 @@ export function terrainSettings(fields) {
   const verticalOffset = number(fields.verticalOffset ?? (terrainDownloadModes.includes(fields.mode) ? '0' : undefined), 'Vertical offset', -1000, 1000);
   if (fields.mode === 'usgs') return { ...tile, ...usgsTerrainSource, heightEncoding, verticalOffset };
   if (fields.mode === 'copernicus') return { ...tile, ...copernicusSource(fields.dataset), heightEncoding, verticalOffset };
+  if (fields.mode === 'etopo') return { ...tile, ...etopoSource, heightEncoding, verticalOffset };
   return { ...tile, heightEncoding, verticalOffset,
     verticalDatum: required(fields.verticalDatum, 'Source vertical datum', 100),
     credit: required(fields.credit, 'Elevation credit', 200), rights: required(fields.rights, 'Elevation usage rights', 400),
@@ -160,25 +164,30 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
     return { settings: resolved, source, sourceHash: createHash('sha256').update(recipe).digest('hex'), directory: scratch };
   }
 
-  async function prepareCopernicusRaster(settings, anchor, scratch) {
-    const staged = await stageCopernicus({ ...settings, anchor }, scratch, requestElevation);
-    const plan = join(scratch, 'copernicus-source.json');
+  async function assembleProviderRaster(mode, settings, anchor, scratch) {
+    const copernicus = mode === 'copernicus';
+    const label = copernicus ? 'Copernicus' : 'ETOPO';
+    const stage = copernicus ? stageCopernicus : stageEtopo;
+    const staged = await stage({ ...settings, anchor }, scratch, requestElevation);
+    const plan = join(scratch, 'downloaded-source.json');
     const path = join(scratch, 'source.tif');
     await writeFile(plan, JSON.stringify({ ...staged, credit: settings.credit, rights: settings.rights }), { mode: 0o600 });
     try {
-      await run([plan, path], scratch, 90_000, mosaic);
+      await run([plan, path], scratch, 90_000, copernicus ? mosaic : etopoGrid);
     } catch (error) {
-      const message = /^GameBrain Mosaic: ([^\r\n]{1,270})$/mu.exec(error.stderr ?? '')?.[1];
-      throw new StudioError(message ?? 'Copernicus source tiles could not be assembled into a terrain raster.', 422);
+      const message = /^GameBrain (?:Mosaic|ETOPO): ([^\r\n]{1,270})$/mu.exec(error.stderr ?? '')?.[1];
+      throw new StudioError(message ?? `The ${label} source could not be assembled into a terrain raster.`, 422);
     }
     const { handle, info } = await regularFile(path);
     try {
-      if (info.size > demByteLimit) throw new StudioError('The assembled Copernicus raster exceeds 64 MiB. Try a smaller region.', 422);
+      if (info.size > demByteLimit) throw new StudioError(`The assembled ${label} raster exceeds 64 MiB. Try a smaller region.`, 422);
     } finally { await handle.close(); }
     const hash = createHash('sha256');
     for await (const part of createReadStream(path)) hash.update(part);
-    settings.sourceGeocells = { requestedBounds: staged.bounds, missing: staged.missing,
-      inputs: staged.sources.map(({ id, url, bytes, sha256 }) => ({ id, url, bytes, sha256 })) };
+    const source = { requestedBounds: staged.bounds,
+      inputs: staged.sources.map(({ id, url, bytes, sha256 }) => ({ ...(id && { id }), url, bytes, sha256 })) };
+    if (copernicus) settings.sourceGeocells = { ...source, missing: staged.missing };
+    else settings.sourceSubsets = source;
     return { path, sha256: hash.digest('hex') };
   }
 
@@ -219,7 +228,7 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host.', 409);
       throw new StudioError('Blender did not produce the expected terrain mesh and scene.', 422);
     }
-    const notices = copernicusNotices([receipt.source]);
+    const notices = terrainNotices([receipt.source]);
     await packageLibraryKit(zip, { [sourceFilename]: source, 'terrain.glb': model, 'heightmap.png': heightmap,
       ...(notices && { [terrainCreditsFile]: notices }) }, 'terrain.json', receipt);
     return { input: settings, scene: { path: blend, filename: 'terrain.blend' }, kit: { path: zip, filename: 'terrain-kit.zip' }, receipt };
@@ -242,7 +251,8 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
         const form = await readMultipartForm(request, { fileLimit: demByteLimit, wrongForm: invalidForm().message,
           tooLarge: 'Elevation GeoTIFFs can be up to 64 MiB per tile.', unreadable: invalidForm().message });
         const mode = form.get('mode') ?? 'elevation';
-        const keys = mode === 'procedural' ? generatedKeys : mode === 'usgs' ? usgsKeys : mode === 'copernicus' ? copernicusKeys : rasterKeys;
+        const keys = mode === 'procedural' ? generatedKeys : mode === 'copernicus' ? copernicusKeys
+          : terrainDownloadModes.includes(mode) ? downloadKeys : rasterKeys;
         for (const [key, value] of form) {
           if (!keys.has(key) || form.getAll(key).length !== 1 || (key !== 'elevation' && typeof value !== 'string')) throw invalidForm();
         }
@@ -267,7 +277,8 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
           settings.sourceUrl = downloaded.url;
           settings.sourceRaster = downloaded.raster;
         }
-        let rasterSource = mode === 'copernicus' ? await prepareCopernicusRaster(settings, camera?.anchor ?? settings.anchor, scratch) : null;
+        let rasterSource = mode === 'copernicus' || mode === 'etopo'
+          ? await assembleProviderRaster(mode, settings, camera?.anchor ?? settings.anchor, scratch) : null;
         if (bytes) {
           rasterSource = { path: join(scratch, 'source.tif'), sha256: createHash('sha256').update(bytes).digest('hex') };
           await writeFile(rasterSource.path, bytes, { mode: 0o600 });

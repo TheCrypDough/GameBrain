@@ -11,13 +11,14 @@ import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { createCityIntake } from '../src/city-intake.mjs';
-import { planCopernicus, terrainCreditsFile } from '../src/copernicus-elevation.mjs';
+import { planCopernicus } from '../src/copernicus-elevation.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake, terrainSettings } from '../src/terrain-intake.mjs';
+import { terrainCreditsFile } from '../src/terrain-attribution.mjs';
 
 const run = promisify(execFile);
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;

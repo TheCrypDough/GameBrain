@@ -102,7 +102,7 @@ def read_elevation(raster, settings, region=False):
     projection = CRS.from_proj4(
         f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
     )
-    wrap = settings.get("sourceGeocells")
+    wrap = settings.get("sourceGeocells") or settings.get("sourceSubsets")
     if wrap:
         west, _, east, _ = source["bounds"]
         center = (west + east) / 2
@@ -203,6 +203,8 @@ def write_tile(work_dir, settings, heights, source, source_hash):
         source["provider"] = settings["provider"]
     if settings.get("sourceGeocells"):
         source["geocells"] = settings["sourceGeocells"]
+    if settings.get("sourceSubsets"):
+        source["subsets"] = settings["sourceSubsets"]
     receipt = {"schema": 1, "rasterio": rasterio.__version__, "title": settings["title"], "anchor": settings["anchor"],
                "source": source, "grid": tiles,
                "camera": settings["camera"], "axisOrderGlb": ["east", "up", "south"], "heightmap": heightmap}
