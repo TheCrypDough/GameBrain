@@ -52,6 +52,7 @@ func run() -> void:
 		if not checked_records.is_empty():
 			placement_proof["companionReceipts"] = checked_records
 	var sample_output := []
+	var local_wind_output := []
 	var end: float = stage.sampler.profile.keyframes.back().at
 	for timestamp in [0.0, end * 0.145, end * 0.3, end * 0.7, end, end + 9.0]:
 		var state: Dictionary = stage.sampler.sample(timestamp)
@@ -59,6 +60,9 @@ func run() -> void:
 		var drift: Vector2 = state.drift
 		sample_output.append([timestamp, wind.x, wind.y, state.rain, state.visibility, state.wave_height, drift.x, drift.y,
 			stage.sampler.water(state, Vector2(-1.5, 2.0)), state.wind_chop])
+		for point in [Vector2(-11.5, 2.0), Vector2(8.25, 7.5)]:
+			var local: Vector2 = stage.sampler.wind_at(state, point)
+			local_wind_output.append([timestamp, point.x, point.y, local.x, local.y])
 	var peak: Dictionary = stage.sampler.profile.keyframes[0]
 	for frame in stage.sampler.profile.keyframes:
 		if frame.rain > peak.rain:
@@ -77,15 +81,39 @@ func run() -> void:
 		fail("The water shader did not use the physics clock and wave height.")
 		return
 	var deflection := 0.0
-	if not stage.reeds.is_empty():
-		var reed: Node3D = stage.reeds[0]
-		stage.float_body.position = reed.position + Vector3(-1.0, 0.0, 0.0)
-		reed.rotation = Vector3.ZERO
-		stage.animate_reeds(Vector2.ZERO, 0.1)
-		deflection = absf(reed.rotation.z)
-		if deflection < 0.01:
+	var upper_deflection := 0.0
+	var foliage_recovery := 0.0
+	for reed in stage.reeds:
+		if not reed.visible:
+			continue
+		var calm := {"base_wind": Vector2.ZERO, "wind_drift": Vector2.ZERO, "gust_strength": 0.0}
+		reed.reset_bend()
+		stage.float_body.position = reed.position + Vector3(-0.75, reed.height + 2.0, 0.0)
+		stage.animate_reeds(calm, 0.3)
+		if not reed.bend.is_zero_approx():
+			fail("The buoy moved foliage below its contact height.")
+			return
+		stage.float_body.position.y = reed.position.y + reed.height * 0.45
+		stage.animate_reeds(calm, 1.0 / 60.0)
+		var initial: float = absf(reed.bend.x)
+		for i in range(23):
+			stage.animate_reeds(calm, 1.0 / 60.0)
+		deflection = -reed.rotation.z
+		upper_deflection = -reed.upper.rotation.z
+		if initial <= 0.0 or initial >= 0.04 or deflection < 0.12 or upper_deflection <= deflection:
 			fail("The buoy did not displace nearby foliage.")
 			return
+		stage.float_body.position.x -= 3.0
+		stage.animate_reeds(calm, 1.0 / 60.0)
+		if reed.bend.length() < 0.2:
+			fail("The stem lost its bend immediately after contact.")
+			return
+		stage.animate_reeds(calm, 1.8)
+		foliage_recovery = reed.bend.length()
+		if foliage_recovery > 0.003:
+			fail("The stem did not return to rest after contact.")
+			return
+		break
 	stage.float_body.position = Vector3(stage.water_bounds.end.x + 5.0, stage.water_level - 9.0, 0.0)
 	await physics_frame
 	await physics_frame
@@ -93,8 +121,9 @@ func run() -> void:
 		fail("The buoy could not recover without resetting the environment timeline.")
 		return
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
-		"samples": sample_output, "buoyHeight": settled.y, "waterHeight": water,
+		"samples": sample_output, "localWindSamples": local_wind_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
-		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "geography": placement_proof
+		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection,
+		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof
 	}))
 	quit()

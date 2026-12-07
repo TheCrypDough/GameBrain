@@ -71,12 +71,15 @@ export function sampleEnvironment(profile, seconds) {
   const speed = Math.hypot(windEast, windNorth);
   const seedPhase = profile.seed % 997 / 997 * tau;
   const gustSignal = 0.5 + 0.3 * Math.sin(time * 1.4 + seedPhase) + 0.2 * Math.sin(time * 2.7 + seedPhase * 2);
-  const gustScale = gustSignal * at('gust') / Math.max(speed, 1.5);
+  const gustStrength = at('gust');
+  const gustScale = gustSignal * gustStrength / Math.max(speed, 1.5);
   const gust = speed * gustScale;
   const waveHeight = at('waveHeight');
   let driftEast = (time - keyTime) * at('currentEast');
   let driftNorth = (time - keyTime) * at('currentNorth');
-  // Integrate the current so changing its speed preserves wave phase.
+  let windDriftEast = (time - keyTime) * windEast;
+  let windDriftNorth = (time - keyTime) * windNorth;
+  // Integrate the current and wind so speed changes preserve the travelling fields.
   for (let i = 1; i <= index; i++) {
     const start = keys[i - 1];
     const end = keys[i];
@@ -84,10 +87,29 @@ export function sampleEnvironment(profile, seconds) {
     const fraction = elapsed / (end.at - start.at);
     driftEast += elapsed * (start.currentEast + fraction * (end.currentEast - start.currentEast) / 2);
     driftNorth += elapsed * (start.currentNorth + fraction * (end.currentNorth - start.currentNorth) / 2);
+    windDriftEast += elapsed * interpolate(start.windEast, end.windEast, fraction / 2);
+    windDriftNorth += elapsed * interpolate(start.windNorth, end.windNorth, fraction / 2);
   }
   return { time, windEast: windEast * (1 + gustScale), windNorth: windNorth * (1 + gustScale),
     gust, rain: at('rain'), visibility: at('visibility'), waveHeight, windChop: waveHeight * 0.17 * Math.min((speed + gust) / 25, 1),
-    currentEast: at('currentEast'), currentNorth: at('currentNorth'), driftEast, driftNorth };
+    currentEast: at('currentEast'), currentNorth: at('currentNorth'), driftEast, driftNorth,
+    baseWindEast: windEast, baseWindNorth: windNorth, gustStrength, windDriftEast, windDriftNorth };
+}
+
+// Sample at east/north metres relative to the project's shared origin for adjoining tiles.
+export function sampleWind(profile, state, east, north) {
+  const x = east - state.windDriftEast;
+  const y = north - state.windDriftNorth;
+  const phase = profile.seed % 997 / 997 * tau;
+  const front = tau * (0.85 * x + 0.53 * y) / 43 + phase;
+  const eddy = tau * (-0.39 * x + 0.92 * y) / 16 - phase;
+  const surge = 0.5 + 0.35 * Math.sin(front) + 0.15 * Math.sin(eddy);
+  const scale = state.gustStrength / Math.max(Math.hypot(state.baseWindEast, state.baseWindNorth), 1.5);
+  const sideways = 0.24 * scale * surge * Math.sin(eddy);
+  return {
+    east: state.baseWindEast * (1 + surge * scale) - state.baseWindNorth * sideways,
+    north: state.baseWindNorth * (1 + surge * scale) + state.baseWindEast * sideways
+  };
 }
 
 export function loadCoastalWaves(bytes, record) {
