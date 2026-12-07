@@ -250,7 +250,7 @@ void fragment() {
     quit()
 `);
     const { stdout: gpuOut, stderr: gpuErr } = await run(godot, ['--path', engine, '--rendering-method', 'gl_compatibility',
-      '--resolution', '160x120', '--position', '-2000,-2000', '--script', gpu], opts);
+      '--audio-driver', 'Dummy', '--resolution', '160x120', '--position', '-2000,-2000', '--script', gpu], opts);
     assert.doesNotMatch(gpuErr, /^(?:SCRIPT ERROR|SHADER ERROR|ERROR):/mu);
     const pixels = JSON.parse(/^COAST_SHADER (.+)$/mu.exec(gpuOut)[1]);
     let maximumError = 0;
