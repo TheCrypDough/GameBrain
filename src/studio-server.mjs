@@ -83,7 +83,7 @@ import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs'
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
-import { stageGodotFitting, stageLiveFitting, stageUnityFitting } from './nedo-live-build.mjs';
+import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitting } from './nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
@@ -157,7 +157,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot|unity))?$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot|unity|unreal))?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -2103,13 +2103,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '/content/deformation';
           const configured = Boolean(libraryFiles && nedo);
           if (sceneVersion) {
-            if (reuse === 'godot' || reuse === 'unity') {
-              const engine = reuse === 'godot' ? 'Godot' : 'Unity';
-              const stage = reuse === 'godot' ? stageGodotFitting : stageUnityFitting;
+            if (['godot', 'unity', 'unreal'].includes(reuse)) {
+              const engine = { godot: 'Godot', unity: 'Unity', unreal: 'Unreal' }[reuse];
+              const stage = { godot: stageGodotFitting, unity: stageUnityFitting, unreal: stageUnrealFitting }[reuse];
               if (method !== 'GET') throw new StudioError(`Download the ${engine} project from its saved fitting.`, 405);
               if (!libraryFiles || !environmentScratchRoot) throw new StudioError(`${engine} fitting downloads are unavailable on this host.`, 409);
               const source = store.library.nedoLiveSource(projectId, sceneVersion);
-              return await stage({ source, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
+              const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
+              return await stage({ source, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                   throw new StudioError(`Sign in again before downloading the ${engine} project.`, 401);
                 }

@@ -3232,7 +3232,9 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
             : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
               `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}
           ${fittingExports && hasFitting ? `<a href="${path}/${e(run.id)}/godot">Download Godot fitting project</a>
-            <a href="${path}/${e(run.id)}/unity">Download Unity fitting project</a>` : ''}
+            <a href="${path}/${e(run.id)}/unity">Download Unity fitting project</a>
+            <a href="${path}/${e(run.id)}/unreal">Download Unreal ${unrealEnvironmentStable} fitting project</a>
+            <a href="${path}/${e(run.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview fitting project</a>` : ''}
           ${liveBuilds && hasFitting ?
             `<form method="post" action="${path}/${e(run.id)}/live">
               <label>Revision label<input name="label" maxlength="80" value="${e(run.title.slice(0, 65))} · live fitting" required></label>

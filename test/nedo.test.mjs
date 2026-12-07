@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -23,6 +23,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { unityDesktopPlan } from '../src/unity-desktop.mjs';
+import { checkUnrealDesktopAssembly, unrealDesktopPlan } from '../src/unreal-desktop.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { movingBodyFitting } from '../src/environment/three/garment-fitting.mjs';
 
@@ -38,9 +39,71 @@ const realWeights = process.env.GAMEBRAIN_TEST_NEDO_WEIGHTS;
 const fixturePython = process.env.GAMEBRAIN_TEST_NEDO_FIXTURE_PYTHON;
 const godot = process.env.GAMEBRAIN_TEST_NEDO_GODOT;
 const dotnet = process.env.GAMEBRAIN_TEST_DOTNET;
+const cxx = process.env.GAMEBRAIN_TEST_CXX;
 const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
 const realVite = process.env.GAMEBRAIN_TEST_NEDO_VITE === '1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+async function verifyUnrealSolver(directory, project) {
+  await mkdir(directory);
+  const source = join(directory, 'fit.cpp');
+  const output = join(directory, process.platform === 'win32' ? 'fit.exe' : 'fit');
+  await writeFile(source, `#include "FittingModel.h"
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <iterator>
+
+using namespace GameBrainFitting;
+std::vector<std::uint8_t> read(const char* name) {
+  std::ifstream input(name, std::ios::binary);
+  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+int main(int argc, char** argv) {
+  if (argc != 3) return 1;
+  ImportBasis basis;
+  if (!calibrateProbe({3700, 1100, 2300}, {300, 100, 200}, basis) || basis.flipWinding() ||
+      (basis.decode({3700, 1100, 2300}, .01) - Vector{11, 23, -37}).squared() > 1e-14 ||
+      calibrateProbe({0, 0, 0}, {300, 100, 200}, basis)) return 5;
+  auto input = read(argv[1]);
+  const auto body = read(argv[2]);
+  Model model;
+  if (!readModel(input, body, model)) return 2;
+  Solver dry, storm;
+  if (!dry.setup(model) || !storm.setup(std::move(model))) return 3;
+  auto pin = storm.data.anchors[0].point;
+  auto first = storm.points[pin];
+  int contacts = 0;
+  for (int i = 0; i < 36; ++i) {
+    dry.advance(Solver::Step, {}, {0, -9.81, 0}, 0);
+    storm.advance(Solver::Step, {17, 0, 3}, {0, -9.81, 0}, 62);
+    contacts += storm.contacts;
+  }
+  double travel = 0;
+  for (std::size_t i = 0; i < dry.points.size(); ++i) travel = std::max(travel, (dry.points[i] - storm.points[i]).length());
+  auto anchor = storm.points[pin];
+  double windDoesNotMovePin = (anchor - dry.points[pin]).length();
+  const auto wetness = storm.wetness;
+  storm.bodyMoving = false;
+  storm.advance(1.0 / 30, {17, 0, 3}, {0, -9.81, 0}, 62);
+  double pause = (anchor - storm.points[pin]).length();
+  storm.reset();
+  input.push_back(0);
+  if (readModel(input, body, model)) return 4;
+  std::cout << std::setprecision(15) << storm.data.anchors.size() << ' ' << anchor.x - first.x << ' ' << travel << ' '
+    << contacts << ' ' << wetness << ' ' << windDoesNotMovePin << ' ' << pause << ' ' << (storm.points[pin] - first).length() << '\\n';
+}
+`);
+  const headers = join(project, 'Source/GameBrainFitting');
+  const flags = basename(cxx).toLowerCase() === 'cl.exe'
+    ? ['/nologo', '/std:c++20', '/EHsc', '/W4', '/WX', '/I' + headers, source, '/Fe:' + output]
+    : ['-std=c++20', '-Wall', '-Wextra', '-Werror', '-pedantic', '-I', headers, source, '-o', output];
+  await run(cxx, flags, { cwd: directory, timeout: 60_000, windowsHide: true });
+  const { stdout } = await run(output, [join(project, 'Content/GameBrainData/Fitting.bin'), join(project, 'Content/GameBrainData/BodyMotion.bin')],
+    { cwd: directory, timeout: 15_000, windowsHide: true });
+  return stdout.trim().split(/\s+/u).map(Number);
+}
 
 async function verifyUnitySolver(directory, project, motion, model) {
   const solver = join(directory, 'model');
@@ -1156,9 +1219,11 @@ if sys.argv[-1] == "live":
   const fitPage = path + '/' + pinned.id + '/live';
   const godotFit = path + '/' + pinned.id + '/godot';
   const unityFit = path + '/' + pinned.id + '/unity';
+  const unrealFit = path + '/' + pinned.id + '/unreal';
   assert.match(await (await send(path)).text(), /Build live fitting/u);
   assert.match(await (await send(path)).text(), /Download Godot fitting project/u);
   assert.match(await (await send(path)).text(), /Download Unity fitting project/u);
+  assert.match(await (await send(path)).text(), /Download Unreal 5\.9 Preview fitting project/u);
   const anonymous = await fetch(origin + godotFit, { redirect: 'manual' });
   assert.equal(anonymous.status, 303);
   assert.match(anonymous.headers.get('location'), /^\/studio\/sign-in/u);
@@ -1194,6 +1259,51 @@ if sys.argv[-1] == "live":
   await writeFile(conflictingRecipe, JSON.stringify({ schema: 1, recipe: 'gamebrain-environment' }));
   await assert.rejects(unityDesktopPlan(unityProject, 'windows'), /one GameBrain desktop build recipe/u);
   await rm(conflictingRecipe);
+  assert.equal((await fetch(origin + unrealFit, { redirect: 'manual' })).status, 303);
+  assert.equal((await send(unrealFit.replace(project, other))).status, 404);
+  assert.equal((await send(unrealFit + '?version=5.7.0')).status, 400);
+  let unrealProject, unrealFiles;
+  for (const [version, url] of [['5.8.4', unrealFit], ['5.9.0', unrealFit + '?version=5.9.0']]) {
+    const response = await send(url);
+    assert.equal(response.status, 200, `Unreal ${version} download`);
+    unrealFiles = await loadZip(Buffer.from(await response.arrayBuffer()));
+    assert.deepEqual(unrealFiles.get('Build/GameBrain/Input/Garment.glb'), kit.get('recipe/garment.glb'));
+    assert.equal(JSON.parse(unrealFiles.get('gamebrain-unreal.json')).editorVersion, version);
+    const receipt = JSON.parse(unrealFiles.get('fitting-build.json'));
+    assert.equal(receipt.kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
+    assert.equal(receipt.modelSha256, sha256(unrealFiles.get('Content/GameBrainData/Fitting.bin')));
+    // Use a descriptor and build-version fixture to check dispatch independently of an installed Unreal SDK.
+    unrealProject = join(root, 'unreal-fitting-' + version);
+    for (const [filename, file] of unrealFiles) {
+      const target = join(unrealProject, filename);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, file);
+    }
+    const fixtureEngine = join(root, 'unreal-engine-' + version);
+    const editor = join(fixtureEngine, 'Binaries', 'Host', 'UnrealEditor');
+    await mkdir(dirname(editor), { recursive: true });
+    await mkdir(join(fixtureEngine, 'Build'));
+    const [MajorVersion, MinorVersion, PatchVersion] = version.split('.').map(Number);
+    await writeFile(editor, 'Editor command planning fixture');
+    await writeFile(join(fixtureEngine, 'Build/Build.version'), JSON.stringify({ MajorVersion, MinorVersion, PatchVersion }));
+    for (const platform of ['windows', 'linux']) {
+      const plan = await unrealDesktopPlan(unrealProject, platform, editor);
+      assert.ok(plan.unrealDesktop.garmentFitting);
+      assert.deepEqual(plan.commands.build.map(command => command.tool), ['unreal-compile', 'unreal-editor', 'unreal']);
+      assert.deepEqual(plan.commands.build[0].args.slice(0, 2), ['GameBrainFittingEditor', platform === 'windows' ? 'Win64' : 'Linux']);
+      assert.match(plan.commands.build[1].args.at(-1), /AssemblePinnedGameBrainFitting/u);
+      assert.ok(plan.commands.build[2].args.includes(platform === 'windows' ? '-platform=Win64' : '-platform=Linux'));
+      await assert.rejects(checkUnrealDesktopAssembly(unrealProject, plan.unrealDesktop), /pinned garment fitting map/u);
+    }
+    const proof = join(unrealProject, 'Saved/GameBrain/FittingAssembly.json');
+    const map = join(unrealProject, 'Content/GameBrain/LiveGarment.umap');
+    await mkdir(dirname(proof), { recursive: true });
+    await mkdir(dirname(map), { recursive: true });
+    await writeFile(proof, JSON.stringify({ schema: 1, map: '/Game/GameBrain/LiveGarment' }));
+    await assert.rejects(checkUnrealDesktopAssembly(unrealProject, { garmentFitting: true }), /did not produce/u);
+    await writeFile(map, 'Saved map fixture for worker admission');
+    await checkUnrealDesktopAssembly(unrealProject, { garmentFitting: true });
+  }
   await t.test('live fitting rejects even optional compression when the browser lacks a decoder', async () => {
     const source = store.library.nedoLiveSource(project, pinned.id);
     const original = kit.get('recipe/garment.glb');
@@ -1240,6 +1350,23 @@ if sys.argv[-1] == "live":
   assert.equal(fittingModel.positions.length, 288);
   assert.deepEqual(nativeFiles.get('body-motion.bin'), browserFiles.get('body-motion.bin'));
   assert.deepEqual(unityFiles.get(unityData + 'body-motion.bytes'), browserFiles.get('body-motion.bin'));
+  assert.deepEqual(unrealFiles.get('Content/GameBrainData/BodyMotion.bin'), browserFiles.get('body-motion.bin'));
+  const unrealSource = JSON.parse(unrealFiles.get('Build/GameBrain/Input/GarmentSurface.json'));
+  const originalGltf = await readGlbDocument(kit.get('recipe/garment.glb'), kit.get('recipe/garment.glb').length);
+  assert.deepEqual(unrealSource.materials, originalGltf.materials);
+  assert.deepEqual(unrealSource.images, originalGltf.images);
+  assert.ok(unrealSource.meshes[0].primitives.every(part => part.attributes.TEXCOORD_0 !== undefined && part.attributes.COLOR_0 !== undefined));
+  assert.equal(unrealSource.meshes.length, 1);
+  if (fixturePython) {
+    const rendered = join(root, 'unreal-render.glb');
+    const input = join(unrealProject, 'Build/GameBrain/Input');
+    await run(fixturePython, ['-B', '-c', `import pathlib, runpy, sys
+script, src, destination = map(pathlib.Path, sys.argv[1:])
+runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / "GarmentSurface.json", src / "GarmentSurface.bin", destination)
+`, join(unrealProject, 'Content/Python/AssemblePinnedGameBrainFitting.py'), input, rendered], { cwd: root, timeout: 15_000 });
+    const generated = await readFile(rendered);
+    assert.deepEqual(await readGlbDocument(generated, generated.length), unrealSource);
+  }
   const { tree, ...sharedModel } = JSON.parse(nativeFiles.get('fitting.json'));
   assert.deepEqual(sharedModel, fittingModel);
   assert.deepEqual(tree.flatMap(node => node.faces ?? []).sort((a, b) => a - b), fittingModel.body.triangles.map((_, i) => i));
@@ -1271,6 +1398,14 @@ if sys.argv[-1] == "live":
   assert.ok(storm.simulation.points[anchor].distanceTo(lastPose) < 1e-7);
   storm.simulation.reset();
   assert.ok(storm.simulation.points[anchor].distanceTo(before) < 1e-7);
+  if (cxx) {
+    const [pins, movement, travel, contacts, wetness, offset, paused, reset] = await verifyUnrealSolver(join(root, 'unreal-solver'), unrealProject);
+    assert.equal(pins, 24);
+    assert.ok(Math.abs(movement - .027) < 1e-5);
+    assert.ok(Math.abs(travel - windTravel) < .008, JSON.stringify({ travel, windTravel }));
+    assert.ok(contacts > 0 && wetness > .15 && offset < 1e-7 && paused < 1e-7 && reset < 1e-7);
+    t.diagnostic(`Unreal C++ fitting · ${pins} moving attachments · ${(travel * 100).toFixed(1)} cm wind response`);
+  }
   if (dotnet) {
     const runtime = await verifyUnitySolver(join(root, 'unity-solver'), unityProject, join(unityProject, unityData, 'body-motion.bytes'),
       join(unityProject, unityData, 'fitting.json'));
@@ -1356,6 +1491,7 @@ if sys.argv[-1] == "live":
   assert.equal((await send(fitPage, { label: 'Fitting with missing source' })).status, 409);
   assert.equal((await send(godotFit)).status, 409);
   assert.equal((await send(unityFit)).status, 409);
+  assert.equal((await send(unrealFit)).status, 409);
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);

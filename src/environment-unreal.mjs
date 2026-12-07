@@ -19,7 +19,7 @@ const data = 'Content/GameBrainData/';
 const inputs = 'Build/GameBrain/Input/';
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
-function axisProbe() {
+export function axisProbe() {
   // An off-origin tetrahedron with distinct axis extents detects recentering, scale, swaps and reflection.
   const min = [10, 21, -40];
   const max = [12, 25, -34];
