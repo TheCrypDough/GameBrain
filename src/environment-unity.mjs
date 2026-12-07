@@ -6,7 +6,7 @@ import { environmentProvenance, withPinnedEnvironment } from './environment-sour
 import { environmentLayout } from './environment-layout.mjs';
 
 export const unityEnvironmentVersion = '6000.6.12f1';
-const gltfVersion = '6.21.0';
+export const unityGltfVersion = '6.21.0';
 const source = new URL('./environment/unity/', import.meta.url);
 const asset = 'Assets/GameBrain/';
 const data = asset + 'EnvironmentData/';
@@ -21,7 +21,7 @@ export async function stageUnityEnvironment({ selection, libraryFiles, scratchRo
     project['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${unityEnvironmentVersion}\n`);
     project['ProjectSettings/GameBrainEnvironmentBuild.json'] = json({ schema: 1, recipe: 'gamebrain-environment' });
     project['Packages/manifest.json'] = json({ dependencies: {
-      'com.unity.cloud.gltfast': gltfVersion, 'com.unity.test-framework': '1.4.6', 'com.unity.modules.audio': '1.0.0',
+      'com.unity.cloud.gltfast': unityGltfVersion, 'com.unity.test-framework': '1.4.6', 'com.unity.modules.audio': '1.0.0',
       'com.unity.modules.imgui': '1.0.0', 'com.unity.modules.jsonserialize': '1.0.0',
       'com.unity.modules.particlesystem': '1.0.0', 'com.unity.modules.physics': '1.0.0'
     } });
@@ -43,7 +43,7 @@ export async function stageUnityEnvironment({ selection, libraryFiles, scratchRo
     const convertedSha256 = createHash('sha256').update(project[data + 'scene.json']).digest('hex');
     const target = join(scratch, 'environment-unity.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
-      'environment-unity.json', { schema: 1, ...provenance, gltfVersion, convertedSha256 });
+      'environment-unity.json', { schema: 1, ...provenance, gltfVersion: unityGltfVersion, convertedSha256 });
     return await use(target);
   });
 }

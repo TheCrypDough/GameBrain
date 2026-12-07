@@ -83,7 +83,7 @@ import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs'
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
-import { stageGodotFitting, stageLiveFitting } from './nedo-live-build.mjs';
+import { stageGodotFitting, stageLiveFitting, stageUnityFitting } from './nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
@@ -157,7 +157,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot))?$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot|unity))?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -2103,20 +2103,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '/content/deformation';
           const configured = Boolean(libraryFiles && nedo);
           if (sceneVersion) {
-            if (reuse === 'godot') {
-              if (method !== 'GET') throw new StudioError('Download the Godot project from its saved fitting.', 405);
-              if (!libraryFiles || !environmentScratchRoot) throw new StudioError('Godot fitting downloads are unavailable on this host.', 409);
+            if (reuse === 'godot' || reuse === 'unity') {
+              const engine = reuse === 'godot' ? 'Godot' : 'Unity';
+              const stage = reuse === 'godot' ? stageGodotFitting : stageUnityFitting;
+              if (method !== 'GET') throw new StudioError(`Download the ${engine} project from its saved fitting.`, 405);
+              if (!libraryFiles || !environmentScratchRoot) throw new StudioError(`${engine} fitting downloads are unavailable on this host.`, 409);
               const source = store.library.nedoLiveSource(projectId, sceneVersion);
-              return await stageGodotFitting({ source, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
+              return await stage({ source, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
-                  throw new StudioError('Sign in again before downloading the Godot project.', 401);
+                  throw new StudioError(`Sign in again before downloading the ${engine} project.`, 401);
                 }
                 const current = store.library.nedoLiveSource(projectId, sceneVersion);
                 if (current.kit.id !== source.kit.id || current.kit.sha256 !== source.kit.sha256) {
                   throw new StudioError('The pinned fitting changed while the Godot project was assembled.', 409);
                 }
                 response.setHeader('Content-Type', 'application/zip');
-                response.setHeader('Content-Disposition', 'attachment; filename="godot-garment-fitting.zip"');
+                response.setHeader('Content-Disposition', `attachment; filename="${reuse}-garment-fitting.zip"`);
                 await pipeline(createReadStream(file), response);
               });
             }

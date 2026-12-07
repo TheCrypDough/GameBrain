@@ -12,6 +12,10 @@ export const unityDesktopTargets = {
 export const unityVersion = /\b[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+[a-z0-9]*\b/u;
 export const unityVersionFile = 'ProjectSettings/ProjectVersion.txt';
 export const unitySourceFolders = ['Assets', 'Packages', 'ProjectSettings'];
+const desktopRecipes = [
+  { kind: 'environment', file: 'GameBrainEnvironmentBuild.json', recipe: 'gamebrain-environment', method: 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop' },
+  { kind: 'fitting', file: 'GameBrainFittingBuild.json', recipe: 'gamebrain-garment-fitting', method: 'GameBrain.FittingKit.Editor.FittingProject.BuildDesktop' }
+];
 
 async function readUnityFile(workspace, name, limit, optional = false) {
   const path = join(workspace, name);
@@ -71,15 +75,19 @@ export async function unityDesktopPlan(workspace, platform) {
   const { flag, target, launcher } = unityDesktopTargets[platform];
   const version = await readUnityProjectVersion(workspace);
   await validateUnityPackages(workspace);
-  const marker = await readUnityFile(workspace, 'ProjectSettings/GameBrainEnvironmentBuild.json', 4096, true);
+  const markers = await Promise.all(desktopRecipes.map(async entry => ({ ...entry,
+    marker: await readUnityFile(workspace, 'ProjectSettings/' + entry.file, 4096, true) })));
+  const selected = markers.filter(item => item.marker !== null);
+  if (selected.length > 1) throw new StudioError('Use one GameBrain desktop build recipe per Unity workspace.');
   let build = [flag, '{output}/' + launcher];
-  if (marker !== null) {
+  if (selected.length) {
+    const { marker, recipe: expected, method, kind } = selected[0];
     let recipe;
-    try { recipe = JSON.parse(marker); } catch { throw new StudioError('Use a valid GameBrain environment build marker.'); }
-    if (recipe?.schema !== 1 || recipe.recipe !== 'gamebrain-environment' || Object.keys(recipe).length !== 2) {
-      throw new StudioError('Use a supported GameBrain environment build recipe.');
+    try { recipe = JSON.parse(marker); } catch { throw new StudioError(`Use a valid GameBrain ${kind} build marker.`); }
+    if (recipe?.schema !== 1 || recipe.recipe !== expected || Object.keys(recipe).length !== 2) {
+      throw new StudioError(`Use a supported GameBrain ${kind} build recipe.`);
     }
-    build = ['-executeMethod', 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop', '-gamebrainOutput', '{output}/' + launcher];
+    build = ['-executeMethod', method, '-gamebrainOutput', '{output}/' + launcher];
   }
   return {
     unityDesktop: true, engine: 'Unity', version, inputs: unitySourceFolders,
