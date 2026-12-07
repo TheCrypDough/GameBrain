@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
+import { liveFittingInputs } from './nedo-live-data.mjs';
 import { somaTools } from './soma-motion.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -349,6 +350,17 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     return { run, runtime, existing, kit: version(run.kit_asset, run.kit_version) };
   }
 
+  function nedoLiveSource(projectId, sceneVersion) {
+    const run = db.prepare(`${nedoRuns} AND v.id = ?`).get(projectId, sceneVersion);
+    if (!run) throw new StudioError('This deformation run is unavailable in the project.', 404);
+    const generation = JSON.parse(run.receipt).generation;
+    const files = liveFittingInputs(generation);
+    if (!run.sources_pinned || !files) {
+      throw new StudioError('Pin a Studio-generated fit with attached cloth and a browser-sized body proxy before creating a live fitting.', 409);
+    }
+    return { run, generation, files, kit: version(run.kit_asset, run.kit_version) };
+  }
+
   function savedRender(renderId, media) {
     const version = db.prepare(`
       SELECT v.id, v.asset_id, v.sha256 FROM library_render s
@@ -645,6 +657,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
     },
     nedoRuntimeSource,
+    nedoLiveSource,
     pinNedoRuntime(projectId, sceneVersion, { kit, runtime }, snapshot) {
       return write(() => {
         const current = nedoRuntimeSource(projectId, sceneVersion);

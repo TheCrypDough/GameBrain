@@ -20,6 +20,17 @@ class SnapshotReader extends yauzl.RandomAccessReader {
   }
 }
 
+export function withNedoKit(libraryFiles, kit, use) {
+  return libraryFiles.withVerifiedVersion(kit, async (handle, info) => {
+    const archive = await yauzl.fromRandomAccessReaderPromise(new SnapshotReader(handle), info.size,
+      { strictFileNames: true, autoClose: false });
+    try {
+      if (archive.entryCount > 256) throw new Error('Unexpected deformation kit contents.');
+      return await use(archive);
+    } finally { archive.close(); }
+  });
+}
+
 export async function pinNedoAnimation({ library, libraryFiles, projectId, sceneVersion, scratchRoot = tmpdir() }) {
   const source = library.nedoRuntimeSource(projectId, sceneVersion);
   const save = snapshot => library.pinNedoRuntime(projectId, sceneVersion, source, snapshot);
@@ -32,12 +43,8 @@ export async function pinNedoAnimation({ library, libraryFiles, projectId, scene
   const scratch = await mkdtemp(join(scratchRoot, 'nedo-animation-'));
   const file = { path: join(scratch, source.runtime.file), filename: source.runtime.file };
   try {
-    await libraryFiles.withVerifiedVersion(source.kit, async (handle, info) => {
-      let archive;
-      try {
-        archive = await yauzl.fromRandomAccessReaderPromise(new SnapshotReader(handle), info.size,
-          { strictFileNames: true, autoClose: false });
-        if (archive.entryCount > 256) throw new Error('Unexpected deformation kit contents.');
+    try {
+      await withNedoKit(libraryFiles, source.kit, async archive => {
         let animation;
         for await (const entry of archive.eachEntry()) {
           if (entry.fileName.toLowerCase() !== file.filename) continue;
@@ -47,10 +54,10 @@ export async function pinNedoAnimation({ library, libraryFiles, projectId, scene
         }
         if (!animation) throw new Error('The deformation animation entry is missing.');
         await pipeline(await archive.openReadStreamPromise(animation), createWriteStream(file.path, { flags: 'wx', mode: 0o600 }));
-      } catch {
-        throw new StudioError('The deformation kit does not contain one readable animated glTF.', 409);
-      } finally { archive?.close(); }
-    });
+      });
+    } catch {
+      throw new StudioError('The deformation kit does not contain one readable animated glTF.', 409);
+    }
     return await libraryFiles.retainFilePair(file, null, save);
   } finally {
     await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });

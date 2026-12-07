@@ -410,6 +410,14 @@ Godot 4.7.2 imported and played the skirt’s exact downloaded GLB. Three.js r18
 
 A disposable Studio imported a textured cloth clip, pinned its animated GLB, and staged it through an approved Vite build. Phone-width Chrome played the result in private review. After acceptance and publication on the local test site, the audience player delivered the same GLB SHA-256. The test also rejected a damaged kit and an attempt to pin through another project. [Studio handoff and release verification](../test/nedo.test.mjs)
 
+### Live garment fitting
+
+In **Content Studio → Cloth and deformation**, simulate pinned Library assets using a nonzero upper attachment band. Choose **Pin simulation in Library**, enter a revision label on the saved run, and choose **Build live fitting**. The private Three.js revision lets you pause the body motion, hide the proxy, change the view, and adjust wind and rain. The cloth follows the saved attachment points and solves stretch, bend, and contact with the moving proxy at 120 Hz. Rain adds mass and damping. Use **Reset fitting** to start the pose again with the current controls.
+
+Use an uncompressed garment GLB of up to 2,500 welded vertices with embedded PNG or JPEG textures, and a closed animated proxy of up to 3,500 welded vertices. The fitting needs at least three attachments and uses the saved 30 Hz body samples. The browser uses a lightweight cloth solver with an approximate contact margin. Cloth self-collision is outside the scope of this preview. The saved CUDA simulation, Alembic cache, and animated glTF remain available on the same run for detailed shots and engine playback.
+
+Use the browser revision’s ZIP export to take the player, original textured GLB, prepared fitting geometry, body motion, and source credits with you. Studio requires the normal revision review before publishing the package for audience play. The interactive player currently targets Three.js. [Studio fitting verification](../test/nedo.test.mjs)
+
 ### Live cloth on the water
 
 In **Content Studio → Weather and water → Live cloth**, enable **Wear a rain cape** and choose the fabric, width and length. Save the environment, then download the playable Godot project or build a Three.js revision. Press **C** or use **Inspect cape** in the browser for a close view as you steer.
