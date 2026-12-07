@@ -5,6 +5,7 @@ import { stageThreeFiles } from './environment-three.mjs';
 import { unityEnvironmentVersion, unityGltfVersion } from './environment-unity.mjs';
 import { readGlbDocument } from './glb-model.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
+import { unrealFittingFiles } from './unreal-fitting-project.mjs';
 import { liveFittingData } from './nedo-live-data.mjs';
 import { withNedoKit } from './nedo-runtime-pin.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -40,7 +41,7 @@ async function readLiveFitting(source, libraryFiles) {
     }
     const { binary, model: fitting } = await liveFittingData(files.get('recipe/sequence/garment.npz'), files.get('recipe/sequence/body.npz'),
       source.generation.preparation);
-    return { garment, binary, fitting };
+    return { garment, binary, fitting, document: model };
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The saved fitting needs a verified garment, attached cloth geometry and sampled body motion. ' + error.message, 409);
@@ -151,4 +152,12 @@ export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, u
     ...fittingReceipt(source, 'unity', unityEnvironmentVersion), gltfVersion: unityGltfVersion,
     convertedSha256: createHash('sha256').update(files[data + 'fitting.json']).digest('hex')
   }, use);
+}
+
+export async function stageUnrealFitting({ source, libraryFiles, scratchRoot, version }, use) {
+  const { garment, binary, fitting, document } = await readLiveFitting(source, libraryFiles);
+  const receipt = fittingReceipt(source, 'unreal', version);
+  const { files, modelSha256 } = await unrealFittingFiles({ version, fitting, tree: contactTree(fitting.body.triangles, binary),
+    document, garment, binary, receipt });
+  return packFitting(scratchRoot, 'unreal', files, 'fitting-build.json', { ...receipt, modelSha256 }, use);
 }

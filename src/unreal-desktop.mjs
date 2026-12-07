@@ -5,11 +5,21 @@ import { readUnrealProject, unrealSourceFolders } from './editor-tests.mjs';
 export { unrealInvocation } from './unreal-command.mjs';
 import { unrealAssemblyReceipt, unrealAssemblyScript, unrealEnvironmentMap, unrealEnvironmentMarker,
   unrealEnvironmentPreview, unrealEnvironmentProject, unrealEnvironmentStable } from './environment-unreal.mjs';
+import { unrealFittingEditorTarget, unrealFittingMap, unrealFittingMarker, unrealFittingProject, unrealFittingReceipt,
+  unrealFittingScript } from './unreal-fitting-project.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { regularFile } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 export const unrealBuildSpecialist = { id: 'gamebrain-unreal-build', name: 'Unreal desktop build worker', actions: ['build'] };
+const assemblyRecipes = [
+  { kind: 'environment', flag: 'environmentKit', project: unrealEnvironmentProject, marker: unrealEnvironmentMarker,
+    script: unrealAssemblyScript, editor: 'GameBrainEnvironmentEditor', receipt: unrealAssemblyReceipt,
+    mapFile: unrealEnvironmentMap, map: '/Game/GameBrain/PinnedEnvironment' },
+  { kind: 'garment fitting', flag: 'garmentFitting', project: unrealFittingProject, marker: unrealFittingMarker,
+    script: unrealFittingScript, editor: unrealFittingEditorTarget, receipt: unrealFittingReceipt,
+    mapFile: unrealFittingMap, map: '/Game/GameBrain/LiveGarment' }
+];
 
 async function smallUnrealRecord(path) {
   const { handle, info } = await regularFile(path);
@@ -21,43 +31,57 @@ async function smallUnrealRecord(path) {
   }
 }
 
-async function environmentBuild(workspace, version, windows) {
-  if (!await lstat(join(workspace, unrealEnvironmentMarker)).then(() => true, error => {
-    if (error.code === 'ENOENT') return false;
+async function stagedAssembly(workspace, version, windows) {
+  const present = await Promise.all(assemblyRecipes.map(recipe => lstat(join(workspace, recipe.marker)).then(() => recipe, error => {
+    if (error.code === 'ENOENT') return null;
     throw error;
-  })) return [];
-  const marker = await smallUnrealRecord(join(workspace, unrealEnvironmentMarker)).catch(() => null);
-  if (!isDeepStrictEqual(marker, { schema: 1, recipe: 'gamebrain-environment' }) ||
-      version.descriptor !== unrealEnvironmentProject || ![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
-    throw new StudioError('Use the supported GameBrain Unreal environment build recipe.', 409);
+  })));
+  const selected = present.filter(Boolean);
+  if (!selected.length) return { commands: [], flags: {} };
+  if (selected.length > 1) throw new StudioError('Use one GameBrain desktop build recipe per Unreal workspace.', 409);
+  const recipe = selected[0];
+  const marker = await smallUnrealRecord(join(workspace, recipe.marker)).catch(() => null);
+  if (!isDeepStrictEqual(marker, { schema: 1, recipe: 'gamebrain-' + recipe.kind.replaceAll(' ', '-') }) ||
+      version.descriptor !== recipe.project || ![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
+    throw new StudioError(`Use the supported GameBrain Unreal ${recipe.kind} build recipe.`, 409);
   }
-  for (const path of [unrealAssemblyScript, 'Source/GameBrainEnvironmentEditor.Target.cs']) {
+  for (const path of [recipe.script, `Source/${recipe.editor}.Target.cs`]) {
     const file = await regularFile(join(workspace, path)).catch(() => {
-      throw new StudioError('The GameBrain Unreal environment sources are incomplete.', 409);
+      throw new StudioError(`The GameBrain Unreal ${recipe.kind} sources are incomplete.`, 409);
     });
     await file.handle.close();
   }
   // Resolve the reviewed project path inside Unreal so spaces and ambient Python directories cannot change the selection.
   const loader = "__import__('runpy').run_path(str(__import__('pathlib').Path(__import__('unreal').Paths.project_dir())/"
-    + `'${unrealAssemblyScript}'),run_name='__main__')`;
-  return [
-    { tool: 'unreal-compile', args: ['GameBrainEnvironmentEditor', windows ? 'Win64' : 'Linux', 'Development',
+    + `'${recipe.script}'),run_name='__main__')`;
+  return { flags: { [recipe.flag]: true }, commands: [
+    { tool: 'unreal-compile', args: [recipe.editor, windows ? 'Win64' : 'Linux', 'Development',
       '-Project={project}/' + version.descriptor, '-NoHotReloadFromIDE'] },
     { tool: 'unreal-editor', args: ['{project}/' + version.descriptor, '-unattended', '-nop4', '-NullRHI',
       '-nosound', '-NoSplash', '-stdout', '-FullStdOutLogOutput', '-run=pythonscript', '-script=' + loader] }
-  ];
+  ] };
 }
 
-export async function checkUnrealEnvironmentAssembly(project) {
-  const receipt = await smallUnrealRecord(join(project, unrealAssemblyReceipt)).catch(() => null);
-  if (!isDeepStrictEqual(receipt, { schema: 1, map: '/Game/GameBrain/PinnedEnvironment' })) {
-    throw new Error('Unreal did not confirm that the pinned environment map was saved or reopened.');
+async function checkUnrealAssembly(project, recipe) {
+  const receipt = await smallUnrealRecord(join(project, recipe.receipt)).catch(() => null);
+  if (!isDeepStrictEqual(receipt, { schema: 1, map: recipe.map })) {
+    throw new Error(`Unreal did not confirm that the pinned ${recipe.kind} map was saved or reopened.`);
   }
-  const { handle, info } = await regularFile(join(project, unrealEnvironmentMap)).catch(() => {
-    throw new Error('Unreal did not produce the pinned environment map.');
+  const { handle, info } = await regularFile(join(project, recipe.mapFile)).catch(() => {
+    throw new Error(`Unreal did not produce the pinned ${recipe.kind} map.`);
   });
   await handle.close();
-  if (info.size === 0) throw new Error('Unreal produced an empty pinned environment map.');
+  if (info.size === 0) throw new Error(`Unreal produced an empty pinned ${recipe.kind} map.`);
+}
+
+export async function checkUnrealDesktopAssembly(project, approved) {
+  for (const recipe of assemblyRecipes) {
+    if (approved[recipe.flag]) await checkUnrealAssembly(project, recipe);
+  }
+}
+
+export function checkUnrealEnvironmentAssembly(project) {
+  return checkUnrealAssembly(project, assemblyRecipes[0]);
 }
 
 export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
@@ -79,13 +103,13 @@ export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   }
   const windows = platform === 'windows';
   const executable = join(dirname(version.versionFile), 'BatchFiles', windows ? 'RunUAT.bat' : 'RunUAT.sh');
-  const assemble = await environmentBuild(workspace, version, windows);
+  const assemble = await stagedAssembly(workspace, version, windows);
   return {
     engine: 'Unreal', version: version.version, inputs, probe: null,
     unrealDesktop: { project: version.descriptor, versionFile: version.versionFile, versionSha256: version.versionSha256,
-      ...(assemble.length && { environmentKit: true }) },
+      ...assemble.flags },
     executable,
-    commands: { build: [...assemble, { tool: 'unreal', args: ['BuildCookRun', '-project={project}/' + version.descriptor,
+    commands: { build: [...assemble.commands, { tool: 'unreal', args: ['BuildCookRun', '-project={project}/' + version.descriptor,
       '-platform=' + (windows ? 'Win64' : 'Linux'), '-clientconfig=Shipping', '-unattended', '-nop4', '-utf8output',
       '-build', '-cook', '-stage', '-pak', '-package', '-archive', '-archivedirectory={output}'] }] }
   };

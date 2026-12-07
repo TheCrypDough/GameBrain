@@ -19,7 +19,7 @@ import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from 
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
-import { checkUnrealDesktopPackage, checkUnrealEnvironmentAssembly, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
+import { checkUnrealDesktopAssembly, checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
 function godotSourcePipeline(plan, actions) {
@@ -737,7 +737,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const checks = [];
       for (const command of approved.commands[job.action]) {
         checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
-        if (approved.unrealDesktop?.environmentKit && command.tool === 'unreal-editor') await checkUnrealEnvironmentAssembly(project);
+        if (approved.unrealDesktop && command.tool === 'unreal-editor') await checkUnrealDesktopAssembly(project, approved.unrealDesktop);
       }
       await confirm();
       if (job.action === 'build' && approved.webExport) {
