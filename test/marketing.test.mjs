@@ -699,7 +699,7 @@ test('the launch team turns a frozen brief and revision into independently appro
     await runner.stop();
     await new Promise(resolve => server.close(resolve));
     store.close();
-    await rm(directory, { recursive: true });
+    await rm(directory, { recursive: true, maxRetries: 5, retryDelay: 100 });
   });
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -1033,7 +1033,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   const connection = new DatabaseSync(filename);
   try { connection.prepare('VACUUM INTO ?').run(legacy); } finally { connection.close(); }
   const old = new DatabaseSync(legacy);
-  try { old.exec('DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
+  try { old.exec('DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
   const migrated = openStudio(legacy);
   try {
     const saved = migrated.launchPlan.handoff(project, id);

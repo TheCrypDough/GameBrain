@@ -77,10 +77,12 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
         throw new StudioError('Choose a delivered placement with a release that is still available.', 409);
       }
       const link = audience.projectReport(projectId).links.find(item => item.id === row.campaign_id);
+      const steamReports = link.steamReports.slice(0, 8);
       return { placementId: id, releaseId: row.release_id, revisionId: row.revision_id, channel: row.channel,
         sentCopy: { title: row.title, copy: row.copy }, deliveredAt: row.delivered_at, capturedAt: new Date().toISOString(),
         visits: link.visits, opens: link.opens, clicks: link.clicks, starts: link.starts, completions: link.completions,
-        destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })) };
+        destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })),
+        ...(steamReports.length && { steamReports, steamReportsOmitted: link.steamReports.length - steamReports.length }) };
     },
     details(projectId) {
       const placements = db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,

@@ -196,6 +196,10 @@ A private mission that uses one delivered placement's previous copy and saved au
 
 A start or completion reported by a public GameBrain player. A finish stays with its start's publication and campaign. Film coverage comes from played media ranges. Browser game milestones come from the published build's own logic.
 
+### Steamworks campaign report
+
+The creator's record of a date range from Steamworks UTM Analytics for a specific GameBrain campaign and its published Steam target. Steamworks counts stay with that app and reporting window. Studio keeps these reports alongside the campaign's GameBrain activity.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

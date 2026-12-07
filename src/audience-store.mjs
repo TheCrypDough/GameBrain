@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
 import { currentRelease, releaseTarget } from './release-targets.mjs';
+import { steamMetricEntries } from './steam-campaign.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 export const audienceSchema = `
@@ -82,7 +83,7 @@ function compareClicks(a, b) {
   return b.clicks - a.clicks || a.label.localeCompare(b.label);
 }
 
-export function createAudienceStore(db, write, project, release) {
+export function createAudienceStore(db, write, project, release, steamCampaigns) {
   let lastPrunedDay;
   let lastExperiencePrunedDay;
   function campaign(releaseId, id) {
@@ -143,6 +144,7 @@ export function createAudienceStore(db, write, project, release) {
   function projectReport(projectId) {
     const ownerProject = project(projectId);
     const { byRelease, byCampaign } = destinationActivity(projectId);
+    const steam = steamCampaigns.report(projectId);
     const releases = db.prepare(`SELECT r.id, r.withdrawn_at, v.label,
         ${activeHold('v.id')} IS NOT NULL AS held,
         ${currentRelease} AS current, (SELECT count(*) FROM feedback f WHERE f.release_id = r.id) AS notes,
@@ -155,8 +157,8 @@ export function createAudienceStore(db, write, project, release) {
         WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) e ON e.release_id = r.id
       WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId, projectId)
       .map(row => ({ ...row, destinations: [...(byRelease.get(row.id)?.values() ?? [])].sort(compareClicks) }));
-    const links = campaignTotals(projectId)
-      .map(row => ({ ...row, destinations: (byCampaign.get(row.id) ?? []).sort(compareClicks) }));
+    const links = campaignTotals(projectId).map(row => ({ ...row, destinations: (byCampaign.get(row.id) ?? []).sort(compareClicks),
+      steamDestinations: steam.byRelease.get(row.release_id) ?? [], steamReports: steam.byCampaign.get(row.id) ?? [] }));
     return { project: ownerProject, releases, links };
   }
   return {
@@ -257,10 +259,20 @@ export function createAudienceStore(db, write, project, release) {
         lines.push(line);
         length += line.length + 1;
       }
+      const steamReports = link?.steamReports ?? [];
+      const platformLines = [];
+      for (const item of steamReports) {
+        const line = `Steamworks, manually recorded · App ${item.appId} · ${item.first_day} to ${item.last_day}: ${steamMetricEntries(item)
+          .map(([label, value]) => `${label.toLowerCase()} ${value}`).join(', ')}`;
+        if (length + line.length > 1490) break;
+        platformLines.push(line);
+        length += line.length + 1;
+      }
       const evidence = lines.length ? lines.join('\n') : 'No attributed destination clicks recorded.';
-      const remainder = lines.length < destinations.length ? '\nSee Audience activity for the remaining destinations.' : '';
+      const external = platformLines.length ? `\n\n${platformLines.join('\n')}` : '';
+      const remainder = lines.length < destinations.length || platformLines.length < steamReports.length ? '\nSee Audience activity for the remaining rows.' : '';
       return { title: `Analyze audience · ${link ? link.label : selected.label}`.slice(0, 120),
-        goal: `${header}\n\n${evidence}${remainder}\n\nPropose one measurable follow-up campaign and identify what additional evidence would test it.` };
+        goal: `${header}\n\n${evidence}${external}${remainder}\n\nPropose one measurable follow-up campaign and identify what additional evidence would test it.` };
     }
   };
 }

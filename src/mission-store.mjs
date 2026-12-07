@@ -1488,7 +1488,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const id = create(projectId, { title: `Placement follow-up · ${snapshot.revision.label}`,
           goal: 'Use the saved placement results to recommend one measurable change and draft the next message for the same release and channel.' });
         const assignments = [
-          ['Campaign Analyst', 'Explain the recorded visits, release opens and destination clicks, plus hosted player reports when present. Identify one plausible audience question and the additional evidence needed to answer it.'],
+          ['Campaign Analyst', 'Explain the recorded visits, release opens and destination clicks, plus hosted player and storefront reports when present. Identify one plausible audience question and the additional evidence needed to answer it.'],
           ['Marketing & Audience Lead', 'Use the analyst’s handoff to propose one specific message change. State what to hold steady, which metric to check, the observation period and how to decide what to do next.'],
           [writer.role, `${writer.instructions} Apply the lead’s single change to the previously shared copy while keeping the same release and channel.`]
         ];

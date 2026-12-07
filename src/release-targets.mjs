@@ -54,6 +54,13 @@ export function releasePackageTarget(evidence) {
   return { platform, architecture, label };
 }
 
+export function steamAppId(url) {
+  const address = URL.parse(url);
+  if (address?.origin === 'https://store.steampowered.com') {
+    return address.pathname.match(/^\/app\/([1-9]\d{0,9})(?:\/|$)/u)?.[1];
+  }
+}
+
 export function releaseTarget({ evidence, destination, url }) {
   if (evidence?.kind === 'android-apk' && evidence.hostedPackage && destination === 'download') {
     return { platform: 'android', kind: 'download', label: 'Android APK', minSdk: evidence.minSdk, abis: evidence.abis };
@@ -68,8 +75,7 @@ export function releaseTarget({ evidence, destination, url }) {
   if (evidence?.kind === 'android-bundle' && evidence.googlePlay) {
     return { platform: 'android', channel: 'production', kind: 'store', label: 'Google Play', url };
   }
-  const address = URL.parse(url);
-  if (address?.origin === 'https://store.steampowered.com' && /^\/app\/[1-9]\d{0,9}(?:\/|$)/u.test(address.pathname)) {
+  if (steamAppId(url)) {
     return { platform: 'steam', kind: 'store', label: 'Steam', url };
   }
   return null;
