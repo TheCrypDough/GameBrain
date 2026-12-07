@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageThreeFiles } from './environment-three.mjs';
-import { unityEnvironmentVersion, unityGltfVersion } from './environment-unity.mjs';
+import { unityEnvironmentVersion, unityFittingData, unityGltfVersion } from './environment-unity.mjs';
 import { readGlbDocument } from './glb-model.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { unrealFittingFiles } from './unreal-fitting-project.mjs';
@@ -151,12 +151,11 @@ export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, u
   const data = root + 'FittingData/';
   const assembly = 'GameBrain.FittingKit';
   const templates = { [root + 'Runtime/FittingModel.cs']: 'FittingModel.cs', [root + 'Runtime/LiveGarment.cs']: 'LiveGarment.cs',
-    [root + 'Editor/FittingProject.cs']: 'FittingProject.cs', [root + 'Tests/FittingChecks.cs']: 'FittingChecks.cs', 'README.md': 'README.md' };
+    [root + 'Editor/FittingProject.cs']: 'FittingProject.cs', [root + 'Editor/FittingArt.cs']: 'FittingArt.cs',
+    [root + 'Tests/FittingChecks.cs']: 'FittingChecks.cs', 'README.md': 'README.md' };
   const files = Object.fromEntries(await Promise.all(Object.entries(templates).map(async ([path, file]) =>
     [path, await readFile(new URL(file, unity))])));
-  const model = { ...fitting, positions: fitting.positions.flat(), triangles: fitting.triangles.flat(),
-    links: fitting.links.map(([a, b, length, compliance]) => ({ a, b, length, compliance })),
-    tree: contactTree(fitting.body.triangles, binary), body: { ...fitting.body, triangles: fitting.body.triangles.flat() } };
+  const model = unityFittingData({ ...fitting, tree: contactTree(fitting.body.triangles, binary) });
   files[data + 'garment.glb'] = garment;
   files[data + 'body-motion.bytes'] = binary;
   files[data + 'fitting.json'] = json(model);

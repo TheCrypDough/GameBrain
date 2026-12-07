@@ -2200,7 +2200,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method !== 'GET') throw new StudioError(`Download the ${name} project from its saved environment.`, 405);
             if (!configured) throw new StudioError('Environment project downloads are unavailable on this host.', 409);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
-            if (selection.timeline.profile.garment) throw new StudioError('Download the Godot project or build a Three.js revision to include this fitted buoy operator.', 409);
+            if (engine === 'unreal' && selection.timeline.profile.garment) throw new StudioError('Download the Godot or Unity project or build a Three.js revision to include this fitted buoy operator.', 409);
             const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
             const stage = engine === 'unity' ? stageUnityEnvironment : stageUnrealEnvironment;
             return await stage({ selection, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {

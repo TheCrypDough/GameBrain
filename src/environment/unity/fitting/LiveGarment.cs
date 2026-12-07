@@ -24,6 +24,11 @@ namespace GameBrain.FittingKit
         private bool showProxy = true, showCredits;
         private Receipt source;
 
+        public bool Ready => model != null;
+        public float Wetness => model?.Wetness ?? 0;
+        public float WearHeight => data?.mount?.centreHeight ?? 0;
+        public string Credits { get; private set; }
+
         [Serializable] private struct Credit { public string role, title, credit, rights; }
         [Serializable] private struct Receipt { public string title; public Credit[] credits; }
 
@@ -35,6 +40,7 @@ namespace GameBrain.FittingKit
             garment = art;
             view = camera;
             proxy = body;
+            driveFromControls = camera != null;
         }
 
         public static void CheckPlacement(Transform garment, Transform fittingFrame, FittingData data)
@@ -58,6 +64,8 @@ namespace GameBrain.FittingKit
             {
                 data = JsonUtility.FromJson<FittingData>(fitting.text);
                 source = JsonUtility.FromJson<Receipt>(receipt.text);
+                if (source.credits != null)
+                    Credits = string.Join("\n", Array.ConvertAll(source.credits, credit => $"{credit.title} · {credit.credit} · {credit.rights}"));
                 model = new FittingModel(data, motion.bytes);
                 var grid = new VertexGrid(data.positions);
                 foreach (var filter in garment.GetComponentsInChildren<MeshFilter>(true))
@@ -86,6 +94,13 @@ namespace GameBrain.FittingKit
             if (model == null) return;
             if (model.Advance(delta, FromUnity(transform.InverseTransformDirection(worldWind)),
                 FromUnity(transform.InverseTransformDirection(worldGravity)), rainRate)) Paint();
+        }
+
+        public void ResetFitting(float rainRate = 0)
+        {
+            if (model == null) return;
+            model.Reset(rainRate);
+            Paint();
         }
 
         private void SetUpProxy()
@@ -164,7 +179,7 @@ namespace GameBrain.FittingKit
                     bool visible = GUILayout.Toggle(showProxy, "Show proxy");
                     if (visible != showProxy) { showProxy = visible; proxy.gameObject.SetActive(visible); Paint(); }
                 }
-                if (GUILayout.Button("Reset fitting")) { model.Reset(rain); Paint(); }
+                if (GUILayout.Button("Reset fitting")) ResetFitting(rain);
                 showCredits = GUILayout.Toggle(showCredits, "Source credits");
                 if (showCredits && source.credits != null)
                     foreach (var credit in source.credits) GUILayout.Label($"{credit.role} · {credit.title} · {credit.credit} · {credit.rights}");

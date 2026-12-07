@@ -4,6 +4,8 @@ Open the extracted project in Unity 6.6 `6000.6.12f1` with the Built-in Render P
 
 Press Play to steer with WASD, use **F** to fly over the terrain, or use the on-screen controls. **R** restarts the weather. The authored timeline supplies waves, wind, precipitation, cloud settings and timed lightning. The GPU foliage uses the same field while allowing individual plants to be edited in the scene.
 
+If the saved environment uses a fitted operator, the garment and sampled body move with the buoy. Wind at the buoy, boat motion and rain drive live cloth against the body and deck. Press **C** or use **Inspect garment** for a close view. The source fitting, garment GLB, motion and credits are included alongside the converted Unity fitting data. The **FittedMeshes** folder holds readable mesh assets created during assembly.
+
 For GameBrain desktop work, extract this ZIP into a project workspace and select that workspace for the existing Unity **Test then build** workflow. The supplied Edit Mode suite checks the timeline, mesh importer and shader assets. The desktop build recipe assembles the scene when needed and respects an existing edited scene. The worker builds on its approved source copy and returns a private player candidate for review.
 
 The JSON receipt at the project root records the original Library timeline and kit, portable input hashes, converted scene data hash, editor version and glTF importer version. Source attribution is available from **Credits** in the player and from the included environment records.

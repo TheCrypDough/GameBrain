@@ -1,4 +1,5 @@
 using System;
+using GameBrain.FittingKit;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -37,7 +38,9 @@ namespace GameBrain.EnvironmentKit
         private float touchUntil, tileUpdate;
         private double start;
         private long ordinal = -1;
-        private bool fly, showCredits;
+        public LiveGarment fittedOperator;
+        private GarmentMountMotion wearMotion;
+        private bool fly, showCredits, inspectGarment;
         private Vector2 creditScroll;
 
         public void ReadSource()
@@ -144,9 +147,15 @@ namespace GameBrain.EnvironmentKit
             buoy.SetParent(transform);
             var hull = GameObject.CreatePrimitive(PrimitiveType.Cube);
             hull.transform.SetParent(buoy, false);
-            hull.transform.localScale = new Vector3(1.04f, .47f, 1.52f);
+            hull.transform.localScale = layout.fittedOperator ? new Vector3(1.30f, .595f, 1.80f) : new Vector3(1.04f, .47f, 1.52f);
             hull.GetComponent<Collider>().enabled = false;
             hull.GetComponent<MeshRenderer>().sharedMaterial = hullMaterial;
+            if (layout.fittedOperator)
+            {
+                hull.transform.localPosition = Vector3.up * .0575f;
+                if (fittedOperator != null) fittedOperator.transform.SetParent(buoy, false);
+                return;
+            }
             var mast = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             mast.transform.SetParent(buoy, false);
             mast.transform.localPosition = Vector3.up * .76f;
@@ -275,6 +284,9 @@ namespace GameBrain.EnvironmentKit
         {
             start = Time.unscaledTimeAsDouble;
             fly = false;
+            inspectGarment = false;
+            wearMotion = default;
+            if (fittedOperator != null) fittedOperator.ResetFitting();
             velocity = Vector2.zero;
             buoy.position = new Vector3(layout.mapped ? 0 : -7, (float)profile.waterLevel + .13f, layout.mapped ? 0 : -4);
             buoy.rotation = Quaternion.identity;
@@ -288,8 +300,28 @@ namespace GameBrain.EnvironmentKit
         private void SwitchMode()
         {
             fly = !fly;
+            inspectGarment = false;
             if (fly) flyingPosition = buoy.position + Vector3.up * 90;
             velocity = Vector2.zero;
+        }
+
+        private void InspectGarment()
+        {
+            if (fittedOperator == null || !fittedOperator.Ready) return;
+            inspectGarment = !inspectGarment;
+            fly = false;
+        }
+
+        private void UpdateGarment(float delta)
+        {
+            if (fittedOperator == null || !fittedOperator.Ready) return;
+            Vector3 point = buoy.TransformPoint(Vector3.up * fittedOperator.WearHeight);
+            wearMotion.Sample(new System.Numerics.Vector3(point.x, point.y, point.z), delta);
+            Vector3 velocity = new Vector3(wearMotion.Velocity.X, wearMotion.Velocity.Y, wearMotion.Velocity.Z);
+            Vector3 acceleration = new Vector3(wearMotion.Acceleration.X, wearMotion.Acceleration.Y, wearMotion.Acceleration.Z);
+            var gust = EnvironmentModel.LocalWind(profile.seed, state, layout.east + buoy.position.x, layout.north + buoy.position.z);
+            fittedOperator.Advance(delta, new Vector3((float)gust.East, 0, (float)gust.North) - velocity,
+                Vector3.down * 9.81f - acceleration, (float)state.Rain);
         }
 
         private float Ground(float east, float north)
@@ -305,6 +337,7 @@ namespace GameBrain.EnvironmentKit
         {
             if (Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.F)) SwitchMode();
+            if (Input.GetKeyDown(KeyCode.C)) InspectGarment();
             float delta = Mathf.Min(.05f, Time.unscaledDeltaTime);
             state = EnvironmentModel.Sample(profile, Time.unscaledTimeAsDouble - start);
             bool Held(KeyCode primary, KeyCode alternate) => Input.GetKey(primary) || Input.GetKey(alternate);
@@ -334,9 +367,18 @@ namespace GameBrain.EnvironmentKit
                 float pitch = (float)(WaveAt(position.x, position.z - .55f) - WaveAt(position.x, position.z + .55f)) * 34;
                 float roll = (float)(WaveAt(position.x + .44f, position.z) - WaveAt(position.x - .44f, position.z)) * 43;
                 buoy.rotation = Quaternion.Euler(Mathf.Clamp(pitch, -24, 24), 0, Mathf.Clamp(roll, -24, 24));
-                view.transform.position = new Vector3(position.x + 16, (float)profile.waterLevel + 16, position.z - 25);
-                view.transform.LookAt(new Vector3(position.x, layout.storm ? (float)profile.waterLevel + 6.8f : position.y, position.z));
+                if (inspectGarment)
+                {
+                    view.transform.position = position + new Vector3(1.92f, 1.42f, -3.02f);
+                    view.transform.LookAt(position + Vector3.up * fittedOperator.WearHeight);
+                }
+                else
+                {
+                    view.transform.position = new Vector3(position.x + 16, (float)profile.waterLevel + 16, position.z - 25);
+                    view.transform.LookAt(new Vector3(position.x, layout.storm ? (float)profile.waterLevel + 6.8f : position.y, position.z));
+                }
             }
+            UpdateGarment(delta);
             UpdateNearbyTiles();
             UpdateWeather();
         }
@@ -388,12 +430,22 @@ namespace GameBrain.EnvironmentKit
             if (layout == null) return;
             GUI.Label(new Rect(12, 12, Screen.width - 106, 20), layout.title + $"   {state.Time:F1}s   Rain {state.Rain:F1} mm/h");
             GUI.Label(new Rect(12, 34, Screen.width - 24, 20), $"Wind {Math.Sqrt(state.WindEast * state.WindEast + state.WindNorth * state.WindNorth):F1} m/s   WASD · F flyover · R reset");
-            if (terrainCredits != null || !string.IsNullOrEmpty(layout.credit) || !string.IsNullOrEmpty(layout.rights))
+            if (layout.fittedOperator)
+            {
+                bool ready = fittedOperator != null && fittedOperator.Ready;
+                GUI.Label(new Rect(12, 56, Screen.width - 24, 20), ready
+                    ? $"Garment wetness {fittedOperator.Wetness:P0}   C inspect"
+                    : "The fitted garment could not be opened. See the Unity log.");
+                if (ready && GUI.Button(new Rect(Screen.width - 142, Screen.height - 108, 130, 42),
+                    inspectGarment ? "Return to wide view" : "Inspect garment")) InspectGarment();
+            }
+            if (terrainCredits != null || !string.IsNullOrEmpty(layout.credit) || !string.IsNullOrEmpty(layout.rights) ||
+                !string.IsNullOrEmpty(fittedOperator?.Credits))
             {
                 if (GUI.Button(new Rect(Screen.width - 86, 12, 74, 31), showCredits ? "Close" : "Credits")) showCredits = !showCredits;
                 if (showCredits)
                 {
-                    string credit = (layout.credit + "\n" + layout.rights + "\n" + terrainCredits?.text).Trim();
+                    string credit = (layout.credit + "\n" + layout.rights + "\n" + terrainCredits?.text + "\n" + fittedOperator?.Credits).Trim();
                     float width = Mathf.Min(450, Screen.width - 24), height = Mathf.Min(190, Screen.height - 100);
                     var panel = new Rect(Screen.width - width - 12, 53, width, height);
                     GUI.Box(panel, "");

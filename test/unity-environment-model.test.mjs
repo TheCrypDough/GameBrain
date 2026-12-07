@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { environmentDefaults } from '../src/environment-kit.mjs';
-import { environmentWaves, loadCoastalWaves, sampleEnvironment, sampleWater, stormCoverage, stormFlash,
+import { environmentWaves, loadCoastalWaves, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormFlash,
   stormStrike } from '../src/environment-sampler.mjs';
 
 const executable = process.env.GAMEBRAIN_TEST_DOTNET;
@@ -43,11 +43,12 @@ var bed = new double[7];
 var values = input.GetProperty("samples").EnumerateArray().Select(sample => {
     var values = sample.EnumerateArray().Select(item => item.GetDouble()).ToArray();
     var state = EnvironmentModel.Sample(profile, values[0]);
+    var local = EnvironmentModel.LocalWind(profile.seed, state, values[1], values[2]);
     return new[] { state.WindEast, state.WindNorth, state.Rain, state.Visibility, state.WindChop, state.DriftEast,
         state.DriftNorth, state.WindDriftEast, state.WindDriftNorth,
         EnvironmentModel.Water(profile.waterLevel, water, state, values[1], values[2]),
         EnvironmentModel.Water(profile.waterLevel, water, state, values[1], values[2], coast, bed),
-        EnvironmentModel.Cover(profile.storm, state) };
+        EnvironmentModel.Cover(profile.storm, state), local.East, local.North };
 });
 var lightning = Enumerable.Range(0, 14).Select(index => {
     var strike = EnvironmentModel.Lightning(profile, index);
@@ -82,9 +83,10 @@ Console.WriteLine("UNITY_MATH " + JsonSerializer.Serialize(new { values, lightni
   assert.equal(probe.values.length, samples.length);
   samples.forEach(([time, east, north], index) => {
     const state = sampleEnvironment(profile, time);
+    const local = sampleWind(profile, state, east, north);
     equal(probe.values[index], [state.windEast, state.windNorth, state.rain, state.visibility, state.windChop,
       state.driftEast, state.driftNorth, state.windDriftEast, state.windDriftNorth, sampleWater(profile, waves, state, east, north),
-      sampleWater(profile, waves, state, east, north, coast), stormCoverage(profile.storm, state)]);
+      sampleWater(profile, waves, state, east, north, coast), stormCoverage(profile.storm, state), local.east, local.north]);
   });
   assert.equal(probe.lightning.length, 14);
   probe.lightning.forEach((output, index) => {

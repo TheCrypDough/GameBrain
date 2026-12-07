@@ -149,8 +149,30 @@ storm.BodyMoving = false;
 storm.Advance(1.0 / 30, wind, gravity, 62);
 float pausedDifference = Vector3.Distance(anchor, storm.Points[pin]);
 storm.Reset();
+float heave = 0, deckClearance = 0;
+if (input.IsMounted) {
+    var tracker = new GarmentMountMotion();
+    tracker.Sample(Vector3.Zero, 1f / 60);
+    tracker.Sample(Vector3.Zero, 1f / 60);
+    tracker.Sample(Vector3.UnitY * .0067f, 1f / 60);
+    var riding = new FittingModel(input, motion);
+    var still = new FittingModel(input, motion);
+    riding.Advance(1.0 / 60, -tracker.Velocity, gravity - tracker.Acceleration, 0);
+    still.Advance(1.0 / 60, Vector3.Zero, gravity, 0);
+    heave = riding.Points.Zip(still.Points, (a, b) => b.Y - a.Y).Max() * input.mount.scale;
+
+    input.links = Array.Empty<FittingData.Link>();
+    var deck = new FittingModel(input, motion);
+    int hem = Enumerable.Range(0, deck.Points.Length).First(point => !input.anchors.Any(anchor => anchor.point == point));
+    float[] bounds = input.mount.deck;
+    deck.Points[hem] = new Vector3((bounds[0] + bounds[3]) * .5f, bounds[4] - .02f / input.mount.scale,
+        (bounds[2] + bounds[5]) * .5f);
+    deck.Advance(FittingModel.Step, Vector3.Zero, gravity, 0);
+    deckClearance = (deck.Points[hem].Y - bounds[4]) * input.mount.scale;
+}
 Console.WriteLine("UNITY_FITTING " + JsonSerializer.Serialize(new { pins = input.anchors.Length, travel, wetness, contacts,
-    movement = anchor.X - initial.X, anchorDifference, pausedDifference, resetDifference = Vector3.Distance(initial, storm.Points[pin]) }));
+    movement = anchor.X - initial.X, anchorDifference, pausedDifference, resetDifference = Vector3.Distance(initial, storm.Points[pin]),
+    heave, deckClearance }));
 `)
   ]);
   const { stdout } = await run(dotnet, ['run', '--project', join(directory, 'Run.csproj'), '--', model, motion], {
@@ -1534,7 +1556,35 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
       assert.equal(mounted.anchors.length, 24);
       const bodyFeet = Math.min(...Array.from({ length: motion.length / 3 }, (_, i) => motion[i * 3 + 1]));
       assert.ok(Math.abs(mounted.mount.origin[1] + bodyFeet * mounted.mount.scale - .355) < 1e-7);
-      assert.equal((await send(`${environmentPath}/${environmentVersion}/unity`)).status, 409);
+      if (owner) await owner.getByRole('link', { name: 'Download Unity project' }).waitFor();
+      const unityDownload = await send(`${environmentPath}/${environmentVersion}/unity`);
+      assert.equal(unityDownload.status, 200);
+      const unityFiles = await loadZip(Buffer.from(await unityDownload.arrayBuffer()));
+      const unityDataPath = 'Assets/GameBrain/EnvironmentData/';
+      for (const name of ['garment.glb', 'fitting.json', 'fitting-build.json']) {
+        assert.deepEqual(unityFiles.get(unityDataPath + name), environmentFiles.get(name));
+      }
+      assert.deepEqual(unityFiles.get(unityDataPath + 'body-motion.bytes'), environmentFiles.get('body-motion.bin'));
+      const converted = unityFiles.get(unityDataPath + 'fitting-unity.json');
+      const unityReceipt = JSON.parse(unityFiles.get('environment-unity.json'));
+      assert.equal(unityReceipt.fittingSha256, sha256(converted));
+      assert.deepEqual(JSON.parse(converted).mount.deck, mounted.mount.deck.flat());
+      assert.equal(JSON.parse(unityFiles.get(unityDataPath + 'scene.json')).fittedOperator, true);
+      assert.equal(JSON.parse(unityFiles.get('ProjectSettings/GameBrainEnvironmentBuild.json')).recipe, 'gamebrain-environment');
+      if (dotnet) {
+        const unitySolver = join(root, 'mounted-unity');
+        const modelPath = join(unitySolver, unityDataPath + 'fitting-unity.json');
+        const motionPath = join(unitySolver, unityDataPath + 'body-motion.bytes');
+        for (const [filename, bytes] of unityFiles) {
+          const path = join(unitySolver, filename);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, bytes);
+        }
+        const result = await verifyUnitySolver(join(root, 'mounted-unity-probe'), unitySolver, motionPath, modelPath);
+        assert.equal(result.pins, 24);
+        assert.ok(result.heave > .0001 && Math.abs(result.deckClearance - .004) < 1e-5, JSON.stringify(result));
+        t.diagnostic(`Mounted Unity C# fitting · ${(result.deckClearance * 1000).toFixed(1)} mm deck clearance`);
+      }
       assert.equal((await send(`${environmentPath}/${environmentVersion}/unreal`)).status, 409);
       const playable = await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Mounted cloth review' });
       const revision = playable.slice(0, -'/play'.length);
@@ -1597,6 +1647,7 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
   assert.equal((await send(environmentPath, { ...environmentInput, title: 'Build after removing the source' })).status, 409);
   assert.ok(environmentVersion);
+  assert.equal((await send(`${environmentPath}/${environmentVersion}/unity`)).status, 200);
   assert.match(await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Build from the saved fitting snapshot' }), /\/play$/u);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);

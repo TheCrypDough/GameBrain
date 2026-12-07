@@ -1,3 +1,4 @@
+using GameBrain.FittingKit;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -41,6 +42,32 @@ namespace GameBrain.EnvironmentKit.Tests
                 Assert.That(waves, Is.Not.Null);
                 Assert.That(waves.bytes.Length, Is.EqualTo(layout.coastalSamples * layout.coastalSamples * 32));
             }
+        }
+
+        [Test]
+        public void PinnedFittedOperatorImportsWithItsDeckAndBodyMotion()
+        {
+            var layout = JsonUtility.FromJson<SceneData>(AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "scene.json").text);
+            if (!layout.fittedOperator) return;
+            var input = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "fitting-unity.json");
+            var motion = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "body-motion.bytes");
+            var receipt = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "fitting-build.json");
+            var art = AssetDatabase.LoadAssetAtPath<GameObject>(Data + "garment.glb");
+            Assert.That(input && motion && receipt && art, Is.True);
+            var data = JsonUtility.FromJson<FittingData>(input.text);
+            Assert.That(data.IsMounted, Is.True);
+            var model = new FittingModel(data, motion.bytes);
+            var instance = new GameObject("Fitting import probe");
+            try
+            {
+                var garment = (GameObject)PrefabUtility.InstantiatePrefab(art, instance.transform);
+                LiveGarment.CheckPlacement(garment.transform, instance.transform, data);
+            }
+            finally { Object.DestroyImmediate(instance); }
+            Assert.That(data.mount.origin[1] + data.mount.deck[4] * data.mount.scale, Is.EqualTo(.355f).Within(.0001));
+            Assert.That(model.Advance(1.0 / 30, new System.Numerics.Vector3(4, 0, 3),
+                new System.Numerics.Vector3(0, -9.81f, 0), 42), Is.True);
+            Assert.That(model.Wetness, Is.GreaterThan(0));
         }
 
         [TestCase("Water")]
