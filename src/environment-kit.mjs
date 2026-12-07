@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -33,13 +32,13 @@ export async function buildEnvironmentKit({ profile, scratchRoot, retain }) {
     const source = join(scratch, 'environment.json');
     const kit = join(scratch, 'environment-godot.zip');
     const sourceBytes = Buffer.from(JSON.stringify(profile, null, 2) + '\n');
-    const files = Object.fromEntries(runtimeFiles.map(name => [name, fileURLToPath(new URL(name, runtime))]));
-    files['environment-sampler.mjs'] = fileURLToPath(new URL('./environment-sampler.mjs', import.meta.url));
-    const runtimeSha256 = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, path]) => [name, sha(await readFile(path))])));
+    const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name, await readFile(new URL(name, runtime))])));
+    files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
+    const runtimeSha256 = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)]));
     const receipt = { schema: 1, profileSha256: sha(sourceBytes), runtimeSha256, engine: 'Godot 4',
       axisOrder: ['east', 'up', 'south'], keyframes: profile.keyframes.length, durationSeconds: profile.keyframes.at(-1).at };
     await writeFile(source, sourceBytes, { mode: 0o600 });
-    await packageLibraryKit(kit, { 'environment.json': source, ...files }, 'environment-kit.json', receipt);
+    await packageLibraryKit(kit, { 'environment.json': sourceBytes, ...files }, 'environment-kit.json', receipt);
     return await retain({ path: source, filename: 'environment.json' }, { path: kit, filename: 'environment-godot.zip' }, receipt);
   } finally {
     await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
