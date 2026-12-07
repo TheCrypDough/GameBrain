@@ -2388,6 +2388,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
         <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
         <a class="quiet" href="${path}/content/city">City districts</a>
+        <a class="quiet" href="${path}/content/deformation">Cloth and deformation</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
@@ -2902,6 +2903,37 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
           <a href="${base}/content/city?terrain=${e(tile.id)}">Build city on this terrain</a>
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function nedoPage(project, configured, runs) {
+  const base = projectPath(project.id);
+  const path = base + '/content/deformation';
+  return layout('Cloth and deformation', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Cloth and deformation</h1><p>Use a finished NeDO simulation in a film or game project.</p>
+    <div class="row"><a class="quiet" href="https://github.com/zhojyu/nedo#inference" rel="noreferrer" target="_blank">NeDO inference guide ↗</a></div></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Import a simulation</h2>
+      ${!configured ? '<p>Configure Blender 4.4 or later with Alembic on the Studio host.</p>'
+        : `<form method="post" enctype="multipart/form-data" action="${path}">
+          ${input('title', 'Deformation title', 100)}
+          <label>NeDO rollout<input type="file" name="rollout" accept=".npz" required></label>
+          <label>Solver measurements<input type="file" name="metrics" accept=".jsonl" required></label>
+          <p class="muted">Use rollout.npz and metrics.jsonl from the same completed run. Upload up to 112 MiB and 256 KiB respectively.</p>
+          ${input('credit', 'Source credit', 200)}
+          ${input('rights', 'Usage rights', 400)}
+          <button class="action">Import and pin in Library</button>
+        </form>`}
+    </section><section><h2>Deformation caches</h2>
+      ${runs.length ? `<ul class="index">${runs.map(run => {
+        const { measurements, sourceFrames, durationSeconds, components } = run.receipt;
+        return `<li class="project-row" id="nedo-${e(run.id)}">
+        <div><h3><a href="${assetPath(run.asset_id)}#version-${e(run.id)}">${e(run.title)}</a></h3>
+          <p class="muted">${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(components)} mesh components</p>
+          <p class="muted">${e(measurements.checkpoints)} solver checkpoints${measurements.bodyMaxDepthMm === undefined ? ''
+            : ` · ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm maximum reported collider penetration`}</p></div>
+        <div class="row"><a class="quiet" href="${assetPath(run.asset_id)}/versions/${e(run.id)}/download">Download Blender scene</a>
+          <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download Alembic kit</a></div></li>`;
+      }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
     </section></div>`, 'studio');
 }
 

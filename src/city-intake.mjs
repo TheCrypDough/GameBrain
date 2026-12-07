@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
-import { packageGeographicKit } from './geographic-kit.mjs';
+import { packageLibraryKit } from './library-kit.mjs';
 import { inspectGlb } from './glb-model.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
 import { regularFile } from './studio-files.mjs';
@@ -92,7 +92,7 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       const message = /^GameBrain City: ([^\r\n]{1,270})$/mu.exec(error.stderr ?? '')?.[1];
       throw new StudioError(message ?? 'Blender did not produce the expected city district scene and GLB.', 422);
     }
-    await packageGeographicKit(kit, { 'district.glb': model, 'footprints.geojson': source }, 'city.json', receipt);
+    await packageLibraryKit(kit, { 'district.glb': model, 'footprints.geojson': source }, 'city.json', receipt);
     return { scene: { path: scene, filename: 'city.blend' }, kit: { path: kit, filename: 'city-kit.zip' }, receipt };
   }
 

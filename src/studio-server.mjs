@@ -80,6 +80,7 @@ import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
 import { createTerrainIntake } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
+import { createNedoIntake } from './nedo-intake.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -91,7 +92,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -143,6 +144,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -463,7 +465,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, genie, motion, gameplay,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -2032,6 +2034,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await city.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
               (blend, bundle) => store.library.saveCity(projectId, input, blend, bundle, receipt)));
             return redirect(response, path + '#city-' + saved.versionId);
+          }
+        }
+        const nedoTarget = path.match(nedoRoute);
+        if (nedoTarget) {
+          const [, projectId] = nedoTarget;
+          const project = store.project(projectId);
+          back = path;
+          const configured = Boolean(libraryFiles && nedo);
+          if (method === 'GET') return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId)));
+          if (method === 'POST') {
+            if (!configured) throw new StudioError('Configure Blender 4.4 or later with Alembic on the Studio host.', 409);
+            const saved = await nedo.receive(request, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
+              (blend, bundle) => store.library.saveNedo(projectId, input, blend, bundle, receipt)));
+            return redirect(response, path + '#nedo-' + saved.versionId);
           }
         }
         if (geniePreviewTarget) {
@@ -3654,6 +3670,8 @@ async function start() {
   const city = process.env.GAMEBRAIN_BLENDER && cityPython ? createCityIntake({
     python: cityPython, blender: process.env.GAMEBRAIN_BLENDER, libraryFiles,
     scratchRoot: join(directory, 'render-work'), loadTerrain: store.library.pinnedTerrain }) : undefined;
+  const nedo = process.env.GAMEBRAIN_BLENDER ? createNedoIntake({ blender: process.env.GAMEBRAIN_BLENDER,
+    scratchRoot: join(directory, 'render-work') }) : undefined;
   const motion = process.env.GAMEBRAIN_BLENDER ? createSomaIntake({ executable: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
   const gameplay = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createGameplayIntake({
@@ -3721,7 +3739,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, genie, motion, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
 import { earthRadius, earthTracking } from './google-earth.mjs';
-import { packageGeographicKit } from './geographic-kit.mjs';
+import { packageLibraryKit } from './library-kit.mjs';
 import { inspectGlb } from './glb-model.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
 import { rasterImageTypes } from './raster-image.mjs';
@@ -131,7 +131,7 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host.', 409);
       throw new StudioError('Blender did not produce the expected terrain mesh and scene.', 422);
     }
-    await packageGeographicKit(zip, { 'source.tif': source, 'terrain.glb': model, 'heightmap.png': heightmap }, 'terrain.json', receipt);
+    await packageLibraryKit(zip, { 'source.tif': source, 'terrain.glb': model, 'heightmap.png': heightmap }, 'terrain.json', receipt);
     return { scene: { path: blend, filename: 'terrain.blend' }, kit: { path: zip, filename: 'terrain-kit.zip' }, receipt };
   }
 
