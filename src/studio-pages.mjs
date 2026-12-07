@@ -3128,6 +3128,8 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
           ${input('title', 'Deformation title', 100)}
           <label>NeDO rollout<input type="file" name="rollout" accept=".npz" required></label>
           <label>Solver measurements<input type="file" name="metrics" accept=".jsonl" required></label>
+          <label>Textured garment GLB<input type="file" name="surface" accept=".glb"></label>
+          <p class="muted">Optional. Match the rollout’s first pose and triangle layout to keep its authored UVs and materials.</p>
           <p class="muted">Use rollout.npz and metrics.jsonl from the same completed run. Upload up to 112 MiB and 256 KiB respectively.</p>
           ${input('credit', 'Source credit', 200)}
           ${input('rights', 'Usage rights', 400)}
@@ -3135,9 +3137,10 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
         </form>`}
     </section></div><div>${simulations.length ? `<section><h2>Simulation results</h2><ul class="index">${simulations.map(result => {
       const download = path + '/' + e(result.id);
-      const { sourceFrames, durationSeconds, measurements } = result.receipt;
+      const { sourceFrames, durationSeconds, measurements, surface } = result.receipt;
       return `<li class="project-row"><div><h3>${e(result.input.title)}</h3>
         <p>${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(measurements.checkpoints)} solver checkpoints</p>
+        ${surface ? `<p>Authored surface · ${e(surface.uvLayers.length)} UV maps · ${e(surface.materials.length)} materials</p>` : ''}
         ${measurements.bodyMaxDepthMm === undefined ? '' : `<p>Maximum reported collider penetration ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm</p>`}
         <a href="${base}/missions/${e(result.mission_id)}">Source NeDO mission</a></div>
         <div class="row"><a href="${download}/blend">Download simulation scene</a>
@@ -3145,10 +3148,11 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
         <form method="post" action="${download}/library"><button class="action">Pin simulation in Library</button></form></div></li>`;
     }).join('')}</ul></section>` : ''}<section><h2>Deformation caches</h2>
       ${runs.length ? `<ul class="index">${runs.map(run => {
-        const { measurements, sourceFrames, durationSeconds, components } = run.receipt;
+        const { measurements, sourceFrames, durationSeconds, components, surface } = run.receipt;
         return `<li class="project-row" id="nedo-${e(run.id)}">
         <div><h3><a href="${assetPath(run.asset_id)}#version-${e(run.id)}">${e(run.title)}</a></h3>
           <p class="muted">${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(components)} mesh components</p>
+          ${surface ? `<p class="muted">Authored surface · ${e(surface.uvLayers.length)} UV maps · ${e(surface.materials.length)} materials</p>` : ''}
           <p class="muted">${e(measurements.checkpoints)} solver checkpoints${measurements.bodyMaxDepthMm === undefined ? ''
             : ` · ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm maximum reported collider penetration`}</p></div>
         <div class="row"><a class="quiet" href="${assetPath(run.asset_id)}/versions/${e(run.id)}/download">Download Blender scene</a>
