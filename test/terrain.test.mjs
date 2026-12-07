@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -464,6 +464,113 @@ func verify():
       const empty = join(root, 'pack-only');
       await Promise.all([mkdir(engine), mkdir(empty)]);
       await Promise.all([...weatherKit].map(([name, bytes]) => writeFile(join(engine, name), bytes)));
+      const cross = join(root, 'landscape-probe.gd');
+      await writeFile(cross, `extends SceneTree
+func _initialize() -> void:
+    verify.call_deferred()
+func key(code: Key, down: bool) -> void:
+    var event := InputEventKey.new()
+    event.physical_keycode = code
+    event.pressed = down
+    Input.parse_input_event(event)
+    Input.flush_buffered_events()
+func stop(message: String) -> void:
+    push_error(message)
+    quit(1)
+func verify() -> void:
+    var stage = load("res://environment.tscn").instantiate()
+    root.add_child(stage)
+    stage.holding = true
+    await physics_frame
+    await physics_frame
+    var terrain = stage.terrain
+    if terrain.terrain_count != 2 or is_finite(terrain.ground_at(0, -900)):
+        stop("Distant terrain should start unloaded.")
+        return
+    var west: float = terrain.ground_at(-0.02, 0)
+    var east: float = terrain.ground_at(0.02, 0)
+    if not is_finite(west) or not is_finite(east):
+        stop("A tile around the water patch is missing collision.")
+        return
+    stage.float_body.position.x = -0.25
+    stage.float_body.linear_velocity.x = 1.5
+    for frame in range(60):
+        await physics_frame
+    var crossed: float = stage.float_body.position.x
+    key(KEY_F, true)
+    key(KEY_F, false)
+    key(KEY_SHIFT, true)
+    key(KEY_W, true)
+    var missing := OS.get_cmdline_user_args().has("--missing-companion")
+    var expected := 3 if missing else 4
+    var early := false
+    for frame in range(195):
+        await physics_frame
+        if stage.view_camera.position.z < -350.0:
+            stage.flight_height = 500.0
+        if stage.view_camera.position.z > -600.0 and stage.view_camera.position.y > 250.0 and terrain.terrain_count > 2:
+            early = true
+        if stage.view_camera.position.z < -900.0 and terrain.terrain_count == expected:
+            break
+    key(KEY_W, false)
+    key(KEY_SHIFT, false)
+    await physics_frame
+    if not stage.flyover or stage.view_camera.position.z >= -900.0 or not early:
+        stop("Flyover failed to prefetch terrain in view at high altitude.")
+        return
+    if terrain.terrain_count != expected or not is_finite(terrain.ground_at(-1, -900)) or is_finite(terrain.ground_at(1, -900)) == missing:
+        stop("Northern terrain collision did not match the available files.")
+        return
+    if terrain.unavailable_tiles != int(missing):
+        stop("The flyover did not distinguish a missing companion from loaded terrain.")
+        return
+    stage.clock = 15.0
+    await physics_frame
+    await physics_frame
+    if stage.rain_mesh.visible_instance_count == 0 or absf(stage.rain_node.position.z - stage.view_camera.position.z + 25.0) > 0.01:
+        stop("Rain did not follow the camera during flight.")
+        return
+    if not is_finite(terrain.ground_at(-0.02, 0)):
+        stop("Flyover unloaded collision needed by the buoy.")
+        return
+    key(KEY_F, true)
+    key(KEY_F, false)
+    for frame in range(30):
+        await physics_frame
+        if terrain.terrain_count == 2 and not is_finite(terrain.ground_at(0, -900)):
+            break
+    if stage.flyover or terrain.terrain_count != 2 or is_finite(terrain.ground_at(0, -900)):
+        stop("Returning to the buoy did not unload the distant terrain.")
+        return
+    stage.sampler.profile.keyframes[0].visibility = 1400.0
+    stage.clock = 0.0
+    for frame in range(90):
+        await physics_frame
+        if terrain.terrain_count == expected:
+            break
+    if stage.flyover or terrain.terrain_count != expected:
+        stop("Clearing fog in the buoy view did not bring the visible distant terrain back.")
+        return
+    var neighbor: Dictionary = stage.geography.landscape.neighbors[0]
+    var imported := ResourceLoader.exists("res://" + str(neighbor.model), "PackedScene")
+    print("LANDSCAPE_CHECK " + JSON.stringify([[west, east], crossed, imported, terrain.unavailable_tiles]))
+    quit()
+`);
+      const raw = await run(godot, ['--headless', '--path', engine, '--script', cross], { timeout: 30_000, windowsHide: true });
+      assert.doesNotMatch(raw.stdout + '\n' + raw.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      assert.equal(JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(raw.stdout)[1])[2], false);
+      const missingTile = join(engine, adjacent.find(tile => tile.sceneVersion === corner.id).model);
+      const parked = join(root, 'parked-terrain.glb');
+      await rename(missingTile, parked);
+      try {
+        const degraded = await run(godot, ['--headless', '--path', engine, '--script', cross, '--', '--missing-companion'],
+          { timeout: 30_000, windowsHide: true });
+        assert.doesNotMatch(degraded.stdout + '\n' + degraded.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+        assert.match(degraded.stderr, /Terrain tile unavailable/u);
+        assert.equal(JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(degraded.stdout)[1])[3], 1);
+      } finally {
+        await rename(parked, missingTile);
+      }
       await run(godot, ['--headless', '--path', engine, '--editor', '--import', '--quit'], { timeout: 45_000 });
       const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
       const exported = await run(godot, ['--headless', '--path', engine, '--export-pack', preset, pack], { timeout: 35_000 });
@@ -472,41 +579,17 @@ func verify():
         { cwd: empty, timeout: 30_000, windowsHide: true });
       assert.doesNotMatch(played.stdout + '\n' + played.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
       const proof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(played.stdout)[1]);
-      assert.equal(proof.geography.terrainColliders, 4);
+      assert.equal(proof.geography.terrainColliders, 2, 'Only the two tiles around the water patch should start with collision.');
       assert.equal(proof.geography.recipeSha256, hash(recipe));
       assert.deepEqual(proof.geography.companionReceipts, adjacent.map(tile => tile.recordSha256));
-      const cross = join(engine, 'landscape-probe.gd');
-      await writeFile(cross, `extends SceneTree
-func _initialize() -> void:
-    verify.call_deferred()
-func verify() -> void:
-    var stage = load("res://environment.tscn").instantiate()
-    root.add_child(stage)
-    stage.holding = true
-    await physics_frame
-    await physics_frame
-    var samples := []
-    for point in [Vector2(-0.02, 0), Vector2(0.02, 0), Vector2(-1, -900), Vector2(1, -900)]:
-        var height: float = stage.terrain.ground_at(point.x, point.y)
-        if not is_finite(height):
-            push_error("A landscape quadrant is missing collision.")
-            quit(1)
-            return
-        samples.push_back(height)
-    stage.float_body.position.x = -0.25
-    stage.float_body.linear_velocity.x = 1.5
-    for frame in range(60):
-        await physics_frame
-    print("LANDSCAPE_CHECK " + JSON.stringify([samples, stage.float_body.position.x]))
-    quit()
-`);
       const crossed = await run(godot, ['--headless', '--main-pack', pack, '--script', cross],
         { cwd: empty, timeout: 30_000, windowsHide: true });
       assert.doesNotMatch(crossed.stdout + '\n' + crossed.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
-      const [ground, buoyEast] = JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(crossed.stdout)[1]);
+      const [ground, buoyEast, imported] = JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(crossed.stdout)[1]);
+      assert.equal(imported, true, 'The pack should stream imported scene resources.');
       assert.ok(Math.abs(ground[0] - ground[1]) < 0.03, 'Collision should agree beside the seam.');
       assert.ok(buoyEast > 0, 'The buoy crossed the seam.');
-      t.diagnostic(`Four terrain colliders · submerged seam delta ${Math.abs(ground[0] - ground[1]).toFixed(4)} m · buoy crossed to ${buoyEast.toFixed(2)} m east.`);
+      t.diagnostic(`Flyover terrain collision 2 → 4 → 2 in source and PCK · submerged seam delta ${Math.abs(ground[0] - ground[1]).toFixed(4)} m · buoy crossed to ${buoyEast.toFixed(2)} m east.`);
     }
   });
   store.library.unpin(project, camera.source_version);

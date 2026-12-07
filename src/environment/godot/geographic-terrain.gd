@@ -2,12 +2,18 @@ extends Node3D
 
 const TERRAIN_LAYER := 2
 const BUILDING_LAYER := 4
+const APPROACH_METERS := 192.0
+const VIEW_MARGIN_METERS := 64.0
 
 var highest := 0.0
 var lowest := 0.0
 var highest_roof := 0.0
 var building_count := 0
 var terrain_count := 0
+var landscape_bounds := Rect2()
+var tiles: Array[Dictionary] = []
+var pending: Dictionary = {}
+var unavailable_tiles := 0
 
 func load_terrain(geography: Dictionary) -> bool:
 	var city: Dictionary = geography.get("city", {})
@@ -16,32 +22,59 @@ func load_terrain(geography: Dictionary) -> bool:
 	lowest = float(geography.elevation.min)
 	highest_roof = maxf(highest, float(city.get("highestRoof", 0.0)) - float(placement.up))
 	position = Vector3(-float(placement.east), -float(placement.up), float(placement.north))
-	var path := "res://terrain.glb" if city.is_empty() else "res://district.glb"
-	if not load_tile(path, city):
+	var primary := "res://terrain.glb" if city.is_empty() else "res://district.glb"
+	var landscape: Dictionary = geography.get("landscape", {})
+	var neighbors: Array = landscape.get("neighbors", [])
+	if landscape.has("primaryGrid"):
+		landscape_bounds = tile_bounds(landscape.bounds)
+		var half := float(placement.span) * 0.5
+		var water := Rect2(Vector2(-half, -half), Vector2(half * 2.0, half * 2.0)).grow(2.0)
+		tiles.append(describe_tile(primary, landscape.primaryGrid, water, city))
+		for neighbor in neighbors:
+			tiles.append(describe_tile("res://" + str(neighbor.model), neighbor.grid, water, {}))
+		for tile in tiles:
+			if tile.keep and not install_tile(tile, read_tile(tile.path)):
+				return false
+		return terrain_count > 0
+	if not mount_tile(read_tile(primary), city):
 		return false
-	var neighbors: Array = geography.get("landscape", {}).get("neighbors", [])
 	for tile in neighbors:
-		if not load_tile("res://" + str(tile.model), {}):
+		if not mount_tile(read_tile("res://" + str(tile.model)), {}):
 			return false
 	return terrain_count == 1 + neighbors.size() and building_count == int(city.get("buildings", 0))
 
-func load_tile(path: String, city: Dictionary) -> bool:
-	var content: Node
+func tile_bounds(grid: Dictionary) -> Rect2:
+	var origin := Vector2(float(grid.westMeters) + position.x, -float(grid.northMeters) + position.z)
+	var size := Vector2(float(grid.eastMeters) - float(grid.westMeters), float(grid.northMeters) - float(grid.southMeters))
+	return Rect2(origin, size)
+
+func describe_tile(path: String, grid: Dictionary, water: Rect2, city: Dictionary) -> Dictionary:
+	var bounds := tile_bounds(grid)
+	return {"path": path, "bounds": bounds, "keep": bounds.intersects(water, true), "city": city}
+
+func read_tile(path: String) -> Node:
 	# The editor can supply an imported scene. A freshly extracted kit can read the GLB directly.
 	if ResourceLoader.exists(path, "PackedScene"):
-		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
-		if packed:
-			content = packed.instantiate()
-	else:
-		var document := GLTFDocument.new()
-		var gltf := GLTFState.new()
-		if document.append_from_file(path, gltf) == OK:
-			content = document.generate_scene(gltf)
+		var packed := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+		return packed.instantiate() if packed else null
+	var document := GLTFDocument.new()
+	var gltf := GLTFState.new()
+	return document.generate_scene(gltf) if document.append_from_file(path, gltf) == OK else null
+
+func install_tile(tile: Dictionary, content: Node) -> bool:
+	var model := mount_tile(content, tile.city)
+	if not model:
+		return false
+	tile.node = model
+	return true
+
+func mount_tile(content: Node, city: Dictionary) -> Node3D:
 	if not content is Node3D:
 		if content:
 			content.free()
-		return false
-	add_child(content)
+		return null
+	var grounds := 0
+	var buildings := 0
 	var meshes := content.find_children("*", "MeshInstance3D", true, false)
 	if content is MeshInstance3D:
 		meshes.push_front(content)
@@ -61,10 +94,69 @@ func load_tile(path: String, city: Dictionary) -> bool:
 		mesh.add_child(body)
 		body.add_child(collider)
 		if ground:
-			terrain_count += 1
+			grounds += 1
 		else:
-			building_count += 1
-	return true
+			buildings += 1
+	if grounds != 1 or buildings != int(city.get("buildings", 0)):
+		content.free()
+		return null
+	add_child(content)
+	terrain_count += grounds
+	building_count += buildings
+	return content
+
+func distance_to_tile(bounds: Rect2, focus: Vector2) -> float:
+	return focus.distance_to(focus.clamp(bounds.position, bounds.end))
+
+func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
+	var approach := maxf(APPROACH_METERS, view_radius + VIEW_MARGIN_METERS)
+	var release := approach + VIEW_MARGIN_METERS
+	var nearest: Dictionary = {}
+	var nearest_distance := approach
+	for tile in tiles:
+		if tile.keep or tile.get("failed", false):
+			continue
+		var bounds: Rect2 = tile.bounds
+		var distance := distance_to_tile(bounds, focus)
+		if tile.has("node"):
+			if distance > release:
+				tile.node.queue_free()
+				tile.erase("node")
+				terrain_count -= 1
+				building_count -= int(tile.city.get("buildings", 0))
+		elif distance <= nearest_distance:
+			nearest = tile
+			nearest_distance = distance
+	if not pending.is_empty():
+		var status := ResourceLoader.load_threaded_get_status(pending.path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		var tile := pending
+		pending = {}
+		var packed := ResourceLoader.load_threaded_get(tile.path) as PackedScene
+		var bounds: Rect2 = tile.bounds
+		if not packed or (distance_to_tile(bounds, focus) <= release and not install_tile(tile, packed.instantiate())):
+			report_unavailable(tile)
+		return
+	if nearest.is_empty():
+		return
+	if ResourceLoader.exists(nearest.path, "PackedScene"):
+		if ResourceLoader.load_threaded_request(nearest.path, "PackedScene", false, ResourceLoader.CACHE_MODE_IGNORE) == OK:
+			pending = nearest
+		else:
+			report_unavailable(nearest)
+	elif not FileAccess.file_exists(nearest.path) or not install_tile(nearest, read_tile(nearest.path)):
+		report_unavailable(nearest)
+
+func report_unavailable(tile: Dictionary) -> void:
+	tile.failed = true
+	unavailable_tiles += 1
+	push_warning("Terrain tile unavailable: " + str(tile.path))
+
+func _exit_tree() -> void:
+	if not pending.is_empty():
+		ResourceLoader.load_threaded_get(pending.path)
+		pending = {}
 
 func matches_terrain(mesh: Mesh, signature: Dictionary) -> bool:
 	if mesh.get_surface_count() != 1:
