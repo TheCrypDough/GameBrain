@@ -88,7 +88,8 @@ void AGameBrainEnvironmentHUD::DrawHUD()
     {
         const FString Controls = Stage->bFlying
             ? TEXT("WASD move  •  arrows look  •  E/Q climb/descend  •  F water view  •  R restart")
-            : TEXT("WASD steer  •  arrows look  •  F fly  •  R restart");
+            : Stage->FittingStatus.IsEmpty() ? TEXT("WASD steer  •  arrows look  •  F fly  •  R restart")
+            : TEXT("WASD steer  •  left/right turn  •  F fly  •  R restart");
         DrawRect(FLinearColor(.012, .028, .04, .82), 14, 14, 500, Stage->FittingStatus.IsEmpty() ? 65 : 87);
         DrawText(Stage->Conditions, FLinearColor::White, 24, 24, GEngine->GetSmallFont());
         DrawText(Controls, FLinearColor(.78, .9, 1), 24, 46, GEngine->GetSmallFont());

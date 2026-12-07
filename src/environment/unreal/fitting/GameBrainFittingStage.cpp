@@ -32,7 +32,15 @@ bool LoadModel(GameBrainFitting::Model& Model, FString* Fingerprint = nullptr)
     if (!FFileHelper::LoadFileToArray(Fitting, *FittingPath) || !FFileHelper::LoadFileToArray(Motion, *MotionPath) ||
         !GameBrainFitting::readModel({Fitting.GetData(), static_cast<std::size_t>(Fitting.Num())},
             {Motion.GetData(), static_cast<std::size_t>(Motion.Num())}, Model)) return false;
-    if (Fingerprint) *Fingerprint = FMD5::HashBytes(Fitting.GetData(), static_cast<uint64>(Fitting.Num()));
+    if (Fingerprint)
+    {
+        *Fingerprint = FMD5::HashBytes(Fitting.GetData(), static_cast<uint64>(Fitting.Num()));
+        if (Model.mount.enabled)
+        {
+            *Fingerprint += TEXT(":");
+            *Fingerprint += FMD5::HashBytes(Motion.GetData(), static_cast<uint64>(Motion.Num()));
+        }
+    }
     return true;
 }
 

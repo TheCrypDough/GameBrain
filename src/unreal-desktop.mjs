@@ -35,8 +35,12 @@ async function smallUnrealRecord(path) {
 async function readRecipe(workspace, recipe) {
   const marker = await smallUnrealRecord(join(workspace, recipe.marker)).catch(() => null);
   const base = { schema: 1, recipe: 'gamebrain-' + recipe.kind.replaceAll(' ', '-') };
-  const hash = marker?.fittingSha256;
-  if (typeof hash === 'string' && /^[a-f0-9]{64}$/u.test(hash) && recipe.kind === 'environment') base.fittingSha256 = hash;
+  const fitting = recipe.kind === 'environment' && marker?.fittingSha256;
+  if (fitting) {
+    const { fittingSha256, motionSha256 } = marker;
+    if (![fittingSha256, motionSha256].every(hash => typeof hash === 'string' && /^[a-f0-9]{64}$/u.test(hash))) return null;
+    Object.assign(base, { fittingSha256, motionSha256 });
+  }
   return isDeepStrictEqual(marker, base) ? marker : null;
 }
 
@@ -75,7 +79,8 @@ async function checkUnrealAssembly(project, recipe) {
   const marker = await readRecipe(project, recipe);
   if (!marker) throw new Error(`The staged Unreal ${recipe.kind} build recipe is missing or invalid.`);
   const receipt = await smallUnrealRecord(join(project, recipe.receipt)).catch(() => null);
-  const expected = { schema: 1, map: recipe.map, ...(marker.fittingSha256 && { fittingSha256: marker.fittingSha256 }) };
+  const { fittingSha256, motionSha256 } = marker;
+  const expected = { schema: 1, map: recipe.map, ...(fittingSha256 && { fittingSha256, motionSha256 }) };
   if (!isDeepStrictEqual(receipt, expected)) {
     throw new Error(`Unreal did not confirm that the pinned ${recipe.kind} map was saved or reopened.`);
   }
@@ -84,12 +89,13 @@ async function checkUnrealAssembly(project, recipe) {
   });
   await handle.close();
   if (info.size === 0) throw new Error(`Unreal produced an empty pinned ${recipe.kind} map.`);
-  if (marker.fittingSha256) {
-    const { handle, info } = await regularFile(join(project, 'Content/GameBrainData/Fitting.bin'));
+  if (!fittingSha256) return;
+  const pinned = [['Fitting.bin', fittingSha256, 4, 'fitting model'], ['BodyMotion.bin', motionSha256, 6, 'body motion']];
+  for (const [name, hash, mib, label] of pinned) {
+    const { handle, info } = await regularFile(join(project, 'Content/GameBrainData', name));
     try {
-      if (info.size <= 0 || info.size > 4 * 1024 * 1024 ||
-          createHash('sha256').update(await handle.readFile()).digest('hex') !== marker.fittingSha256) {
-        throw new Error('The assembled Unreal environment does not retain the pinned fitting model.');
+      if (info.size <= 0 || info.size > mib * 1024 * 1024 || createHash('sha256').update(await handle.readFile()).digest('hex') !== hash) {
+        throw new Error(`The assembled Unreal environment does not retain the pinned ${label}.`);
       }
     } finally { await handle.close(); }
   }

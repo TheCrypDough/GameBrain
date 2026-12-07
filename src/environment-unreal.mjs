@@ -122,7 +122,7 @@ export async function stageUnrealEnvironment({ selection, libraryFiles, scratchR
       project[inputs + 'FittingReceipt.json'] = join(directory, 'fitting-build.json');
       const model = unrealFittingBytes(fitting, fitting.tree);
       project[data + 'Fitting.bin'] = model;
-      fittingReceipt = { fittingSha256: createHash('sha256').update(model).digest('hex') };
+      fittingReceipt = { fittingSha256: createHash('sha256').update(model).digest('hex'), motionSha256: files['body-motion.bin'] };
       layout.fittedOperator = true;
     }
     project[data + 'scene.json'] = json(layout);

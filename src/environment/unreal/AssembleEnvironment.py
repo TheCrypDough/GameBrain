@@ -90,15 +90,17 @@ def assemble(unreal):
     layout = json.loads((data / "scene.json").read_text(encoding="utf-8"))
     marker = json.loads((project / "Config" / "GameBrainEnvironmentBuild.json").read_text(encoding="utf-8"))
     fitting_hash = marker.get("fittingSha256")
-    if bool(layout.get("fittedOperator")) != bool(fitting_hash):
+    motion_hash = marker.get("motionSha256")
+    if bool(layout.get("fittedOperator")) != bool(fitting_hash) or bool(fitting_hash) != bool(motion_hash):
         raise RuntimeError("The build recipe does not match the saved environment fitting.")
     if fitting_hash:
-        with (data / "Fitting.bin").open("rb") as stream:
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(65536), b""):
-                digest.update(chunk)
-            if digest.hexdigest() != fitting_hash:
-                raise RuntimeError("The Unreal garment model differs from the saved fitting.")
+        for filename, expected in (("Fitting.bin", fitting_hash), ("BodyMotion.bin", motion_hash)):
+            with (data / filename).open("rb") as stream:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: stream.read(65536), b""):
+                    digest.update(chunk)
+                if digest.hexdigest() != expected:
+                    raise RuntimeError(f"{filename} differs from the saved fitting.")
 
     def reopen():
         if not level.load_map(MAP):
@@ -116,6 +118,7 @@ def assemble(unreal):
         result = {"schema": 1, "map": MAP}
         if fitting_hash:
             result["fittingSha256"] = fitting_hash
+            result["motionSha256"] = motion_hash
         pending.write_text(json.dumps(result), encoding="utf-8")
         pending.replace(receipt)
         unreal.log("GameBrain environment map ready.")

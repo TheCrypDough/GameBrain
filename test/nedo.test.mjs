@@ -1627,7 +1627,10 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
         assert.deepEqual(files.get(data + 'fitting.json'), environmentFiles.get('fitting.json'));
         assert.equal(JSON.parse(files.get(data + 'scene.json')).fittedOperator, true);
         const fittingSha256 = sha256(model);
-        assert.equal(JSON.parse(files.get('environment-unreal.json')).fittingSha256, fittingSha256);
+        const motionSha256 = sha256(environmentFiles.get('body-motion.bin'));
+        const unrealReceipt = JSON.parse(files.get('environment-unreal.json'));
+        assert.equal(unrealReceipt.fittingSha256, fittingSha256);
+        assert.equal(unrealReceipt.motionSha256, motionSha256);
         const unrealEnvironment = join(root, 'mounted-unreal-' + version);
         for (const [filename, bytes] of files) {
           const path = join(unrealEnvironment, filename);
@@ -1668,12 +1671,18 @@ stage.has_fitted_operator = lambda: True
 assemble(unreal)
 `, unrealEnvironment, script], { cwd: root, timeout: 15_000 });
           assert.match(stdout, /environment map ready/u);
-        } else await writeFile(proof, JSON.stringify({ ...receipt, fittingSha256 }));
+        } else await writeFile(proof, JSON.stringify({ ...receipt, fittingSha256, motionSha256 }));
         await checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop);
         const modelPath = join(unrealEnvironment, data + 'Fitting.bin');
         await writeFile(modelPath, Buffer.from('Modified fitting model'));
         await assert.rejects(checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop), /retain the pinned fitting/u);
         await writeFile(modelPath, model);
+        const motionPath = join(unrealEnvironment, data + 'BodyMotion.bin');
+        const changed = Buffer.from(environmentFiles.get('body-motion.bin'));
+        changed.writeFloatLE(changed.readFloatLE(0) + .001, 0);
+        await writeFile(motionPath, changed);
+        await assert.rejects(checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop), /retain the pinned body motion/u);
+        await writeFile(motionPath, environmentFiles.get('body-motion.bin'));
         if (cxx && version === '5.9.0') {
           const [pins, , travel, , wetness, , , , heave, clearance] = await verifyUnrealSolver(
             join(root, 'mounted-unreal-probe'), unrealEnvironment, 'GameBrainEnvironment');
