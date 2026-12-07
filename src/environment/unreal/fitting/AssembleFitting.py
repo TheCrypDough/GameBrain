@@ -48,6 +48,11 @@ def assemble(unreal):
     if not stage_class:
         raise RuntimeError("Build GameBrainFittingEditor before assembling the fitting.")
 
+    def reopen():
+        if not level.load_map(MAP) or not any(actor.get_class() == stage_class and actor.has_prepared_garment()
+                                              for actor in actors.get_all_level_actors()):
+            raise RuntimeError("The saved fitting map does not contain a prepared garment.")
+
     def finish():
         pending = scratch / "FittingAssembly.tmp"
         pending.write_text(json.dumps({"schema": 1, "map": MAP}), encoding="utf-8")
@@ -55,9 +60,7 @@ def assemble(unreal):
         unreal.log("GameBrain Unreal fitting map ready.")
 
     if (project / "Content" / "GameBrain" / "LiveGarment.umap").is_file():
-        if not level.load_map(MAP) or not any(actor.get_class() == stage_class and actor.has_prepared_garment()
-                                              for actor in actors.get_all_level_actors()):
-            raise RuntimeError("The saved fitting map does not contain a prepared garment.")
+        reopen()
         finish()
         return
 
@@ -100,6 +103,10 @@ def assemble(unreal):
     sky.get_component_by_class(unreal.SkyLightComponent).set_editor_property("real_time_capture", True)
     if not level.save_map(world, MAP):
         raise RuntimeError("Unreal could not save the editable fitting map.")
+    # Leave the generated world so reopening checks the serialized garment bindings.
+    if not level.new_blank_map(False):
+        raise RuntimeError("Unreal could not leave the generated fitting map before verifying it.")
+    reopen()
     finish()
 
 

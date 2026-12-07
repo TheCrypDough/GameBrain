@@ -68,8 +68,13 @@ export function unrealGarmentSource(document, original, prepared) {
     bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target: 34962 });
     offset += bytes.length;
     const index = accessors.length;
-    const range = bounds ? Object.fromEntries(['min', 'max'].map(name => [name, [0, 1, 2].map(axis => Math[name](...values.map(row => row[axis]))) ])) : {};
-    accessors.push({ bufferView: view, count: values.length, componentType: 5126, type: `VEC${axes}`, ...range });
+    const accessor = { bufferView: view, count: values.length, componentType: 5126, type: `VEC${axes}` };
+    if (bounds) {
+      const coordinates = [0, 1, 2].map(axis => values.map(row => row[axis]));
+      accessor.min = coordinates.map(axis => Math.min(...axis));
+      accessor.max = coordinates.map(axis => Math.max(...axis));
+    }
+    accessors.push(accessor);
     appended.push(bytes);
     return index;
   }

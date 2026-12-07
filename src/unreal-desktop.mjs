@@ -80,6 +80,10 @@ export async function checkUnrealDesktopAssembly(project, approved) {
   }
 }
 
+export function checkUnrealEnvironmentAssembly(project) {
+  return checkUnrealAssembly(project, assemblyRecipes[0]);
+}
+
 export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   if (!isAbsolute(configuredEditor)) throw new StudioError('Set the Unreal editor to an absolute file path.', 409);
   const editor = await realpath(configuredEditor).catch(() => null);

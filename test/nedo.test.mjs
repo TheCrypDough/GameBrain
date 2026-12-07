@@ -24,6 +24,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { unityDesktopPlan } from '../src/unity-desktop.mjs';
 import { checkUnrealDesktopAssembly, unrealDesktopPlan } from '../src/unreal-desktop.mjs';
+import { unrealGarmentSource } from '../src/unreal-garment-source.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { movingBodyFitting } from '../src/environment/three/garment-fitting.mjs';
 
@@ -1357,6 +1358,14 @@ if sys.argv[-1] == "live":
   assert.deepEqual(unrealSource.images, originalGltf.images);
   assert.ok(unrealSource.meshes[0].primitives.every(part => part.attributes.TEXCOORD_0 !== undefined && part.attributes.COLOR_0 !== undefined));
   assert.equal(unrealSource.meshes.length, 1);
+  const moved = unrealGarmentSource({ ...originalGltf, scene: 0, scenes: [{ nodes: [originalGltf.nodes.length] }],
+    nodes: [...originalGltf.nodes, { rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], translation: [.25, -.2, .1],
+      children: originalGltf.scenes[originalGltf.scene ?? 0].nodes }] }, kit.get('recipe/garment.glb'),
+  fittingModel.positions.map(([x, y, z]) => [z + .25, y - .2, .1 - x]));
+  const baseVertices = unrealFiles.get('Build/GameBrain/Input/GarmentSurface.bin');
+  assert.ok(Math.abs(moved.appended.readFloatLE(0) - (baseVertices.readFloatLE(8) + .25)) < 1e-6);
+  assert.ok(Math.abs(moved.appended.readFloatLE(4) - (baseVertices.readFloatLE(4) - .2)) < 1e-6);
+  assert.ok(Math.abs(moved.appended.readFloatLE(8) - (.1 - baseVertices.readFloatLE(0))) < 1e-6);
   if (fixturePython) {
     const rendered = join(root, 'unreal-render.glb');
     const input = join(unrealProject, 'Build/GameBrain/Input');
