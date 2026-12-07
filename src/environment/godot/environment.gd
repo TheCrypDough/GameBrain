@@ -180,7 +180,7 @@ func setup_shore(seed_value: int) -> void:
 	var tip_color := material(Color("#c4b588"), 0.87)
 	if terrain:
 		float_body.collision_mask |= GeographicTerrain.TERRAIN_LAYER
-		if terrain.building_count > 0:
+		if int(geography.get("city", {}).get("buildings", 0)) > 0:
 			float_body.collision_mask |= GeographicTerrain.BUILDING_LAYER
 		for point in geography.reeds:
 			add_reed(Vector3(point[0], point[1], point[2]), rng.randf_range(0.48, 1.49), leaf, tip_color)

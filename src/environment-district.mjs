@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readGlbDocument } from './glb-model.mjs';
 
+export const cityModelLimit = 64 * 1024 * 1024;
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const isIdentity = (value, defaults) => value === undefined ||
   (Array.isArray(value) && value.length === defaults.length && value.every((n, i) => n === defaults[i]));
@@ -133,6 +134,14 @@ export async function districtGeometry(terrainGlb, districtGlb, placed) {
   if (terrainMatches.length !== 1) throw new Error('The original terrain mesh could not be uniquely identified in the district.');
   const buildings = district.meshes.filter(mesh => mesh !== terrainMatches[0]).map(mesh => buildingFootprint(district, mesh));
   return { terrainMesh, buildings };
+}
+
+export async function buildingChunkGeometry(glb, expected) {
+  const dataset = await meshSignatures(glb);
+  if (dataset.meshes.length !== expected) throw new Error('The city chunk mesh count does not match its receipt.');
+  const buildings = dataset.meshes.map(mesh => buildingFootprint(dataset, mesh));
+  return { buildings, bounds: { westMeters: Math.min(...buildings.map(box => box.west)), eastMeters: Math.max(...buildings.map(box => box.east)),
+    southMeters: Math.min(...buildings.map(box => box.south)), northMeters: Math.max(...buildings.map(box => box.north)) } };
 }
 
 export function insideBuilding(buildings, east, north, width = 0, length = width) {

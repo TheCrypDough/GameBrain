@@ -23,6 +23,7 @@ const companions = [...document.querySelectorAll('[data-landscape-tile]')];
 let profile;
 let waves;
 let frame = 0;
+let cityUsesRegion = false;
 let started = null;
 let position = 0;
 let selected = 0;
@@ -151,10 +152,15 @@ function loadTimeline() {
 }
 
 function showTerrainExtent() {
+  const cityTiles = city?.selectedOptions[0]?.dataset.cityTiles;
+  const required = cityTiles && new Set(cityTiles.split(' '));
   for (const tile of companions) {
-    tile.disabled = tile.dataset.landscapeTile === terrain.value;
-    if (tile.disabled) tile.checked = false;
+    const isPrimary = tile.dataset.landscapeTile === terrain.value;
+    tile.disabled = Boolean(required) || isPrimary;
+    if (required) tile.checked = required.has(tile.dataset.landscapeTile);
+    else if (isPrimary || cityUsesRegion) tile.checked = false;
   }
+  cityUsesRegion = Boolean(required);
   const summary = terrain.selectedOptions[0]?.dataset.terrain;
   if (!summary) {
     extent.textContent = terrain.value ? 'Pin both files for this terrain before exporting it again.' : '';
@@ -253,7 +259,7 @@ terrain.addEventListener('change', () => {
 city?.addEventListener('change', () => {
   const source = city.selectedOptions[0]?.dataset.terrainVersion;
   if (source) terrain.value = source;
-  citySelection.textContent = '';
+  citySelection.textContent = city.selectedOptions[0]?.dataset.cityTiles ? 'This district uses its saved terrain region.' : '';
   showTerrainExtent();
 });
 showTerrainExtent();

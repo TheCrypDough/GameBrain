@@ -2886,7 +2886,8 @@ export function terrainPage(project, ready, cameras, tiles, selected, generated 
       <a class="quiet" href="https://apps.nationalmap.gov/downloader/" rel="noreferrer" target="_blank">USGS elevation data ↗</a></div></div>
     ${regionLink.size ? `<section class="panel" id="terrain-region"><h2>Terrain region pinned</h2>
       <p>${region.length} editable terrain scenes and engine kits are in the project Library.</p>
-      <a class="action" href="${base}/content/environment?${e(regionLink.toString())}">Use region in Weather and water</a>
+      <div class="row"><a class="action" href="${base}/content/environment?${e(regionLink.toString())}">Use region in Weather and water</a>
+        <a href="${base}/content/city?${e(new URLSearchParams(region.map(tile => ['region', tile.id])).toString())}">Build city across this region</a></div>
     </section>` : ''}
     <div class="detail-grid studio-grid"><section class="panel"><h2>Build terrain</h2>
       <nav class="row" aria-label="Terrain source">
@@ -2954,8 +2955,10 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
   const selectedCity = district?.id ?? placement?.cityVersion;
   const districts = [...cities];
   if (selectedCity && !districts.some(city => city.id === selectedCity)) {
-    districts.unshift(district ?? { id: selectedCity, title: draft.geography.city.title, terrain_version: source });
+    districts.unshift(district ?? { id: selectedCity, title: draft.geography.city.title, terrain_version: source,
+      receipt: draft.geography.city.chunks && { companions: draft.geography.landscape.neighbors } });
   }
+  const cityTiles = city => (typeof city.receipt === 'string' ? JSON.parse(city.receipt) : city.receipt)?.companions ?? [];
   const choices = [...tiles];
   if (source && !choices.some(tile => tile.id === source)) {
     choices.unshift(terrain ? { ...terrain, receipt: JSON.stringify(terrain.receipt) }
@@ -2974,6 +2977,12 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     if (city.terrain_receipt && !knownTerrain.has(city.terrain_version)) {
       choices.push({ id: city.terrain_version, title: city.terrain_title, receipt: city.terrain_receipt });
       knownTerrain.add(city.terrain_version);
+    }
+    for (const tile of cityTiles(city)) {
+      if (!knownTerrain.has(tile.sceneVersion)) {
+        choices.push({ id: tile.sceneVersion, title: tile.title, receipt: tile.grid && tile.heightmap && JSON.stringify(tile) });
+        knownTerrain.add(tile.sceneVersion);
+      }
     }
   }
   const location = value => Number.isFinite(value) ? value.toFixed(9).replace(/\.?0+$/u, '') || '0' : '';
@@ -3021,7 +3030,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
             <legend>Geographic terrain</legend>
             ${districts.length ? `<label for="weather-city">City district</label><select id="weather-city" name="cityVersion">
               <option value="">Terrain only</option>
-              ${districts.map(city => `<option value="${e(city.id)}" data-terrain-version="${e(city.terrain_version)}"${city.id === selectedCity ? ' selected' : ''}>${e(city.title)}</option>`).join('')}
+              ${districts.map(city => `<option value="${e(city.id)}" data-terrain-version="${e(city.terrain_version)}"
+                data-city-tiles="${e(cityTiles(city).map(tile => tile.sceneVersion).join(' '))}"${city.id === selectedCity ? ' selected' : ''}>${e(city.title)}</option>`).join('')}
             </select>` : ''}
             <label for="weather-terrain">Source terrain tile</label><select id="weather-terrain" name="terrainVersion">
               <option value="">Breakwater demonstration</option>
@@ -3097,12 +3107,12 @@ export function nedoPage(project, configured, runs) {
     </section></div>`, 'studio');
 }
 
-export function cityPage(project, ready, tiles, districts, selected) {
+export function cityPage(project, ready, tiles, districts, selected, region = []) {
   const base = projectPath(project.id);
   const path = base + '/content/city';
   const choices = Object.fromEntries(tiles.map(tile => [tile.id, tile.title]));
   return layout('City districts', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-    <h1>City districts</h1><p>Build editable structures from geographic footprints on a pinned terrain tile.</p>
+    <h1>City districts</h1><p>Build editable structures from geographic footprints on a pinned terrain tile or region.</p>
     <div class="row"><a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
       <a class="quiet" href="https://docs.overturemaps.org/getting-data/" rel="noreferrer" target="_blank">Get Overture building data ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Build a district</h2>
@@ -3110,9 +3120,12 @@ export function cityPage(project, ready, tiles, districts, selected) {
         : !tiles.length ? `<p><a href="${base}/content/terrain">Pin a terrain scene and its kit</a> to build a district.</p>`
           : `<form method="post" enctype="multipart/form-data" action="${path}">
             ${input('title', 'District title', 100)}
-            <label>Terrain tile<select name="terrainVersion" required>
+            ${region.length ? `<input type="hidden" name="terrainVersion" value="${e(region[0].id)}">
+              ${region.slice(1).map(tile => `<input type="hidden" name="${companionFieldPrefix}${e(tile.id)}" value="yes">`).join('')}
+              <details><summary>Source terrain · ${region.length} ${region.length === 1 ? 'tile' : 'tiles'}</summary>
+                <ul>${region.map(tile => `<li>${e(tile.title)}</li>`).join('')}</ul></details>` : `<label>Terrain tile<select name="terrainVersion" required>
               <option value="">Choose a pinned tile</option>${options(choices, selected)}</select></label>
-            ${selected && !Object.hasOwn(choices, selected) ? '<p class="error">Pin both files for the selected terrain tile.</p>' : ''}
+            ${selected && !Object.hasOwn(choices, selected) ? '<p class="error">Pin both files for the selected terrain tile.</p>' : ''}`}
             <label>Building footprints<input type="file" name="footprints" accept=".geojson,.json" required></label>
             <p class="muted">Upload a WGS84 GeoJSON FeatureCollection with up to 4,000 Polygon or MultiPolygon footprints.</p>
             <div class="row">
@@ -3135,7 +3148,9 @@ export function cityPage(project, ready, tiles, districts, selected) {
           <a class="quiet" href="${assetPath(district.asset_id)}/versions/${e(district.id)}/download">Download Blender district</a>
           <a href="${assetPath(district.kit_asset)}/versions/${e(district.kit_version)}/download">Download city kit</a>
           <a href="${base}/content/environment?city=${e(district.id)}">Use district in a weather scene</a>
-          <a href="${assetPath(district.receipt.terrain.sceneAsset)}#version-${e(district.receipt.terrain.sceneVersion)}">Source terrain</a>
+          ${district.receipt.companions ? `<a href="${path}?${e(new URLSearchParams([district.receipt.terrain, ...district.receipt.companions]
+            .map(tile => ['region', tile.sceneVersion])).toString())}">Use the same terrain region</a>` :
+            `<a href="${assetPath(district.receipt.terrain.sceneAsset)}#version-${e(district.receipt.terrain.sceneVersion)}">Source terrain</a>`}
         </div></li>`).join('')}</ul>` : '<p class="empty">No city districts built yet.</p>'}
     </section></div>`, 'studio');
 }

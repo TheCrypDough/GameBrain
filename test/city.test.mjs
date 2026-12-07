@@ -15,6 +15,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
+import { environmentDefaults } from '../src/environment-kit.mjs';
 
 const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
@@ -83,7 +84,7 @@ test('an oversized feature is rejected before geographic projection or triangula
 });
 
 test('Studio builds a terrain-aligned district, preserves footprint topology and pins exact private assets', {
-  timeout: 120_000, skip: (!blender || !python) && 'Set native Blender and a Python environment with Rasterio and Shapely.'
+  timeout: 180_000, skip: (!blender || !python) && 'Set native Blender and a Python environment with Rasterio and Shapely.'
 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-city-test-'));
   const library = join(root, 'library');
@@ -92,9 +93,10 @@ test('Studio builds a terrain-aligned district, preserves footprint topology and
   const libraryFiles = createLibraryFiles({ storageDirectory: library });
   const earth = createEarthIntake({ executable: blender, scratchRoot });
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
-  const city = createCityIntake({ python, blender, scratchRoot, libraryFiles, loadTerrain: store.library.pinnedTerrain });
+  const city = createCityIntake({ python, blender, scratchRoot, libraryFiles, loadTerrain: store.library.pinnedTerrain,
+    loadTerrainKit: store.library.version });
   const key = 'city-studio-verification-access';
-  const server = createStudioServer({ store, accessKey: key, earth, terrain, city, libraryFiles });
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, city, libraryFiles, environmentScratchRoot: scratchRoot });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -171,10 +173,11 @@ test('Studio builds a terrain-aligned district, preserves footprint topology and
   assert.equal((await send(path, cityForm({}, Buffer.from('{ "type": "FeatureCollection", "features": [] }')))).status, 422);
 
   let anchor;
+  let page;
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + content + '/terrain');
@@ -273,6 +276,158 @@ func verify():
     assert.match(result, /CITY_COLLISION_OK 4/u);
     if (actualKit) assert.match(result, /SEATTLE_MESHES 80/u);
   }
+  await t.test('one regional import preserves a courtyard across the seam and exports the exact city to Weather and water', async () => {
+    const regionForm = new FormData();
+    for (const [name, value] of Object.entries({ ...terrainFields, title: 'Harbor region', west: '-500', span: '500',
+      tileColumns: '2', tileRows: '2' })) regionForm.set(name, value);
+    regionForm.set('elevation', new Blob([await readFile(fixtureFile)]), 'harbor.tif');
+    const result = new URL(await post(content + '/terrain', regionForm), origin);
+    const versions = result.searchParams.getAll('region');
+    const [primary, ...companions] = versions;
+    assert.equal(versions.length, 4);
+    const regionalForm = (overrides, bytes) => cityForm({ title: 'Harbor regional city', terrainVersion: primary,
+      ...Object.fromEntries(companions.map(id => ['companion-' + id, 'yes'])), ...overrides }, bytes);
+    let saved;
+    if (page) {
+      await page.goto(result.href);
+      await page.getByRole('link', { name: 'Build city across this region' }).click();
+      await page.getByText('Source terrain · 4 tiles').waitFor();
+      await page.getByLabel('District title').fill('Harbor regional city');
+      await page.getByLabel('Building footprints').setInputFiles({ name: 'harbor.geojson', mimeType: 'application/geo+json', buffer: source });
+      await page.getByLabel('Footprint credit').fill(fields.credit);
+      await page.getByLabel('Footprint usage rights').fill(fields.rights);
+      await page.getByRole('button', { name: 'Build city and pin' }).click();
+      await page.waitForURL(/#city-/u);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      saved = new URL(page.url());
+    } else {
+      const tilesPage = await (await send(result.pathname + result.search)).text();
+      assert.ok(tilesPage.includes('Build city across this region'));
+      saved = new URL(await post(path, regionalForm()), origin);
+    }
+    const built = store.library.pinnedCity(project, saved.hash.slice(6));
+    assert.deepEqual([built.receipt.terrain.sceneVersion, ...built.receipt.companions.map(entry => entry.sceneVersion)].sort(), versions.sort());
+    assert.deepEqual(built.receipt.buildings.map(entry => entry.id), ['courtyard', 'floor-count', 'multiple-parts']);
+    const bundle = await zipContents(Buffer.from(await (await download(built.kit_asset, built.kit_version)).arrayBuffer()));
+    assert.deepEqual(bundle.get('footprints.geojson'), source);
+    assert.deepEqual(JSON.parse(bundle.get('city.json')), built.receipt);
+    assert.equal(built.receipt.chunks.reduce((sum, chunk) => sum + chunk.buildings, 0), 3);
+    const editable = join(root, 'region-city.blend');
+    await writeFile(editable, Buffer.from(await (await download(built.asset_id, built.id)).arrayBuffer()));
+    const verifyRegion = `import bpy,json
+scene=bpy.context.scene
+assert scene.camera is not None
+assert len(scene.collection.children['Editable Terrain'].objects)==4
+buildings=scene.collection.children['Editable Buildings'].objects
+assert len(buildings)==3
+court=next(item for item in buildings if item['Footprint ID']=='courtyard')
+assert min(vertex.co.x for vertex in court.data.vertices)<0<max(vertex.co.x for vertex in court.data.vertices)
+print('REGIONAL_BLEND_OK')`;
+    const { stdout: blendOutput } = await run(blender, ['--background', editable, '--python-expr', verifyRegion], { timeout: 30_000 });
+    assert.match(blendOutput, /REGIONAL_BLEND_OK/u);
+    const weatherForm = overrides => new URLSearchParams({ title: 'Weather on the city region', cityVersion: built.id, terrainVersion: primary,
+      timeline: JSON.stringify(environmentDefaults), launchEast: '-350', launchNorth: '-350', waterUp: '200', waterSpan: '64', ...overrides });
+    const environmentPath = content + '/environment';
+    let weather;
+    if (page) {
+      await page.locator(`[id="city-${built.id}"]`).getByRole('link', { name: 'Use district in a weather scene' }).click();
+      assert.equal(await page.getByLabel('City district').inputValue(), built.id);
+      for (const id of companions) assert.equal(await page.locator(`[data-landscape-tile="${id}"]`).isChecked(), true);
+      await page.getByLabel('Environment title').fill('Weather on the city region');
+      await page.getByLabel('Launch east (m)').fill('-350');
+      await page.getByLabel('Launch north (m)').fill('-350');
+      await page.getByLabel('Still-water elevation (m Up)').fill('200');
+      await page.getByLabel('Water patch width (m)').fill('64');
+      await page.getByRole('button', { name: 'Save environment and build kit' }).click();
+      await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
+      weather = new URL(page.url());
+    } else weather = new URL(await post(environmentPath, weatherForm()), origin);
+    const environment = store.library.environment(project, weather.searchParams.get('timeline'));
+    assert.deepEqual(environment.geography.landscape.neighbors.map(entry => entry.sceneVersion).sort(), companions.sort());
+    assert.equal(environment.geography.city.buildings, 3);
+    const exportFiles = await zipContents(Buffer.from(await (await download(environment.kit_asset, environment.kit_version)).arrayBuffer()));
+    for (const { model } of built.receipt.chunks) assert.deepEqual(exportFiles.get(model), bundle.get(model));
+    assert.ok(exportFiles.has('terrain.glb'));
+    assert.equal(exportFiles.has('district.glb'), false);
+    if (godot) {
+      const engine = join(root, 'regional-engine');
+      await mkdir(engine);
+      for (const [name, data] of exportFiles) await writeFile(join(engine, name), data);
+      const script = join(root, 'verify-region.gd');
+      await writeFile(script, `extends SceneTree
+var landscape
+
+func _initialize():
+    call_deferred("verify")
+
+func move_to(focus: Vector2):
+    for step in range(28):
+        landscape.update_visible_tiles(focus, 96.0)
+        await physics_frame
+        await process_frame
+
+func verify():
+    var stage = load("res://environment.tscn").instantiate()
+    root.add_child(stage)
+    if (stage.float_body.collision_mask & 4) == 0:
+        quit(5)
+        return
+    stage.free()
+    landscape = Node3D.new()
+    landscape.set_script(load("res://geographic-terrain.gd"))
+    root.add_child(landscape)
+    var geography = JSON.parse_string(FileAccess.get_file_as_string("res://geography.json"))
+    if not landscape.load_terrain(geography) or landscape.building_count != 0 or landscape.terrain_count != 1:
+        quit(1)
+        return
+    await move_to(Vector2(350, -350))
+    var left: float = landscape.roof_at(325, -350)
+    var right: float = landscape.roof_at(375, -350)
+    if not is_finite(left) or absf(left - right) > 0.001 or is_finite(landscape.roof_at(350, -350)):
+        quit(2)
+        return
+    if not is_finite(landscape.ground_at(325, -358)) or not is_finite(landscape.ground_at(375, -358)):
+        quit(3)
+        return
+    await move_to(Vector2.ZERO)
+    if landscape.building_count != 0 or is_finite(landscape.roof_at(375, -350)) or landscape.unavailable_tiles != 0:
+        quit(4)
+        return
+    print("REGIONAL_CITY_STREAM_OK")
+    quit()
+`);
+      const engineOptions = { timeout: 40_000 };
+      await run(godot, ['--headless', '--path', engine, '--editor', '--import', '--quit'], engineOptions);
+      const { stdout: sourceResult } = await run(godot, ['--headless', '--path', engine, '--script', script], engineOptions);
+      assert.match(sourceResult, /REGIONAL_CITY_STREAM_OK/u);
+      const pack = join(root, 'district.pck');
+      const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
+      await run(godot, ['--headless', '--path', engine, '--export-pack', preset, pack], engineOptions);
+      const { stdout: packedResult } = await run(godot, ['--headless', '--main-pack', pack, '--script', script], engineOptions);
+      assert.match(packedResult, /REGIONAL_CITY_STREAM_OK/u);
+    }
+    const mismatch = await send(environmentPath, weatherForm({ ['companion-' + tile.id]: 'yes' }));
+    assert.equal(mismatch.status, 409);
+    assert.match(await mismatch.text(), /exact terrain region/u);
+    const missing = store.library.pinnedTerrain(project, companions[0]);
+    store.library.unpin(project, missing.kit_version);
+    assert.equal((await send(environmentPath + '?city=' + built.id)).status, 409);
+    assert.equal((await send(environmentPath, weatherForm())).status, 409);
+    assert.equal((await send(path, regionalForm())).status, 409);
+    assert.deepEqual(await readdir(scratchRoot), []);
+    store.library.pin(project, missing.kit_asset, missing.kit_version);
+    assert.equal(await post(path, regionalForm()), saved.pathname + saved.hash);
+    if (nativeBuildings) {
+      const data = await readFile(nativeBuildings);
+      const seattle = new URL(await post(path, regionalForm({ title: 'Seattle regional city', credit: '© OpenStreetMap contributors, Overture Maps Foundation',
+        rights: 'ODbL 1.0', sourceRelease: '2026-11-18.0' }, data)), origin);
+      const real = store.library.pinnedCity(project, seattle.hash.slice(6));
+      assert.equal(real.receipt.summary.placed, 79);
+      assert.ok(real.receipt.chunks.length > 1);
+      assert.equal(real.receipt.source.sha256, hash(data));
+      t.diagnostic(`Seattle placed ${real.receipt.summary.placed} Overture buildings across ${real.receipt.chunks.length} terrain chunks.`);
+    }
+  });
   store.library.unpin(project, tile.kit_version);
   assert.equal((await send(path, cityForm())).status, 409);
   assert.deepEqual(await readdir(scratchRoot), []);
