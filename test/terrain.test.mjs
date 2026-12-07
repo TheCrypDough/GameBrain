@@ -407,7 +407,8 @@ func verify():
     const seam = await send(environmentPath, weatherForm({ adjacentTerrain1: mismatch.id }));
     assert.equal(seam.status, 409);
     assert.match(await seam.text(), /elevations differ along a shared edge/u);
-    await post(route, generatorForm({ ...eastTile, title: 'Northeast of coast', south: northTile.south }));
+    const cornerRights = 'Internal landscape review only';
+    await post(route, generatorForm({ ...eastTile, title: 'Northeast of coast', south: northTile.south, rights: cornerRights }));
     const [corner] = store.library.terrains(project);
     const selected = [neighbors.east, neighbors.north, corner].map(tile => tile.id);
     if (page) {
@@ -427,6 +428,9 @@ func verify():
       adjacentTerrain1: selected[0], adjacentTerrain2: selected[1], adjacentTerrain3: selected[2]
     }));
     const [weather] = store.library.environments(project);
+    const savedKit = store.library.version(weather.kit_asset, weather.kit_version);
+    assert.ok(savedKit.rights.includes(cornerRights));
+    assert.ok(savedKit.rights.includes(fields.rights));
     const weatherKit = await readKit(Buffer.from(await (await download(weather.kit_asset, weather.kit_version)).arrayBuffer()));
     const geography = JSON.parse(weatherKit.get('geography.json'));
     assert.equal(geography.terrain.sceneVersion, coast.id);

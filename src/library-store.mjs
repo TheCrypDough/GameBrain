@@ -269,6 +269,14 @@ function cityComponentNotes(receipt, field, includesCamera, max) {
   return notes.length <= max ? notes : 'See the city kit receipt for component provenance.';
 }
 
+function landscapeComponentNotes(geography, field, max) {
+  const { attribution, landscape } = geography;
+  const elevations = [...new Set([attribution.elevation, ...landscape.neighbors.map(tile => tile.attribution)]
+    .map(source => source[field]).filter(Boolean))].join(' / ');
+  const notes = attribution.footprints ? `Footprints: ${attribution.footprints[field]} | Elevation: ${elevations}` : elevations;
+  return notes.length <= max ? notes : 'See geography.json in the environment kit for all component provenance.';
+}
+
 export function createLibraryStore(db, write, project, revision, artDirection) {
   function asset(id) {
     const value = db.prepare('SELECT * FROM library_asset WHERE id = ?').get(id);
@@ -640,9 +648,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         const saved = saveVersion(null, { title: input.title, tool: 'GameBrain', label: 'Environment timeline' }, profile);
         const notes = geography?.city ? { source: { credit: receipt.footprintCredit, rights: receipt.footprintRights },
           terrain: { source: { credit: receipt.elevationCredit, rights: receipt.elevationRights } } } : null;
+        const provenanceNotes = (field, max, fallback) => geography?.landscape ? landscapeComponentNotes(geography, field, max)
+          : notes ? cityComponentNotes(notes, field, false, max) : fallback;
         const packaged = saveVersion(null, { title: input.title + ' Godot kit', tool: 'GameBrain', label: 'Playable environment project',
-          credit: notes ? cityComponentNotes(notes, 'credit', false, 200) : receipt.elevationCredit,
-          rights: notes ? cityComponentNotes(notes, 'rights', false, 400) : receipt.elevationRights }, kit);
+          credit: provenanceNotes('credit', 200, receipt.elevationCredit),
+          rights: provenanceNotes('rights', 400, receipt.elevationRights) }, kit);
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, packaged.versionId);
         db.prepare('INSERT INTO library_environment VALUES (?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
