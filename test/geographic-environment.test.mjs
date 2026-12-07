@@ -354,7 +354,9 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     for (const [name, bytes] of combined) await writeFile(join(stage, name), bytes);
     const cityResult = await runGodotSmoke({ directory: stage, entry: 'smoke.gd', executable: godot });
     const cityProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(cityResult.output)[1]);
-    assert.equal(cityProof.geography.terrainColliders, 2);
+    assert.equal(cityProof.geography.terrainColliders, 1);
+    assert.deepEqual(cityProof.geography.companionReceipts,
+      [environment.geography.landscape.neighbors[0].recordSha256]);
     assert.equal(cityProof.geography.buildingColliders, count);
     assert.equal(cityProof.geography.buoyCollisionMask & 4, 4);
     const districtPack = await playPack(root, stage, 'district-stage');
@@ -406,6 +408,6 @@ func check() -> void:
         { cwd: districtPack.isolated, timeout: 30_000, windowsHide: true });
       assert.match(probeResult.stdout, /DISTRICT_COURTYARD_AND_CONTACT_OK/u);
     }
-    t.diagnostic(`${useRealCity ? 'Overture Seattle' : 'Authored courtyard'} · ${count} building colliders and two terrain colliders in the exported pack`);
+    t.diagnostic(`${useRealCity ? 'Overture Seattle' : 'Authored courtyard'} · ${count} building colliders and the shoreline collider active at launch`);
   });
 });

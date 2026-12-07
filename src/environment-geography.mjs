@@ -289,11 +289,11 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     extras[record] = tile.files['terrain.json'];
     const recipe = tile.receipt.source.generator && name + '-recipe.json';
     if (recipe) extras[recipe] = tile.files[generatedTerrainSource];
-    return { ...referenceFor(tile), model, record, recordSha256: createHash('sha256').update(extras[record]).digest('hex'),
+    return { ...referenceFor(tile), model, grid: tile.receipt.grid, record, recordSha256: createHash('sha256').update(extras[record]).digest('hex'),
       ...(recipe && { recipe }), attribution: attribution(tile.receipt.source) };
   });
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), ...(district && { city: district.city }),
-    ...(neighbors.length && { landscape: { bounds, neighbors } }),
+    ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors } }),
     elevation: { min: Math.min(...tiles.map(tile => tile.receipt.heightmap.elevationMinimumMeters)) - up,
       max: Math.max(...tiles.map(tile => tile.receipt.heightmap.elevationMaximumMeters)) - up },
     launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,

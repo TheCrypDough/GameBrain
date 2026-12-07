@@ -20,9 +20,14 @@ var atmosphere: Environment
 var sunlight: DirectionalLight3D
 var water_material: ShaderMaterial
 var rain_mesh: MultiMesh
+var rain_node: MultiMeshInstance3D
 var rain_seeds: Array[Vector3] = []
 var reeds: Array[Node3D] = []
 var hud: Label
+var view_camera: Camera3D
+var buoy_view := Transform3D.IDENTITY
+var flyover := false
+var flight_height := 48.0
 var water_level := 0.0
 var holding := false
 var reset_held := false
@@ -107,17 +112,18 @@ func setup_view() -> void:
 	sunlight.rotation_degrees = Vector3(-47.0, -32.0, 0.0)
 	sunlight.shadow_enabled = true
 	add_child(sunlight)
-	var camera := Camera3D.new()
-	add_child(camera)
-	camera.position = Vector3(24.0, water_level + 22.0, 29.0)
-	camera.look_at(Vector3(0.0, water_level + 0.2, -1.0))
-	camera.current = true
-	camera.fov = 49.0
+	view_camera = Camera3D.new()
+	add_child(view_camera)
+	view_camera.position = Vector3(24.0, water_level + 22.0, 29.0)
+	view_camera.look_at(Vector3(0.0, water_level + 0.2, -1.0))
+	view_camera.current = true
+	view_camera.fov = 49.0
 	if terrain:
 		var scale_factor := clampf(water_bounds.size.x / 56.0, 0.85, 4.0)
-		camera.position = Vector3(24.0 * scale_factor, water_level + 22.0 * scale_factor, 29.0 * scale_factor)
-		camera.look_at(Vector3(0.0, water_level, 0.0))
-		camera.far = 6000.0
+		view_camera.position = Vector3(24.0 * scale_factor, water_level + 22.0 * scale_factor, 29.0 * scale_factor)
+		view_camera.look_at(Vector3(0.0, water_level, 0.0))
+		view_camera.far = 6000.0
+	buoy_view = view_camera.transform
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
@@ -203,7 +209,7 @@ func setup_rain(seed_value: int) -> void:
 	rain_mesh.transform_format = MultiMesh.TRANSFORM_3D
 	rain_mesh.mesh = streak
 	rain_mesh.instance_count = 240
-	var rain_node := MultiMeshInstance3D.new()
+	rain_node = MultiMeshInstance3D.new()
 	rain_node.multimesh = rain_mesh
 	rain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rain_node.material_override = material(Color("#c1d7df"))
@@ -228,8 +234,58 @@ func _physics_process(delta: float) -> void:
 	reset_held = wants_reset
 	if not holding:
 		clock += delta
+	if flyover:
+		update_flight(delta)
 	update_environment(delta)
 	apply_buoyancy(delta)
+
+func _process(_delta: float) -> void:
+	if terrain and view_camera and terrain.landscape_bounds.has_area():
+		var focus := Vector2(view_camera.position.x, view_camera.position.z)
+		terrain.update_visible_tiles(focus, flyover_view_radius() if flyover else 0.0)
+
+func flyover_view_radius() -> float:
+	# The lowest terrain plane gives a conservative footprint for the current view.
+	var height := maxf(0.0, view_camera.global_position.y - terrain.lowest)
+	var viewport := get_viewport().get_visible_rect()
+	var radius := 0.0
+	var forward := -view_camera.global_basis.z
+	for corner in [viewport.position, viewport.end, Vector2(viewport.position.x, viewport.end.y), Vector2(viewport.end.x, viewport.position.y)]:
+		var ray := view_camera.project_ray_normal(corner)
+		var end := view_camera.far / maxf(0.01, forward.dot(ray))
+		if ray.y < 0.0:
+			end = minf(end, height / -ray.y)
+		radius = maxf(radius, end * Vector2(ray.x, ray.z).length())
+	return radius
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not terrain or not view_camera or not terrain.landscape_bounds.has_area():
+		return
+	if event is InputEventKey and event.physical_keycode == KEY_F and event.pressed and not event.echo:
+		flyover = not flyover
+		if flyover:
+			view_camera.rotation = Vector3(deg_to_rad(-55.0), 0.0, 0.0)
+		else:
+			view_camera.transform = buoy_view
+		get_viewport().set_input_as_handled()
+
+func nav_input() -> Vector2:
+	var east := int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
+	var south := int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+	return Vector2(east, south).limit_length()
+
+func update_flight(delta: float) -> void:
+	var rate := 400.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 110.0
+	var bounds := terrain.landscape_bounds.grow(-0.05)
+	var here := Vector2(view_camera.position.x, view_camera.position.z)
+	var next := (here + nav_input() * rate * delta).clamp(bounds.position, bounds.end)
+	var lift := int(Input.is_physical_key_pressed(KEY_E)) - int(Input.is_physical_key_pressed(KEY_Q))
+	flight_height = clampf(flight_height + lift * 55.0 * delta, 12.0, 500.0)
+	var ground := terrain.ground_at(next.x, next.y)
+	var roof := terrain.roof_at(next.x, next.y) if geography.has("city") else -INF
+	var floor_height := maxf(maxf(ground, roof), water_level)
+	var altitude := maxf(floor_height + 5.0, lerpf(view_camera.position.y, floor_height + flight_height, minf(1.0, delta * 5.0)))
+	view_camera.position = Vector3(next.x, altitude, next.y)
 
 func restart() -> void:
 	clock = 0.0
@@ -263,8 +319,17 @@ func update_environment(delta: float) -> void:
 	animate_reeds(wind, delta)
 	animate_rain(wind, wet)
 	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))
-	hud.text = "%s   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\nArrow keys or WASD steer   ·   R resets" % [
-		scene_title, clock, rain, wind.length(), visibility
+	var controls := "Arrow keys or WASD steer   ·   R resets"
+	if terrain and terrain.landscape_bounds.has_area():
+		controls += "   ·   F flyover"
+		if flyover:
+			controls = "WASD or arrows fly   ·   Shift faster   ·   Q/E altitude   ·   F returns"
+		if not terrain.pending.is_empty():
+			controls += "\nLoading terrain…"
+		if terrain.unavailable_tiles:
+			controls += "\nUnavailable terrain tiles: %d" % terrain.unavailable_tiles
+	hud.text = "%s   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\n%s" % [
+		scene_title, clock, rain, wind.length(), visibility, controls
 	]
 
 func animate_reeds(wind: Vector2, delta: float) -> void:
@@ -283,12 +348,13 @@ func animate_rain(wind: Vector2, wet: float) -> void:
 	rain_mesh.visible_instance_count = roundi(wet * rain_mesh.instance_count)
 	var drift := Vector3(wind.x * 0.32, -13.0, -wind.y * 0.32)
 	var orientation := Basis(Quaternion(Vector3.DOWN, drift.normalized()))
-	var rain_area := (water_bounds.size - Vector2(4.0, 2.0)).min(Vector2(120.0, 120.0))
+	var rain_area := Vector2(120.0, 120.0) if flyover else (water_bounds.size - Vector2(4.0, 2.0)).min(Vector2(120.0, 120.0))
+	rain_node.position = view_camera.position + Vector3(0.0, -18.0, -25.0) if flyover else Vector3(0.0, water_level, 0.0)
 	for i in range(rain_mesh.visible_instance_count):
 		var seed_point := rain_seeds[i]
 		var point := Vector3(
 			fposmod(seed_point.x * rain_area.x + clock * drift.x, rain_area.x) - rain_area.x * 0.5,
-			water_level + fposmod(seed_point.y * 15.0 + clock * drift.y, 15.0),
+			fposmod(seed_point.y * 15.0 + clock * drift.y, 15.0),
 			fposmod(seed_point.z * rain_area.y + clock * drift.z, rain_area.y) - rain_area.y * 0.5
 		)
 		rain_mesh.set_instance_transform(i, Transform3D(orientation, point))
@@ -316,8 +382,8 @@ func apply_buoyancy(delta: float) -> void:
 		var velocity := float_body.linear_velocity
 		var drag := (Vector3(current.x, 0.0, -current.y) - Vector3(velocity.x, 0.0, velocity.z)) * 59.0
 		float_body.apply_central_force(drag + Vector3(wind.x, 0.0, -wind.y) * 2.4)
-	var east := int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
-	var south := int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
-	float_body.apply_central_force(Vector3(east, 0.0, south).limit_length() * 160.0)
+	if not flyover:
+		var direction := nav_input()
+		float_body.apply_central_force(Vector3(direction.x, 0.0, direction.y) * 160.0)
 	if float_body.position.y < water_level - 7.0:
 		reset_buoy()
