@@ -278,6 +278,10 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     await page.getByLabel('Environment title').fill(title);
     await page.getByLabel('Still-water elevation (m Up)').fill('2');
     await page.getByLabel('Volumetric clouds').check();
+    await page.getByLabel('Wear a rain cape').check();
+    await page.getByLabel('Cape fabric').selectOption(profile.cloth.material);
+    await page.getByLabel('Cape width (m)').fill(String(profile.cloth.width));
+    await page.getByLabel('Cape length (m)').fill(String(profile.cloth.length));
     assert.match(await page.locator('[data-terrain-extent]').textContent(), /East -500 to 500 m/u);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
