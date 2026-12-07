@@ -43,6 +43,10 @@ tile = bpy.data.objects.new(terrain["title"], mesh)
 collection.objects.link(tile)
 tile["Terrain minimum Z (m)"] = terrain["heightmap"]["elevationMinimumMeters"]
 tile["Terrain maximum Z (m)"] = terrain["heightmap"]["elevationMaximumMeters"]
+has_credits = "geocells" in terrain["source"]
+if has_credits:
+    tile["Terrain credit"] = terrain["source"]["credit"]
+    tile["Terrain usage rights"] = terrain["source"]["rights"]
 for obj in bpy.context.selected_objects:
     obj.select_set(False)
 tile.select_set(True)
@@ -51,7 +55,7 @@ if len(mesh.vertices) != size * size or len(mesh.polygons) != (size - 1) ** 2:
     raise ValueError("The Blender mesh did not preserve the elevation grid.")
 
 result = bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True,
-                                 export_cameras=False, export_lights=False, export_yup=True)
+                                 export_cameras=False, export_lights=False, export_yup=True, export_extras=has_credits)
 if "FINISHED" not in result:
     raise ValueError("Blender could not create the terrain GLB.")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)

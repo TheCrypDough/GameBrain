@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { copernicusNotices, terrainCreditsFile } from './copernicus-elevation.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -135,10 +136,14 @@ async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
     const chunks = regional ? city.receipt.chunks : [];
     const modelNames = regional ? chunks.map(chunk => chunk.model) : ['district.glb'];
     const pathMap = Object.fromEntries(modelNames.map(name => [name, join(scratch, name)]));
+    const creditedTiles = [city.receipt.terrain, ...(city.receipt.companions ?? [])];
+    const notices = copernicusNotices(creditedTiles.map(tile => tile.source));
     await stageArchive(libraryFiles, kit, archivePath);
     const files = await readGeographicFiles(archivePath, { ...cityBytes,
+      ...(notices && { [terrainCreditsFile]: 4096 }),
       ...Object.fromEntries(modelNames.map(name => [name, cityModelLimit])) }, { staged: pathMap });
     const receipt = JSON.parse(files['city.json'].toString('utf8'));
+    if (notices && !files[terrainCreditsFile].equals(notices)) throw new Error('The city terrain credit changed.');
     const references = [receipt.terrain, ...(receipt.companions ?? [])];
     if (!isDeepStrictEqual(receipt, city.receipt) || (regional && references.length !== tiles.length) ||
         !isDeepStrictEqual(receipt.anchor, primary.receipt.anchor) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
@@ -256,11 +261,14 @@ export async function loadGeographicTerrain({ terrain, kit }, libraryFiles, scra
   try {
     await stageArchive(libraryFiles, kit, archivePath);
     const generated = terrain.receipt.source.kind === 'procedural';
-    const limits = generated ? { ...terrainBytes, [generatedTerrainSource]: 8 * 1024 } : terrainBytes;
+    const notices = copernicusNotices([terrain.receipt.source]);
+    const limits = { ...terrainBytes, ...(generated && { [generatedTerrainSource]: 8 * 1024 }),
+      ...(notices && { [terrainCreditsFile]: 4096 }) };
     const { 'heightmap.png': heightmap, ...files } = await readGeographicFiles(archivePath, limits, {
       excluded: generated ? [] : ['source.tif'], staged: { 'terrain.glb': join(scratch, `terrain-${index}.glb`) }
     });
     const receipt = JSON.parse(files['terrain.json'].toString('utf8'));
+    if (notices && !files[terrainCreditsFile].equals(notices)) throw new Error('The terrain credit changed.');
     if (!isDeepStrictEqual(receipt, terrain.receipt) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
         (generated && createHash('sha256').update(files[generatedTerrainSource]).digest('hex') !== receipt.source.sha256)) {
       throw new Error('The packaged geography does not match the pinned terrain.');
@@ -339,8 +347,10 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     ...((district || neighbors.length) && { attribution: { elevation: attribution(receipt.source),
       ...(district && { footprints: attribution(district.source) }) } }) };
   const models = { ...(!district || district.city.chunks ? { 'terrain.glb': files['terrain.glb'] } : {}), ...district?.files };
+  const notices = copernicusNotices(tiles.map(tile => tile.receipt.source));
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
+    ...(notices && { [terrainCreditsFile]: notices }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },
   source: receipt.source, footprintSource: district?.source };
 }

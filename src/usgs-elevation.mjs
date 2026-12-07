@@ -1,4 +1,5 @@
 import { StudioError } from './studio-fields.mjs';
+import { terrainDownloadBounds } from './terrain-download-bounds.mjs';
 
 const endpoint = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
 const rasterSizes = [129, 257, 513, 1025, 2048];
@@ -11,32 +12,13 @@ export const usgsTerrainSource = {
   credit: 'USGS 3D Elevation Program (3DEP)', rights: 'Public domain'
 };
 
-export function usgsElevationRequest({ anchor, west, south, span, samples, region }) {
-  const { latitude, longitude, radius } = anchor;
-  const east = west + span * (region?.columns ?? 1);
-  const north = south + span * (region?.rows ?? 1);
-  const spacing = Math.max(1, span / (samples - 1), (east - west) / maxPixels, (north - south) / maxPixels);
-  // Leave room for the terrain compiler's radial height correction and the raster's pixel centres.
-  const farEdge = Math.max(Math.abs(west), Math.abs(east), Math.abs(south), Math.abs(north));
-  const padding = Math.ceil(farEdge * 13_000 / (radius - 13_000) + 3 * spacing + 2);
-  const sin = Math.sin(latitude * radians);
-  const cos = Math.cos(latitude * radians);
-  const points = [];
-  const westEdge = west - padding;
-  const eastEdge = east + padding;
-  // The highest latitude can occur between the corners, at the nearest point to the centre meridian.
-  for (const x of [westEdge, Math.max(westEdge, Math.min(0, eastEdge)), eastEdge]) {
-    for (const y of [south - padding, north + padding]) {
-      const radial = Math.sqrt(radius * radius - x * x - y * y);
-      points.push([longitude + Math.atan2(x, radial * cos - y * sin) / radians,
-        Math.asin((radial * sin + y * cos) / radius) / radians]);
-    }
-  }
-  const xs = points.map(point => point[0]);
-  const ys = points.map(point => point[1]);
-  const bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+export function usgsElevationRequest(settings) {
+  const { anchor, span, samples, region } = settings;
+  const { radius } = anchor;
+  const spacing = Math.max(1, span / (samples - 1), span * Math.max(region?.columns ?? 1, region?.rows ?? 1) / maxPixels);
+  const bbox = terrainDownloadBounds(settings, spacing);
   if (bbox[0] < -126 || bbox[1] < 24 || bbox[2] > -66 || bbox[3] > 50) {
-    throw new StudioError('USGS download supports the contiguous United States. Import a GeoTIFF to use another area.', 422);
+    throw new StudioError('USGS download supports the contiguous United States. Use Copernicus or import a GeoTIFF for another area.', 422);
   }
   const midLatitude = (bbox[1] + bbox[3]) / 2;
   const width = (bbox[2] - bbox[0]) * radians * radius * Math.cos(midLatitude * radians);

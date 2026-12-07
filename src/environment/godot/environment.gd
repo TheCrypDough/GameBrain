@@ -132,6 +132,23 @@ func setup_view() -> void:
 	hud.add_theme_constant_override("outline_size", 6)
 	hud.add_theme_color_override("font_outline_color", Color("#101d23"))
 	layer.add_child(hud)
+	if FileAccess.file_exists("res://terrain-credits.txt"):
+		var notice := AcceptDialog.new()
+		notice.name = "TerrainCreditNotice"
+		notice.title = "Terrain credits"
+		notice.dialog_text = FileAccess.get_file_as_string("res://terrain-credits.txt")
+		notice.dialog_autowrap = true
+		layer.add_child(notice)
+		var button := Button.new()
+		button.name = "TerrainCredits"
+		button.text = "Terrain credits"
+		layer.add_child(button)
+		button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		button.offset_left = -169.0
+		button.offset_right = -20.0
+		button.offset_top = -54.0
+		button.offset_bottom = -20.0
+		button.pressed.connect(func(): notice.popup_centered_clamped(Vector2i(500, 220)))
 
 func setup_water() -> void:
 	var plane := PlaneMesh.new()
