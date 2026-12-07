@@ -136,6 +136,18 @@ export const citySchema = `
   PRAGMA user_version = 71;
 `;
 
+export const nedoSchema = `
+  CREATE TABLE library_nedo (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    scene_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    kit_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    receipt TEXT NOT NULL CHECK(json_valid(receipt)),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 72;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -174,6 +186,11 @@ const cities = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id 
   FROM library_city c JOIN library_version v ON v.id = c.scene_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = c.kit_version
   WHERE c.project_id = ?`;
+
+const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, n.receipt
+  FROM library_nedo n JOIN library_version v ON v.id = n.scene_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = n.kit_version
+  WHERE n.project_id = ?`;
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
@@ -511,6 +528,30 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, packaged.versionId);
         db.prepare('INSERT INTO library_city VALUES (?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
           packaged.versionId, receipt.terrain.sceneVersion, data);
+        return saved;
+      });
+    },
+    nedoRuns(projectId) {
+      return db.prepare(`${nedoRuns} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
+        .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
+    },
+    saveNedo(projectId, input, scene, kit, receipt) {
+      return write(() => {
+        project(projectId);
+        const data = JSON.stringify(receipt);
+        const fingerprint = createHash('sha256').update(JSON.stringify([input.title, input.credit, input.rights, receipt])).digest('hex');
+        const previous = db.prepare(`${nedoRuns} AND n.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.kit_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const fields = { ...input, source: 'https://github.com/zhojyu/nedo', tool: `NeDO · Blender ${receipt.blender}` };
+        const saved = saveVersion(null, { ...fields, label: 'Editable deformation scene' }, scene);
+        const packaged = saveVersion(null, { ...fields, title: input.title + ' cache', label: 'Alembic deformation kit' }, kit);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, packaged.versionId);
+        db.prepare('INSERT INTO library_nedo VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
         return saved;
       });
     },
