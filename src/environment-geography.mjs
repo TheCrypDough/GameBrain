@@ -7,13 +7,13 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
-import { districtGeometry, insideBuilding } from './environment-district.mjs';
+import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { generatedTerrainSource } from './terrain-intake.mjs';
 
 const terrainBytes = { 'terrain.glb': 40 * 1024 * 1024, 'heightmap.png': 2 * 1024 * 1024, 'terrain.json': 32 * 1024 };
-const cityBytes = { 'district.glb': 64 * 1024 * 1024, 'city.json': 2 * 1024 * 1024, 'footprints.geojson': 24 * 1024 * 1024 };
+const cityBytes = { 'city.json': 2 * 1024 * 1024, 'footprints.geojson': 24 * 1024 * 1024 };
 const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const terrainVersions = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -123,30 +123,52 @@ async function stageArchive(libraryFiles, kit, path) {
   await pipeline(Readable.from(libraryFiles.archiveChunks(kit)), createWriteStream(path, { flags: 'wx', mode: 0o600 }));
 }
 
-async function geographicCity({ terrain, terrainGlb, citySource, libraryFiles, scratch }) {
+async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
   const { city, kit } = citySource;
   const archivePath = join(scratch, 'source-city.zip');
   if (kit.filename !== 'city-kit.zip' || kit.size > 112 * 1024 * 1024) {
     throw new StudioError('Select a GameBrain city kit up to 112 MiB.', 409);
   }
   try {
+    const primary = tiles[0];
+    const regional = city.receipt.schema === 2;
+    const chunks = regional ? city.receipt.chunks : [];
+    const modelNames = regional ? chunks.map(chunk => chunk.model) : ['district.glb'];
+    const pathMap = Object.fromEntries(modelNames.map(name => [name, join(scratch, name)]));
     await stageArchive(libraryFiles, kit, archivePath);
-    const files = await readGeographicFiles(archivePath, cityBytes,
-      { staged: { 'district.glb': join(scratch, 'district.glb') } });
+    const files = await readGeographicFiles(archivePath, { ...cityBytes,
+      ...Object.fromEntries(modelNames.map(name => [name, cityModelLimit])) }, { staged: pathMap });
     const receipt = JSON.parse(files['city.json'].toString('utf8'));
-    const sourceTerrain = receipt.terrain;
-    if (!isDeepStrictEqual(receipt, city.receipt) || sourceTerrain.sceneVersion !== terrain.id ||
-        sourceTerrain.sceneSha256 !== terrain.sha256 || sourceTerrain.kitVersion !== terrain.kit_version ||
-        !isDeepStrictEqual(sourceTerrain.grid, terrain.receipt.grid) || !isDeepStrictEqual(receipt.anchor, terrain.receipt.anchor) ||
-        !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south'])) throw new Error('The city terrain reference changed.');
-    const geometry = await districtGeometry(await readFile(terrainGlb), await readFile(files['district.glb']), receipt.summary.placed);
-    const buildings = geometry.buildings;
+    const references = [receipt.terrain, ...(receipt.companions ?? [])];
+    if (!isDeepStrictEqual(receipt, city.receipt) || (regional && references.length !== tiles.length) ||
+        !isDeepStrictEqual(receipt.anchor, primary.receipt.anchor) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
+        references.some((reference, index) => {
+          const source = tiles[index];
+          return reference.sceneVersion !== source?.terrain.id || reference.sceneSha256 !== source.terrain.sha256 ||
+            reference.kitVersion !== source.kit.id || !isDeepStrictEqual(reference.grid, source.receipt.grid);
+        })) throw new Error('The city terrain reference changed.');
+    let buildings, layer;
+    if (regional) {
+      buildings = [];
+      const mappedChunks = [];
+      for (const chunk of chunks) {
+        const geometry = await buildingChunkGeometry(await readFile(files[chunk.model]), chunk.buildings);
+        buildings.push(...geometry.buildings);
+        mappedChunks.push({ ...chunk, bounds: geometry.bounds });
+      }
+      if (buildings.length !== receipt.summary.placed) throw new Error('The city region is incomplete.');
+      layer = { chunks: mappedChunks };
+    } else {
+      const geometry = await districtGeometry(await readFile(primary.files['terrain.glb']), await readFile(files['district.glb']), receipt.summary.placed);
+      buildings = geometry.buildings;
+      layer = { terrainMesh: geometry.terrainMesh };
+    }
     return { files, buildings, source: receipt.source, city: { title: city.title, sceneVersion: city.id, sceneAsset: city.asset_id,
       kitVersion: kit.id, kitAsset: kit.asset_id, kitSha256: kit.sha256, buildings: buildings.length,
-      highestRoof: Math.max(...buildings.map(building => building.roof)), terrainMesh: geometry.terrainMesh } };
+      highestRoof: Math.max(...buildings.map(building => building.roof)), ...layer } };
   } catch (error) {
     if (error instanceof StudioError) throw error;
-    throw new StudioError('The city kit could not be matched to its exact saved terrain and mesh. Restore both source kits to continue.', 409);
+    throw new StudioError('The city kit could not be matched to its exact saved terrain and mesh. Restore the source kits to continue.', 409);
   } finally {
     await rm(archivePath, { force: true });
   }
@@ -226,7 +248,7 @@ function chooseLaunch(grid, terrainSamples, span, water, minimumDepth, buildings
   return best;
 }
 
-async function loadTerrain({ terrain, kit }, libraryFiles, scratch, index) {
+export async function loadGeographicTerrain({ terrain, kit }, libraryFiles, scratch, index) {
   const archivePath = join(scratch, `source-terrain-${index}.zip`);
   if (kit.filename !== 'terrain-kit.zip' || kit.size > 112 * 1024 * 1024) {
     throw new StudioError('Select a GameBrain geographic terrain kit up to 112 MiB.', 409);
@@ -263,9 +285,9 @@ function attribution({ credit, rights, url }) {
 }
 
 export async function geographicEnvironment({ placement, profile, terrain, kit, companions = [], citySource, libraryFiles, scratch }) {
-  const primary = await loadTerrain({ terrain, kit }, libraryFiles, scratch, 1);
+  const primary = await loadGeographicTerrain({ terrain, kit }, libraryFiles, scratch, 1);
   const tiles = [primary];
-  for (const source of companions) tiles.push(await loadTerrain(source, libraryFiles, scratch, tiles.length + 1));
+  for (const source of companions) tiles.push(await loadGeographicTerrain(source, libraryFiles, scratch, tiles.length + 1));
   const { receipt, files } = primary;
   const landscape = companions.length ? await composeLandscape(tiles) : { bounds: receipt.grid, samples: primary.samples };
   const { bounds, samples: terrainSamples } = landscape;
@@ -277,7 +299,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     throw new StudioError('The water patch must fit within the selected terrain.', 409);
   }
   const water = up + profile.waterLevel;
-  const district = citySource && await geographicCity({ terrain, terrainGlb: files['terrain.glb'], citySource, libraryFiles, scratch });
+  const district = citySource && await geographicCity({ tiles, citySource, libraryFiles, scratch });
   const buildings = district?.buildings ?? [];
   const surge = Math.max(...profile.keyframes.map(frame => frame.waveHeight)) * 1.17 / 2;
   const obstacles = buildings.filter(box => box.roof >= water - surge - 0.45 && box.base <= water + Math.max(1.4, surge + 0.7));
@@ -316,7 +338,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,
     ...((district || neighbors.length) && { attribution: { elevation: attribution(receipt.source),
       ...(district && { footprints: attribution(district.source) }) } }) };
-  const models = district ? district.files : { 'terrain.glb': files['terrain.glb'] };
+  const models = { ...(!district || district.city.chunks ? { 'terrain.glb': files['terrain.glb'] } : {}), ...district?.files };
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },

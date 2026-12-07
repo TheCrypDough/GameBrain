@@ -195,6 +195,16 @@ function loadTerrainTiles(library, projectId, versions, limit) {
   return versions.map(version => library.pinnedTerrain(projectId, version));
 }
 
+function cityCompanionVersions(city, selected) {
+  if (!city?.receipt.companions) return selected;
+  const source = city.receipt.companions.map(tile => tile.sceneVersion);
+  const requested = new Set(selected);
+  if (selected.length && (selected.length !== source.length || source.some(id => !requested.has(id)))) {
+    throw new StudioError('Use the exact terrain region saved with this city district.', 409);
+  }
+  return source;
+}
+
 async function formData(request, limit = 64 * 1024) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new StudioError('Form submissions must be URL-encoded.', 415);
@@ -2061,8 +2071,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           back = path;
           const ready = Boolean(libraryFiles && await city?.ready());
-          if (method === 'GET') return page(response, cityPage(project, ready, store.library.pinnedTerrains(projectId),
-            store.library.cities(projectId), url.searchParams.get('terrain')));
+          if (method === 'GET') {
+            const region = loadTerrainTiles(store.library, projectId, url.searchParams.getAll('region'), maxLandscapeTiles);
+            return page(response, cityPage(project, ready, store.library.pinnedTerrains(projectId),
+              store.library.cities(projectId), url.searchParams.get('terrain'), region));
+          }
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Shapely on the Studio host.', 409);
             const saved = await city.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
@@ -2098,7 +2111,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const district = citySelection ? store.library.pinnedCity(projectId, citySelection) : null;
             const terrainSelection = district?.terrain_version ?? url.searchParams.get('terrain');
             const terrain = terrainSelection ? store.library.pinnedTerrain(projectId, terrainSelection) : null;
-            const companionVersions = url.searchParams.getAll('companion');
+            const companionVersions = cityCompanionVersions(district, url.searchParams.getAll('companion'));
             if (companionVersions.length && (!terrain || companionVersions.includes(terrain.id))) {
               throw new StudioError('Choose distinct companion tiles alongside a primary terrain.');
             }
@@ -2116,8 +2129,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const primary = fields.placement && loadTerrain(fields.placement.terrainVersion);
             const city = fields.placement?.cityVersion && store.library.pinnedCity(projectId, fields.placement.cityVersion);
             if (city && city.terrain_version !== primary.terrain.id) throw new StudioError('Select the original terrain for this city district.', 409);
-            const terrainSource = primary && { ...primary, placement: fields.placement, libraryFiles,
-              companions: (fields.placement.adjacentTerrain ?? []).map(loadTerrain),
+            const companions = primary && cityCompanionVersions(city, fields.placement.adjacentTerrain ?? []);
+            const terrainSource = primary && { ...primary, placement: { ...fields.placement,
+              ...(companions.length && { adjacentTerrain: companions }) }, libraryFiles, companions: companions.map(loadTerrain),
               citySource: city && { city, kit: store.library.version(city.kit_asset, city.kit_version) } };
             const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot, terrainSource,
               retain: (source, kit, receipt) => libraryFiles.retainFilePair(source, kit,
@@ -3744,7 +3758,7 @@ async function start() {
   const cityPython = process.env.GAMEBRAIN_CITY_PYTHON ?? process.env.GAMEBRAIN_TERRAIN_PYTHON;
   const city = process.env.GAMEBRAIN_BLENDER && cityPython ? createCityIntake({
     python: cityPython, blender: process.env.GAMEBRAIN_BLENDER, libraryFiles,
-    scratchRoot: join(directory, 'render-work'), loadTerrain: store.library.pinnedTerrain }) : undefined;
+    scratchRoot: join(directory, 'render-work'), loadTerrain: store.library.pinnedTerrain, loadTerrainKit: store.library.version }) : undefined;
   const nedo = process.env.GAMEBRAIN_BLENDER ? createNedoIntake({ blender: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
   const motion = process.env.GAMEBRAIN_BLENDER ? createSomaIntake({ executable: process.env.GAMEBRAIN_BLENDER,

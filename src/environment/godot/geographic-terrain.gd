@@ -18,20 +18,24 @@ var unavailable_tiles := 0
 func load_terrain(geography: Dictionary) -> bool:
 	var city: Dictionary = geography.get("city", {})
 	var placement: Dictionary = geography.placement
+	var city_chunks: Array = city.get("chunks", [])
+	var combined_city := city if city_chunks.is_empty() else {}
 	highest = float(geography.elevation.max)
 	lowest = float(geography.elevation.min)
 	highest_roof = maxf(highest, float(city.get("highestRoof", 0.0)) - float(placement.up))
 	position = Vector3(-float(placement.east), -float(placement.up), float(placement.north))
-	var primary := "res://terrain.glb" if city.is_empty() else "res://district.glb"
+	var primary := "res://terrain.glb" if combined_city.is_empty() else "res://district.glb"
 	var landscape: Dictionary = geography.get("landscape", {})
 	var neighbors: Array = landscape.get("neighbors", [])
 	if landscape.has("primaryGrid"):
 		landscape_bounds = tile_bounds(landscape.bounds)
 		var half := float(placement.span) * 0.5
 		var water := Rect2(Vector2(-half, -half), Vector2(half * 2.0, half * 2.0)).grow(2.0)
-		tiles.append(describe_tile(primary, landscape.primaryGrid, water, city))
+		tiles.append(describe_tile(primary, landscape.primaryGrid, water, combined_city))
 		for neighbor in neighbors:
 			tiles.append(describe_tile("res://" + str(neighbor.model), neighbor.grid, water, {}))
+		for chunk in city_chunks:
+			tiles.append(describe_tile("res://" + str(chunk.model), chunk.bounds, water, {}, int(chunk.buildings)))
 		for tile in tiles:
 			if tile.keep and not install_tile(tile, read_tile(tile.path)):
 				return false
@@ -48,9 +52,11 @@ func tile_bounds(grid: Dictionary) -> Rect2:
 	var size := Vector2(float(grid.eastMeters) - float(grid.westMeters), float(grid.northMeters) - float(grid.southMeters))
 	return Rect2(origin, size)
 
-func describe_tile(path: String, grid: Dictionary, water: Rect2, city: Dictionary) -> Dictionary:
+func describe_tile(path: String, grid: Dictionary, water: Rect2, city: Dictionary, chunk_buildings := 0) -> Dictionary:
 	var bounds := tile_bounds(grid)
-	return {"path": path, "bounds": bounds, "keep": bounds.intersects(water, true), "city": city}
+	return {"path": path, "bounds": bounds, "keep": bounds.intersects(water, true), "city": city,
+		"chunk_buildings": chunk_buildings, "grounds": 1 if chunk_buildings == 0 else 0,
+		"buildings": int(city.get("buildings", 0)) + chunk_buildings}
 
 func read_tile(path: String) -> Node:
 	# The editor can supply an imported scene. A freshly extracted kit can read the GLB directly.
@@ -62,13 +68,13 @@ func read_tile(path: String) -> Node:
 	return document.generate_scene(gltf) if document.append_from_file(path, gltf) == OK else null
 
 func install_tile(tile: Dictionary, content: Node) -> bool:
-	var model := mount_tile(content, tile.city)
+	var model := mount_tile(content, tile.city, tile.chunk_buildings)
 	if not model:
 		return false
 	tile.node = model
 	return true
 
-func mount_tile(content: Node, city: Dictionary) -> Node3D:
+func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0) -> Node3D:
 	if not content is Node3D:
 		if content:
 			content.free()
@@ -85,7 +91,7 @@ func mount_tile(content: Node, city: Dictionary) -> Node3D:
 		var shape := mesh.mesh.create_trimesh_shape()
 		if not shape:
 			continue
-		var ground := city.is_empty() or matches_terrain(mesh.mesh, city.terrainMesh)
+		var ground := chunk_buildings == 0 and (city.is_empty() or matches_terrain(mesh.mesh, city.terrainMesh))
 		var body := StaticBody3D.new()
 		body.collision_layer = TERRAIN_LAYER if ground else BUILDING_LAYER
 		body.collision_mask = 0
@@ -97,7 +103,7 @@ func mount_tile(content: Node, city: Dictionary) -> Node3D:
 			grounds += 1
 		else:
 			buildings += 1
-	if grounds != 1 or buildings != int(city.get("buildings", 0)):
+	if grounds != (1 if chunk_buildings == 0 else 0) or buildings != int(city.get("buildings", 0)) + chunk_buildings:
 		content.free()
 		return null
 	add_child(content)
@@ -122,8 +128,8 @@ func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
 			if distance > release:
 				tile.node.queue_free()
 				tile.erase("node")
-				terrain_count -= 1
-				building_count -= int(tile.city.get("buildings", 0))
+				terrain_count -= int(tile.grounds)
+				building_count -= int(tile.buildings)
 		elif distance <= nearest_distance:
 			nearest = tile
 			nearest_distance = distance
@@ -151,7 +157,7 @@ func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
 func report_unavailable(tile: Dictionary) -> void:
 	tile.failed = true
 	unavailable_tiles += 1
-	push_warning("Terrain tile unavailable: " + str(tile.path))
+	push_warning("Landscape asset unavailable: " + str(tile.path))
 
 func _exit_tree() -> void:
 	if not pending.is_empty():

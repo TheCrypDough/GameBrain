@@ -211,7 +211,14 @@ const pinnedCities = `${cityRows}
   JOIN project_library_version ck ON ck.version_id = c.kit_version AND ck.project_id = cp.project_id
   JOIN project_library_version tp ON tp.version_id = c.terrain_version AND tp.project_id = cp.project_id
   JOIN project_library_version tk ON tk.version_id = t.kit_version AND tk.project_id = cp.project_id
-  WHERE cp.project_id = ?`;
+  WHERE cp.project_id = ? AND NOT EXISTS (
+    SELECT 1 FROM json_each(c.receipt, '$.companions') AS neighbor
+    WHERE NOT EXISTS (
+      SELECT 1 FROM project_library_version np JOIN project_library_version nk ON nk.project_id = np.project_id
+      WHERE np.project_id = cp.project_id AND np.version_id = json_extract(neighbor.value, '$.sceneVersion')
+        AND nk.version_id = json_extract(neighbor.value, '$.kitVersion')
+    )
+  )`;
 
 const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, n.receipt
   FROM library_nedo n JOIN library_version v ON v.id = n.scene_version
@@ -263,7 +270,8 @@ function terrainSceneNotes(elevation, camera, max) {
 }
 
 function cityComponentNotes(receipt, field, includesCamera, max) {
-  const parts = [`Footprints: ${receipt.source[field]}`, `Elevation: ${receipt.terrain.source[field]}`];
+  const elevation = [...new Set([receipt.terrain, ...(receipt.companions ?? [])].map(tile => tile.source[field]))].join(' · ');
+  const parts = [`Footprints: ${receipt.source[field]}`, `Elevation: ${elevation}`];
   if (includesCamera && receipt.terrain.camera) parts.push(`Camera: ${receipt.terrain.camera[field] || 'See its original tracking entry.'}`);
   const notes = parts.join(' | ');
   return notes.length <= max ? notes : 'See the city kit receipt for component provenance.';
@@ -565,12 +573,20 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     pinnedCity(projectId, id) {
       const row = db.prepare(`${pinnedCities} AND v.id = ?`).get(projectId, id);
-      if (!row) throw new StudioError('Pin the city scene, city kit, and both source terrain files to this project.', 409);
+      if (!row) throw new StudioError('Pin the city scene, city kit, and every source terrain scene and kit to this project.', 409);
       return { ...row, receipt: JSON.parse(row.receipt) };
     },
     saveCity(projectId, input, scene, kit, receipt) {
       return write(() => {
         project(projectId);
+        const pinnedTile = db.prepare(`${pinnedTerrains} AND v.id = ?`);
+        for (const reference of [receipt.terrain, ...(receipt.companions ?? [])]) {
+          const source = pinnedTile.get(projectId, reference.sceneVersion);
+          if (!source || source.sha256 !== reference.sceneSha256 || source.kit_version !== reference.kitVersion ||
+              source.asset_id !== reference.sceneAsset || source.kit_asset !== reference.kitAsset) {
+            throw new StudioError('Every source terrain scene and kit must still be pinned when the city is saved.', 409);
+          }
+        }
         const fields = { title: input.title, source: input.sourceUrl, tool: `Shapely · Blender ${receipt.blender}` };
         const data = JSON.stringify(receipt);
         const fingerprint = createHash('sha256').update(data).digest('hex');
