@@ -32,7 +32,7 @@ import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBro
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
-import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
+import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -265,7 +265,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 74) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 75) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -343,6 +343,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 71) db.exec(nedoSchema);
       if (version <= 72) db.exec(environmentSchema);
       if (version <= 73) db.exec(geographicEnvironmentSchema);
+      if (version <= 74) db.exec(nedoRuntimeSchema);
     });
   } catch (error) {
     db.close();

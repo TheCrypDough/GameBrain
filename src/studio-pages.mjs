@@ -968,6 +968,7 @@ function assetVersion(asset, version, projects, pins) {
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.blender_motion_asset ? `<p>Pinned motion source <a href="${assetPath(version.blender_motion_asset)}#version-${e(version.blender_motion_version)}">${e(version.blender_motion_title)}</a></p>
       ${version.blender_motion_rights ? `<p>Motion usage rights · ${e(version.blender_motion_rights)}</p>` : ''}` : ''}
+    ${version.nedo_kit_asset ? `<p><a href="${assetPath(version.nedo_kit_asset)}#version-${e(version.nedo_kit_version)}">Source deformation kit</a></p>` : ''}
     ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
       · ${version.gameplay_duration.toFixed(2)} s</p>` : ''}
     <dl class="asset-metadata">
@@ -3107,6 +3108,7 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
   const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
+  const mayBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   function runtimeNote(runtime) {
     if (!runtime) return '';
     if (runtime.status === 'ready') return '<p class="muted">Animated glTF included</p>';
@@ -3166,7 +3168,11 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
           <p class="muted">${e(measurements.checkpoints)} solver checkpoints${measurements.bodyMaxDepthMm === undefined ? ''
             : ` · ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm maximum reported collider penetration`}</p></div>
         <div class="row"><a class="quiet" href="${assetPath(run.asset_id)}/versions/${e(run.id)}/download">Download Blender scene</a>
-          <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download deformation kit</a></div></li>`;
+          <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download deformation kit</a>
+          ${run.runtime_pinned ? `<a href="${assetPath(run.runtime_asset)}#version-${e(run.runtime_version)}">Open animated glTF</a>
+            ${mayBuild ? `<a href="${base}/missions/browser-assets?asset=${e(run.runtime_version)}">Use in browser build</a>` : ''}`
+            : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
+              `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}</div></li>`;
       }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
     </section></div></div>`, 'studio');
 }
@@ -4083,13 +4089,15 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
     </section>`, 'studio');
 }
 
-export function browserAssetsPage(project, assets, scope) {
+export function browserAssetsPage(project, assets, scope, selected) {
   const base = `${projectPath(project.id)}/missions`;
   const enabled = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
-  const choices = options(Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`])));
+  const labels = Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`]));
+  const selectedAsset = assets.find(asset => asset.version_id === selected);
+  const suggestedPath = selectedAsset?.filename === 'deformation.glb' ? 'models/deformation.glb' : '';
   const row = index => `<fieldset><legend>Library asset</legend>
-    <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${choices}</select></label>
-    <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" placeholder="models/beacon.glb" required></label>
+    <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${options(labels, index === 0 ? selected : undefined)}</select></label>
+    <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" value="${index === 0 ? suggestedPath : ''}" placeholder="models/beacon.glb" required></label>
     ${index === 0 ? '' : '<button class="quiet" type="button" data-remove-asset>Remove this asset</button>'}</fieldset>`;
   return layout('Browser build assets', `<div class="hero"><a class="back" href="${base}">← Missions</a><h1>Browser build assets</h1>
     <p>Use exact Library versions in the browser build for ${e(project.title)}.</p></div>

@@ -292,6 +292,13 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       return stream.verify({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
     },
+    async withVerifiedVersion(version, use) {
+      if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
+      const input = { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 };
+      const result = await stream.withVerified(input, use);
+      await stream.verify(input);
+      return result;
+    },
     archiveChunks(version) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       return stream.verifiedChunks({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });

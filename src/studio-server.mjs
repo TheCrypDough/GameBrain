@@ -81,6 +81,7 @@ import { createEarthIntake } from './google-earth.mjs';
 import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake } from './nedo-intake.mjs';
+import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
@@ -151,7 +152,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library))?$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -2091,11 +2092,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
         }
         if (nedoTarget) {
-          const [, projectId, operation, job, output] = nedoTarget;
+          const [, projectId, operation, job, output, sceneVersion] = nedoTarget;
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = base + '/content/deformation';
           const configured = Boolean(libraryFiles && nedo);
+          if (sceneVersion) {
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+            if (!libraryFiles) throw new StudioError('Deformation storage is unavailable on this host.', 409);
+            await pinNedoAnimation({ library: store.library, libraryFiles, projectId, sceneVersion, scratchRoot: environmentScratchRoot });
+            return redirect(response, back + '#nedo-' + sceneVersion);
+          }
           if (job) {
             if (!libraryFiles) throw new StudioError('Deformation storage is unavailable on this host.', 409);
             const result = store.content.nedoSimulation(projectId, job);
@@ -2960,7 +2967,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back = `${index}/browser-assets`;
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'`);
-              return page(response, browserAssetsPage(project, store.library.browserAssets(projectId), missions.scope(projectId)));
+              const assets = store.library.browserAssets(projectId);
+              const selected = url.searchParams.get('asset');
+              if (selected && !assets.some(asset => asset.version_id === selected)) throw new StudioError('This build asset is unavailable in the project.', 404);
+              return page(response, browserAssetsPage(project, assets, missions.scope(projectId), selected));
             }
             if (!libraryFiles || !runner.validateTask) throw new StudioError('Configure the Library and local Vite worker on this host.', 409);
             runner.validateTask({ agentId: browserBuildSpecialist.id, action: 'build' });
