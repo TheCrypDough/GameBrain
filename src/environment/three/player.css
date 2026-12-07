@@ -19,6 +19,7 @@ header {
 }
 h1 { font-size: 1.2rem; margin: 0 0 4px; }
 output { display: block; color: #d4e5e0; }
+output[hidden] { display: none; }
 #status { margin: 5px 0 0; color: #fff0c5; }
 #status:empty { display: none; }
 .controls {

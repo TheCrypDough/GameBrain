@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { loadCoastalWaves, parseEnvironment, sampleEnvironment } from './environment-sampler.mjs';
+import { loadCoastalWaves, parseEnvironment, sampleEnvironment, sampleWind } from './environment-sampler.mjs';
 import { landscape } from './landscape.mjs';
 import { weather } from './weather.mjs';
+import { wearableCloth } from './live-cloth.mjs';
 
 const element = id => document.getElementById(id);
 const status = element('status');
@@ -14,11 +15,18 @@ async function read(name, type = 'json') {
   return result[type]();
 }
 
-function createBuoy() {
+function createBuoy(wearer) {
   const boat = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.49, 1.52),
+  const hull = new THREE.Mesh(wearer ? new THREE.BoxGeometry(1.30, .48, 1.80) : new THREE.BoxGeometry(1.02, 0.49, 1.52),
     new THREE.MeshStandardMaterial({ color: 0xdc733d, roughness: 0.57 }));
   boat.add(hull);
+  if (wearer) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.30, .14, 1.80),
+      new THREE.MeshStandardMaterial({ color: 0xb6a185, roughness: .83 }));
+    deck.position.y = .285;
+    boat.add(deck);
+    return boat;
+  }
   const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.25, 7), new THREE.MeshStandardMaterial({ color: 0xffffff }));
   cue.position.y = 0.74;
   boat.add(cue);
@@ -28,7 +36,7 @@ function createBuoy() {
   return boat;
 }
 
-function wireControls(reset, switchMode, unlock) {
+function wireControls(reset, switchMode, inspect, unlock) {
   const keyboard = new Set();
   const pointers = new Map();
   const taps = new Map();
@@ -42,6 +50,7 @@ function wireControls(reset, switchMode, unlock) {
     }
     if (event.code === 'KeyR' && !event.repeat) reset();
     if (event.code === 'KeyF' && !event.repeat) switchMode();
+    if (event.code === 'KeyC' && !event.repeat) inspect();
     unlock();
   });
   window.addEventListener('keyup', event => keyboard.delete(event.code));
@@ -85,10 +94,11 @@ async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
-  const [grid, plantings, coastal] = await Promise.all([
+  const [grid, plantings, coastal, clothModel] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
     geography?.foliage && read('foliage.json'),
-    geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves))
+    geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves)),
+    profile.cloth && read('live-cloth.json')
   ]);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
@@ -99,7 +109,8 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(59, 1, 0.12, 6500);
   const land = await landscape(scene, geography, grid, plantings, profile.waterLevel);
   const conditions = weather(renderer, scene, profile, land, coastal);
-  const boat = createBuoy();
+  const boat = createBuoy(Boolean(clothModel));
+  const cloth = clothModel && wearableCloth(boat, clothModel);
   scene.add(boat);
   const flight = new THREE.Vector3();
   const velocity = new THREE.Vector2();
@@ -107,8 +118,15 @@ async function start() {
   const limit = land.water.clone().expandByScalar(-0.7);
   const cameraOffset = new THREE.Vector3(16, 16, 25);
   const target = new THREE.Vector3();
+  const eyeOffset = new THREE.Vector3(1.92, 1.42, 3.02);
+  const clothWind = new THREE.Vector3(), clothGravity = new THREE.Vector3();
+  const toLocal = new THREE.Quaternion();
+  const clothView = element('cloth-view');
+  const clothState = element('cloth-state');
+  clothView.hidden = clothState.hidden = !cloth;
   const initial = geography ? new THREE.Vector3() : new THREE.Vector3(-7, 0, 4);
   let flying = false;
+  let inspecting = false;
   let running = true;
   let time = 0;
   let then;
@@ -129,6 +147,9 @@ async function start() {
     if (flying) {
       camera.position.copy(flight);
       target.copy(flight).add(new THREE.Vector3(0, -43, -88));
+    } else if (inspecting) {
+      camera.position.copy(boat.position).add(eyeOffset);
+      target.copy(boat.position).add(new THREE.Vector3(0, 1.04, .02));
     } else {
       target.set(boat.position.x, profile.storm ? profile.waterLevel + 6.8 : boat.position.y, boat.position.z);
       camera.position.set(boat.position.x, profile.waterLevel, boat.position.z).add(cameraOffset);
@@ -150,15 +171,33 @@ async function start() {
     velocity.set(0, 0);
     boat.position.copy(initial);
     boat.position.y = profile.waterLevel + 0.07;
+    boat.rotation.set(0, 0, 0);
+    if (cloth) { cloth.sim.reset(); cloth.paint(); }
     if (flying) flight.set(initial.x, profile.waterLevel + 92, initial.z);
     cameraView();
   }
 
   function switchMode() {
     flying = !flying;
+    inspecting = false;
+    updateClothView();
     if (flying) flight.set(boat.position.x, profile.waterLevel + 92, boat.position.z);
     element('view-mode').textContent = flying ? 'Return to buoy' : 'Fly over';
     velocity.set(0, 0);
+    cameraView();
+  }
+
+  function updateClothView() {
+    clothView.textContent = inspecting ? 'Return to wide view' : 'Inspect cape';
+    clothView.setAttribute('aria-pressed', String(inspecting));
+  }
+
+  function inspectCape() {
+    if (!cloth) return;
+    inspecting = !inspecting;
+    flying = false;
+    element('view-mode').textContent = 'Fly over';
+    updateClothView();
     cameraView();
   }
 
@@ -171,7 +210,7 @@ async function start() {
     conditions.resize();
   }
 
-  const motion = wireControls(reset, switchMode, conditions.unlock);
+  const motion = wireControls(reset, switchMode, inspectCape, conditions.unlock);
   let started = false;
   function startExperience() {
     if (started) return;
@@ -180,10 +219,11 @@ async function start() {
   }
   window.addEventListener('pointerdown', startExperience, { once: true });
   window.addEventListener('keydown', event => {
-    if (/^(?:Arrow|Key[WASDFR])/u.test(event.code)) startExperience();
+    if (/^(?:Arrow|Key[WASDFR])/u.test(event.code) || (cloth && event.code === 'KeyC')) startExperience();
   });
   element('reset').addEventListener('click', reset);
   element('view-mode').addEventListener('click', switchMode);
+  clothView.addEventListener('click', inspectCape);
   play.addEventListener('click', () => {
     running = !running;
     updatePlay();
@@ -193,6 +233,7 @@ async function start() {
     running = false;
     time = slider.valueAsNumber;
     conditions.seek();
+    if (cloth) { cloth.sim.reset(sampleEnvironment(profile, time).rain); cloth.paint(); }
     updatePlay();
   });
   window.addEventListener('resize', resize);
@@ -235,6 +276,13 @@ async function start() {
       boat.rotation.x = THREE.MathUtils.clamp((conditions.waveAt(x, -z - 0.55) - conditions.waveAt(x, -z + 0.55)) * 0.62, -0.42, 0.42);
       boat.rotation.z = THREE.MathUtils.clamp((conditions.waveAt(x + 0.44, -z) - conditions.waveAt(x - 0.44, -z)) * 0.74, -0.42, 0.42);
     }
+    if (cloth && delta > 0) {
+      const wind = sampleWind(profile, state, boat.position.x, -boat.position.z);
+      toLocal.copy(boat.quaternion).invert();
+      clothWind.set(wind.east - velocity.x, 0, -wind.north - velocity.y).applyQuaternion(toLocal);
+      clothGravity.set(0, -9.81, 0).applyQuaternion(toLocal);
+      if (cloth.sim.advance(delta, clothWind, clothGravity, state.rain)) cloth.paint();
+    }
     cameraView();
     const availability = land.stream(flying ? flight : boat.position);
     conditions.draw(camera);
@@ -242,6 +290,7 @@ async function start() {
       const location = flying ? flight : boat.position;
       element('conditions').textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(0)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s`;
       element('position').textContent = `East ${location.x.toFixed(1)} m · North ${(-location.z).toFixed(1)} m`;
+      if (cloth) clothState.textContent = `Cape wetness ${Math.round(cloth.sim.wetness * 100)}%`;
       status.textContent = availability.unavailable ? `Unavailable terrain tiles: ${availability.unavailable}`
         : availability.pending ? 'Loading terrain…' : '';
       slider.value = Math.min(time, Number(slider.max));

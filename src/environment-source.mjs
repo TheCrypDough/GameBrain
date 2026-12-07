@@ -11,8 +11,9 @@ import { StudioError } from './studio-fields.mjs';
 const mib = 1024 * 1024;
 const limit = 480 * mib;
 
-function sourceFiles(geography) {
+function sourceFiles(geography, profile) {
   const files = new Map([['environment.json', 24 * 1024], ['environment-kit.json', mib]]);
+  if (profile.cloth) files.set('live-cloth.json', 256 * 1024);
   if (!geography) return files;
   files.set('geography.json', mib);
   files.set('terrain.json', 32 * 1024);
@@ -25,7 +26,7 @@ function sourceFiles(geography) {
 }
 
 async function importEnvironment(archivePath, target, selection) {
-  const expected = sourceFiles(selection.timeline.geography);
+  const expected = sourceFiles(selection.timeline.geography, selection.timeline.profile);
   const received = new Map();
   const archive = await yauzl.openPromise(archivePath, { strictFileNames: true });
   let total = 0;

@@ -7,11 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { Vector3 } from 'three';
 import yauzl from 'yauzl';
 import { environmentDefaults, environmentInput } from '../src/environment-kit.mjs';
 import { environmentWaves, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormDefaults,
   stormFlash, stormStrike } from '../src/environment-sampler.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
+import { clothSimulation } from '../src/environment/three/live-cloth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -145,6 +147,7 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   const profile = structuredClone(environmentDefaults);
   profile.keyframes[1].waveHeight = 1.63;
   profile.storm = { ...stormDefaults, base: 360, clearCoverage: 0.3 };
+  profile.cloth = { material: 'wool', width: .97, length: 1.04 };
   const body = (timeline = JSON.stringify(profile)) => new URLSearchParams({ title, timeline });
   assert.equal((await send(path, body(), { anonymous: true })).status, 401);
   assert.equal((await send(path, body(), { from: 'https://foreign.example' })).status, 403);
@@ -172,6 +175,10 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     await page.getByLabel('Volumetric clouds').check();
     await page.getByLabel('Cloud base above still water (m)').fill('360');
     await page.getByLabel('Clear-weather cloud cover (%)').fill('30');
+    await page.getByLabel('Wear a rain cape').check();
+    await page.getByLabel('Cape fabric').selectOption(profile.cloth.material);
+    await page.getByLabel('Cape width (m)').fill(String(profile.cloth.width));
+    await page.getByLabel('Cape length (m)').fill(String(profile.cloth.length));
     await scrubber.fill('0');
     assert.match(await page.locator('[data-conditions]').textContent(), /Rain 0\.0.*Cloud cover 30%/u);
     const first = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
@@ -183,6 +190,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
     selection = new URL(page.url()).searchParams.get('timeline');
     assert.equal(await page.getByLabel('Volumetric clouds').isChecked(), true);
+    assert.equal(await page.getByLabel('Wear a rain cape').isChecked(), true);
+    assert.equal(await page.getByLabel('Cape fabric').inputValue(), 'wool');
     assert.equal(await page.getByLabel('Cloud base above still water (m)').inputValue(), '360');
     await page.getByText('Timeline JSON', { exact: true }).filter({ visible: true }).click();
     assert.deepEqual(JSON.parse(await page.getByLabel('Timeline JSON').inputValue()), profile);
@@ -220,6 +229,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   assert.equal(receipt.durationSeconds, 50);
   for (const [name, hash] of Object.entries(receipt.runtimeSha256)) assert.equal(digest(files.get(name)), hash);
   assert.equal(receipt.engine, 'Godot 4');
+  const clothModel = JSON.parse(files.get('live-cloth.json'));
+  assert.equal(clothModel.positions.length, 117);
 
   await t.test('the saved environment becomes an exact private Three.js revision before release', async () => {
     const action = path + '/' + saved.id + '/browser';
@@ -245,6 +256,7 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     assert.equal(build.provenance.environmentVersion, saved.id);
     assert.equal(build.provenance.kitVersion, saved.kit_version);
     assert.equal(build.provenance.files['environment.json'], digest(source));
+    assert.equal(build.provenance.files['live-cloth.json'], digest(files.get('live-cloth.json')));
     assert.deepEqual(await readdir(scratch), []);
     assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 409);
     assert.equal((await send(screening + '/export', undefined, { anonymous: true })).status, 401);
@@ -257,8 +269,12 @@ test('Studio previews, pins and reopens the exact portable environment and playa
       await game.getByRole('heading', { name: title }).waitFor();
       const canvas = game.locator('canvas');
       await canvas.waitFor();
+      await game.getByRole('button', { name: 'Inspect cape' }).click();
+      await game.getByRole('button', { name: 'Return to wide view' }).waitFor();
       await game.getByLabel('Weather time').fill('15');
       await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
+      await game.getByLabel('Cape conditions').filter({ hasText: /Cape wetness 68%/u }).waitFor();
+      await game.getByRole('button', { name: 'Return to wide view' }).click();
       await canvas.click({ position: { x: 135, y: 220 } });
       await canvas.focus();
       await page.keyboard.down('ArrowLeft');
@@ -326,6 +342,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     const [release] = store.catalog();
     const publicSource = Buffer.from(await (await send(`/play-assets/${release.id}/environment.json`, undefined, { anonymous: true })).arrayBuffer());
     assert.deepEqual(publicSource, source);
+    const publicCloth = await send('/play-assets/' + release.id + '/live-cloth.json', undefined, { anonymous: true });
+    assert.deepEqual(Buffer.from(await publicCloth.arrayBuffer()), files.get('live-cloth.json'));
     if (page) {
       const viewer = await browser.newPage({ viewport: { width: 390, height: 700 } });
       const campaign = store.audience.createCampaign(project, { releaseId: release.id, label: 'Storm demo' });
@@ -386,6 +404,24 @@ test('Studio previews, pins and reopens the exact portable environment and playa
       for (let i = 0; i < expected.length; i++) assert.ok(Math.abs(measured[i] - expected[i]) < 2e-5, `sample ${time}, channel ${i}`);
     }
     assert.equal(proof.localWindSamples.length, 12);
+    const sim = clothSimulation(clothModel);
+    const gravity = new Vector3(0, -9.81, 0);
+    const cases = [[6, 0, -7, 30, 20], [20, 0, -26, 210, 60], [-20, 8, 26, 80, 60], [0, 0, 0, 0, 120]];
+    assert.equal(proof.cloth.length, cases.length);
+    for (const [index, [x, y, z, rain, steps]] of cases.entries()) {
+      let hits = 0;
+      const wind = new Vector3(x, y, z);
+      for (let i = 0; i < steps; i++) {
+        sim.advance(1 / 60, wind, gravity, rain);
+        hits += sim.contacts;
+      }
+      const [wet, east, up, south, collisions] = proof.cloth[index];
+      const difference = sim.points.at(-1).distanceTo(new Vector3(east, up, south));
+      assert.ok(Math.abs(wet - sim.wetness) < 1e-6);
+      assert.ok(difference < .008, 'Cloth phase ' + index + ', hem position differs by ' + difference.toFixed(4) + ' m');
+      if (hits > 100) assert.ok(Math.abs(collisions - hits) < hits * .20);
+    }
+    t.diagnostic('Native and browser cape simulations matched through rain, contact and two wind changes.');
     for (const [time, east, north, windEast, windNorth] of proof.localWindSamples) {
       const wind = sampleWind(profile, sampleEnvironment(profile, time), east, north);
       assert.ok(Math.hypot(wind.east - windEast, wind.north - windNorth) < 4e-5, `wind at ${east}, ${north} at ${time}s`);
@@ -421,6 +457,21 @@ func run() -> void:
 				changed += 1
 			count += 1
 	print("RENDER_CHECK %d %d %d" % [count, changed, colors.size()])
+	stage.inspect_cape = true
+	stage.clock = 0.0
+	stage.update_environment(0.02)
+	await RenderingServer.frame_post_draw
+	var cape_frame := root.get_texture().get_image()
+	stage.cloth.get_child(0).hide()
+	await RenderingServer.frame_post_draw
+	var without_cape := root.get_texture().get_image()
+	var cloth_pixels := 0
+	for x in range(cape_frame.get_width() / 3, cape_frame.get_width() * 2 / 3, 2):
+		for y in range(cape_frame.get_height() / 3, cape_frame.get_height() * 2 / 3, 2):
+			var pixel := cape_frame.get_pixel(x, y)
+			if pixel.r - pixel.b > 0.07 and absf(pixel.get_luminance() - without_cape.get_pixel(x, y).get_luminance()) > 0.03:
+				cloth_pixels += 1
+	print("CLOTH_RENDER %d" % cloth_pixels)
 	quit()
 `;
     await writeFile(join(packageRoot, 'render-probe.gd'), captureTest);
@@ -436,6 +487,8 @@ func run() -> void:
     assert.ok(result, stdout);
     const [, samples, changed, colors] = result.map(Number);
     assert.ok(samples > 300 && changed > samples / 2 && colors > 15, stdout);
+    const cape = /^CLOTH_RENDER (\d+)$/mu.exec(stdout);
+    assert.ok(cape && Number(cape[1]) > 50, stdout);
     t.diagnostic(`The storm changed ${changed} of ${samples} sampled lower-frame pixels.`);
   });
 
@@ -484,6 +537,7 @@ func verify() -> void:
 	var stage = load("res://environment.tscn").instantiate()
 	view.add_child(stage)
 	stage.set_physics_process(false)
+	assert(stage.cloth != null and stage.cloth.points.size() == 117)
 	var storm = stage.storm
 	var event: Dictionary = storm.strike_at(1)
 	var point: Vector3 = event.point
@@ -512,6 +566,7 @@ func verify() -> void:
 		quit()
 		return
 	stage.atmosphere.fog_enabled = false
+	stage.hud.hide()
 	var camera: Camera3D = stage.view_camera
 	var eye := Vector3(0.0, storm.layer_base + float(storm.settings.depth) * 0.53, 0.0)
 	camera.position = eye

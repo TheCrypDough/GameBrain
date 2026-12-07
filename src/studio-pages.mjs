@@ -71,7 +71,7 @@ import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrai
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
-import { environmentSourceLimit } from './environment-sampler.mjs';
+import { clothMaterials, environmentSourceLimit } from './environment-sampler.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -3069,6 +3069,17 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
             </div>
             <label><input type="checkbox" data-storm-thunder> Lightning and thunder</label>
             <p role="status" class="error" data-storm-status></p>
+          </fieldset>
+          <fieldset class="environment-keyframes" data-cloth-editor hidden>
+            <legend>Live cloth</legend>
+            <label><input type="checkbox" data-cloth-enabled> Wear a rain cape</label>
+            <div class="environment-fields">
+              <label>Cape fabric<select data-cloth-field="material">${options(clothMaterials)}</select></label>
+              <label>Cape width (m)<input type="number" min="0.58" max="1.30" step="any" data-cloth-field="width"></label>
+              <label>Cape length (m)<input type="number" min="0.48" max="1.15" step="any" data-cloth-field="length"></label>
+            </div>
+            <p class="muted">Inspect the cape in the Godot project or Three.js player.</p>
+            <p role="status" class="error" data-cloth-status></p>
           </fieldset>
           <details open data-environment-json><summary>Timeline JSON</summary>
             <label class="sr-only" for="environment-json">Timeline JSON</label>

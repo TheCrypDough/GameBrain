@@ -4,6 +4,7 @@ const Sampler = preload("res://sampler.gd")
 const WaterShader = preload("res://water.gdshader")
 const GeographicTerrain = preload("res://geographic-terrain.gd")
 const Storm = preload("res://storm.gd")
+const LiveCloth = preload("res://live-cloth.gd")
 const PROBES: Array[Vector3] = [
 	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
 	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
@@ -44,6 +45,7 @@ var sampler: Sampler
 var clock := 0.0
 var conditions: Dictionary
 var float_body: RigidBody3D
+var cloth: LiveCloth
 var atmosphere: Environment
 var storm: Storm
 var sunlight: DirectionalLight3D
@@ -56,6 +58,7 @@ var hud: Label
 var view_camera: Camera3D
 var buoy_view := Transform3D.IDENTITY
 var flyover := false
+var inspect_cape := false
 var flight_height := 48.0
 var water_level := 0.0
 var holding := false
@@ -103,7 +106,19 @@ func _ready() -> void:
 		buoy_view = view_camera.transform
 		storm.setup(sampler, view_camera, water_level)
 	setup_water()
-	setup_buoy()
+	setup_buoy(source.has("cloth"))
+	if source.has("cloth"):
+		var model: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://live-cloth.json"))
+		cloth = LiveCloth.new()
+		if not model is Dictionary or not cloth.setup(model):
+			push_error("The pinned live cloth geometry is missing or invalid.")
+			cloth.free()
+			cloth = null
+			sampler = null
+			set_physics_process(false)
+			set_process(false)
+			return
+		float_body.add_child(cloth)
 	setup_shore(source.seed)
 	setup_rain(source.seed)
 	update_environment(0.0)
@@ -222,7 +237,7 @@ func setup_water() -> void:
 	var surface := mesh_object(self, plane, water_material, Vector3(0.0, water_level, 0.0))
 	surface.extra_cull_margin = 3.6
 
-func setup_buoy() -> void:
+func setup_buoy(wearer: bool) -> void:
 	float_body = RigidBody3D.new()
 	float_body.mass = 78.0
 	float_body.linear_damp = 0.30
@@ -236,10 +251,12 @@ func setup_buoy() -> void:
 	shape.shape = hull
 	float_body.add_child(shape)
 	box(float_body, hull.size, material(Color("#e17b30"), 0.42), Vector3.ZERO)
-	box(float_body, Vector3(1.12, 0.15, 1.55), material(Color("#f3d8a2")), Vector3(0.0, 0.28, 0.0))
-	var mast := material(Color("#23393d"))
-	box(float_body, Vector3(0.08, 0.89, 0.08), mast, Vector3(0.0, 0.72, 0.0))
-	box(float_body, Vector3(0.40, 0.22, 0.04), material(Color("#fd7242")), Vector3(0.16, 1.12, 0.0))
+	var deck_size := Vector3(1.30, 0.15, 1.80) if wearer else Vector3(1.12, 0.15, 1.55)
+	box(float_body, deck_size, material(Color("#f3d8a2")), Vector3(0.0, 0.28, 0.0))
+	if not wearer:
+		var mast := material(Color("#23393d"))
+		box(float_body, Vector3(0.08, 0.89, 0.08), mast, Vector3(0.0, 0.72, 0.0))
+		box(float_body, Vector3(0.40, 0.22, 0.04), material(Color("#fd7242")), Vector3(0.16, 1.12, 0.0))
 
 func setup_shore(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -339,10 +356,17 @@ func camera_view_radius(view_depth: float) -> float:
 	return radius
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not terrain or not view_camera or not terrain.landscape_bounds.has_area():
+	if not view_camera or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event is InputEventKey and event.physical_keycode == KEY_F and event.pressed and not event.echo:
+	if event.physical_keycode == KEY_C and cloth:
+		inspect_cape = not inspect_cape
+		flyover = false
+		if not inspect_cape:
+			view_camera.transform = buoy_view
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_F and terrain and terrain.landscape_bounds.has_area():
 		flyover = not flyover
+		inspect_cape = false
 		if flyover:
 			view_camera.rotation = Vector3(deg_to_rad(-55.0), 0.0, 0.0)
 		else:
@@ -372,6 +396,8 @@ func restart() -> void:
 	reset_buoy()
 	if storm:
 		storm.reset()
+	if cloth:
+		cloth.reset()
 	for reed in reeds:
 		reed.reset_bend()
 
@@ -407,6 +433,17 @@ func update_environment(delta: float) -> void:
 		terrain.foliage.update_wind(conditions, sampler.wind_origin_east, sampler.wind_origin_north, int(sampler.profile.seed))
 	animate_reeds(conditions, delta)
 	animate_rain(wind, wet)
+	if cloth:
+		var buoy := float_body.position
+		var airflow := sampler.wind_at(conditions, Vector2(buoy.x, -buoy.z))
+		var local := float_body.basis.orthonormalized().inverse()
+		var travel := float_body.linear_velocity
+		travel.y = 0.0
+		var relative := local * (Vector3(airflow.x, 0.0, -airflow.y) - travel)
+		cloth.advance(delta, relative, local * Vector3(0.0, -9.81, 0.0), rain)
+		if inspect_cape:
+			view_camera.position = buoy + Vector3(1.92, 1.42, 3.02)
+			view_camera.look_at(buoy + Vector3(0.0, 1.04, 0.02))
 	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))
 	var controls := "Arrow keys or WASD steer   ·   R resets"
 	if terrain and terrain.landscape_bounds.has_area():
@@ -417,6 +454,8 @@ func update_environment(delta: float) -> void:
 			controls += "\nLoading terrain…"
 		if terrain.unavailable_tiles:
 			controls += "\nUnavailable terrain tiles: %d" % terrain.unavailable_tiles
+	if cloth:
+		controls += "\nCape wetness %d%%   ·   C %s" % [roundi(cloth.wetness * 100.0), "returns to wide view" if inspect_cape else "inspects cape"]
 	hud.text = "%s   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\n%s" % [
 		scene_title, clock, rain, wind.length(), visibility, controls
 	]
