@@ -29,7 +29,13 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   });
   await mkdir(join(exportDirectory, 'assets'), { recursive: true });
   const game = '<!doctype html><title>Original cut</title><script type="module" src="./assets/game.js"></script>';
-  const script = 'document.body.textContent = "Initial release";';
+  const script = `document.body.textContent = 'Initial release';
+    for (const [phase, label] of [['start', 'Start test game'], ['complete', 'Solve test game']]) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => window.parent.postMessage({ type: 'gamebrain:experience', phase }, '*');
+      document.body.append(button);
+    }`;
   await writeFile(join(exportDirectory, 'index.html'), game);
   await writeFile(join(exportDirectory, 'assets', 'game.js'), script);
   await mkdir(join(incoming, 'invalid'));
@@ -119,7 +125,7 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
       browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       await page.goto(`http://127.0.0.1:${host.address().port}${prefix}`);
-      await page.getByText('Initial release', { exact: true }).waitFor();
+      assert.match(await page.locator('body').innerText(), /^Initial release/u);
     } finally {
       await browser?.close();
       await new Promise(resolve => host.close(resolve));
@@ -143,6 +149,51 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   const player = await publicPlayer.text();
   assert.ok(player.includes(assets));
   assert.doesNotMatch(player, /hashes|screen-assets|studio\/projects|Record a finding/u);
+  assert.doesNotMatch(screenHtml, /data-release-experience/u);
+  const experience = `/releases/${first}/experience`;
+  await t.test('attributes sandboxed game milestones to the campaign that received the start', async () => {
+    const campaign = store.audience.createCampaign(projectId, { releaseId: first, label: 'Browser showcase' });
+    const alternate = store.audience.createCampaign(projectId, { releaseId: first, label: 'Second outlet' });
+    const browserId = randomUUID();
+    const startDate = new Date('2026-12-06T23:55:00Z');
+    const endDate = new Date('2026-12-07T00:02:00Z');
+    store.audience.recordExperience(first, { phase: 'start', browser: browserId, campaign }, startDate);
+    for (let index = 0; index < 2; index++) {
+      store.audience.recordExperience(first, { phase: 'complete', browser: browserId, campaign: alternate }, endDate);
+    }
+    const counts = id => {
+      const { starts, completions } = store.audience.campaignTotals(projectId).find(row => row.id === id);
+      return [starts, completions];
+    };
+    assert.deepEqual([counts(campaign), counts(alternate)], [[1, 1], [0, 0]]);
+    assert.equal((await send(experience, { opaque: true, fields: { phase: 'start', browser: randomUUID(), campaign } })).status, 403);
+    assert.equal((await send(experience, { fields: { phase: 'unknown', browser: randomUUID(), campaign } })).status, 400);
+    const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+    if (!chrome) return;
+    const { chromium } = await import('playwright-core');
+    const app = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    try {
+      const page = await app.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.goto(`${origin}/releases/${first}?campaign=${campaign}`);
+      await page.locator('[data-destination-key="primary"]').click();
+      await page.waitForURL(`${origin}/releases/${first}/play?campaign=${campaign}`);
+      const frame = page.frameLocator('iframe');
+      const report = phase => page.waitForResponse(response => new URL(response.url()).pathname === experience && response.status() === 204 &&
+        new URLSearchParams(response.request().postData()).get('phase') === phase);
+      await frame.getByRole('button', { name: 'Solve test game' }).click();
+      await page.evaluate(() => window.postMessage({ type: 'gamebrain:experience', phase: 'start' }, '*'));
+      assert.deepEqual(counts(campaign), [1, 1]);
+      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).click()]);
+      assert.deepEqual(counts(campaign), [2, 1]);
+      await page.goto(`${origin}/releases/${first}/play?campaign=${alternate}`);
+      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).click()]);
+      await Promise.all([report('complete'), frame.getByRole('button', { name: 'Solve test game' }).click()]);
+      assert.deepEqual([counts(campaign), counts(alternate)], [[2, 2], [0, 0]]);
+      await page.context().addCookies([{ name: desktop.split('=')[0], value: desktop.split('=')[1], url: origin }]);
+      await page.goto(`${origin}${project}/marketing/audience`);
+      assert.match(await page.locator('#campaign-' + campaign).innerText(), /Hosted player · 2 starts · 2 completions/u);
+    } finally { await app.close(); }
+  });
   const entry = await send(assets);
   assert.equal(await entry.text(), game);
   assert.match(entry.headers.get('content-security-policy'), /^sandbox allow-scripts allow-pointer-lock;/u);
@@ -196,6 +247,7 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
   assert.equal((await send(assets)).status, 404);
   assert.equal((await send(`/releases/${nextRelease}/play`)).status, 404);
   assert.equal((await send(publicZip)).status, 404);
+  assert.equal((await send(experience, { fields: { phase: 'start', browser: randomUUID() } })).status, 404);
 });
 
 test('an export uploaded from a browser becomes a private playable revision before publication', async t => {

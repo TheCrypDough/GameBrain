@@ -192,6 +192,10 @@ A private mission based on saved counts for one announcement campaign or a pair 
 
 A private mission that uses one delivered placement's previous copy and saved audience activity. The Campaign Analyst and Marketing & Audience Lead hand a measurable change to the writer for that channel. The resulting copy can anchor a new placement with a separate tracking link for the same publication.
 
+### Hosted player report
+
+A start or completion reported by a public GameBrain player. A finish stays with its start's publication and campaign. Film coverage comes from played media ranges. Browser game milestones come from the published build's own logic.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

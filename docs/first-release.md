@@ -393,9 +393,22 @@ Windows Chrome at 390 CSS pixels followed the private listing preview to Marketi
 
 ### Release audience activity
 
-On December 5, 2026, Windows Chrome at 390 CSS pixels opened a named campaign link, reloaded it, and followed the release action to its destination. The private report counted one visit and one click for that browser and release on that UTC day. The regression suite also verified earlier-release attribution after a new revision, retained aggregates across Studio restart, ignored a foreign campaign ID, blocked new activity after withdrawal, and sorted the current catalog by recent destination clicks. GameBrain stores daily totals and per-release daily deduplication hashes. It prunes older hashes when it records new activity. Completion telemetry, external sales and provider attribution remain open. [Audience activity tests](../test/audience.test.mjs)
+On December 5, 2026, Windows Chrome at 390 CSS pixels opened a named campaign link, reloaded it, and followed the release action to its destination. The private report counted one visit and one click for that browser and release on that UTC day. The regression suite also verified earlier-release attribution after a new revision, retained aggregates across Studio restart, ignored a foreign campaign ID, blocked new activity after withdrawal, and sorted the current catalog by recent destination clicks. GameBrain stores daily totals and per-release daily deduplication hashes. It prunes older hashes when it records new activity. External sales and provider attribution remain open. [Audience activity tests](../test/audience.test.mjs)
 
 **Clicks by destination** shows browser play, browser ZIP, desktop packages and storefront choices for a release or campaign. The per-release count still counts each browser once per UTC day. The separate destination totals count each browser once per destination, and the migration preserves older totals without inventing destination history. **Draft campaign analysis** freezes the selected evidence in a private mission. An available, scoped Campaign Analyst can propose a measurable follow-up after authorization. The evidence describes clicks, with installations and purchases measured separately.
+
+#### Hosted player reports
+
+A campaign link follows the visitor into the hosted player. The public player records one reported start and completion per release, browser, and UTC start day. A completion after midnight can still go to the previous day's start. The first start's campaign gets both reports, even if the visitor later opens the same release from another campaign. Studio keeps aggregate daily counts and prunes the browser hashes when new activity arrives. These reports cover the hosted player. Steam, app stores, downloads, exported sites, and local Studio previews have their own evidence paths.
+
+Hosted video reports completion after playback ends with at least 90% of the media played. A newly assembled playable film requires that coverage on every clip along the chosen path. An earlier assembled film gains these reports when it is assembled and published with the updated player. A browser game can define meaningful milestones in its own logic and send this message from its sandboxed player for each milestone:
+
+```js
+window.parent.postMessage({ type: 'gamebrain:experience', phase: 'start' }, '*');
+// Send phase: 'complete' after the player reaches the game's completion requirement.
+```
+
+Chrome verified a game reporting milestones from its iframe, a captioned video that distinguished a seek to the end from playback, and a branching film that reported completion after the chosen ending. The campaign totals can appear in placement follow-up evidence and an audience analysis. [Browser game test](../test/web-build.test.mjs) · [Captioned video test](../test/content.test.mjs) · [Playable-film test](../test/playable-film.test.mjs)
 
 Windows Chrome at phone width clicked a Windows package twice and a Steam link once from one campaign. Studio recorded one release open and one click for each destination. The test rejected a held or unrelated destination, a foreign campaign for an analysis draft, and repeated attribution to another campaign. An approved Campaign Analyst fixture consumed the saved snapshot. [Destination attribution and analysis checks](../test/release-downloads.test.mjs)
 

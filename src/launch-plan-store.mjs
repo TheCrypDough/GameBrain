@@ -79,7 +79,7 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
       const link = audience.projectReport(projectId).links.find(item => item.id === row.campaign_id);
       return { placementId: id, releaseId: row.release_id, revisionId: row.revision_id, channel: row.channel,
         sentCopy: { title: row.title, copy: row.copy }, deliveredAt: row.delivered_at, capturedAt: new Date().toISOString(),
-        visits: link.visits, opens: link.opens, clicks: link.clicks,
+        visits: link.visits, opens: link.opens, clicks: link.clicks, starts: link.starts, completions: link.completions,
         destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })) };
     },
     details(projectId) {

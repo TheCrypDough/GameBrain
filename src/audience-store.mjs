@@ -47,10 +47,32 @@ export const destinationActivitySchema = `
   PRAGMA user_version = 45;
 `;
 
+export const experienceActivitySchema = `
+  CREATE TABLE release_experience_seen (
+    day TEXT NOT NULL,
+    release_id TEXT NOT NULL REFERENCES release(id),
+    visitor TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+    PRIMARY KEY(day, release_id, visitor)
+  ) WITHOUT ROWID, STRICT;
+  CREATE TABLE release_experience_daily (
+    release_id TEXT NOT NULL REFERENCES release(id),
+    day TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,
+    starts INTEGER NOT NULL CHECK (starts > 0),
+    completions INTEGER NOT NULL DEFAULT 0 CHECK (completions BETWEEN 0 AND starts),
+    PRIMARY KEY(release_id, day, campaign_id)
+  ) WITHOUT ROWID, STRICT;
+  PRAGMA user_version = 65;
+`;
+
 const browserId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const totals = `COALESCE(sum(CASE WHEN kind = 'visit' THEN total ELSE 0 END), 0) AS visits,
   COALESCE(sum(CASE WHEN kind = 'open' THEN total ELSE 0 END), 0) AS opens`;
 const primaryLabels = { browser: 'Browser play', watch: 'Watch', store: 'Storefront', download: 'Download', external: 'Release website' };
+const utcDay = date => date.toISOString().slice(0, 10);
+const dailyVisitor = (releaseId, day, browser) => createHash('sha256').update(JSON.stringify([releaseId, day, browser])).digest('hex');
 
 export function campaignReleasePath(releaseId, campaignId) {
   return `/releases/${encodeURIComponent(releaseId)}${campaignId ? '?' + new URLSearchParams({ campaign: campaignId }) : ''}`;
@@ -62,6 +84,7 @@ function compareClicks(a, b) {
 
 export function createAudienceStore(db, write, project, release) {
   let lastPrunedDay;
+  let lastExperiencePrunedDay;
   function campaign(releaseId, id) {
     return browserId.test(id ?? '') ? db.prepare('SELECT id FROM release_campaign WHERE release_id = ? AND id = ?').get(releaseId, id)?.id : undefined;
   }
@@ -107,7 +130,11 @@ export function createAudienceStore(db, write, project, release) {
   function campaignTotals(projectId) {
     return db.prepare(`SELECT c.id, c.label, c.release_id, ${totals},
       COALESCE((SELECT sum(d.clicks) FROM release_destination_daily d
-        WHERE d.release_id = c.release_id AND d.campaign_id = c.id), 0) AS clicks
+        WHERE d.release_id = c.release_id AND d.campaign_id = c.id), 0) AS clicks,
+      COALESCE((SELECT sum(e.starts) FROM release_experience_daily e
+        WHERE e.release_id = c.release_id AND e.campaign_id = c.id), 0) AS starts,
+      COALESCE((SELECT sum(e.completions) FROM release_experience_daily e
+        WHERE e.release_id = c.release_id AND e.campaign_id = c.id), 0) AS completions
       FROM release_campaign c JOIN release r ON r.id = c.release_id
       LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
       WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId);
@@ -119,12 +146,14 @@ export function createAudienceStore(db, write, project, release) {
     const releases = db.prepare(`SELECT r.id, r.withdrawn_at, v.label,
         ${activeHold('v.id')} IS NOT NULL AS held,
         ${currentRelease} AS current, (SELECT count(*) FROM feedback f WHERE f.release_id = r.id) AS notes,
-        a.visits, a.opens
+        a.visits, a.opens, COALESCE(e.starts, 0) AS starts, COALESCE(e.completions, 0) AS completions
       FROM release r JOIN revision v ON v.id = r.revision_id
       LEFT JOIN listing l ON l.project_id = r.project_id
       LEFT JOIN (SELECT release_id, ${totals} FROM release_activity_daily
         WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) a ON a.release_id = r.id
-      WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId)
+      LEFT JOIN (SELECT release_id, sum(starts) AS starts, sum(completions) AS completions FROM release_experience_daily
+        WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) e ON e.release_id = r.id
+      WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId, projectId)
       .map(row => ({ ...row, destinations: [...(byRelease.get(row.id)?.values() ?? [])].sort(compareClicks) }));
     const links = campaignTotals(projectId)
       .map(row => ({ ...row, destinations: (byCampaign.get(row.id) ?? []).sort(compareClicks) }));
@@ -151,8 +180,8 @@ export function createAudienceStore(db, write, project, release) {
       if (!['visit', 'open'].includes(kind) || !browserId.test(browser ?? '') || (destinationKey && kind !== 'open')) {
         throw new StudioError('Invalid release activity.');
       }
-      const day = date.toISOString().slice(0, 10);
-      const visitor = createHash('sha256').update(JSON.stringify([releaseId, day, browser])).digest('hex');
+      const day = utcDay(date);
+      const visitor = dailyVisitor(releaseId, day, browser);
       write(() => {
         const entry = release(releaseId);
         if (destinationKey) checkDestination(entry, destinationKey);
@@ -177,18 +206,47 @@ export function createAudienceStore(db, write, project, release) {
       });
       lastPrunedDay = day;
     },
+    recordExperience(releaseId, { phase, browser, campaign: submittedCampaign }, date = new Date()) {
+      if (!['start', 'complete'].includes(phase) || !browserId.test(browser ?? '')) throw new StudioError('Invalid hosted experience activity.');
+      const day = utcDay(date);
+      const yesterday = utcDay(new Date(date.getTime() - 86_400_000));
+      const visitor = dailyVisitor(releaseId, day, browser);
+      write(() => {
+        const entry = release(releaseId);
+        if (!entry.hasHostedVideo && !entry.hasWebBuild) throw new StudioError('This release has no hosted player.', 404);
+        if (lastExperiencePrunedDay !== day) db.prepare('DELETE FROM release_experience_seen WHERE day < ?').run(yesterday);
+        if (phase === 'start') {
+          const campaignId = campaign(releaseId, submittedCampaign) ?? '';
+          const saved = db.prepare(`INSERT INTO release_experience_seen (day, release_id, visitor, campaign_id)
+            VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`).run(day, releaseId, visitor, campaignId);
+          if (saved.changes) db.prepare(`INSERT INTO release_experience_daily (release_id, day, campaign_id, starts)
+            VALUES (?, ?, ?, 1) ON CONFLICT DO UPDATE SET starts = starts + 1`).run(releaseId, day, campaignId);
+        } else {
+          const session = db.prepare(`SELECT day, visitor, campaign_id FROM release_experience_seen WHERE release_id = ?
+            AND ((day = ? AND visitor = ?) OR (day = ? AND visitor = ?)) ORDER BY day DESC LIMIT 1`)
+            .get(releaseId, day, visitor, yesterday, dailyVisitor(releaseId, yesterday, browser));
+          if (!session) return;
+          const completed = db.prepare(`UPDATE release_experience_seen SET completed = 1
+            WHERE day = ? AND release_id = ? AND visitor = ? AND completed = 0`).run(session.day, releaseId, session.visitor);
+          if (completed.changes) db.prepare(`UPDATE release_experience_daily SET completions = completions + 1
+            WHERE release_id = ? AND day = ? AND campaign_id = ?`).run(releaseId, session.day, session.campaign_id);
+        }
+      });
+      lastExperiencePrunedDay = day;
+    },
     projectReport,
     analysisDraft(projectId, { releaseId, campaignId }) {
       const report = projectReport(projectId);
       const selected = report.releases.find(item => item.id === releaseId);
       const link = campaignId && report.links.find(item => item.id === campaignId && item.release_id === releaseId);
       if (!selected || (campaignId && !link)) throw new StudioError('Select an audience report from this project.', 404);
-      const { visits, opens, destinations } = link || selected;
+      const { visits, opens, starts, completions, destinations } = link || selected;
       const header = [
         `Audience evidence captured ${new Date().toISOString()} for release ${selected.label}.`,
         `Release page: /releases/${selected.id}`,
         link ? `Campaign: ${link.label}.` : 'All campaign and direct traffic.',
         `Recorded totals: ${visits ?? 0} ${visits === 1 ? 'visit' : 'visits'} and ${opens ?? 0} release ${opens === 1 ? 'open' : 'opens'}, deduplicated by browser and UTC day.`,
+        ...(starts ? [`Hosted player reports: ${starts} ${starts === 1 ? 'start' : 'starts'} and ${completions} ${completions === 1 ? 'completion' : 'completions'}.`] : []),
         'Destination clicks are counted separately. Use installation and purchase evidence to assess conversion.'
       ].join('\n');
       const lines = [];

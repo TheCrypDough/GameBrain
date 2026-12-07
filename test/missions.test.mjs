@@ -86,7 +86,8 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM feedback_followup').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM listing_draft').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM announcement_campaign').get().count, 0);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 64);
+    assert.equal(migrated.prepare('SELECT count(*) AS count FROM release_experience_daily').get().count, 0);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 65);
   } finally {
     migrated.close();
   }

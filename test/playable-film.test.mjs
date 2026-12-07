@@ -303,6 +303,8 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const marketingKit = await kit.json();
   assert.equal(marketingKit.destination.url, publicShare.destination.url);
   const media = '/play-assets/' + published.id + '/media/' + renders[0].preview.id + '.mp4';
+  const savedPlayer = await (await send('/play-assets/' + published.id + '/', undefined, { auth: false })).text();
+  assert.match(savedPlayer, /id="start-film"[^>]*\bdisabled>/u);
   assert.equal((await send(media, undefined, { auth: false, method: 'HEAD' })).headers.get('content-length'), String(renders[0].preview.size));
   const partial = await send(media, undefined, { auth: false, range: 'bytes=0-11' });
   assert.equal(partial.status, 206);
@@ -313,15 +315,34 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   assert.match(webVtt, /Two lights\. One chance\./u);
 
   if (browser) {
+    const campaign = store.audience.createCampaign(project, { releaseId: published.id, label: 'First screening' });
+    const activity = () => store.audience.projectReport(project).links.find(link => link.id === campaign);
     const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     visitor.setDefaultTimeout(8000);
     visitor.on('pageerror', error => t.diagnostic(error.message));
-    await visitor.goto(origin + release + '/play');
+    await visitor.goto(`${origin}${release}?campaign=${campaign}`);
+    await visitor.locator('[data-destination-key="primary"]').click();
+    await visitor.waitForURL(`${origin}${release}/play?campaign=${campaign}`);
+    const report = phase => visitor.waitForResponse(response => new URL(response.url()).pathname === `${release}/experience` &&
+      response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
     const film = visitor.frameLocator('iframe');
-    await film.getByRole('button', { name: 'Start film', exact: true }).click();
+    const video = film.locator('video');
+    await video.evaluate(media => {
+      media.addEventListener('playing', () => { media.currentTime = media.duration - 0.1; }, { once: true });
+    });
+    await Promise.all([report('start'), film.getByRole('button', { name: 'Start film', exact: true }).click()]);
     await film.getByRole('button', { name: 'Restore the beacon' }).waitFor();
+    assert.deepEqual([activity().starts, activity().completions], [1, 0]);
+    assert.equal(await video.evaluate(media => Array.from({ length: media.played.length }, (_, index) =>
+      media.played.end(index) - media.played.start(index)).reduce((sum, seconds) => sum + seconds, 0) < media.duration / 2), true);
+    await video.evaluate(async media => {
+      const ended = new Promise(resolve => media.addEventListener('ended', resolve, { once: true }));
+      media.currentTime = 0;
+      await media.play();
+      await ended;
+    });
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[0].caption);
-    await film.getByRole('button', { name: 'Restore the beacon' }).click();
+    await Promise.all([report('complete'), film.getByRole('button', { name: 'Restore the beacon' }).click()]);
     await film.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
     await film.getByRole('heading', { name: 'The end' }).waitFor();
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[1].caption);
@@ -330,6 +351,8 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     await film.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
     await film.getByRole('heading', { name: 'The end' }).waitFor();
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[2].caption);
+    assert.deepEqual([activity().starts, activity().completions], [1, 1]);
+    await visitor.close();
   }
 
   const sourceClip = join(mediaStore, renders[0].preview.id);
@@ -646,8 +669,15 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     await visitor.goto(origin + '/releases/' + correctedRelease.id + '/play');
     const film = visitor.frameLocator('iframe');
-    await film.getByRole('button', { name: 'Start film' }).tap();
-    await film.getByRole('button', { name: 'Restore the beacon' }).tap();
+    try {
+      await film.getByRole('button', { name: 'Start film' }).tap();
+      await film.getByRole('button', { name: 'Restore the beacon' }).tap({ timeout: 8000 });
+    } catch (error) {
+      const state = await film.locator('video').evaluate(media => ({ time: media.currentTime, duration: media.duration,
+        paused: media.paused, ended: media.ended, readyState: media.readyState, error: media.error?.code,
+        screenHidden: media.closest('section').hidden, status: document.querySelector('#playback-status').textContent }));
+      throw new Error(`Could not advance the public film: ${JSON.stringify(state)}`, { cause: error });
+    }
     await film.getByRole('heading', { name: 'The echo carries' }).waitFor();
     await visitor.close();
   });

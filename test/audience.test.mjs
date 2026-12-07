@@ -64,6 +64,7 @@ test('attributes daily release visits and clicks, keeps reports private and rank
   const visit = { kind: 'visit', browser, campaign };
   const open = { ...visit, kind: 'open' };
   const eventPath = `${path}/activity`;
+  assert.equal((await send(`${path}/experience`, { phase: 'start', browser, campaign })).status, 404);
   assert.equal((await send(eventPath, visit, { from: 'https://example.test' })).status, 403);
   assert.equal((await send(eventPath, { ...visit, browser: 'invalid' })).status, 400);
   assert.equal((await send(eventPath, visit)).status, 204);

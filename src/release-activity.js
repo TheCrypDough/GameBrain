@@ -7,13 +7,7 @@ if (activity && globalThis.crypto?.randomUUID) {
   function record(kind, destination) {
     let browser;
     try {
-      const day = new Date().toISOString().slice(0, 10);
-      const saved = localStorage.getItem(storageKey);
-      if (saved?.startsWith(day + ':')) browser = saved.slice(day.length + 1);
-      else {
-        browser = crypto.randomUUID();
-        localStorage.setItem(storageKey, day + ':' + browser);
-      }
+      browser = audienceBrowserId(storageKey);
     } catch { return; }
     const body = new URLSearchParams({ kind, browser, campaign });
     if (destination) body.set('destination', destination);
