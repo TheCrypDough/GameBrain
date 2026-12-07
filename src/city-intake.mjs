@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
-import { copernicusNotices, terrainCreditsFile } from './copernicus-elevation.mjs';
+import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { cityModelLimit } from './environment-district.mjs';
 import { loadGeographicTerrain } from './environment-geography.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
@@ -141,7 +141,7 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       const message = /^GameBrain City: ([^\r\n]{1,270})$/mu.exec(error.stderr ?? '')?.[1];
       throw new StudioError(message ?? 'Blender did not produce the expected city district scene and GLB.', 422);
     }
-    const notices = copernicusNotices([receipt.terrain, ...(receipt.companions ?? [])].map(tile => tile.source));
+    const notices = terrainNotices([receipt.terrain, ...(receipt.companions ?? [])].map(tile => tile.source));
     await packageLibraryKit(kit, { ...models, 'footprints.geojson': source,
       ...(notices && { [terrainCreditsFile]: notices }) }, 'city.json', receipt);
     return { scene: { path: scene, filename: 'city.blend' }, kit: { path: kit, filename: 'city-kit.zip' }, receipt };

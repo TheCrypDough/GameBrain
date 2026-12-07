@@ -129,6 +129,15 @@ test('Copernicus terrain selects a public dataset and credits the derived surfac
   assert.throws(() => terrainSettings({ ...base, dataset: 'private' }), /Copernicus dataset/u);
 });
 
+test('ETOPO terrain settings preserve the NOAA datum and relative heights below sea level', () => {
+  const parsed = terrainSettings({ ...usgsFields, mode: 'etopo', latitude: '36.80', longitude: '-121.865',
+    heightMin: '-1200', heightMax: '200' });
+  assert.equal(parsed.provider, 'noaa-etopo-2022');
+  assert.equal(parsed.verticalDatum, 'EGM2008');
+  assert.equal(parsed.credit, 'NOAA NCEI ETOPO 2022 15 Arc-Second Global Relief Model');
+  assert.deepEqual(parsed.heightEncoding, { min: -1200, max: 200 });
+});
+
 test('USGS requests use one bounded extent and retry a transient gateway error once', async () => {
   const fields = terrainSettings({ ...usgsFields, west: '-40000', south: '-40000', span: '20000', samples: '513', tileColumns: '4', tileRows: '4' });
   const url = usgsElevationRequest(fields);

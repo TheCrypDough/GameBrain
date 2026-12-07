@@ -262,9 +262,15 @@ This mode targets the contiguous U.S. and records NAVD88 source elevation in met
 
 Choose **Download Copernicus terrain for this camera** from a pinned Earth Studio camera, or enter coordinates in **Geographic terrain → Download Copernicus elevation**. Select GLO-30 Public for approximately 30 m surface data or GLO-90 for approximately 90 m data. Both include the recorded surface of buildings and vegetation. Heights use EGM2008 in metres, with an optional measured vertical offset for project alignment. [Copernicus dataset and licence](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
 
-Studio uses the available public geocells for the selected footprint, including adjoining cells across the antimeridian. The download accepts up to twelve provider geocells for one build and up to sixteen editable GameBrain terrain tiles. It retains the cropped mosaic, source URLs and checksums, and the required notices. Coverage gaps that intersect the requested terrain stop the build. Use GLO-90 or import a GeoTIFF where GLO-30 is unavailable. Ocean floor requires a bathymetric source. [Public tile access and coverage](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
+Studio uses the available public geocells for the selected footprint, including adjoining cells across the antimeridian. The download accepts up to twelve provider geocells for one build and up to sixteen editable GameBrain terrain tiles. It retains the cropped mosaic, source URLs and checksums, and the required notices. Coverage gaps that intersect the requested terrain stop the build. Use GLO-90 or import a GeoTIFF where GLO-30 is unavailable. [Public tile access and coverage](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
 
 The terrain and city ZIPs include **terrain-credits.txt**. Weather and water includes the notice in its exported Godot pack, where players can open **Terrain credits**. [Copernicus workflow and packed runtime tests](../test/copernicus-terrain.test.mjs)
+
+### Download NOAA coastal relief
+
+Choose **Download NOAA coastal relief for this camera** from a pinned Earth Studio camera, or enter an origin under **Geographic terrain → Download NOAA coastal relief**. Studio downloads signed, numeric land and seafloor heights from the ETOPO 2022 ice-surface relief grid. The source spacing is 15 arc seconds, roughly 460 m north to south. Heights are metres relative to EGM2008. The optional vertical offset applies to both land and seabed. [NOAA ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) · [NOAA subset service](https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.html)
+
+Studio validates the downloaded samples against the requested grid, including both halves when NOAA's longitude range wraps. It pins the assembled GeoTIFF with checksums for the original NOAA subsets. **Use region in Weather and water** keeps the same terrain versions in the Godot build. Still-water elevation is set in the local Up frame. The water scene tests seabed collision and buoy clearance from the selected launch point. The exported pack carries the source credit. [NOAA coastal workflow tests](../test/etopo-terrain.test.mjs)
 
 ### Terrain regions
 
