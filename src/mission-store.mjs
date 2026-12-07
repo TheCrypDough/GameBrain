@@ -2758,9 +2758,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Build for the Blender Build Specialist in this project’s mission scope.', 409);
         }
         const draft = create(projectId, { title: `Export Blender model · ${model.title}`,
-          goal: 'Export the selected collection from the reviewed Blender version and verify a self-contained glTF 2.0 model.' });
+          goal: model.motion ? 'Bake the reviewed SOMA motion onto the project rig and verify the animated GLB.'
+            : 'Export the selected collection from the reviewed Blender version and verify a self-contained glTF 2.0 model.' });
         insertTask(draft, 1, { specialist: blenderModelSpecialist.name, agentId: blenderModelSpecialist.id, action: 'build',
-          instructions: `Export the ${model.collection} collection as a GLB and verify the embedded mesh geometry.` },
+          instructions: model.motion ? `Bake the reviewed motion onto ${model.motion.armature} and verify the skin and animation in the GLB.`
+            : `Export the ${model.collection} collection as a GLB and verify the embedded mesh geometry.` },
         { workspace: current.workspace, blenderModel: model });
         return draft;
       });

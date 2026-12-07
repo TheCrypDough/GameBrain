@@ -129,7 +129,42 @@ function optionalName(value, label) {
   return value;
 }
 
-export function createContentStore(db, write, project, storyboards) {
+function retargetMotion(projectId, input, library) {
+  const armature = optionalName(input.targetArmature, 'Target armature');
+  const sourceRoot = optionalName(input.sourceRoot, 'Source travel bone');
+  const targetRoot = optionalName(input.targetRoot, 'Target root bone');
+  const map = typeof input.boneMap === 'string' ? input.boneMap.trim() : '';
+  const scaleText = typeof input.travelScale === 'string' ? input.travelScale.trim() : '';
+  if (!input.motionVersionId) {
+    if (armature || sourceRoot || targetRoot || map || scaleText) throw new StudioError('Choose a pinned SOMA motion clip for retargeting.');
+    return undefined;
+  }
+  const source = library.pinnedSomaMotion(projectId, input.motionVersionId);
+  const entries = required(map, 'Bone map', 16_000).split(/\r?\n/u).map(line => {
+    const names = line.split('=').map(name => name.trim());
+    if (names.length !== 2 || !names.every(name => name && name.length <= 63 && !/[\u0000-\u001f\u007f]/u.test(name))) {
+      throw new StudioError('Enter each bone mapping as SourceBone = TargetBone, one pair per line.');
+    }
+    return names;
+  });
+  if (entries.length > 160 || source.frames * entries.length > 160_000) {
+    throw new StudioError('Retarget up to 160 mapped bones and 160,000 mapped bone frames in one export.');
+  }
+  if (new Set(entries.map(([name]) => name)).size !== entries.length || new Set(entries.map(([, name]) => name)).size !== entries.length) {
+    throw new StudioError('Map each source and target bone at most once.');
+  }
+  const travelScale = scaleText ? Number(scaleText) : 1;
+  if ((scaleText && !/^\d(?:\.\d{1,3})?$/u.test(scaleText)) || travelScale < 0 || travelScale > 4) {
+    throw new StudioError('Enter a root travel scale from 0 to 4. Use 0 for in-place motion.');
+  }
+  if (travelScale && (!sourceRoot || !targetRoot)) throw new StudioError('Choose source and target root bones, or use a travel scale of 0.');
+  if (!travelScale && (sourceRoot || targetRoot)) throw new StudioError('Clear the travel bones for an in-place export.');
+  if (source.frames < 2) throw new StudioError('Choose a motion clip with at least two frames.');
+  return { source, armature: required(armature, 'Target armature', 128), mapping: entries,
+    ...(travelScale ? { travel: { sourceRoot, targetRoot, scale: travelScale } } : {}) };
+}
+
+export function createContentStore(db, write, project, storyboards, library) {
   const blenderVersions = `
     SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title, v.credit, v.rights, v.source
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
@@ -222,11 +257,14 @@ export function createContentStore(db, write, project, storyboards) {
       return db.prepare(`${completedRender} AND j.provider = 'blender' ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
     blenderModelRequest(projectId, input) {
+      const source = blenderSource(projectId, input.versionId);
+      const motion = retargetMotion(projectId, input, library);
+      if (motion?.source.version_id === source.version_id) throw new StudioError('Choose the project character rig as a separate Blender version.');
       return {
-        projectId, source: blenderSource(projectId, input.versionId), title: required(input.title, 'Model title', 100),
+        projectId, source, title: required(input.title, 'Model title', 100),
         scene: optionalName(input.scene, 'Scene name'),
         collection: required(optionalName(input.collection, 'Collection name'), 'Collection name', 128),
-        animations: input.animations === 'yes'
+        animations: Boolean(motion || input.animations === 'yes'), ...(motion && { motion })
       };
     },
     blenderModels(projectId) {

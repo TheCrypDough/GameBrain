@@ -611,7 +611,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const announcements = createProjectAnnouncementStore(db, write, project, library);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan);
-  const content = createContentStore(db, write, project, storyboards);
+  const content = createContentStore(db, write, project, storyboards, library);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);

@@ -15,28 +15,7 @@ import { openStudio } from '../src/studio-store.mjs';
 const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
 const chromiumPath = process.env.GAMEBRAIN_TEST_CHROMIUM;
-const fixture = `HIERARCHY
-ROOT Root
-{
-  OFFSET 0 0 0
-  CHANNELS 6 Xposition Yposition Zposition Zrotation Yrotation Xrotation
-  JOINT Hips
-  {
-    OFFSET 0 100 0
-    CHANNELS 3 Zrotation Yrotation Xrotation
-    End Site
-    {
-      OFFSET 0 20 0
-    }
-  }
-}
-MOTION
-Frames: 3
-Frame Time: 0.0333666666667
-0 0 0 0 0 0 0 0 0
-0 0 25 0 0 0 0 30 0
-0 0 60 0 0 0 0 45 0
-`;
+const fixture = (await readFile(new URL('../fixtures/soma/station-walk.bvh', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
 
 test('validates SOMA hierarchy, sample count, timing and channel values before invoking Blender', () => {
   const read = text => somaMotion(Buffer.from(text));

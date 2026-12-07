@@ -1809,7 +1809,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/content/models`;
           if (method === 'GET' && !operation) {
             return page(response, blenderModelsPage(store.project(projectId), store.content.blenderSources(projectId),
-              store.content.blenderModels(projectId), store.missions.scope(projectId)));
+              store.content.blenderModels(projectId), store.missions.scope(projectId), store.library.pinnedSomaMotions(projectId)));
           }
           if (!libraryFiles) throw new StudioError('Blender model storage is unavailable on this host.', 409);
           if (method === 'POST' && !operation) {
@@ -3553,7 +3553,7 @@ async function start() {
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
   const blenderModel = process.env.GAMEBRAIN_BLENDER ? createBlenderModelRunner({ jobs: store.blenderModelJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles,
-    loadSource: store.content.blenderSource }) : undefined;
+    loadSource: store.content.blenderSource, loadMotion: store.library.pinnedSomaMotion }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;

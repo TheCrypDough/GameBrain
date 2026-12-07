@@ -8,7 +8,7 @@ async function readSection(handle, size, at) {
   return bytes;
 }
 
-export async function inspectGlb(handle, size) {
+export async function inspectGlb(handle, size, expectedMotion) {
   const header = await readSection(handle, 20, 0);
   const jsonBytes = header.readUInt32LE(12);
   const binStart = 20 + jsonBytes;
@@ -39,6 +39,20 @@ export async function inspectGlb(handle, size) {
     }
   }
   if (!triangles) throw new Error('The model does not contain triangle geometry.');
+  if (expectedMotion) {
+    const takes = model.animations ?? [];
+    if (!model.skins?.length || takes.length !== 1 || takes[0].name !== expectedMotion.name ||
+        !takes[0].channels?.some(channel => ['rotation', 'translation'].includes(channel.target?.path))) {
+      throw new Error('The GLB must contain the retargeted armature animation and its skin.');
+    }
+    const inputs = takes[0].samplers.map(sampler => model.accessors[sampler.input]);
+    const end = Math.max(...inputs.map(input => input?.max?.[0]));
+    const start = Math.min(...inputs.map(input => input?.min?.[0]));
+    if (!Number.isFinite(start) || !Number.isFinite(end) || Math.abs(start) > 1e-6 ||
+        Math.abs(end - expectedMotion.duration) > Math.max(1e-6, expectedMotion.duration * 2e-6)) {
+      throw new Error('The GLB animation timing does not match the approved motion clip.');
+    }
+  }
   return { meshes: meshes.length, triangles, materials: model.materials?.length ?? 0,
     images: model.images?.length ?? 0, skins: model.skins?.length ?? 0, animations: model.animations?.length ?? 0 };
 }
