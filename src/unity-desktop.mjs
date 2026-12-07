@@ -13,8 +13,8 @@ export const unityVersion = /\b[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+[a-z0-9]*\b/u
 export const unityVersionFile = 'ProjectSettings/ProjectVersion.txt';
 export const unitySourceFolders = ['Assets', 'Packages', 'ProjectSettings'];
 const desktopRecipes = [
-  { file: 'GameBrainEnvironmentBuild.json', recipe: 'gamebrain-environment', method: 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop' },
-  { file: 'GameBrainFittingBuild.json', recipe: 'gamebrain-garment-fitting', method: 'GameBrain.FittingKit.Editor.FittingProject.BuildDesktop' }
+  { kind: 'environment', file: 'GameBrainEnvironmentBuild.json', recipe: 'gamebrain-environment', method: 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop' },
+  { kind: 'fitting', file: 'GameBrainFittingBuild.json', recipe: 'gamebrain-garment-fitting', method: 'GameBrain.FittingKit.Editor.FittingProject.BuildDesktop' }
 ];
 
 async function readUnityFile(workspace, name, limit, optional = false) {
@@ -81,11 +81,11 @@ export async function unityDesktopPlan(workspace, platform) {
   if (selected.length > 1) throw new StudioError('Use one GameBrain desktop build recipe per Unity workspace.');
   let build = [flag, '{output}/' + launcher];
   if (selected.length) {
-    const { marker, recipe: expected, method, file } = selected[0];
+    const { marker, recipe: expected, method, kind } = selected[0];
     let recipe;
-    try { recipe = JSON.parse(marker); } catch { throw new StudioError('Use valid JSON in ' + file + '.'); }
+    try { recipe = JSON.parse(marker); } catch { throw new StudioError(`Use a valid GameBrain ${kind} build marker.`); }
     if (recipe?.schema !== 1 || recipe.recipe !== expected || Object.keys(recipe).length !== 2) {
-      throw new StudioError('Use the supported GameBrain recipe in ' + file + '.');
+      throw new StudioError(`Use a supported GameBrain ${kind} build recipe.`);
     }
     build = ['-executeMethod', method, '-gamebrainOutput', '{output}/' + launcher];
   }

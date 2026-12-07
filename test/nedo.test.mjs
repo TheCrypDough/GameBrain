@@ -1190,6 +1190,10 @@ if sys.argv[-1] == "live":
     assert.ok(plan.commands.build[0].args.includes('GameBrain.FittingKit.Editor.FittingProject.BuildDesktop'));
     assert.ok(plan.commands.build[0].args.includes(platform === 'windows' ? '{output}/Game.exe' : '{output}/Game.x86_64'));
   }
+  const conflictingRecipe = join(unityProject, 'ProjectSettings/GameBrainEnvironmentBuild.json');
+  await writeFile(conflictingRecipe, JSON.stringify({ schema: 1, recipe: 'gamebrain-environment' }));
+  await assert.rejects(unityDesktopPlan(unityProject, 'windows'), /one GameBrain desktop build recipe/u);
+  await rm(conflictingRecipe);
   await t.test('live fitting rejects even optional compression when the browser lacks a decoder', async () => {
     const source = store.library.nedoLiveSource(project, pinned.id);
     const original = kit.get('recipe/garment.glb');
