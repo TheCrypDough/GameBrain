@@ -246,6 +246,12 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   const profile = structuredClone(environmentDefaults);
   profile.storm = { ...stormDefaults };
   profile.cloth = { material: 'shell', width: 1.2, length: 1.08 };
+  async function setCape(page) {
+    await page.getByLabel('Wear a rain cape').check();
+    await page.getByLabel('Cape fabric').selectOption(profile.cloth.material);
+    await page.getByLabel('Cape width (m)').fill(String(profile.cloth.width));
+    await page.getByLabel('Cape length (m)').fill(String(profile.cloth.length));
+  }
   const form = overrides => new URLSearchParams({ ...trialPlacement, title, terrainVersion: tile.id, timeline: JSON.stringify(profile), ...overrides });
   assert.equal((await send(path.replace(project, other), form())).status, 409);
   store.library.pin(other, tile.asset_id, tile.id);
@@ -278,10 +284,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     await page.getByLabel('Environment title').fill(title);
     await page.getByLabel('Still-water elevation (m Up)').fill('2');
     await page.getByLabel('Volumetric clouds').check();
-    await page.getByLabel('Wear a rain cape').check();
-    await page.getByLabel('Cape fabric').selectOption(profile.cloth.material);
-    await page.getByLabel('Cape width (m)').fill(String(profile.cloth.width));
-    await page.getByLabel('Cape length (m)').fill(String(profile.cloth.length));
+    await setCape(page);
     assert.match(await page.locator('[data-terrain-extent]').textContent(), /East -500 to 500 m/u);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
@@ -449,6 +452,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       await page.getByLabel('Environment title').fill(districtFields.title);
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
       await page.getByLabel('Volumetric clouds').check();
+      await setCape(page);
       await page.getByLabel('Generate wind-reactive woodland').check();
       await page.getByText('Extend the landscape').click();
       await page.locator(`[data-landscape-tile="${cityNeighbor.id}"]`).check();
