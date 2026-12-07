@@ -216,12 +216,12 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       const stem = basename(filename, extname(filename)).replace(/[^\p{L}\p{N}_ -]+/gu, '_').trim().slice(0, 100);
       return retainBuffer((stem || 'replacement') + extension, bytes, save);
     },
-    async retainGeneratedImage(bytes) {
+    async retainGeneratedImage(bytes, name = 'sorceress-art') {
       if (bytes.length < 16 || bytes.length > maxInspectionImageBytes) throw new StudioError('The generated image size could not be accepted.');
       const types = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
       const format = [...rasterImageTypes].find(([, matches]) => matches(bytes))?.[0];
       if (!format) throw new StudioError('The provider did not deliver a PNG, JPEG or WebP image.');
-      return retainBuffer('sorceress-art.' + types[format], bytes, snapshot => ({ ...snapshot, versionId: snapshot.id }));
+      return retainBuffer(name + '.' + types[format], bytes, snapshot => ({ ...snapshot, versionId: snapshot.id }));
     },
     async readReference(version) {
       if (!snapshotId.test(version.id) || !['.md', '.txt'].includes(extname(version.filename).toLowerCase()) ||

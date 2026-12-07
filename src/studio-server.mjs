@@ -72,6 +72,7 @@ import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createSorceressRunner } from './sorceress-runner.mjs';
+import { createGoogleImageRunner } from './google-image-runner.mjs';
 import { createFlowIntake } from './google-flow.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -1134,15 +1135,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = projectUrl + '/art-direction/generate';
           if (method === 'GET' && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, artGenerationPage(project, libraryFiles && await runner.sorceressReady?.(),
+            const [sorceressReady, googleReady] = libraryFiles ? await Promise.all([runner.sorceressReady?.(), runner.googleImageReady?.()]) : [];
+            return page(response, artGenerationPage(project, { sorceress: sorceressReady, google: googleReady },
               store.content.generatedArt(projectId), store.missions.scope(projectId)));
           }
           if (!libraryFiles) throw new StudioError('Generated image storage is unavailable on this host.', 409);
           if (method === 'POST' && !action) {
-            if (!runner.draftSorceress) throw new StudioError('Sorceress generation is unavailable on this host.', 409);
-            const draft = await runner.draftSorceress(await formData(request));
+            const fields = await formData(request);
+            const provider = fields.provider || 'sorceress';
+            if (!['sorceress', 'google-image'].includes(provider)) throw new StudioError('Choose an available artwork provider.');
+            const google = provider === 'google-image';
+            const prepare = google ? runner.draftGoogleImage : runner.draftSorceress;
+            if (!prepare) throw new StudioError('This artwork provider is unavailable on this host.', 409);
+            const draft = await prepare(fields);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving this draft.', 401);
-            return redirect(response, `${projectUrl}/missions/${store.missions.draftSorceressImage(projectId, draft)}`);
+            const mission = google ? store.missions.draftGoogleImage(projectId, draft) : store.missions.draftSorceressImage(projectId, draft);
+            return redirect(response, `${projectUrl}/missions/${mission}`);
           }
           if (action === 'preview' && (method === 'GET' || method === 'HEAD')) {
             return await libraryFiles.serve(request, response, store.content.generatedImage(projectId, jobId).snapshot, true);
@@ -1152,7 +1160,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await libraryFiles.verify(image.snapshot);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before pinning the image.', 401);
             const saved = store.library.saveRender(projectId, image.id, image.snapshot,
-              { title: image.title, label: 'Generated artwork', tool: 'Sorceress · ' + image.model }, image.snapshot);
+              { title: image.title, label: 'Generated artwork', tool: `${image.provider === 'google-image' ? 'Google Gemini' : 'Sorceress'} · ${image.model}` }, image.snapshot);
             return redirect(response, `${projectUrl}/art-direction/${saved.versionId}`);
           }
         }
@@ -3505,6 +3513,8 @@ async function start() {
     libraryFiles, keyFile: process.env.GAMEBRAIN_TRIPO_KEY_FILE }) : undefined;
   const sorceress = process.env.GAMEBRAIN_SORCERESS_KEY_FILE ? createSorceressRunner({ jobs: store.sorceressJobs, libraryFiles,
     keyFile: process.env.GAMEBRAIN_SORCERESS_KEY_FILE, mediaOrigin: process.env.GAMEBRAIN_SORCERESS_MEDIA_ORIGIN }) : undefined;
+  const googleImage = process.env.GAMEBRAIN_GOOGLE_IMAGE_KEY_FILE ? createGoogleImageRunner({ jobs: store.googleImageJobs, libraryFiles,
+    keyFile: process.env.GAMEBRAIN_GOOGLE_IMAGE_KEY_FILE }) : undefined;
   const higgsfield = process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE ? createHiggsfieldRunner({ jobs: store.higgsfieldJobs,
     scratchRoot: join(directory, 'render-work'), reviewMedia, keyFile: process.env.GAMEBRAIN_HIGGSFIELD_KEY_FILE,
     mediaOrigin: process.env.GAMEBRAIN_HIGGSFIELD_MEDIA_ORIGIN }) : undefined;
@@ -3535,7 +3545,7 @@ async function start() {
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, desktopStartup, androidStartup,
-    voice, music, tripo, higgsfield, sorceress, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
+    voice, music, tripo, higgsfield, sorceress, googleImage, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,

@@ -15,6 +15,7 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 - Take films and other content from inspiration and script through casting, world design, storyboards, shots, performance, music and sound, visual effects, editing, final cut and distribution. Give each medium the tools and evidence it needs to finish. Support both original production and existing footage or assets.
 - Make each named craft a callable specialist under its lead. Agent definitions can start from shared role templates while project context, tools, responsibilities and deliverables stay explicit. NPC behavior, dialogue and worldbuilding are distinct production responsibilities. Some games will also use live AI characters as a project capability.
 - Qualify GameBrain connections to Google Flow, Google's music generation, Higgsfield, Tripo, ElevenLabs and Blender. Use the founder's existing tools and skills as the starting collection. Record provider, version and supported operations before labeling an integration ready.
+- The founder also named Kimodo, MotionBricks, Google Earth, and Google image generation, and asked to qualify Unreal 5.9 and the newest Unity and Godot releases. The [production connections table](production-connections.md) records each target and its acceptance evidence.
 
 ## Where the studio runs and releases
 
