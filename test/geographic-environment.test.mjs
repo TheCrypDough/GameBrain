@@ -11,7 +11,7 @@ import yauzl from 'yauzl';
 import { createCityIntake } from '../src/city-intake.mjs';
 import { environmentPlacement } from '../src/environment-geography.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
-import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
+import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -283,9 +283,15 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     const predicted = sampleWater(profile, waves, sampleEnvironment(profile, sample[0]), -1.5, 2);
     assert.ok(Math.abs(sample[8] - predicted) < 1e-4, `wave at ${sample[0]} s`);
   }
+  assert.equal(proof.localWindSamples.length, 12);
+  for (const [time, x, y, windEast, windNorth] of proof.localWindSamples) {
+    const wind = sampleWind(profile, sampleEnvironment(profile, time), east + x, north + y);
+    assert.ok(Math.hypot(wind.east - windEast, wind.north - windNorth) < 1e-4);
+  }
   const { packLog } = await playPack(root, kitRoot, 'coastal-stage');
   const packaged = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(packLog)[1]);
   assert.deepEqual(packaged.samples, proof.samples);
+  assert.deepEqual(packaged.localWindSamples, proof.localWindSamples);
   assert.equal(packaged.geography.launchGroundUp, proof.geography.launchGroundUp);
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
 

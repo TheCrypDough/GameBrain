@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { environmentDefaults, environmentInput } from '../src/environment-kit.mjs';
-import { environmentWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
+import { environmentWaves, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -69,6 +69,26 @@ test('weather sampling interpolates vector components and advects waves continuo
   assert.equal(turning[1].windNorth, 0);
   assert.ok(turning[0].windNorth > 0 && turning[0].windNorth < 0.02);
   assert.ok(turning[2].windNorth < 0 && turning[2].windNorth > -0.02);
+});
+
+test('local gusts travel with the wind, have lateral turbulence, and fade through calm', () => {
+  const constant = { ...environmentDefaults.keyframes[0], windEast: 8, windNorth: -3, gust: 15 };
+  const profile = { ...environmentDefaults, keyframes: [constant, { ...constant, at: 10 }] };
+  const east = 986.5;
+  const north = -1732.4;
+  const start = sampleWind(profile, sampleEnvironment(profile, 0), east, north);
+  assert.ok(Math.abs(start.north * constant.windEast - start.east * constant.windNorth) > 0.01);
+  assert.notDeepEqual(start, sampleWind(profile, sampleEnvironment(profile, 0), east + 12, north));
+  // The authored wind still transports gusts after the last keyframe.
+  assert.deepEqual(start, sampleWind(profile, sampleEnvironment(profile, 17), east + 8 * 17, north - 3 * 17));
+  profile.keyframes[1] = { ...constant, at: 10, windEast: -8, windNorth: 3 };
+  const stop = sampleEnvironment(profile, 5);
+  assert.ok(Math.hypot(...Object.values(sampleWind(profile, stop, east, north))) === 0);
+  assert.equal(stop.windDriftEast, 20);
+  assert.equal(stop.windDriftNorth, -7.5);
+  for (const time of [4.999, 5.001]) {
+    assert.ok(Math.hypot(...Object.values(sampleWind(profile, sampleEnvironment(profile, time), east, north))) < 0.025);
+  }
 });
 
 test('Studio previews, pins and reopens the exact portable environment and playable Godot kit', { timeout: 100_000 }, async t => {
@@ -188,6 +208,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     assert.ok(Math.abs(proof.buoyHeight - proof.waterHeight) < 0.16);
     assert.ok(proof.buoyTravelEast > 0.15);
     assert.ok(proof.reedDisplacement > 0.1);
+    assert.ok(proof.reedUpperDisplacement > proof.reedDisplacement);
+    assert.ok(proof.reedResidualBend < 0.003);
     assert.equal(proof.peakRainInstances, 219);
     assert.ok(Math.abs(proof.peakFogEnd - 38.4) < 1e-4);
     const waves = environmentWaves(profile.seed);
@@ -197,7 +219,12 @@ test('Studio previews, pins and reopens the exact portable environment and playa
         state.driftEast, state.driftNorth, sampleWater(profile, waves, state, -1.5, 2), state.windChop];
       for (let i = 0; i < expected.length; i++) assert.ok(Math.abs(measured[i] - expected[i]) < 2e-5, `sample ${time}, channel ${i}`);
     }
-    t.diagnostic(`Godot ${result.version} settled the buoy ${(proof.buoyHeight - proof.waterHeight).toFixed(3)} m above the local wave and moved it ${proof.buoyTravelEast.toFixed(3)} m east.`);
+    assert.equal(proof.localWindSamples.length, 12);
+    for (const [time, east, north, windEast, windNorth] of proof.localWindSamples) {
+      const wind = sampleWind(profile, sampleEnvironment(profile, time), east, north);
+      assert.ok(Math.hypot(wind.east - windEast, wind.north - windNorth) < 4e-5, `wind at ${east}, ${north} at ${time}s`);
+    }
+    t.diagnostic(`Godot ${result.version} matched ${proof.localWindSamples.length} portable wind samples and a released reed settled to ${proof.reedResidualBend.toFixed(5)} rad.`);
   });
   await t.test('native Godot compiles and renders the exported water shader', {
     skip: (!godot || !render) && 'Set the native executable and run with an active rendering display.'

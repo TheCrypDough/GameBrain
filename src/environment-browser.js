@@ -1,4 +1,4 @@
-import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater } from '/environment/sampler.mjs';
+import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater, sampleWind } from '/environment/sampler.mjs';
 
 const root = document.querySelector('[data-environment-preview]');
 const timeline = document.querySelector('[name=timeline]');
@@ -96,7 +96,8 @@ function draw(time) {
     const x = 3 + i * 11;
     const base = height - 34 + i * 0.91;
     const rise = 12 + 12 * (1 + Math.sin(i * 2.7 + profile.seed)) / 2;
-    const bend = state.windEast * 0.67 * (0.7 + 0.3 * Math.sin(time * 4.2 + i * 0.56));
+    const wind = sampleWind(profile, state, x / 16 - 22, 15);
+    const bend = Math.tanh(wind.east * Math.hypot(wind.east, wind.north) / 190) * rise * 0.79;
     context.beginPath();
     context.moveTo(x, base);
     context.quadraticCurveTo(x, base - rise * 0.6, x + bend, base - rise);

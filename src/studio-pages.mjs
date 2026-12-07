@@ -3026,7 +3026,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
     <div class="detail-grid studio-grid environment-grid">
       <section class="panel environment-preview" data-environment-preview><h2>Timeline preview</h2>
-        <canvas width="760" height="390" role="img" aria-label="Weather preview with waves, reeds and rain">Weather conditions are shown below.</canvas>
+        <canvas width="760" height="390" role="img" aria-label="Weather preview with waves, passing gusts in shoreline reeds, and rain">Weather conditions are shown below.</canvas>
         <p class="muted" data-conditions></p>
         <div class="row"><button class="quiet" type="button" data-play>Play preview</button></div>
         <label>Timeline position in seconds<input type="range" min="0" max="50" step="0.01" value="0"></label>

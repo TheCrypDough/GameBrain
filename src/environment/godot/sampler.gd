@@ -8,12 +8,16 @@ const BANDS: Array[Vector4] = [
 
 var profile: Dictionary
 var waves: Array[Dictionary] = []
+var wind_origin_east: float
+var wind_origin_north: float
 var coastal_phase: Image
 var coastal_gain: Image
 var coastal_span := 0.0
 
 func _init(source: Dictionary, origin_east: float = 0.0, origin_north: float = 0.0) -> void:
 	profile = source
+	wind_origin_east = origin_east
+	wind_origin_north = origin_north
 	var seed_value := int(profile.seed)
 	var angle := float(seed_value % 360) / 360.0 * TAU
 	for i in range(BANDS.size()):
@@ -41,11 +45,13 @@ func sample(seconds: float) -> Dictionary:
 	var phase := float(int(profile.seed) % 997) / 997.0 * TAU
 	var gust_signal := 0.5 + 0.3 * sin(time * 1.4 + phase) + 0.2 * sin(time * 2.7 + phase * 2.0)
 	var speed := wind.length()
-	var gust_scale := gust_signal * lerpf(left.gust, right.gust, ratio) / maxf(speed, 1.5)
+	var gust_strength := lerpf(left.gust, right.gust, ratio)
+	var gust_scale := gust_signal * gust_strength / maxf(speed, 1.5)
 	var gust := speed * gust_scale
 	var wave_height := lerpf(left.waveHeight, right.waveHeight, ratio)
 	var current := Vector2(lerpf(left.currentEast, right.currentEast, ratio), lerpf(left.currentNorth, right.currentNorth, ratio))
 	var drift := (time - key_time) * current
+	var wind_drift := (time - key_time) * wind
 	for i in range(1, index + 1):
 		var start_key: Dictionary = keys[i - 1]
 		var end_key: Dictionary = keys[i]
@@ -54,11 +60,28 @@ func sample(seconds: float) -> Dictionary:
 		var start_current := Vector2(start_key.currentEast, start_key.currentNorth)
 		var end_current := Vector2(end_key.currentEast, end_key.currentNorth)
 		drift += elapsed * start_current.lerp(end_current, fraction / 2.0)
+		var start_wind := Vector2(start_key.windEast, start_key.windNorth)
+		var end_wind := Vector2(end_key.windEast, end_key.windNorth)
+		wind_drift += elapsed * start_wind.lerp(end_wind, fraction / 2.0)
 	return {
 		"time": time, "wind": wind * (1.0 + gust_scale), "gust": gust, "current": current, "drift": drift,
 		"rain": lerpf(left.rain, right.rain, ratio), "visibility": lerpf(left.visibility, right.visibility, ratio),
-		"wave_height": wave_height, "wind_chop": wave_height * 0.17 * minf((speed + gust) / 25.0, 1.0)
+		"wave_height": wave_height, "wind_chop": wave_height * 0.17 * minf((speed + gust) / 25.0, 1.0),
+		"base_wind": wind, "gust_strength": gust_strength, "wind_drift": wind_drift
 	}
+
+func wind_at(state: Dictionary, east_north: Vector2) -> Vector2:
+	var wind: Vector2 = state.base_wind
+	var drift: Vector2 = state.wind_drift
+	var x := wind_origin_east + east_north.x - drift.x
+	var y := wind_origin_north + east_north.y - drift.y
+	var phase := float(int(profile.seed) % 997) / 997.0 * TAU
+	var front := TAU * (0.85 * x + 0.53 * y) / 43.0 + phase
+	var eddy := TAU * (-0.39 * x + 0.92 * y) / 16.0 - phase
+	var surge := 0.5 + 0.35 * sin(front) + 0.15 * sin(eddy)
+	var scale := float(state.gust_strength) / maxf(wind.length(), 1.5)
+	var sideways := 0.24 * scale * surge * sin(eddy)
+	return wind * (1.0 + surge * scale) + Vector2(-wind.y, wind.x) * sideways
 
 func load_coastal_waves(record: Dictionary) -> bool:
 	const PATH := "res://coastal-waves.bin"

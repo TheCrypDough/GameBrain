@@ -7,6 +7,33 @@ const PROBES: Array[Vector3] = [
 	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
 	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
 ]
+
+class Reed extends Node3D:
+	var upper: Node3D
+	var height: float
+	var bend := Vector2.ZERO
+	var bend_velocity := Vector2.ZERO
+
+	func reset_bend() -> void:
+		bend = Vector2.ZERO
+		bend_velocity = Vector2.ZERO
+		apply_bend()
+
+	func bend_towards(target: Vector2, delta: float) -> void:
+		# Critical damping gives taller stems a slower response without overshoot from rest.
+		var frequency := lerpf(11.0, 5.0, clampf((height - 0.48) / 1.01, 0.0, 1.0))
+		var residual := bend - target
+		var impulse := bend_velocity + frequency * residual
+		var decay := exp(-frequency * delta)
+		bend = target + (residual + impulse * delta) * decay
+		bend_velocity = (bend_velocity - frequency * impulse * delta) * decay
+		apply_bend()
+
+	func apply_bend() -> void:
+		var axis_rotation := Vector3(-bend.y, 0.0, -bend.x)
+		rotation = axis_rotation * 0.37
+		upper.rotation = axis_rotation * 0.63
+
 var water_bounds := Rect2(-28.0, -17.0, 56.0, 34.0)
 var geography: Dictionary = {}
 var terrain: GeographicTerrain
@@ -22,7 +49,7 @@ var water_material: ShaderMaterial
 var rain_mesh: MultiMesh
 var rain_node: MultiMeshInstance3D
 var rain_seeds: Array[Vector3] = []
-var reeds: Array[Node3D] = []
+var reeds: Array[Reed] = []
 var hud: Label
 var view_camera: Camera3D
 var buoy_view := Transform3D.IDENTITY
@@ -69,7 +96,7 @@ func _ready() -> void:
 	setup_buoy()
 	setup_shore(source.seed)
 	setup_rain(source.seed)
-	update_environment(1.0 / 60.0)
+	update_environment(0.0)
 	print("GameBrain environment stage ready.")
 
 func material(color: Color, roughness: float = 0.8) -> StandardMaterial3D:
@@ -226,11 +253,18 @@ func setup_shore(seed_value: int) -> void:
 			add_reed(point, rng.randf_range(0.48, 1.49), leaf, tip_color)
 
 func add_reed(point: Vector3, height: float, leaf: Material, tip_color: Material) -> void:
-	var reed := Node3D.new()
+	var reed := Reed.new()
 	reed.position = point
+	reed.height = height
 	add_child(reed)
-	box(reed, Vector3(0.085, height, 0.08), leaf, Vector3.UP * height * 0.5)
-	box(reed, Vector3(0.11, 0.21, 0.12), tip_color, Vector3.UP * height)
+	var lower_length := 0.52 * height
+	var upper_length := height - lower_length
+	box(reed, Vector3(0.085, lower_length + 0.02, 0.08), leaf, Vector3.UP * lower_length * 0.5)
+	reed.upper = Node3D.new()
+	reed.upper.position.y = lower_length
+	reed.add_child(reed.upper)
+	box(reed.upper, Vector3(0.067, upper_length + 0.02, 0.064), leaf, Vector3.UP * upper_length * 0.5)
+	box(reed.upper, Vector3(0.11, 0.21, 0.12), tip_color, Vector3.UP * upper_length)
 	reeds.append(reed)
 
 func setup_rain(seed_value: int) -> void:
@@ -326,6 +360,8 @@ func update_flight(delta: float) -> void:
 func restart() -> void:
 	clock = 0.0
 	reset_buoy()
+	for reed in reeds:
+		reed.reset_bend()
 
 func reset_buoy() -> void:
 	float_body.global_transform = Transform3D(Basis.IDENTITY, launch_position())
@@ -352,7 +388,7 @@ func update_environment(delta: float) -> void:
 	water_material.set_shader_parameter("wind_chop", conditions.wind_chop)
 	water_material.set_shader_parameter("water_drift", conditions.drift)
 	water_material.set_shader_parameter("rainfall", rain)
-	animate_reeds(wind, delta)
+	animate_reeds(conditions, delta)
 	animate_rain(wind, wet)
 	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))
 	var controls := "Arrow keys or WASD steer   ·   R resets"
@@ -368,17 +404,18 @@ func update_environment(delta: float) -> void:
 		scene_title, clock, rain, wind.length(), visibility, controls
 	]
 
-func animate_reeds(wind: Vector2, delta: float) -> void:
-	for i in range(reeds.size()):
-		var reed := reeds[i]
-		var flutter := 0.76 + 0.24 * sin(clock * 4.2 + reed.position.x * 0.51 + i * 0.18)
-		var separation := Vector2(reed.position.x - float_body.position.x, float_body.position.z - reed.position.z)
-		var proximity := clampf(1.0 - separation.length() / 2.1, 0.0, 1.0)
-		var lean := wind * (0.023 * flutter) + separation.normalized() * proximity * 0.62
-		lean = lean.limit_length(0.93)
-		var response := 1.0 - exp(-5.0 * delta)
-		reed.rotation.x = lerpf(reed.rotation.x, -lean.y, response)
-		reed.rotation.z = lerpf(reed.rotation.z, -lean.x, response)
+func animate_reeds(state: Dictionary, delta: float) -> void:
+	var buoy := float_body.position
+	for reed in reeds:
+		if not reed.visible:
+			continue
+		var wind := sampler.wind_at(state, Vector2(reed.position.x, -reed.position.z))
+		var load := wind.normalized() * (0.78 * tanh(wind.length_squared() * reed.height / 190.0))
+		var separation := Vector2(reed.position.x - buoy.x, buoy.z - reed.position.z)
+		var horizontal := 1.0 - smoothstep(0.35, 1.65, separation.length())
+		var vertical := 1.0 - smoothstep(0.3, reed.height * 0.55 + 0.55, absf(buoy.y - (reed.position.y + reed.height * 0.45)))
+		var contact := separation.normalized() * (0.82 * horizontal * vertical)
+		reed.bend_towards((load + contact).limit_length(0.91), delta)
 
 func animate_rain(wind: Vector2, wet: float) -> void:
 	rain_mesh.visible_instance_count = roundi(wet * rain_mesh.instance_count)
