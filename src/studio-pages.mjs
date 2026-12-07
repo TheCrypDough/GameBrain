@@ -2910,15 +2910,27 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
     </section></div>`, 'studio');
 }
 
-export function environmentPage(project, configured, drafts, draft, tiles, terrain) {
+export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district) {
   const base = projectPath(project.id);
   const path = base + '/content/environment';
   const placement = terrain ? null : draft?.geography?.placement;
   const source = terrain?.id ?? placement?.terrainVersion;
+  const selectedCity = district?.id ?? placement?.cityVersion;
+  const districts = [...cities];
+  if (selectedCity && !districts.some(city => city.id === selectedCity)) {
+    districts.unshift(district ?? { id: selectedCity, title: draft.geography.city.title, terrain_version: source });
+  }
   const choices = [...tiles];
   if (source && !choices.some(tile => tile.id === source)) {
     choices.unshift(terrain ? { ...terrain, receipt: JSON.stringify(terrain.receipt) }
       : { id: source, title: draft.geography.terrain.title });
+  }
+  const knownTerrain = new Set(choices.map(tile => tile.id));
+  for (const city of districts) {
+    if (city.terrain_receipt && !knownTerrain.has(city.terrain_version)) {
+      choices.push({ id: city.terrain_version, title: city.terrain_title, receipt: city.terrain_receipt });
+      knownTerrain.add(city.terrain_version);
+    }
   }
   const location = value => Number.isFinite(value) ? value.toFixed(9).replace(/\.?0+$/u, '') || '0' : '';
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
@@ -2953,6 +2965,10 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
           </details>
           <fieldset class="environment-keyframes">
             <legend>Geographic terrain</legend>
+            ${districts.length ? `<label for="weather-city">City district</label><select id="weather-city" name="cityVersion">
+              <option value="">Terrain only</option>
+              ${districts.map(city => `<option value="${e(city.id)}" data-terrain-version="${e(city.terrain_version)}"${city.id === selectedCity ? ' selected' : ''}>${e(city.title)}</option>`).join('')}
+            </select>` : ''}
             <label for="weather-terrain">Source terrain tile</label><select id="weather-terrain" name="terrainVersion">
               <option value="">Breakwater demonstration</option>
               ${choices.map(tile => {
@@ -2961,7 +2977,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
                 return `<option value="${e(tile.id)}"${tile.id === source ? ' selected' : ''}${hint ? ` data-terrain="${e(JSON.stringify(hint))}"` : ''}>${e(tile.title)}</option>`;
               }).join('')}
             </select>
-            <p class="muted" data-terrain-extent></p>
+            <p class="muted" data-terrain-extent></p><p class="muted" role="status" data-city-selection></p>
             <div class="environment-fields">
               <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? 0))}"></label>
               <label>Water patch width (m)<input name="waterSpan" type="number" step="any" value="${e(location(placement?.span ?? 96))}"></label>
@@ -2980,7 +2996,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     <section class="panel"><h2>Recent environments</h2>
       ${drafts.length ? `<ul class="index">${drafts.map(entry => `<li class="project-row">
         <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s
-          ${entry.geography ? ` · ${e(entry.geography.terrain.title)}` : ''}</p></div>
+          ${entry.geography ? ` · ${e(entry.geography.city?.title ?? entry.geography.terrain.title)}` : ''}</p></div>
         <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>
@@ -3056,6 +3072,7 @@ export function cityPage(project, ready, tiles, districts, selected) {
         <div class="row">
           <a class="quiet" href="${assetPath(district.asset_id)}/versions/${e(district.id)}/download">Download Blender district</a>
           <a href="${assetPath(district.kit_asset)}/versions/${e(district.kit_version)}/download">Download city kit</a>
+          <a href="${base}/content/environment?city=${e(district.id)}">Use district in a weather scene</a>
           <a href="${assetPath(district.receipt.terrain.sceneAsset)}#version-${e(district.receipt.terrain.sceneVersion)}">Source terrain</a>
         </div></li>`).join('')}</ul>` : '<p class="empty">No city districts built yet.</p>'}
     </section></div>`, 'studio');

@@ -202,6 +202,8 @@ In **Content Studio → Weather and water**, edit keyframes and scrub a timeline
 
 From a pinned geographic tile, choose **Use terrain in a weather scene**. Set the still-water height in the tile’s local Up frame and the width of the water patch. Enter launch coordinates or leave both blank to find a submerged launch. The Godot project includes the exact terrain mesh, terrain collision and shoreline foliage. [Geographic weather workflow](docs/first-release.md#weather-on-geographic-terrain)
 
+From a pinned city district, choose **Use district in a weather scene**. Studio selects its original terrain, checks the launch against building footprints, and produces a playable Godot project with separate terrain and building collision. [City weather workflow](docs/first-release.md#weather-in-city-districts)
+
 For **Cloth and deformation**, point `GAMEBRAIN_BLENDER` to Blender 4.4 or later with Alembic support. Open **Content Studio → Cloth and deformation** and upload `rollout.npz` and `metrics.jsonl` from a completed NeDO run. Studio keeps the original files, a verification receipt, an Alembic cache, and a self-contained Blender scene with editable shape keys. [Cloth and soft-body workflow](docs/first-release.md#cloth-and-soft-body-deformation) · [NeDO inference guide](https://github.com/zhojyu/nedo#inference)
 
 Open **Project Genie playthroughs** from **Content Studio** or the **Game Design Document**. Import a downloaded MP4 or WebM and add its Experience share link if available. Studio uses local FFmpeg to verify the clip, then pins the original video to Library so it can be used in cuts. [Project Genie evidence](docs/first-release.md#project-genie-playthroughs)

@@ -3,12 +3,16 @@ const binType = 0x004e4942;
 const maxJsonBytes = 16 * 1024 * 1024;
 
 async function readSection(handle, size, at) {
+  if (Buffer.isBuffer(handle)) {
+    if (at + size > handle.length) throw new Error('The GLB file is incomplete.');
+    return handle.subarray(at, at + size);
+  }
   const bytes = Buffer.alloc(size);
   if ((await handle.read(bytes, 0, size, at)).bytesRead !== size) throw new Error('The GLB file is incomplete.');
   return bytes;
 }
 
-export async function inspectGlb(handle, size, expectedMotion) {
+export async function readGlbDocument(handle, size) {
   const header = await readSection(handle, 20, 0);
   const jsonBytes = header.readUInt32LE(12);
   const binStart = 20 + jsonBytes;
@@ -25,6 +29,11 @@ export async function inspectGlb(handle, size, expectedMotion) {
       || model.images?.some(image => image.uri !== undefined || !model.bufferViews?.[image.bufferView])) {
     throw new Error('The GLB geometry and textures must be embedded in one binary model.');
   }
+  return model;
+}
+
+export async function inspectGlb(handle, size, expectedMotion) {
+  const model = await readGlbDocument(handle, size);
   let triangles = 0;
   const meshes = model.meshes ?? [];
   for (const mesh of meshes) {

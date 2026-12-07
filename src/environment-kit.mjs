@@ -41,7 +41,8 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     const runtimeSha256 = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)]));
     const receipt = { schema: 1, profileSha256: sha(sourceBytes), runtimeSha256, engine: 'Godot 4',
       axisOrder: ['east', 'up', 'south'], keyframes: profile.keyframes.length, durationSeconds: profile.keyframes.at(-1).at,
-      ...(mapped && { geography: mapped.geography, elevationCredit: mapped.source.credit, elevationRights: mapped.source.rights }) };
+      ...(mapped && { geography: mapped.geography, elevationCredit: mapped.source.credit, elevationRights: mapped.source.rights }),
+      ...(mapped?.footprintSource && { footprintCredit: mapped.footprintSource.credit, footprintRights: mapped.footprintSource.rights }) };
     await writeFile(source, sourceBytes, { mode: 0o600 });
     await packageLibraryKit(kit, { 'environment.json': sourceBytes, ...files }, 'environment-kit.json', receipt);
     return await retain({ path: source, filename: 'environment.json' }, { path: kit, filename: 'environment-godot.zip' }, receipt);

@@ -2070,17 +2070,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             const selection = url.searchParams.get('timeline');
             const draft = selection ? store.library.environment(projectId, selection) : null;
-            const terrainSelection = url.searchParams.get('terrain');
+            const citySelection = url.searchParams.get('city');
+            const district = citySelection ? store.library.pinnedCity(projectId, citySelection) : null;
+            const terrainSelection = district?.terrain_version ?? url.searchParams.get('terrain');
             const terrain = terrainSelection ? store.library.pinnedTerrain(projectId, terrainSelection) : null;
             return page(response, environmentPage(project, configured, store.library.environments(projectId), draft,
-              store.library.pinnedTerrains(projectId), terrain));
+              store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district));
           }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);
             const fields = environmentInput(await formData(request, 128 * 1024));
             const terrain = fields.placement && store.library.pinnedTerrain(projectId, fields.placement.terrainVersion);
+            const city = fields.placement?.cityVersion && store.library.pinnedCity(projectId, fields.placement.cityVersion);
+            if (city && city.terrain_version !== terrain.id) throw new StudioError('Select the original terrain for this city district.', 409);
             const terrainSource = terrain && { terrain, placement: fields.placement, libraryFiles,
-              kit: store.library.version(terrain.kit_asset, terrain.kit_version) };
+              kit: store.library.version(terrain.kit_asset, terrain.kit_version),
+              citySource: city && { city, kit: store.library.version(city.kit_asset, city.kit_version) } };
             const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot, terrainSource,
               retain: (source, kit, receipt) => libraryFiles.retainFilePair(source, kit,
                 (profile, bundle) => store.library.saveEnvironment(projectId, fields, profile, bundle, receipt)) });

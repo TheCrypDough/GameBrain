@@ -174,6 +174,8 @@ func setup_shore(seed_value: int) -> void:
 	var tip_color := material(Color("#c4b588"), 0.87)
 	if terrain:
 		float_body.collision_mask |= GeographicTerrain.TERRAIN_LAYER
+		if terrain.building_count > 0:
+			float_body.collision_mask |= GeographicTerrain.BUILDING_LAYER
 		for point in geography.reeds:
 			add_reed(Vector3(point[0], point[1], point[2]), rng.randf_range(0.48, 1.49), leaf, tip_color)
 	else:
@@ -260,8 +262,9 @@ func update_environment(delta: float) -> void:
 	water_material.set_shader_parameter("rainfall", rain)
 	animate_reeds(wind, delta)
 	animate_rain(wind, wet)
-	hud.text = "Breakwater   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\nArrow keys or WASD steer   ·   R resets" % [
-		clock, rain, wind.length(), visibility
+	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))
+	hud.text = "%s   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\nArrow keys or WASD steer   ·   R resets" % [
+		scene_title, clock, rain, wind.length(), visibility
 	]
 
 func animate_reeds(wind: Vector2, delta: float) -> void:
