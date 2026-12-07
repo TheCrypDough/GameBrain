@@ -67,7 +67,7 @@ import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runne
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { terrainGridSizes, terrainLandforms } from './terrain-intake.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
-import { additionalTerrainFields } from './environment-landscape.mjs';
+import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { environmentSourceLimit } from './environment-sampler.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2965,6 +2965,16 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     }
   }
   const location = value => Number.isFinite(value) ? value.toFixed(9).replace(/\.?0+$/u, '') || '0' : '';
+  const selectedNeighbors = new Set(adjacent.map(tile => tile.sceneVersion));
+  const terrainChoices = choices.map(tile => {
+    const receipt = tile.receipt ? JSON.parse(tile.receipt) : null;
+    const hint = receipt ? { grid: receipt.grid, min: receipt.heightmap.elevationMinimumMeters,
+      max: receipt.heightmap.elevationMaximumMeters } : null;
+    return { ...tile, hint };
+  });
+  const terrainOrder = [...terrainChoices].sort((a, b) =>
+    (b.hint?.grid.southMeters ?? -Infinity) - (a.hint?.grid.southMeters ?? -Infinity) ||
+    (a.hint?.grid.westMeters ?? Infinity) - (b.hint?.grid.westMeters ?? Infinity) || a.title.localeCompare(b.title));
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
     <div class="detail-grid studio-grid environment-grid">
@@ -3003,18 +3013,19 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
             </select>` : ''}
             <label for="weather-terrain">Source terrain tile</label><select id="weather-terrain" name="terrainVersion">
               <option value="">Breakwater demonstration</option>
-              ${choices.map(tile => {
-                const data = tile.receipt ? JSON.parse(tile.receipt) : null;
-                const hint = data ? { grid: data.grid, min: data.heightmap.elevationMinimumMeters, max: data.heightmap.elevationMaximumMeters } : null;
-                return `<option value="${e(tile.id)}"${tile.id === source ? ' selected' : ''}${hint ? ` data-terrain="${e(JSON.stringify(hint))}"` : ''}>${e(tile.title)}</option>`;
-              }).join('')}
+              ${terrainChoices.map(tile => `<option value="${e(tile.id)}"${tile.id === source ? ' selected' : ''}${tile.hint ?
+                ` data-terrain="${e(JSON.stringify(tile.hint))}"` : ''}>${e(tile.title)}</option>`).join('')}
             </select>
             <p class="muted" data-terrain-extent></p><p class="muted" role="status" data-city-selection></p>
             ${choices.length > 1 ? `<details${adjacent.length ? ' open' : ''}><summary>Extend the landscape</summary>
-              <p class="muted">Add up to three tiles to make a filled rectangle with matching heights along every shared edge.</p>
-              ${additionalTerrainFields.map((name, index) => `<label>Additional terrain tile ${index + 1}<select name="${name}">
-                <option value="">None</option>${options(Object.fromEntries(choices.map(tile => [tile.id, tile.title])),
-                  adjacent[index]?.sceneVersion)}</select></label>`).join('')}
+              <p class="muted">Select up to ${maxLandscapeTiles - 1} adjoining tiles. The full selection must form a rectangle with matching heights along every shared edge.</p>
+              <div class="scope-actions landscape-options" role="group" aria-label="Companion terrain tiles">
+                ${terrainOrder.map(tile => `<label>
+                  <input type="checkbox" name="${companionFieldPrefix}${e(tile.id)}" value="yes" data-landscape-tile="${e(tile.id)}"
+                    ${selectedNeighbors.has(tile.id) ? 'checked' : ''}>
+                  <span>${e(tile.title)}${tile.hint ? `<small class="muted">East ${e(location(tile.hint.grid.westMeters))} m · North ${e(location(tile.hint.grid.southMeters))} m</small>` : ''}</span>
+                </label>`).join('')}
+              </div>
             </details>` : ''}
             <div class="environment-fields">
               <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? 0))}"></label>

@@ -151,6 +151,9 @@ textarea { resize: vertical; }
 .environment-keyframes { border: 1px solid var(--rule); border-radius: 3px; margin: 0 0 12px; padding: 12px; min-inline-size: 0; }
 .environment-keyframes legend { padding-inline: 5px; }
 .environment-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 0 10px; }
+.landscape-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); max-block-size: 18rem; overflow: auto; }
+.landscape-options label { padding: 5px; overflow-wrap: anywhere; }
+.landscape-options small { display: block; }
 .action, .quiet {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 41px;
   border: 1px solid var(--accent); border-radius: 3px; padding: 7px 13px;

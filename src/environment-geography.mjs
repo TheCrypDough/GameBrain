@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -7,7 +8,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { districtGeometry, insideBuilding } from './environment-district.mjs';
-import { additionalTerrainFields, composeLandscape } from './environment-landscape.mjs';
+import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { generatedTerrainSource } from './terrain-intake.mjs';
 
@@ -25,10 +26,14 @@ function metres(value, label, min, max) {
 }
 
 export function environmentPlacement(fields) {
-  const adjacentTerrain = additionalTerrainFields.map(field => fields[field]).filter(Boolean).sort();
+  const legacy = [fields.adjacentTerrain1, fields.adjacentTerrain2, fields.adjacentTerrain3].filter(Boolean);
+  const selected = Object.entries(fields).filter(([name, value]) => name.startsWith(companionFieldPrefix) && value === 'yes')
+    .map(([name]) => name.slice(companionFieldPrefix.length));
+  const adjacentTerrain = [...legacy, ...selected].sort();
   if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length) return null;
   if (!terrainVersions.test(fields.terrainVersion)) throw new StudioError('Choose a pinned geographic terrain tile.');
   if (fields.cityVersion && !terrainVersions.test(fields.cityVersion)) throw new StudioError('Choose a pinned city district.');
+  if (adjacentTerrain.length >= maxLandscapeTiles) throw new StudioError(`A landscape can include up to ${maxLandscapeTiles} terrain tiles.`);
   if (adjacentTerrain.some(version => !terrainVersions.test(version))) throw new StudioError('Choose pinned companion terrain tiles.');
   if (new Set([fields.terrainVersion, ...adjacentTerrain]).size !== adjacentTerrain.length + 1) {
     throw new StudioError('Select distinct terrain tiles for the landscape.');
@@ -87,7 +92,7 @@ function terrainHeightmap(bytes, receipt) {
   return { height, highestUnderHull, value };
 }
 
-async function readGeographicFiles(path, limits, excluded = []) {
+async function readGeographicFiles(path, limits, { excluded = [], staged = {} } = {}) {
   const archive = await yauzl.openPromise(path, { strictFileNames: true });
   const files = {};
   try {
@@ -100,6 +105,11 @@ async function readGeographicFiles(path, limits, excluded = []) {
       if (excluded.includes(name)) continue;
       if (entry.uncompressedSize < 1 || entry.uncompressedSize > limits[name]) throw new Error('Unexpected geographic kit file size.');
       const stream = await promisify(archive.openReadStream.bind(archive))(entry);
+      if (Object.hasOwn(staged, name)) {
+        files[name] = staged[name];
+        await pipeline(stream, createWriteStream(files[name], { flags: 'wx', mode: 0o600 }));
+        continue;
+      }
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       files[name] = Buffer.concat(chunks);
@@ -120,14 +130,15 @@ async function geographicCity({ terrain, terrainGlb, citySource, libraryFiles, s
   }
   try {
     await stageArchive(libraryFiles, kit, archivePath);
-    const files = await readGeographicFiles(archivePath, cityBytes);
+    const files = await readGeographicFiles(archivePath, cityBytes,
+      { staged: { 'district.glb': join(scratch, 'district.glb') } });
     const receipt = JSON.parse(files['city.json'].toString('utf8'));
     const sourceTerrain = receipt.terrain;
     if (!isDeepStrictEqual(receipt, city.receipt) || sourceTerrain.sceneVersion !== terrain.id ||
         sourceTerrain.sceneSha256 !== terrain.sha256 || sourceTerrain.kitVersion !== terrain.kit_version ||
         !isDeepStrictEqual(sourceTerrain.grid, terrain.receipt.grid) || !isDeepStrictEqual(receipt.anchor, terrain.receipt.anchor) ||
         !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south'])) throw new Error('The city terrain reference changed.');
-    const geometry = await districtGeometry(terrainGlb, files['district.glb'], receipt.summary.placed);
+    const geometry = await districtGeometry(await readFile(terrainGlb), await readFile(files['district.glb']), receipt.summary.placed);
     const buildings = geometry.buildings;
     return { files, buildings, source: receipt.source, city: { title: city.title, sceneVersion: city.id, sceneAsset: city.asset_id,
       kitVersion: kit.id, kitAsset: kit.asset_id, kitSha256: kit.sha256, buildings: buildings.length,
@@ -135,6 +146,8 @@ async function geographicCity({ terrain, terrainGlb, citySource, libraryFiles, s
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The city kit could not be matched to its exact saved terrain and mesh. Restore both source kits to continue.', 409);
+  } finally {
+    await rm(archivePath, { force: true });
   }
 }
 
@@ -220,18 +233,21 @@ async function loadTerrain({ terrain, kit }, libraryFiles, scratch, index) {
   try {
     await stageArchive(libraryFiles, kit, archivePath);
     const generated = terrain.receipt.source.kind === 'procedural';
-    const files = generated
-      ? await readGeographicFiles(archivePath, { ...terrainBytes, [generatedTerrainSource]: 8 * 1024 })
-      : await readGeographicFiles(archivePath, terrainBytes, ['source.tif']);
+    const limits = generated ? { ...terrainBytes, [generatedTerrainSource]: 8 * 1024 } : terrainBytes;
+    const { 'heightmap.png': heightmap, ...files } = await readGeographicFiles(archivePath, limits, {
+      excluded: generated ? [] : ['source.tif'], staged: { 'terrain.glb': join(scratch, `terrain-${index}.glb`) }
+    });
     const receipt = JSON.parse(files['terrain.json'].toString('utf8'));
     if (!isDeepStrictEqual(receipt, terrain.receipt) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
         (generated && createHash('sha256').update(files[generatedTerrainSource]).digest('hex') !== receipt.source.sha256)) {
       throw new Error('The packaged geography does not match the pinned terrain.');
     }
-    return { terrain, kit, files, receipt, samples: terrainHeightmap(files['heightmap.png'], receipt) };
+    return { terrain, kit, files, receipt, samples: terrainHeightmap(heightmap, receipt) };
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The pinned terrain kit could not be verified. Restore the exact saved kit to build an environment.', 409);
+  } finally {
+    await rm(archivePath, { force: true });
   }
 }
 

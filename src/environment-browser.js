@@ -19,6 +19,7 @@ const terrain = document.querySelector('[name=terrainVersion]');
 const city = document.querySelector('[name=cityVersion]');
 const extent = document.querySelector('[data-terrain-extent]');
 const citySelection = document.querySelector('[data-city-selection]');
+const companions = [...document.querySelectorAll('[data-landscape-tile]')];
 let profile;
 let waves;
 let frame = 0;
@@ -150,6 +151,10 @@ function loadTimeline() {
 }
 
 function showTerrainExtent() {
+  for (const tile of companions) {
+    tile.disabled = tile.dataset.landscapeTile === terrain.value;
+    if (tile.disabled) tile.checked = false;
+  }
   const summary = terrain.selectedOptions[0]?.dataset.terrain;
   if (!summary) {
     extent.textContent = terrain.value ? 'Pin both files for this terrain before exporting it again.' : '';

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnvironment } from './environment-sampler.mjs';
@@ -38,7 +39,16 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
-    const runtimeSha256 = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)]));
+    const runtimeSha256 = {};
+    for (const [name, file] of Object.entries(files)) {
+      if (Buffer.isBuffer(file)) {
+        runtimeSha256[name] = sha(file);
+      } else {
+        const hash = createHash('sha256');
+        for await (const chunk of createReadStream(file)) hash.update(chunk);
+        runtimeSha256[name] = hash.digest('hex');
+      }
+    }
     const receipt = { schema: 1, profileSha256: sha(sourceBytes), runtimeSha256, engine: 'Godot 4',
       axisOrder: ['east', 'up', 'south'], keyframes: profile.keyframes.length, durationSeconds: profile.keyframes.at(-1).at,
       ...(mapped && { geography: mapped.geography, elevationCredit: mapped.source.credit, elevationRights: mapped.source.rights }),

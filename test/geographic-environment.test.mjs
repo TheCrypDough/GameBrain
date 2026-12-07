@@ -117,6 +117,15 @@ test('a landscape keeps one primary terrain and a canonical set of distinct comp
   assert.throws(() => environmentPlacement({ adjacentTerrain1: east }), /pinned geographic terrain/u);
 });
 
+test('a landscape accepts a sixteen-tile selection and rejects overflow and malformed choices', () => {
+  const choices = Array.from({ length: 16 }, (_, index) =>
+    `92d9eb98-d3c1-4578-ab6a-${String(index + 1).padStart(12, '0')}`);
+  const selected = Object.fromEntries(choices.slice(0, 15).reverse().map(id => ['companion-' + id, 'yes']));
+  assert.deepEqual(environmentPlacement({ ...trialPlacement, ...selected }).adjacentTerrain, choices.slice(0, 15));
+  assert.throws(() => environmentPlacement({ ...trialPlacement, ...selected, ['companion-' + choices[15]]: 'yes' }), /16 terrain tiles/u);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, 'companion-unknown': 'yes' }), /pinned companion/u);
+});
+
 test('Studio locates a coastal launch on the exact pinned Earth-aligned tile and plays it in native Godot', {
   timeout: 120_000, skip: (!blender || !python || !godot) && 'Set native Godot and Blender, and Python with Rasterio.'
 }, async t => {
@@ -318,7 +327,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       await page.getByLabel('Environment title').fill(districtFields.title);
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
       await page.getByText('Extend the landscape').click();
-      await page.getByLabel('Additional terrain tile 1').selectOption(cityNeighbor.id);
+      await page.locator(`[data-landscape-tile="${cityNeighbor.id}"]`).check();
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
       await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
       cityLocation = new URL(page.url()).searchParams.get('timeline');
