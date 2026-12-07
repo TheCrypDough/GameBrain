@@ -72,6 +72,20 @@ export const gameplayFootageSchema = `
   PRAGMA user_version = 36;
 `;
 
+export const earthCameraSchema = `
+  CREATE TABLE library_earth_camera (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    scene_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    source_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    frames INTEGER NOT NULL CHECK(frames > 0),
+    rate INTEGER NOT NULL CHECK(rate > 0),
+    track_points INTEGER NOT NULL CHECK(track_points >= 0),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 67;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -87,6 +101,11 @@ const flowSources = `SELECT v.*, a.title, m.asset_id AS metadata_asset, m.id AS 
   FROM library_flow f JOIN library_version v ON v.id = f.media_version
   JOIN library_asset a ON a.id = v.asset_id LEFT JOIN library_version m ON m.id = f.metadata_version
   WHERE f.project_id = ?`;
+
+const earthCameras = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, c.frames, c.rate, c.track_points
+  FROM library_earth_camera c JOIN library_version v ON v.id = c.scene_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = c.source_version
+  WHERE c.project_id = ?`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -186,12 +205,15 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           gameplay.revision_id AS gameplay_revision_id, gameplay_source.project_id AS gameplay_project_id,
           gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
           art_source.project_id AS art_project_id,
-          flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version
+          flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version,
+          earth_source.asset_id AS earth_source_asset, earth_source.id AS earth_source_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
           LEFT JOIN mission_task t ON t.id = COALESCE(h.task_id, j.task_id) LEFT JOIN mission m ON m.id = t.mission_id
           LEFT JOIN library_flow f ON f.media_version = v.id LEFT JOIN library_version flow_metadata ON flow_metadata.id = f.metadata_version
+          LEFT JOIN library_earth_camera earth ON earth.scene_version = v.id
+          LEFT JOIN library_version earth_source ON earth_source.id = earth.source_version
           LEFT JOIN library_gameplay gameplay ON gameplay.version_id = v.id
           LEFT JOIN revision gameplay_source ON gameplay_source.id = gameplay.revision_id
           LEFT JOIN art_replacement replacement ON replacement.version_id = v.id
@@ -287,6 +309,32 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, saved.versionId);
         if (paired) pinVersion(projectId, paired.versionId);
         db.prepare('INSERT INTO library_flow VALUES (?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, paired?.versionId ?? null);
+        return saved;
+      });
+    },
+    earthCameras(projectId) {
+      return db.prepare(`${earthCameras} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    saveEarthCamera(projectId, input, scene, source, receipt) {
+      return write(() => {
+        project(projectId);
+        const fields = { ...input, tool: `Google Earth Studio · Blender ${receipt.version}` };
+        const fingerprint = createHash('sha256').update(JSON.stringify([
+          input.title, ...provenance(fields), source.filename, source.sha256
+        ])).digest('hex');
+        const previous = db.prepare(`${earthCameras} AND c.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.source_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const saved = saveVersion(null, { ...fields, label: 'Blender camera' }, scene);
+        const tracking = saveVersion(null, { ...input, title: input.title + ' tracking', label: 'Global tracking JSON',
+          tool: 'Google Earth Studio' }, source);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, tracking.versionId);
+        db.prepare('INSERT INTO library_earth_camera VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(projectId, fingerprint, saved.versionId, tracking.versionId, receipt.frames, receipt.rate, receipt.points);
         return saved;
       });
     },

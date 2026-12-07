@@ -963,6 +963,8 @@ function assetVersion(asset, version, projects, pins) {
       ${version.tool ? `<dt>Source tool</dt><dd>${e(version.tool)}</dd>` : ''}
       ${version.flow_metadata_asset ? `<dt>Flow metadata</dt>
         <dd><a href="${assetPath(version.flow_metadata_asset)}#version-${e(version.flow_metadata_version)}">View paired metadata</a></dd>` : ''}
+      ${version.earth_source_asset ? `<dt>Earth Studio source</dt>
+        <dd><a href="${assetPath(version.earth_source_asset)}#version-${e(version.earth_source_version)}">View original tracking JSON</a></dd>` : ''}
       ${version.source ? `<dt>Source</dt><dd><a href="${e(version.source)}" rel="noreferrer" target="_blank">Open source ↗</a></dd>` : ''}
       <dt>File size</dt><dd>${e(formatBytes.format(version.size))} bytes</dd>
       <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
@@ -2371,6 +2373,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
         <a class="quiet" href="${path}/content/flow">Google Flow media</a>
+        <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -2797,6 +2800,32 @@ export function flowMediaPage(project, ready, imports) {
         ${item.metadata_asset ? `<a href="${assetPath(item.metadata_asset)}#version-${e(item.metadata_version)}">Flow metadata</a>` : ''}
       </li>`).join('')}</ul>` : '<p class="empty">No Flow media imported yet.</p>'}
       <p><a href="${base}/content">Open cuts in Content Studio</a></p>
+    </section></div>`, 'studio');
+}
+
+export function earthCamerasPage(project, ready, cameras) {
+  const base = projectPath(project.id);
+  const path = base + '/content/earth-camera';
+  return layout('Google Earth cameras', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Google Earth cameras</h1>
+    <p>Convert an Earth Studio camera and its track points to a metric Blender scene for ${e(project.title)}.</p>
+    <a class="quiet" href="https://earth.google.com/studio/docs/advanced-features/3d-camera-export/" rel="noreferrer" target="_blank">Earth Studio export guide ↗</a></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Import a camera</h2>
+      ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
+        ${input('title', 'Scene title', 100)}
+        <label>3D tracking JSON<input type="file" name="tracking" accept=".json" required></label>
+        <p class="muted">In Earth Studio, export 3D Tracking Data as JSON and choose Global coordinates. Include the 3D camera and any track points. Upload up to 12 MiB.</p>
+        <label>Credit (optional)<input name="credit" maxlength="200"></label>
+        <label>Usage rights (optional)<input name="rights" maxlength="400"></label>
+        <button class="action">Create Blender scene and pin</button>
+      </form>` : '<p>Configure native Blender on the Studio host to import Earth Studio cameras.</p>'}
+    </section><section><h2>Camera scenes</h2>
+      ${cameras.length ? `<ul class="index">${cameras.map(camera => `<li class="project-row" id="earth-${e(camera.id)}">
+        <div><h3><a href="${assetPath(camera.asset_id)}#version-${e(camera.id)}">${e(camera.title)}</a></h3>
+          <p class="muted">${formatBytes.format(camera.frames)} frames at ${e(camera.rate)} fps · ${formatBytes.format(camera.track_points)} track points</p></div>
+        <div class="row"><a class="quiet" href="${assetPath(camera.asset_id)}/versions/${e(camera.id)}/download">Download Blender scene</a>
+          <a href="${assetPath(camera.source_asset)}#version-${e(camera.source_version)}">Original tracking JSON</a></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No Earth Studio cameras imported yet.</p>'}
     </section></div>`, 'studio');
 }
 

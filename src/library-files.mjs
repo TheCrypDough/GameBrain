@@ -170,12 +170,12 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async retainFlowFiles(media, metadata, save) {
+    async retainFilePair(primary, companion, save) {
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const snapshots = [];
       let retained = false;
       try {
-        for (const file of metadata ? [media, metadata] : [media]) {
+        for (const file of companion ? [primary, companion] : [primary]) {
           const { handle, info } = await regularFile(file.path);
           try {
             snapshots.push(await retain(handle, info, { id: randomUUID(), filename: file.filename }, saved => saved));

@@ -32,7 +32,7 @@ import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBro
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
-import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
+import { createLibraryStore, earthCameraSchema, gameplayFootageSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema } from './library-store.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -265,7 +265,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 66) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 67) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -335,6 +335,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 63) db.exec(placementPressSchema);
       if (version <= 64) db.exec(experienceActivitySchema);
       if (version <= 65) db.exec(steamCampaignSchema);
+      if (version <= 66) db.exec(earthCameraSchema);
     });
   } catch (error) {
     db.close();
