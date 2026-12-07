@@ -258,6 +258,14 @@ From a pinned Earth Studio camera, choose **Download USGS terrain for this camer
 
 This mode targets the contiguous U.S. and records NAVD88 source elevation in metres. Enter a measured vertical offset if matching the camera or other surveyed assets requires a correction. Coverage and native resolution vary by location. The **Import elevation** tab accepts a compatible GeoTIFF for other regions. The receipt stores the exact request, source checksum, actual extent, raster size, and USGS credit. Weather and city exports reference the saved tiles. [USGS elevation specifications](https://pubs.usgs.gov/tm/11b9/tm11B9.pdf) · [Studio verification](../test/terrain.test.mjs)
 
+### Download Copernicus elevation
+
+Choose **Download Copernicus terrain for this camera** from a pinned Earth Studio camera, or enter coordinates in **Geographic terrain → Download Copernicus elevation**. Select GLO-30 Public for approximately 30 m surface data or GLO-90 for approximately 90 m data. Both include the recorded surface of buildings and vegetation. Heights use EGM2008 in metres, with an optional measured vertical offset for project alignment. [Copernicus dataset and licence](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
+
+Studio uses the available public geocells for the selected footprint, including adjoining cells across the antimeridian. The download accepts up to twelve provider geocells for one build and up to sixteen editable GameBrain terrain tiles. It retains the cropped mosaic, source URLs and checksums, and the required notices. Coverage gaps that intersect the requested terrain stop the build. Use GLO-90 or import a GeoTIFF where GLO-30 is unavailable. Ocean floor requires a bathymetric source. [Public tile access and coverage](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
+
+The terrain and city ZIPs include **terrain-credits.txt**. Weather and water includes the notice in its exported Godot pack, where players can open **Terrain credits**. [Copernicus workflow and packed runtime tests](../test/copernicus-terrain.test.mjs)
+
 ### Terrain regions
 
 Set **Tile columns** and **Tile rows** in either terrain mode. A region extends east and north from the stated west and south edges, with up to four columns and four rows. Every tile shares the selected anchor, tile width, grid spacing, and elevation encoding. For a GeoTIFF, leave the heightmap range blank to derive it from the entire requested region. The source must cover that region. A seeded region uses the same landform recipe and range across its tiles.

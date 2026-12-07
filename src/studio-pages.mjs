@@ -66,6 +66,7 @@ import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
+import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { environmentSourceLimit } from './environment-sampler.mjs';
@@ -2859,6 +2860,7 @@ export function earthCamerasPage(project, ready, cameras) {
         <div class="row"><a class="quiet" href="${assetPath(camera.asset_id)}/versions/${e(camera.id)}/download">Download Blender scene</a>
           <a href="${base}/content/terrain?camera=${e(camera.id)}">Build terrain for this camera</a>
           <a href="${base}/content/terrain?source=usgs&amp;camera=${e(camera.id)}">Download USGS terrain for this camera</a>
+          <a href="${base}/content/terrain?source=copernicus&amp;camera=${e(camera.id)}">Download Copernicus terrain for this camera</a>
           <a href="${assetPath(camera.source_asset)}#version-${e(camera.source_version)}">Original tracking JSON</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No Earth Studio cameras imported yet.</p>'}
     </section></div>`, 'studio');
@@ -2869,6 +2871,9 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
   const path = base + '/content/terrain';
   const generated = source === 'procedural';
   const usgs = source === 'usgs';
+  const copernicus = source === 'copernicus';
+  const downloaded = usgs || copernicus;
+  const providers = { 'usgs-3dep': 'USGS 3DEP · ', 'copernicus-glo30': 'Copernicus GLO-30 · ', 'copernicus-glo90': 'Copernicus GLO-90 · ' };
   const cameraOptions = Object.fromEntries(cameras.map(camera => [camera.id, camera.title]));
   const cameraQuery = selected ? '&amp;camera=' + e(encodeURIComponent(selected)) : '';
   const activeTab = 'aria-current="page"';
@@ -2896,13 +2901,17 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
       <nav class="row" aria-label="Terrain source">
         <a href="${path}?source=elevation${cameraQuery}" ${source === 'elevation' ? activeTab : ''}>Import elevation</a>
         <a href="${path}?source=usgs${cameraQuery}" ${usgs ? activeTab : ''}>Download USGS elevation</a>
+        <a href="${path}?source=copernicus${cameraQuery}" ${copernicus ? activeTab : ''}>Download Copernicus elevation</a>
         <a href="${path}?source=procedural${cameraQuery}" ${generated ? activeTab : ''}>Generate terrain</a>
       </nav>
       ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}?source=${e(source)}${cameraQuery}">
         ${input('title', 'Terrain title', 100)}
         ${generated ? '<input type="hidden" name="mode" value="procedural">' : usgs ? `
           <input type="hidden" name="mode" value="usgs">
-          <p class="muted">Studio sends the selected bounds to the USGS 3D Elevation Program for the contiguous United States and pins the returned GeoTIFF.</p>` : `
+          <p class="muted">Studio sends the selected bounds to the USGS 3D Elevation Program for the contiguous United States and pins the returned GeoTIFF.</p>` : copernicus ? `
+          <input type="hidden" name="mode" value="copernicus">
+          <label>Copernicus dataset<select name="dataset">${options(copernicusOptions, 'glo30')}</select></label>
+          <p class="muted">Download the public geocells that cover your region. Copernicus measures the surface, including roofs and vegetation. Use GLO-90 if the 30 m tiles are unavailable.</p>` : `
           <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
           <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>`}
         <label>Earth Studio camera<select name="cameraVersion">
@@ -2926,24 +2935,25 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
           <label>Base elevation (m)<input name="elevationBase" type="number" value="${decimal(generator?.baseElevationMeters, 12)}" min="-1000" max="6000" step="any" required></label>
           <label>Relief (m)<input name="relief" type="number" value="${decimal(generator?.reliefMeters, 80)}" min="1" max="3000" step="any" required></label></div>
         <label>Generated terrain usage rights<input name="rights" maxlength="400" value="${e(recipe?.source.rights ?? 'Original project geometry')}" required></label>` : `
-        <div class="row">${usgs ? '<p>Source elevation datum · NAVD88</p>' :
+        <div class="row">${downloaded ? `<p>Source elevation datum · ${usgs ? 'NAVD88' : 'EGM2008'}</p>` :
           '<label>Source vertical datum<input name="verticalDatum" placeholder="NAVD88" maxlength="100" required></label>'}
           <label>Vertical offset (m)<input name="verticalOffset" type="number" value="0" step="0.001" min="-1000" max="1000" required></label></div>
         <p class="muted">Studio adds the offset to source heights. Enter a measured correction when matching a different reference surface.</p>
         <div class="row"><label>Heightmap minimum (m)<input name="heightMin" type="number" step="0.001"></label>
           <label>Heightmap maximum (m)<input name="heightMax" type="number" step="0.001"></label></div>
         <p class="muted">Leave both blank to use one heightmap range across the selected region. Set both to match an existing tile.</p>
-        ${usgs ? '' : `${input('credit', 'Elevation credit', 200)}
+        ${downloaded ? '' : `${input('credit', 'Elevation credit', 200)}
           ${input('rights', 'Elevation usage rights', 400)}
           <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>`}`}
-        <button class="action">${generated ? 'Generate terrain and pin' : usgs ? 'Download USGS terrain and pin' : 'Build terrain and pin'}</button>
+        <button class="action">${generated ? 'Generate terrain and pin' : usgs ? 'Download USGS terrain and pin' :
+          copernicus ? 'Download Copernicus terrain and pin' : 'Build terrain and pin'}</button>
       </form>` : '<p>Configure native Blender and Python with Rasterio on the Studio host.</p>'}
     </section><section><h2>Terrain tiles</h2>
       ${tiles.length ? `<ul class="index">${tiles.map(tile => `<li class="project-row" id="terrain-${e(tile.id)}">
         <div><h3><a href="${assetPath(tile.asset_id)}#version-${e(tile.id)}">${e(tile.title)}</a></h3>
           <p class="muted">${e(tile.receipt.grid.rows)} × ${e(tile.receipt.grid.columns)} samples · ${tile.receipt.source.generator ?
             `${e(terrainLandforms[tile.receipt.source.generator.landform])} · Seed ${e(tile.receipt.source.generator.seed)}` :
-            `${tile.receipt.source.provider === 'usgs-3dep' ? 'USGS 3DEP · ' : ''}${e(tile.receipt.source.verticalDatum)}`}</p></div>
+            `${e(providers[tile.receipt.source.provider] ?? '')}${e(tile.receipt.source.verticalDatum)}`}</p></div>
         <div class="row">
           <a class="quiet" href="${assetPath(tile.asset_id)}/versions/${e(tile.id)}/download">Download Blender terrain</a>
           <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>

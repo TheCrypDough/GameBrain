@@ -118,6 +118,17 @@ test('USGS terrain settings bind the source credit and datum to the built-in pro
   assert.deepEqual(fields.region, { columns: 2, rows: 2 });
 });
 
+test('Copernicus terrain selects a public dataset and credits the derived surface', () => {
+  const base = { ...usgsFields, mode: 'copernicus', longitude: '12', latitude: '47.25', dataset: 'glo90' };
+  const parsed = terrainSettings(base);
+  assert.equal(parsed.provider, 'copernicus-glo90');
+  assert.equal(parsed.verticalDatum, 'EGM2008');
+  assert.match(parsed.credit, /Copernicus WorldDEM™-90/u);
+  assert.match(parsed.rights, /do not incur any liability/u);
+  assert.match(terrainSettings({ ...base, dataset: 'glo30' }).credit, /Copernicus WorldDEM-30/u);
+  assert.throws(() => terrainSettings({ ...base, dataset: 'private' }), /Copernicus dataset/u);
+});
+
 test('USGS requests use one bounded extent and retry a transient gateway error once', async () => {
   const fields = terrainSettings({ ...usgsFields, west: '-40000', south: '-40000', span: '20000', samples: '513', tileColumns: '4', tileRows: '4' });
   const url = usgsElevationRequest(fields);

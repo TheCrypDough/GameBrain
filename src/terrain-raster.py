@@ -102,6 +102,10 @@ def read_elevation(raster, settings, region=False):
     projection = CRS.from_proj4(
         f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
     )
+    wrap = settings.get("sourceGeocells")
+    if wrap:
+        west, _, east, _ = source["bounds"]
+        center = (west + east) / 2
     if region:
         east, north = coordinate_grid(settings)
     else:
@@ -113,7 +117,10 @@ def read_elevation(raster, settings, region=False):
     with rasterio.Env(PROJ_NETWORK="OFF", GDAL_CHECK_WITH_INVERT_PROJ="YES"):
         for _ in range(8):
             x, y = transform(projection, crs, ground_east, ground_north)
-            columns, rows = inverse * (np.asarray(x), np.asarray(y))
+            x = np.asarray(x)
+            if wrap:
+                x += np.rint((center - x) / 360) * 360
+            columns, rows = inverse * (x, np.asarray(y))
             heights = interpolate(samples, columns, rows, clamp_edges=True).reshape(east.shape)
             if heights.min() < -12000 or heights.max() > 10000:
                 raise ValueError("Elevation samples fall outside the supported range in metres.")
@@ -194,6 +201,8 @@ def write_tile(work_dir, settings, heights, source, source_hash):
               "credit": settings["credit"], "rights": settings["rights"], "url": settings["sourceUrl"]}
     if settings.get("provider"):
         source["provider"] = settings["provider"]
+    if settings.get("sourceGeocells"):
+        source["geocells"] = settings["sourceGeocells"]
     receipt = {"schema": 1, "rasterio": rasterio.__version__, "title": settings["title"], "anchor": settings["anchor"],
                "source": source, "grid": tiles,
                "camera": settings["camera"], "axisOrderGlb": ["east", "up", "south"], "heightmap": heightmap}

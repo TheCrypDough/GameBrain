@@ -78,7 +78,7 @@ import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createGoogleImageRunner } from './google-image-runner.mjs';
 import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
-import { createTerrainIntake } from './terrain-intake.mjs';
+import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake } from './nedo-intake.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
@@ -2040,7 +2040,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId] = terrainTarget;
           const project = store.project(projectId);
           const requested = url.searchParams.get('source');
-          const source = ['procedural', 'usgs'].includes(requested) ? requested : 'elevation';
+          const source = ['procedural', ...terrainDownloadModes].includes(requested) ? requested : 'elevation';
           const cameraSelection = url.searchParams.get('camera');
           const terrainQuery = new URLSearchParams(source === 'elevation' ? {} : { source });
           if (cameraSelection) terrainQuery.set('camera', cameraSelection);
