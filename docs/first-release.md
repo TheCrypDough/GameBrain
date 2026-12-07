@@ -416,7 +416,9 @@ In **Content Studio → Cloth and deformation**, simulate pinned Library assets 
 
 Use an uncompressed garment GLB of up to 2,500 welded vertices with embedded PNG or JPEG textures, and a closed animated proxy of up to 3,500 welded vertices. The fitting needs at least three attachments and uses the saved 30 Hz body samples. The browser uses a lightweight cloth solver with an approximate contact margin. Cloth self-collision is outside the scope of this preview. The saved CUDA simulation, Alembic cache, and animated glTF remain available on the same run for detailed shots and engine playback.
 
-Use the browser revision’s ZIP export to take the player, original textured GLB, prepared fitting geometry, body motion, and source credits with you. Studio requires the normal revision review before publishing the package for audience play. The interactive player currently targets Three.js. [Studio fitting verification](../test/nedo.test.mjs)
+Use the browser revision’s ZIP export to take the player, original textured GLB, prepared fitting geometry, body motion, and source credits with you. Studio requires the normal revision review before publishing the package for audience play.
+
+Choose **Download Godot fitting project** on the same saved fit to open the editable scene in Godot 4.7.2. The native project carries the same garment, body samples, and attachments, with controls for wind, rain, view, motion, and reset. Godot imports the garment without mesh compression so the authored vertices can be matched to the fitting. Copy the solver, body, and surface scripts into a game scene to supply your own wind and gravity. The project includes Windows and Linux export presets and a GameBrain worker smoke test. [Godot scene import settings](https://docs.godotengine.org/en/4.7/classes/class_resourceimporterscene.html#class-resourceimporterscene-property-meshes-force-disable-compression) · [Studio fitting verification](../test/nedo.test.mjs)
 
 ### Live cloth on the water
 

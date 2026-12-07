@@ -3140,7 +3140,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
 }
 
-export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [], liveBuilds } = {}) {
+export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [], liveBuilds, fittingExports } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
   const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
@@ -3217,6 +3217,7 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
     }).join('')}</ul></section>` : ''}<section><h2>Deformation caches</h2>
       ${runs.length ? `<ul class="index">${runs.map(run => {
         const { measurements, sourceFrames, durationSeconds, components, surface } = run.receipt;
+        const hasFitting = run.sources_pinned && liveFittingInputs(run.receipt.generation);
         return `<li class="project-row" id="nedo-${e(run.id)}">
         <div><h3><a href="${assetPath(run.asset_id)}#version-${e(run.id)}">${e(run.title)}</a></h3>
           <p class="muted">${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(components)} mesh components</p>
@@ -3230,7 +3231,8 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
             ${mayBuild ? `<a href="${base}/missions/browser-assets?asset=${e(run.runtime_version)}">Use in browser build</a>` : ''}`
             : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
               `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}
-          ${liveBuilds && run.sources_pinned && liveFittingInputs(run.receipt.generation) ?
+          ${fittingExports && hasFitting ? `<a href="${path}/${e(run.id)}/godot">Download Godot fitting project</a>` : ''}
+          ${liveBuilds && hasFitting ?
             `<form method="post" action="${path}/${e(run.id)}/live">
               <label>Revision label<input name="label" maxlength="80" value="${e(run.title.slice(0, 65))} · live fitting" required></label>
               <button class="quiet">Build live fitting</button></form>` : ''}</div></li>`;
