@@ -411,13 +411,13 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         filename: motion.filename, size: motion.size, sha256: motion.sha256, credit: motion.credit, rights: motion.rights,
         provider: motion.motion_tool, frames: motion.frames, frameTime: motion.frame_time };
     },
-    saveSomaMotion(projectId, input, scene, source, receipt) {
+    saveSomaMotion(projectId, input, scene, source, receipt, generationId) {
       return write(() => {
         project(projectId);
         const provider = somaTools[choice(input.tool, somaTools, 'motion source')];
         const fields = { ...input, tool: `${provider} · Blender ${receipt.version}` };
         const fingerprint = createHash('sha256').update(JSON.stringify([
-          input.title, ...provenance(fields), source.filename, source.sha256
+          input.title, ...provenance(fields), source.filename, source.sha256, ...(generationId ? [generationId] : [])
         ])).digest('hex');
         const previous = db.prepare(`${somaMotions} AND m.fingerprint = ?`).get(projectId, fingerprint);
         if (previous) {
@@ -431,6 +431,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, clip.versionId);
         db.prepare('INSERT INTO library_soma_motion VALUES (?, ?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
           clip.versionId, receipt.frames, receipt.joints, receipt.seconds);
+        if (generationId) db.prepare('INSERT INTO library_render VALUES (?, ?)').run(generationId, saved.versionId);
         return saved;
       });
     },

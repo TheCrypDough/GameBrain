@@ -1,5 +1,6 @@
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
+import { kimodoSpecialist } from './kimodo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaSpecialist } from './browser-qa-plan.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -26,7 +27,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
 import { modelTrialSpecialist } from './model-trial.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, voice, music, tripo, higgsfield, sorceress, googleImage,
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, voice, music, tripo, higgsfield, sorceress, googleImage,
   sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial, desktopStartup, androidStartup }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
@@ -36,6 +37,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [filmAssemblySpecialist.id, { specialist: filmAssemblySpecialist, runner: filmAssembly }],
     [blenderSpecialist.id, { specialist: blenderSpecialist, runner: blender }],
     [blenderModelSpecialist.id, { specialist: blenderModelSpecialist, runner: blenderModel }],
+    [kimodoSpecialist.id, { specialist: kimodoSpecialist, runner: kimodo }],
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
     [musicSpecialist.id, { specialist: musicSpecialist, runner: music }],
     [tripoSpecialist.id, { specialist: tripoSpecialist, runner: tripo }],
@@ -125,6 +127,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Draft the Blender Build Specialist’s task from a pinned model source.');
     }
     if (agentId === voiceSpecialist.id && action === 'render') voice.validate(input?.voiceTake);
+    if (agentId === kimodoSpecialist.id && action === 'build') kimodo.validate(input?.kimodoMotion);
     if (agentId === musicSpecialist.id && action === 'render') music.validate(input?.musicCue);
     if (agentId === tripoSpecialist.id && action === 'build') tripo.validate(input?.tripoModel);
     if (agentId === sorceressSpecialist.id && action === 'build') sorceress.validate(input?.sorceressImage);
@@ -175,13 +178,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canBuildGodotWeb: Boolean(godot?.canBuildWeb),
     godotDesktopPlatform: godot?.desktopPlatform,
     godotConfigured: Boolean(godot),
+    kimodoConfigured: Boolean(kimodo),
     async listAgents() {
       const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,
-        sourceReady, browserQaReady, sorceressReady, googleImageReady] = await Promise.all([
+        sourceReady, browserQaReady, sorceressReady, googleImageReady, kimodoReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
         blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
-        higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false), sorceress?.ready(), googleImage?.ready()
+        higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false), sorceress?.ready(), googleImage?.ready(),
+        kimodo?.ready().catch(() => false)
       ]);
       const agents = Array.isArray(remote) ? remote.filter(item => !local.has(item?.id) && !item?.id?.startsWith?.(buildWorkerPrefix)) : [];
       return [...(godot ? [godotSpecialist] : []), ...(portableEngine?.hasPortableTools ? [portableSpecialist] : []),
@@ -193,6 +198,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(sorceressReady ? [sorceressSpecialist] : []),
         ...(googleImageReady ? [googleImageSpecialist] : []),
+        ...(kimodoReady ? [kimodoSpecialist] : []),
         ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
         ...(modelTrial ? [modelTrialSpecialist] : []),
         ...(filmAssembly ? [filmAssemblySpecialist] : []),
@@ -344,7 +350,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     async stop() {
       await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), filmAssembly?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
         higgsfield?.stop(), sorceress?.stop(), googleImage?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
-        modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop()]);
+        modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop(), kimodo?.stop()]);
     }
   };
 }
