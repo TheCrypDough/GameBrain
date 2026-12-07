@@ -123,6 +123,19 @@ export const terrainSchema = `
   PRAGMA user_version = 70;
 `;
 
+export const citySchema = `
+  CREATE TABLE library_city (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    scene_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    kit_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    terrain_version TEXT NOT NULL REFERENCES library_terrain(scene_version),
+    receipt TEXT NOT NULL CHECK(json_valid(receipt)),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 71;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -149,10 +162,18 @@ const pinnedEarthCameras = `${earthCameraRows}
   JOIN project_library_version source_pin ON source_pin.project_id = scene_pin.project_id AND source_pin.version_id = s.id
   WHERE scene_pin.project_id = ?`;
 
-const terrains = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, t.receipt
+const terrainRows = `SELECT v.*, a.title, k.asset_id AS kit_asset, k.id AS kit_version, t.receipt
   FROM library_terrain t JOIN library_version v ON v.id = t.scene_version
-  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = t.kit_version
-  WHERE t.project_id = ?`;
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = t.kit_version`;
+const terrains = `${terrainRows} WHERE t.project_id = ?`;
+const pinnedTerrains = `${terrainRows}
+  JOIN project_library_version scene_pin ON scene_pin.version_id = v.id
+  JOIN project_library_version kit_pin ON kit_pin.project_id = scene_pin.project_id AND kit_pin.version_id = k.id
+  WHERE scene_pin.project_id = ?`;
+const cities = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, c.receipt
+  FROM library_city c JOIN library_version v ON v.id = c.scene_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = c.kit_version
+  WHERE c.project_id = ?`;
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
@@ -187,6 +208,13 @@ function provenance(input) {
 function terrainSceneNotes(elevation, camera, max) {
   const notes = `Elevation: ${elevation} | Camera: ${camera || 'See its original tracking entry.'}`;
   return notes.length <= max ? notes : 'See the terrain kit receipt for the elevation and camera provenance.';
+}
+
+function cityComponentNotes(receipt, field, includesCamera, max) {
+  const parts = [`Footprints: ${receipt.source[field]}`, `Elevation: ${receipt.terrain.source[field]}`];
+  if (includesCamera && receipt.terrain.camera) parts.push(`Camera: ${receipt.terrain.camera[field] || 'See its original tracking entry.'}`);
+  const notes = parts.join(' | ');
+  return notes.length <= max ? notes : 'See the city kit receipt for component provenance.';
 }
 
 export function createLibraryStore(db, write, project, revision, artDirection) {
@@ -426,6 +454,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return db.prepare(`${terrains} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
         .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
     },
+    pinnedTerrains(projectId) {
+      return db.prepare(`${pinnedTerrains} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedTerrain(projectId, id) {
+      const row = db.prepare(`${pinnedTerrains} AND v.id = ?`).get(projectId, id);
+      if (!row) throw new StudioError('Pin the terrain scene and its kit to this project before building a city district.', 409);
+      return { ...row, receipt: JSON.parse(row.receipt) };
+    },
     saveTerrain(projectId, input, scene, kit, receipt) {
       return write(() => {
         project(projectId);
@@ -448,6 +484,33 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, packaged.versionId);
         db.prepare('INSERT INTO library_terrain VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
+        return saved;
+      });
+    },
+    cities(projectId) {
+      return db.prepare(`${cities} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
+        .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
+    },
+    saveCity(projectId, input, scene, kit, receipt) {
+      return write(() => {
+        project(projectId);
+        const fields = { title: input.title, source: input.sourceUrl, tool: `Shapely · Blender ${receipt.blender}` };
+        const data = JSON.stringify(receipt);
+        const fingerprint = createHash('sha256').update(data).digest('hex');
+        const previous = db.prepare(`${cities} AND c.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.kit_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const componentNotes = includesCamera => ({ credit: cityComponentNotes(receipt, 'credit', includesCamera, 200),
+          rights: cityComponentNotes(receipt, 'rights', includesCamera, 400) });
+        const saved = saveVersion(null, { ...fields, ...componentNotes(true), label: 'Editable city district' }, scene);
+        const packaged = saveVersion(null, { ...fields, ...componentNotes(false), title: input.title + ' city kit', label: 'City kit' }, kit);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, packaged.versionId);
+        db.prepare('INSERT INTO library_city VALUES (?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
+          packaged.versionId, receipt.terrain.sceneVersion, data);
         return saved;
       });
     },

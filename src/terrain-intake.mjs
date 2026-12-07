@@ -1,14 +1,12 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ZipFile } from 'yazl';
 import { blenderSceneWriter } from './blender-scene.mjs';
 import { earthRadius, earthTracking } from './google-earth.mjs';
+import { packageGeographicKit } from './geographic-kit.mjs';
 import { inspectGlb } from './glb-model.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
 import { rasterImageTypes } from './raster-image.mjs';
@@ -75,15 +73,6 @@ function tiff(bytes) {
   return [0x49492a00, 0x4d4d002a, 0x49492b00, 0x4d4d002b].includes(magic);
 }
 
-async function packageTerrain(path, files, receipt) {
-  const archive = new ZipFile();
-  archive.on('error', error => archive.outputStream.destroy(error));
-  for (const [filename, filePath] of Object.entries(files)) archive.addFile(filePath, filename);
-  archive.addBuffer(Buffer.from(JSON.stringify(receipt, null, 2) + '\n'), 'terrain.json');
-  archive.end();
-  await pipeline(archive.outputStream, createWriteStream(path, { flags: 'wx', mode: 0o600 }));
-}
-
 export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles, loadCamera }) {
   if (!isAbsolute(python)) throw new Error('Set GAMEBRAIN_TERRAIN_PYTHON to the absolute path of a Python environment with Rasterio.');
   const writeScene = blenderSceneWriter(blender, sceneScript);
@@ -142,7 +131,7 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host.', 409);
       throw new StudioError('Blender did not produce the expected terrain mesh and scene.', 422);
     }
-    await packageTerrain(zip, { 'source.tif': source, 'terrain.glb': model, 'heightmap.png': heightmap }, receipt);
+    await packageGeographicKit(zip, { 'source.tif': source, 'terrain.glb': model, 'heightmap.png': heightmap }, 'terrain.json', receipt);
     return { scene: { path: blend, filename: 'terrain.blend' }, kit: { path: zip, filename: 'terrain-kit.zip' }, receipt };
   }
 
