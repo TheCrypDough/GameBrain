@@ -3,7 +3,6 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { clothSimulation } from './live-cloth.mjs';
 
 const stepTime = 1 / 30;
-const thickness = .004;
 
 export function movingBodyFitting(model, motion) {
   const { body, anchors } = model;
@@ -20,6 +19,10 @@ export function movingBodyFitting(model, motion) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const tangent = new THREE.Vector3(), side = new THREE.Vector3(), normal = new THREE.Vector3();
   const nearest = { point: new THREE.Vector3() };
+  const scale = model.mount?.scale ?? 1;
+  const thickness = .004 / scale;
+  const contactRange = .15 / scale;
+  const deck = model.mount && new THREE.Box3(...model.mount.deck.map(values => new THREE.Vector3(...values)));
   let clock = 0, lastPose = -1, moving = true;
 
   function triangle([first, second, third]) {
@@ -44,7 +47,7 @@ export function movingBodyFitting(model, motion) {
       const start = from * stride;
       for (let i = 0; i < stride; i++) positions[i] = THREE.MathUtils.lerp(motion[start + i], motion[start + stride + i], blend);
       tree.refit();
-      tree.getBoundingBox(bounds).expandByScalar(.15);
+      tree.getBoundingBox(bounds).expandByScalar(contactRange);
       attribute.needsUpdate = true;
       for (const { point, face, weight, offset } of anchors) {
         triangle(face);
@@ -55,16 +58,50 @@ export function movingBodyFitting(model, motion) {
       }
     },
     contact(point) {
-      if (!bounds.containsPoint(point) || !tree.closestPointToPoint(point, nearest, 0, .15) || nearest.distance >= .15) return false;
-      triangle(body.triangles[nearest.faceIndex]);
-      const penetration = thickness - side.subVectors(point, nearest.point).dot(normal);
-      if (penetration <= 0 || normal.lengthSq() < .5) return false;
-      point.addScaledVector(normal, penetration);
+      let hit = false;
+      if (bounds.containsPoint(point) && tree.closestPointToPoint(point, nearest, 0, contactRange) && nearest.distance < contactRange) {
+        triangle(body.triangles[nearest.faceIndex]);
+        const penetration = thickness - side.subVectors(point, nearest.point).dot(normal);
+        if (penetration > 0 && normal.lengthSq() >= .5) {
+          point.addScaledVector(normal, penetration);
+          hit = true;
+        }
+      }
+      if (!deck?.containsPoint(point)) return hit;
+      projectDeck(point, deck, thickness);
       return true;
     }
   };
   const simulation = clothSimulation(model, driver);
   return { simulation, geometry, pins: driver.pins, setMoving(value) { moving = value; } };
+}
+
+function projectDeck(point, { min, max }, thickness) {
+  const dx = Math.min(point.x - min.x, max.x - point.x);
+  const dy = Math.min(point.y - min.y, max.y - point.y);
+  const dz = Math.min(point.z - min.z, max.z - point.z);
+  if (dy <= dx && dy <= dz) point.y = point.y - min.y < max.y - point.y ? min.y - thickness : max.y + thickness;
+  else if (dx <= dz) point.x = point.x - min.x < max.x - point.x ? min.x - thickness : max.x + thickness;
+  else point.z = point.z - min.z < max.z - point.z ? min.z - thickness : max.z + thickness;
+}
+
+export function garmentFittingObject(model, motion, garment) {
+  const { simulation, geometry, setMoving } = movingBodyFitting(model, motion);
+  const deform = bindGarment(garment, model.positions);
+  const body = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0x859ba9, roughness: .85 }));
+  body.frustumCulled = false;
+  const group = new THREE.Group();
+  group.add(body, garment);
+  if (model.mount) {
+    group.position.fromArray(model.mount.origin);
+    group.scale.setScalar(model.mount.scale);
+  }
+  const paint = () => {
+    deform(simulation.points);
+    geometry.computeVertexNormals();
+  };
+  paint();
+  return { sim: simulation, group, body, setMoving, paint };
 }
 
 export function bindGarment(root, fitted) {

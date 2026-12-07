@@ -145,6 +145,7 @@ func run() -> void:
 		clouds = [material.get_shader_parameter("cloud_base"), material.get_shader_parameter("cloud_depth"),
 			material.get_shader_parameter("coverage"), offset.x, offset.y]
 	var garment := []
+	var fitting := {}
 	if stage.cloth:
 		garment = cloth_proof()
 		stage.inspect_cape = true
@@ -152,10 +153,44 @@ func run() -> void:
 		if stage.cloth.wetness <= 0.0 or stage.view_camera.position.distance_to(stage.float_body.position) > 5.0:
 			fail("The worn cape did not react to rain or appear in the inspection view.")
 			return
+	if stage.fitted_operator:
+		var operator = stage.fitted_operator
+		stage.inspect_cape = true
+		stage.update_environment(1.0 / 60.0)
+		if operator.get_parent() != stage.float_body or operator.surface.bindings.is_empty() or \
+			stage.view_camera.position.distance_to(stage.float_body.position) > 5.0 or \
+			(float(peak.rain) > 0.0 and operator.cloth.wetness <= 0.0):
+			fail("The fitted garment did not ride the buoy or respond to the inspection and weather.")
+			return
+		var deck: AABB = operator.body.deck
+		var inside := deck.get_center()
+		inside.y = deck.end.y - 0.02 / operator.scale.x
+		var outside: Vector3 = operator.body.contact_point(inside)
+		if deck.has_point(outside) or (outside - inside).length() * operator.scale.x < 0.019:
+			fail("The mounted cloth collider did not project a point out of the buoy deck.")
+			return
+		fitting = {"anchors": operator.body.anchors.size(), "wetness": operator.cloth.wetness, "scale": operator.scale.x}
+		# Compare equal weather and initial cloth poses with and without an upward deck impulse.
+		var hem := int(operator.cloth.movable[-1])
+		for upward_speed in [0.0, 0.40]:
+			stage.reset_buoy()
+			operator.reset(float(peak.rain))
+			stage.update_environment(1.0 / 60.0)
+			stage.float_body.linear_velocity = Vector3.UP * upward_speed
+			stage.update_environment(1.0 / 60.0)
+			if upward_speed == 0.0:
+				fitting["stillHem"] = operator.cloth.points[hem].y
+			else:
+				fitting["heaveDeflection"] = (float(fitting["stillHem"]) - operator.cloth.points[hem].y) * operator.scale.x
+		fitting.erase("stillHem")
+		if fitting.heaveDeflection < 0.0001 or stage.wear_acceleration.y < 1.0:
+			fail("The garment did not respond to the buoy's vertical acceleration.")
+			return
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
 		"samples": sample_output, "localWindSamples": local_wind_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
 		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "clouds": clouds,
-		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof, "cloth": garment
+		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof, "cloth": garment,
+		"fitting": fitting
 	}))
 	quit()

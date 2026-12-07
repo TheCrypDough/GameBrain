@@ -7,6 +7,7 @@ const v3 = values => new THREE.Vector3(...values);
 export function clothSimulation(model, fitting) {
   if (model.schema !== 1 || (!fitting && model.positions.length !== model.rows * model.columns)) throw new Error('Invalid live cloth geometry.');
   const { positions: rest, columns, links, fabric, collider, area } = model;
+  const scale = model.mount?.scale ?? 1;
   const points = rest.map(v3);
   const previous = rest.map(v3);
   const velocity = rest.map(() => new THREE.Vector3());
@@ -84,15 +85,16 @@ export function clothSimulation(model, fitting) {
         tangent.subVectors(points[Math.min(i + columns, points.length - columns + col)], points[i - columns]);
         normal.cross(tangent).normalize();
       }
-      flow.subVectors(wind, velocity[i]).clampLength(0, 31);
+      // Wind and gravity arrive in deck-local meters. The mesh and its velocities stay in source units.
+      flow.copy(wind).addScaledVector(velocity[i], -scale).clampLength(0, 31);
       const incidence = normal.dot(flow);
       force[i].copy(normal).multiplyScalar(.44 * incidence * Math.abs(incidence) / density)
-        .addScaledVector(flow, .077 * flow.length() / density).clampLength(0, 36);
-      inverseMass[i] = 1 / (area[i] * density);
+        .addScaledVector(flow, .077 * flow.length() / density).clampLength(0, 36).divideScalar(scale);
+      inverseMass[i] = 1 / (area[i] * scale ** 2 * density);
       previous[i].copy(at);
     }
     for (const i of movable) {
-      velocity[i].multiplyScalar(loss).addScaledVector(force[i], dt).addScaledVector(gravity, dt);
+      velocity[i].multiplyScalar(loss).addScaledVector(force[i], dt).addScaledVector(gravity, dt / scale);
       points[i].addScaledVector(velocity[i], dt);
     }
     contact.fill(0);
@@ -118,7 +120,7 @@ export function clothSimulation(model, fitting) {
     contacts = 0;
     for (const i of movable) {
       contacts += contact[i];
-      velocity[i].subVectors(points[i], previous[i]).multiplyScalar((contact[i] ? .76 : 1) / dt).clampLength(0, 12);
+      velocity[i].subVectors(points[i], previous[i]).multiplyScalar((contact[i] ? .76 : 1) / dt).clampLength(0, 12 / scale);
     }
   }
 

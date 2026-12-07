@@ -100,6 +100,28 @@ function contactTree(faces, motion) {
   return nodes;
 }
 
+export async function environmentGarmentFiles(source, libraryFiles) {
+  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let position = 0; position < binary.length; position += 12) {
+    for (let axis = 0; axis < 3; axis++) {
+      const value = binary.readFloatLE(position + axis * 4);
+      low[axis] = Math.min(low[axis], value);
+      high[axis] = Math.max(high[axis], value);
+    }
+  }
+  const span = high.map((value, axis) => value - low[axis]);
+  const scale = Math.min(1, 1.16 / span[0], 2.1 / span[1], 1.60 / span[2]);
+  if (scale < .15) throw new StudioError('The sampled body motion is too large for the buoy deck.', 409);
+  const deckTop = .355;
+  const origin = [-(low[0] + high[0]) * scale / 2, deckTop - low[1] * scale, -(low[2] + high[2]) * scale / 2];
+  const deck = [[-.65, -.24, -.9], [.65, deckTop, .9]].map(corner => corner.map((value, axis) => (value - origin[axis]) / scale));
+  const mount = { scale, origin, deck, centreHeight: deckTop + span[1] * scale / 2 };
+  return { 'garment.glb': garment, 'body-motion.bin': binary,
+    'fitting.json': json({ ...fitting, tree: contactTree(fitting.body.triangles, binary), mount }),
+    'fitting-build.json': json(fittingReceipt(source, 'environment', 1)) };
+}
+
 async function packFitting(scratchRoot, engine, files, receiptPath, receipt, use) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const folder = await mkdtemp(join(scratchRoot, engine + '-fitting-'));
@@ -115,7 +137,7 @@ async function packFitting(scratchRoot, engine, files, receiptPath, receipt, use
 export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, use) {
   const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
   const templates = ['project.godot', 'export_presets.cfg', 'gamebrain-godot.json', 'fitting.tscn', 'fitting-view.gd',
-    'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
+    'fitting-garment.gd', 'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
   const entries = await Promise.all(templates.map(async file => [file, await readFile(new URL('fitting/' + file, godot))]));
   for (const file of ['live-cloth.gd', 'live-cloth.gdshader']) entries.push([file, await readFile(new URL(file, godot))]);
   return packFitting(scratchRoot, 'godot', { ...Object.fromEntries(entries), 'garment.glb': garment, 'body-motion.bin': binary,

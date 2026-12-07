@@ -18,6 +18,7 @@ var triangles: Array
 var movable := PackedInt32Array()
 var normals := PackedVector3Array()
 var fitting: RefCounted
+var world_scale := 1.0
 var columns: int
 var fabric: Dictionary
 var collider: Dictionary
@@ -31,6 +32,7 @@ func setup(model: Dictionary, draw: bool = true, fitted_body: RefCounted = null)
 	if model.get("schema") != 1 or (not fitted_body and model.positions.size() != int(model.rows) * int(model.columns)):
 		return false
 	fitting = fitted_body
+	world_scale = float(model.get("mount", {}).get("scale", 1.0))
 	columns = int(model.get("columns", 0))
 	fabric = model.fabric
 	collider = model.get("collider", {})
@@ -134,13 +136,14 @@ func substep(wind: Vector3, gravity: Vector3, rain: float) -> void:
 			var across := points[i if col == columns - 1 else i + 1] - points[i if col == 0 else i - 1]
 			var along := points[mini(i + columns, points.size() - columns + col)] - points[i - columns]
 			face = across.cross(along).normalized()
-		var flow := (wind - velocity[i]).limit_length(31.0)
+		# The mesh uses source units. Wind, gravity and the physical limits use metres.
+		var flow := (wind - velocity[i] * world_scale).limit_length(31.0)
 		var incidence := face.dot(flow)
-		force[i] = (face * (0.44 * incidence * absf(incidence) / density) + flow * (0.077 * flow.length() / density)).limit_length(36.0)
-		inverse_mass[i] = 1.0 / (float(area[i]) * density)
+		force[i] = (face * (0.44 * incidence * absf(incidence) / density) + flow * (0.077 * flow.length() / density)).limit_length(36.0) / world_scale
+		inverse_mass[i] = 1.0 / (float(area[i]) * world_scale * world_scale * density)
 		previous[i] = points[i]
 	for i in movable:
-		velocity[i] = velocity[i] * loss + force[i] * STEP + gravity * STEP
+		velocity[i] = velocity[i] * loss + force[i] * STEP + gravity * (STEP / world_scale)
 		points[i] += velocity[i] * STEP
 	contact.fill(0)
 	lambda.fill(0.0)
@@ -165,7 +168,7 @@ func substep(wind: Vector3, gravity: Vector3, rain: float) -> void:
 	for i in movable:
 		contacts += contact[i]
 		var friction := 0.76 if contact[i] else 1.0
-		velocity[i] = ((points[i] - previous[i]) * (friction / STEP)).limit_length(12.0)
+		velocity[i] = ((points[i] - previous[i]) * (friction / STEP)).limit_length(12.0 / world_scale)
 
 func advance(delta: float, wind: Vector3, gravity: Vector3, rain: float) -> bool:
 	carry += clampf(delta, 0.0, 0.075)

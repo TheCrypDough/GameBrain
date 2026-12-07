@@ -24,8 +24,6 @@ light_energy = 1.65
 current = true
 fov = 38.0
 
-[node name="Proxy" type="MeshInstance3D" parent="."]
-
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="Panel" type="PanelContainer" parent="HUD"]

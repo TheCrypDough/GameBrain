@@ -5,6 +5,7 @@ const WaterShader = preload("res://water.gdshader")
 const GeographicTerrain = preload("res://geographic-terrain.gd")
 const Storm = preload("res://storm.gd")
 const LiveCloth = preload("res://live-cloth.gd")
+const Fitting = preload("res://fitting-garment.gd")
 const PROBES: Array[Vector3] = [
 	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
 	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
@@ -46,6 +47,10 @@ var clock := 0.0
 var conditions: Dictionary
 var float_body: RigidBody3D
 var cloth: LiveCloth
+var fitted_operator: Fitting
+var previous_wear_velocity := Vector3.ZERO
+var wear_acceleration := Vector3.ZERO
+var wear_sampled := false
 var atmosphere: Environment
 var storm: Storm
 var sunlight: DirectionalLight3D
@@ -106,8 +111,20 @@ func _ready() -> void:
 		buoy_view = view_camera.transform
 		storm.setup(sampler, view_camera, water_level)
 	setup_water()
-	setup_buoy(source.has("cloth"))
-	if source.has("cloth"):
+	setup_buoy(source.has("cloth") or source.has("garment"))
+	if source.has("garment"):
+		fitted_operator = Fitting.new()
+		float_body.add_child(fitted_operator)
+		if not fitted_operator.load_fitting(true):
+			hud.text = "The fitted garment could not be opened.\n" + fitted_operator.error_message
+			push_error(fitted_operator.error_message)
+			fitted_operator.free()
+			fitted_operator = null
+			sampler = null
+			set_physics_process(false)
+			set_process(false)
+			return
+	elif source.has("cloth"):
 		var model: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://live-cloth.json"))
 		cloth = LiveCloth.new()
 		if not model is Dictionary or not cloth.setup(model):
@@ -358,7 +375,7 @@ func camera_view_radius(view_depth: float) -> float:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not view_camera or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.physical_keycode == KEY_C and cloth:
+	if event.physical_keycode == KEY_C and (cloth or fitted_operator):
 		inspect_cape = not inspect_cape
 		flyover = false
 		if not inspect_cape:
@@ -398,6 +415,8 @@ func restart() -> void:
 		storm.reset()
 	if cloth:
 		cloth.reset()
+	if fitted_operator:
+		fitted_operator.reset()
 	for reed in reeds:
 		reed.reset_bend()
 
@@ -405,6 +424,18 @@ func reset_buoy() -> void:
 	float_body.global_transform = Transform3D(Basis.IDENTITY, launch_position())
 	float_body.linear_velocity = Vector3.ZERO
 	float_body.angular_velocity = Vector3.ZERO
+	wear_sampled = false
+	wear_acceleration = Vector3.ZERO
+
+func mounted_airflow(airflow: Vector3, delta: float) -> Vector3:
+	var offset := float_body.basis * Vector3.UP * float(fitted_operator.model.mount.centreHeight)
+	var travel := float_body.linear_velocity + float_body.angular_velocity.cross(offset)
+	if wear_sampled and delta > 0.0:
+		var change := ((travel - previous_wear_velocity) / delta).limit_length(24.0)
+		wear_acceleration = wear_acceleration.lerp(change, 1.0 - exp(-12.0 * delta))
+	previous_wear_velocity = travel
+	wear_sampled = true
+	return airflow - travel
 
 func launch_position() -> Vector3:
 	return Vector3(0.0, water_level + 0.9, 0.0) if terrain else Vector3(-7.0, water_level + 0.9, 4.0)
@@ -433,17 +464,23 @@ func update_environment(delta: float) -> void:
 		terrain.foliage.update_wind(conditions, sampler.wind_origin_east, sampler.wind_origin_north, int(sampler.profile.seed))
 	animate_reeds(conditions, delta)
 	animate_rain(wind, wet)
-	if cloth:
+	if cloth or fitted_operator:
 		var buoy := float_body.position
 		var airflow := sampler.wind_at(conditions, Vector2(buoy.x, -buoy.z))
 		var local := float_body.basis.orthonormalized().inverse()
-		var travel := float_body.linear_velocity
-		travel.y = 0.0
-		var relative := local * (Vector3(airflow.x, 0.0, -airflow.y) - travel)
-		cloth.advance(delta, relative, local * Vector3(0.0, -9.81, 0.0), rain)
+		var wind_at_buoy := Vector3(airflow.x, 0.0, -airflow.y)
+		var gravity := Vector3(0.0, -9.81, 0.0)
+		if fitted_operator:
+			var relative := mounted_airflow(wind_at_buoy, delta)
+			fitted_operator.advance(delta, local * relative, local * (gravity - wear_acceleration), rain)
+		else:
+			var travel := float_body.linear_velocity
+			travel.y = 0.0
+			cloth.advance(delta, local * (wind_at_buoy - travel), local * gravity, rain)
 		if inspect_cape:
 			view_camera.position = buoy + Vector3(1.92, 1.42, 3.02)
-			view_camera.look_at(buoy + Vector3(0.0, 1.04, 0.02))
+			var focus := float(fitted_operator.model.mount.centreHeight) if fitted_operator else 1.04
+			view_camera.look_at(buoy + Vector3(0.0, focus, 0.02))
 	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))
 	var controls := "Arrow keys or WASD steer   ·   R resets"
 	if terrain and terrain.landscape_bounds.has_area():
@@ -454,7 +491,9 @@ func update_environment(delta: float) -> void:
 			controls += "\nLoading terrain…"
 		if terrain.unavailable_tiles:
 			controls += "\nUnavailable terrain tiles: %d" % terrain.unavailable_tiles
-	if cloth:
+	if fitted_operator:
+		controls += "\nGarment wetness %d%%   ·   C %s" % [roundi(fitted_operator.cloth.wetness * 100.0), "returns to wide view" if inspect_cape else "inspects garment"]
+	elif cloth:
 		controls += "\nCape wetness %d%%   ·   C %s" % [roundi(cloth.wetness * 100.0), "returns to wide view" if inspect_cape else "inspects cape"]
 	hud.text = "%s   ·   %05.1f s\nRain %.1f mm/h   ·   Wind %.1f m/s   ·   Visibility %.0f m\n%s" % [
 		scene_title, clock, rain, wind.length(), visibility, controls

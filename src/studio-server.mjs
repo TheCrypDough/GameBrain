@@ -2200,6 +2200,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method !== 'GET') throw new StudioError(`Download the ${name} project from its saved environment.`, 405);
             if (!configured) throw new StudioError('Environment project downloads are unavailable on this host.', 409);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
+            if (selection.timeline.profile.garment) throw new StudioError('Download the Godot project or build a Three.js revision to include this fitted buoy operator.', 409);
             const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
             const stage = engine === 'unity' ? stageUnityEnvironment : stageUnrealEnvironment;
             return await stage({ selection, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {
@@ -2248,11 +2249,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const companions = loadTerrainTiles(store.library, projectId, companionVersions, maxLandscapeTiles - 1);
             return page(response, environmentPage(project, configured, store.library.environments(projectId), draft,
               store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district, companions,
-              configured && Boolean(webBuilds)));
+              configured && Boolean(webBuilds), store.library.nedoRuns(projectId)));
           }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);
             const fields = environmentInput(await formData(request, 128 * 1024));
+            const garmentSource = fields.garmentVersion && store.library.nedoLiveSource(projectId, fields.garmentVersion);
+            if (garmentSource && fields.profile.cloth) throw new StudioError('Choose the fitted buoy operator or the rain cape.');
+            delete fields.profile.garment;
+            if (garmentSource) fields.profile.garment = { sceneVersion: garmentSource.run.id, kitVersion: garmentSource.kit.id,
+              kitSha256: garmentSource.kit.sha256 };
             const loadTerrain = id => {
               const terrain = store.library.pinnedTerrain(projectId, id);
               return { terrain, kit: store.library.version(terrain.kit_asset, terrain.kit_version) };
@@ -2264,7 +2270,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const terrainSource = primary && { ...primary, placement: { ...fields.placement,
               ...(companions.length && { adjacentTerrain: companions }) }, libraryFiles, companions: companions.map(loadTerrain),
               citySource: city && { city, kit: store.library.version(city.kit_asset, city.kit_version) } };
-            const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot, terrainSource,
+            const saved = await buildEnvironmentKit({ profile: fields.profile, scratchRoot: environmentScratchRoot, terrainSource, garmentSource, libraryFiles,
               retain: (source, kit, receipt) => libraryFiles.retainFilePair(source, kit,
                 (profile, bundle) => store.library.saveEnvironment(projectId, fields, profile, bundle, receipt)) });
             return redirect(response, `${path}?timeline=${saved.versionId}`);

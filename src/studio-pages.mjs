@@ -2975,9 +2975,13 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
     </section></div>`, 'studio');
 }
 
-export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district, companions = [], browserReady = false) {
+export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district, companions = [], browserReady = false, fits = []) {
   const base = projectPath(project.id);
   const path = base + '/content/environment';
+  const fittedOperator = draft?.profile?.garment?.sceneVersion;
+  const fittingChoices = Object.fromEntries(fits.filter(run => run.sources_pinned && liveFittingInputs(run.receipt.generation))
+    .map(run => [run.id, run.title]));
+  if (fittedOperator && !Object.hasOwn(fittingChoices, fittedOperator)) fittingChoices[fittedOperator] = 'Unavailable pinned fitting';
   const placement = terrain ? null : draft?.geography?.placement;
   const source = terrain?.id ?? placement?.terrainVersion;
   const selectedCity = district?.id ?? placement?.cityVersion;
@@ -3027,10 +3031,12 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
     ${draft && configured ? `<section class="panel"><h2>Saved environment</h2>
-      <div class="row">
+      <div class="row">${fittedOperator
+        ? `<a class="quiet" href="${assetPath(draft.kit_asset)}/versions/${e(draft.kit_version)}/download">Download Godot fitting environment</a>`
+        : `
         <a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>
         <a class="quiet" href="${path}/${e(draft.id)}/unreal">Download Unreal ${unrealEnvironmentStable} project</a>
-        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>
+        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>`}
       </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
@@ -3082,6 +3088,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
             <p class="muted">Inspect the cape in the Godot project or Three.js player.</p>
             <p role="status" class="error" data-cloth-status></p>
           </fieldset>
+          ${Object.keys(fittingChoices).length ? `<label>Fitted buoy operator<select name="garmentVersion" data-garment-operator>
+            <option value="">Use the standard buoy setup</option>${options(fittingChoices, fittedOperator)}</select></label>` : ''}
           <details open data-environment-json><summary>Timeline JSON</summary>
             <label class="sr-only" for="environment-json">Timeline JSON</label>
             <textarea id="environment-json" name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea>
