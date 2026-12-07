@@ -157,7 +157,8 @@ func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
 func report_unavailable(tile: Dictionary) -> void:
 	tile.failed = true
 	unavailable_tiles += 1
-	push_warning("Landscape asset unavailable: " + str(tile.path))
+	var label := "Building group unavailable: " if int(tile.chunk_buildings) > 0 else "Terrain tile unavailable: "
+	push_warning(label + str(tile.path))
 
 func _exit_tree() -> void:
 	if not pending.is_empty():
