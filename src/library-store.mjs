@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
+import { somaTools } from './soma-motion.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const librarySchema = `
@@ -96,6 +97,20 @@ export const geniePlaythroughSchema = `
   PRAGMA user_version = 68;
 `;
 
+export const somaMotionSchema = `
+  CREATE TABLE library_soma_motion (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    scene_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    source_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    frames INTEGER NOT NULL CHECK(frames > 0),
+    joints INTEGER NOT NULL CHECK(joints > 0),
+    frame_time REAL NOT NULL CHECK(frame_time > 0),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 69;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -119,6 +134,10 @@ const earthCameras = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS s
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
+
+const somaMotions = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, s.tool AS motion_tool,
+  m.frames, m.joints, m.frame_time FROM library_soma_motion m JOIN library_version v ON v.id = m.scene_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = m.source_version WHERE m.project_id = ?`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -219,7 +238,8 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
           art_source.project_id AS art_project_id,
           flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version,
-          earth_source.asset_id AS earth_source_asset, earth_source.id AS earth_source_version
+          earth_source.asset_id AS earth_source_asset, earth_source.id AS earth_source_version,
+          motion_source.asset_id AS motion_source_asset, motion_source.id AS motion_source_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
@@ -227,6 +247,8 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           LEFT JOIN library_flow f ON f.media_version = v.id LEFT JOIN library_version flow_metadata ON flow_metadata.id = f.metadata_version
           LEFT JOIN library_earth_camera earth ON earth.scene_version = v.id
           LEFT JOIN library_version earth_source ON earth_source.id = earth.source_version
+          LEFT JOIN library_soma_motion motion ON motion.scene_version = v.id
+          LEFT JOIN library_version motion_source ON motion_source.id = motion.source_version
           LEFT JOIN library_gameplay gameplay ON gameplay.version_id = v.id
           LEFT JOIN revision gameplay_source ON gameplay_source.id = gameplay.revision_id
           LEFT JOIN art_replacement replacement ON replacement.version_id = v.id
@@ -366,6 +388,32 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         const saved = previous ? { assetId: previous.asset_id, versionId: previous.id } : saveVersion(null, fields, snapshot);
         if (!previous) db.prepare('INSERT INTO library_genie_playthrough VALUES (?, ?, ?)').run(projectId, fingerprint, saved.versionId);
         pinVersion(projectId, saved.versionId);
+        return saved;
+      });
+    },
+    somaMotions(projectId) {
+      return db.prepare(`${somaMotions} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    saveSomaMotion(projectId, input, scene, source, receipt) {
+      return write(() => {
+        project(projectId);
+        const provider = somaTools[choice(input.tool, somaTools, 'motion source')];
+        const fields = { ...input, tool: `${provider} · Blender ${receipt.version}` };
+        const fingerprint = createHash('sha256').update(JSON.stringify([
+          input.title, ...provenance(fields), source.filename, source.sha256
+        ])).digest('hex');
+        const previous = db.prepare(`${somaMotions} AND m.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.source_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const saved = saveVersion(null, { ...fields, label: 'Blender motion' }, scene);
+        const clip = saveVersion(null, { ...input, title: input.title + ' source', label: 'SOMA BVH', tool: provider }, source);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, clip.versionId);
+        db.prepare('INSERT INTO library_soma_motion VALUES (?, ?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
+          clip.versionId, receipt.frames, receipt.joints, receipt.seconds);
         return saved;
       });
     },

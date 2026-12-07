@@ -417,7 +417,7 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
       DROP TABLE release_destination_daily;
       DROP TABLE release_restore;
       DROP TABLE launch_placement;
-      DROP TABLE library_genie_playthrough; DROP TABLE library_earth_camera; DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily;
+      DROP TABLE library_soma_motion; DROP TABLE library_genie_playthrough; DROP TABLE library_earth_camera; DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily;
       DROP TABLE release_experience_seen;
       DROP TABLE revision_play_test;
       DROP TABLE project_follow_origin;
