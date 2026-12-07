@@ -3,6 +3,7 @@ extends Node3D
 const Sampler = preload("res://sampler.gd")
 const WaterShader = preload("res://water.gdshader")
 const GeographicTerrain = preload("res://geographic-terrain.gd")
+const Storm = preload("res://storm.gd")
 const PROBES: Array[Vector3] = [
 	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
 	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
@@ -44,6 +45,7 @@ var clock := 0.0
 var conditions: Dictionary
 var float_body: RigidBody3D
 var atmosphere: Environment
+var storm: Storm
 var sunlight: DirectionalLight3D
 var water_material: ShaderMaterial
 var rain_mesh: MultiMesh
@@ -92,6 +94,14 @@ func _ready() -> void:
 		sampler = Sampler.new(source)
 	water_level = float(source.waterLevel)
 	setup_view()
+	if source.has("storm"):
+		storm = Storm.new()
+		add_child(storm)
+		var horizon_height := water_level + (view_camera.position.y - water_level) * 0.47
+		view_camera.look_at(Vector3(0.0, horizon_height, 0.0))
+		view_camera.fov = 60.0
+		buoy_view = view_camera.transform
+		storm.setup(sampler, view_camera, water_level)
 	setup_water()
 	setup_buoy()
 	setup_shore(source.seed)
@@ -360,6 +370,8 @@ func update_flight(delta: float) -> void:
 func restart() -> void:
 	clock = 0.0
 	reset_buoy()
+	if storm:
+		storm.reset()
 	for reed in reeds:
 		reed.reset_bend()
 
@@ -383,6 +395,9 @@ func update_environment(delta: float) -> void:
 	atmosphere.fog_depth_begin = visibility * 0.13
 	atmosphere.fog_depth_end = visibility * 1.6
 	sunlight.light_energy = lerpf(1.4, 0.53, wet)
+	if storm:
+		var flash := storm.update_weather(conditions, view_camera.position, sky, not holding and delta > 0.0)
+		sunlight.light_energy += flash * 1.8
 	water_material.set_shader_parameter("time_seconds", conditions.time)
 	water_material.set_shader_parameter("wave_height", conditions.wave_height)
 	water_material.set_shader_parameter("wind_chop", conditions.wind_chop)
