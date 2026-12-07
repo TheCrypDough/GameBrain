@@ -35,12 +35,13 @@ const latitude = 47.62;
 const longitude = -122.353;
 const trialPlacement = { terrainVersion: 'b7468d61-ad87-4dea-9a54-49b09fbd2807', waterUp: '2', waterSpan: '96' };
 
-async function readKit(bytes) {
+async function readKit(bytes, nested = false) {
   const archive = await yauzl.fromBufferPromise(bytes, { strictFileNames: true });
   const files = new Map();
   try {
     for await (const entry of archive.eachEntry()) {
-      assert.match(entry.fileName, /^[\w.-]+$/u);
+      assert.match(entry.fileName, nested ? /^[\w.-]+(?:\/[\w.-]+)*$/u : /^[\w.-]+$/u);
+      assert.ok(!entry.fileName.split('/').includes('..'));
       assert.equal(files.has(entry.fileName), false);
       const stream = await promisify(archive.openReadStream.bind(archive))(entry);
       const chunks = [];
@@ -380,6 +381,14 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       await player.getByLabel('Weather time').fill('15');
       await player.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
     }
+    const unityResponse = await send(path + '/' + build.id + '/unity');
+    assert.equal(unityResponse.status, 200);
+    const unity = await readKit(Buffer.from(await unityResponse.arrayBuffer()), true);
+    const unityData = 'Assets/GameBrain/EnvironmentData/';
+    const nativeScene = JSON.parse(unity.get(unityData + 'scene.json'));
+    assert.deepEqual(unity.get(unityData + 'coastal-waves.bytes'), bundle.get('coastal-waves.bin'));
+    assert.equal(nativeScene.coastalSamples, build.geography.coastalWaves.samples);
+    assert.equal(nativeScene.coastalSpan, build.geography.coastalWaves.span);
     t.diagnostic(`Seattle water patch · depths ${Math.min(...depths).toFixed(2)} to ${Math.max(...depths).toFixed(2)} m at the authored water level`);
   });
 
@@ -505,6 +514,35 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         page.off('console', collect);
       }
       t.diagnostic(`Three.js revision retained ${sourceFiles.length} exact terrain, district and woodland files.`);
+    });
+    await districtTest.test('the Unity project preserves the district and converts woodland to the launch frame', async t => {
+      const response = await send(path + '/' + environment.id + '/unity');
+      assert.equal(response.status, 200);
+      const unity = await readKit(Buffer.from(await response.arrayBuffer()), true);
+      const folder = 'Assets/GameBrain/EnvironmentData/';
+      const receipt = JSON.parse(unity.get('environment-unity.json'));
+      assert.equal(receipt.kitVersion, environment.kit_version);
+      const stageBytes = unity.get(folder + 'scene.json');
+      const stage = JSON.parse(stageBytes);
+      const sourcePlants = JSON.parse(combined.get('foliage.json'));
+      assert.equal(hash(stageBytes), receipt.convertedSha256);
+      assert.deepEqual(unity.get(folder + 'environment.json'), combined.get('environment.json'));
+      assert.deepEqual(unity.get(folder + 'geography.json'), combined.get('geography.json'));
+      assert.equal(stage.storm, true);
+      for (const tile of stage.tiles) {
+        assert.ok(combined.has(tile.model));
+        assert.equal(hash(unity.get(folder + tile.model)), receipt.files[tile.model]);
+        assert.deepEqual(unity.get(folder + tile.model), combined.get(tile.model));
+      }
+      const trees = stage.plants.filter(plant => plant.kind !== 3);
+      assert.equal(trees.length, environment.geography.foliage.count);
+      const group = sourcePlants.groups.find(group => group.plants.length);
+      if (group) {
+        const [kind, east, north, up, height, yaw] = group.plants[0];
+        assert.deepEqual(trees[0], { kind, tile: stage.tiles.findIndex(tile => tile.model === group.model),
+          east: east - stage.east, north: north - stage.north, up: up - stage.up, height, yaw });
+      }
+      t.diagnostic(`Unity source retained ${stage.tiles.length} exact models and positioned ${trees.length} plants in the launch frame.`);
     });
     if (!useRealCity) {
       const probe = join(root, 'verify-courtyard.gd');

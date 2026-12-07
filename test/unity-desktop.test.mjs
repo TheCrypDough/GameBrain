@@ -3,9 +3,12 @@ import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import yauzl from 'yauzl';
+import { environmentDefaults } from '../src/environment-kit.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -43,15 +46,25 @@ test('Unity desktop missions produce a checked revision package from the approve
     } else {
       const windows = process.platform === 'win32';
       const project = args[args.indexOf('-projectPath') + 1];
-      const output = args[args.indexOf(windows ? '-buildWindows64Player' : '-buildLinux64Player') + 1];
+      const output = args[args.indexOf(mode === 'environment' ? '-gamebrainOutput' : windows ? '-buildWindows64Player' : '-buildLinux64Player') + 1];
+      const entry = mode === 'environment'
+        ? ['-executeMethod', 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop', '-gamebrainOutput', output]
+        : [windows ? '-buildWindows64Player' : '-buildLinux64Player', output];
       const log = args[args.indexOf('-logFile') + 1];
       assert.deepEqual(args, ['-batchmode', '-nographics', '-quit', '-projectPath', project,
         '-buildTarget', windows ? 'win64' : 'linux64', '-standaloneBuildSubtarget', 'Player',
-        windows ? '-buildWindows64Player' : '-buildLinux64Player', output, '-logFile', log]);
+        ...entry, '-logFile', log]);
       assert.equal(project, process.cwd());
-      assert.equal(await readFile(join(project, 'Assets', 'Scene.unity'), 'utf8'), 'Approved scene');
       await assert.rejects(stat(join(project, 'Library')), { code: 'ENOENT' });
-      await writeFile(join(project, 'Assets', 'Scene.unity'), 'Only the staged edition was modified');
+      if (mode === 'environment') {
+        assert.equal(JSON.parse(await readFile(join(project, 'Assets/GameBrain/EnvironmentData/environment.json'), 'utf8')).seed, 318);
+        assert.equal(JSON.parse(await readFile(join(project, 'ProjectSettings/GameBrainEnvironmentBuild.json'), 'utf8')).recipe,
+          'gamebrain-environment');
+        await writeFile(join(project, 'Assets/GameBrain/Environment.unity'), 'Only the staged scene was generated');
+      } else {
+        assert.equal(await readFile(join(project, 'Assets', 'Scene.unity'), 'utf8'), 'Approved scene');
+        await writeFile(join(project, 'Assets', 'Scene.unity'), 'Only the staged edition was modified');
+      }
       const binary = Buffer.alloc(72);
       if (windows) {
         binary.write('MZ');
@@ -88,7 +101,9 @@ test('Unity desktop missions produce a checked revision package from the approve
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'unity-desktop-fixture-private-key';
-  const server = createStudioServer({ store, accessKey: key, runner });
+  const scratch = join(root, 'environment-work');
+  const server = createStudioServer({ store, accessKey: key, runner, environmentScratchRoot: scratch,
+    libraryFiles: createLibraryFiles({ storageDirectory: join(root, 'library') }) });
   server.listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
@@ -224,4 +239,44 @@ test('Unity desktop missions produce a checked revision package from the approve
   const zip = Buffer.from(await packageResponse.arrayBuffer());
   assert.ok(zip.includes(Buffer.from('build/' + launcher)));
   assert.ok(!zip.includes(Buffer.from('DontShip')));
+
+  await t.test('the downloaded environment project dispatches its fixed build entry point on the reviewed source copy', async () => {
+    const source = await post(base + '/content/environment', { title: 'Unity harbor', timeline: JSON.stringify(environmentDefaults) });
+    const timeline = new URL(source, origin).searchParams.get('timeline');
+    const uri = base + '/content/environment/' + timeline + '/unity';
+    const blocked = await send(uri, undefined, false);
+    assert.ok(blocked.status === 401 || blocked.headers.get('location') === '/studio/sign-in');
+    const downloaded = await send(uri);
+    assert.equal(downloaded.status, 200, downloaded.ok ? undefined : await downloaded.text());
+    const archive = await yauzl.fromBufferPromise(Buffer.from(await downloaded.arrayBuffer()), { strictFileNames: true });
+    const exported = join(root, 'Pinned environment project');
+    for await (const entry of archive.eachEntry()) {
+      assert.match(entry.fileName, /^[\w./-]+$/u);
+      assert.ok(!entry.fileName.split('/').includes('..'));
+      const target = join(exported, entry.fileName);
+      await mkdir(dirname(target), { recursive: true });
+      const chunks = [];
+      for await (const chunk of await archive.openReadStreamPromise(entry)) chunks.push(chunk);
+      await writeFile(target, Buffer.concat(chunks));
+    }
+    const receipt = JSON.parse(await readFile(join(exported, 'environment-unity.json'), 'utf8'));
+    assert.equal(receipt.environmentVersion, timeline);
+    assert.equal(receipt.version, '6000.6.12f1');
+    assert.equal(receipt.gltfVersion, '6.21.0');
+    assert.deepEqual(JSON.parse(await readFile(join(exported, 'gamebrain-unity.json'), 'utf8')),
+      { testSuite: 'GameBrain.EnvironmentKit.Tests.EnvironmentChecks', testPlatform: 'EditMode' });
+    assert.deepEqual(await readdir(scratch), []);
+    await post(missions + '/scope', { workspace: exported, mode: 'mission', agents: 'gamebrain-unity-build', 'allow-build': 'yes' });
+    const marker = join(exported, 'ProjectSettings/GameBrainEnvironmentBuild.json');
+    const valid = await readFile(marker);
+    await writeFile(marker, '{"schema":1,"recipe":"gamebrain-environment","method":"Other.Run"}');
+    assert.equal((await send(draft, {})).status, 400);
+    await writeFile(marker, valid);
+    mode = 'environment';
+    const mission = await post(draft);
+    assert.match(await (await send(mission)).text(), /GameBrain\.EnvironmentKit\.Editor\.EnvironmentProject\.BuildDesktop/u);
+    const built = await run(mission);
+    assert.equal(built.run_state, 'completed', built.answer);
+    await assert.rejects(readFile(join(exported, 'Assets/GameBrain/Environment.unity')), { code: 'ENOENT' });
+  });
 });

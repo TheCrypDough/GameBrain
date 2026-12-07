@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { renameSync, writeFileSync } from 'node:fs';
+import { createReadStream, renameSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
@@ -85,6 +86,7 @@ import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
+import { stageUnityEnvironment } from './environment-unity.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
@@ -154,7 +156,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
-const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/browser)?$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -2144,22 +2146,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const environmentTarget = path.match(environmentRoute);
         if (environmentTarget) {
-          const [, projectId, browserVersion] = environmentTarget;
+          const [, projectId, versionId, engine] = environmentTarget;
           const project = store.project(projectId);
           const base = '/studio/projects/' + projectId;
           back = base + '/content/environment';
           const configured = Boolean(libraryFiles && environmentScratchRoot);
-          if (browserVersion) {
-            back += '?timeline=' + browserVersion;
+          if (versionId) back += '?timeline=' + versionId;
+          if (engine === 'unity') {
+            if (method !== 'GET') throw new StudioError('Download the Unity project from its saved environment.', 405);
+            if (!configured) throw new StudioError('Environment project downloads are unavailable on this host.', 409);
+            const selection = store.library.pinnedEnvironment(projectId, versionId);
+            return await stageUnityEnvironment({ selection, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                throw new StudioError('Sign in again before downloading the Unity project.', 401);
+              }
+              const current = store.library.pinnedEnvironment(projectId, versionId);
+              if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
+                throw new StudioError('The pinned environment changed while the Unity project was assembled.', 409);
+              }
+              response.setHeader('Content-Type', 'application/zip');
+              response.setHeader('Content-Disposition', 'attachment; filename="environment-unity.zip"');
+              await pipeline(createReadStream(file), response);
+            });
+          }
+          if (engine === 'browser') {
             if (method !== 'POST') throw new StudioError('Create the browser revision from its saved environment.', 405);
             if (!configured || !webBuilds) throw new StudioError('Environment browser builds are unavailable on this host.', 409);
             const label = required((await formData(request)).label, 'Revision label', 80);
-            const selection = store.library.pinnedEnvironment(projectId, browserVersion);
+            const selection = store.library.pinnedEnvironment(projectId, versionId);
             const revision = await stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before creating the browser revision.', 401);
               }
-              const current = store.library.pinnedEnvironment(projectId, browserVersion);
+              const current = store.library.pinnedEnvironment(projectId, versionId);
               if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
                 throw new StudioError('The pinned environment changed while the browser build was assembled.', 409);
               }
