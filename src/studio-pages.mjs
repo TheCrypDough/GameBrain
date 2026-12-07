@@ -65,7 +65,7 @@ import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } fr
 import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
-import { terrainGridSizes, terrainLandforms } from './terrain-intake.mjs';
+import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { environmentSourceLimit } from './environment-sampler.mjs';
@@ -2863,7 +2863,7 @@ export function earthCamerasPage(project, ready, cameras) {
     </section></div>`, 'studio');
 }
 
-export function terrainPage(project, ready, cameras, tiles, selected, generated = false, recipe = null) {
+export function terrainPage(project, ready, cameras, tiles, selected, generated = false, recipe = null, region = []) {
   const base = projectPath(project.id);
   const path = base + '/content/terrain';
   const cameraOptions = Object.fromEntries(cameras.map(camera => [camera.id, camera.title]));
@@ -2875,11 +2875,20 @@ export function terrainPage(project, ready, cameras, tiles, selected, generated 
   const span = grid && grid.metersPerSample * (grid.columns - 1);
   const generator = recipe?.source.generator;
   const decimal = (value, fallback = '') => e(value === undefined ? fallback : value.toFixed(9).replace(/\.?0+$/u, ''));
+  const regionLink = new URLSearchParams();
+  if (region.length > 1) {
+    regionLink.set('terrain', region[0].id);
+    for (const tile of region.slice(1)) regionLink.append('companion', tile.id);
+  }
   return layout('Geographic terrain', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Geographic terrain</h1><p>Build editable landscapes from real elevation or a terrain seed.</p>
     <div class="row"><a class="quiet" href="${base}/content/earth-camera">Google Earth cameras</a>
       <a class="quiet" href="https://apps.nationalmap.gov/downloader/" rel="noreferrer" target="_blank">USGS elevation data ↗</a></div></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>Build a terrain tile</h2>
+    ${regionLink.size ? `<section class="panel" id="terrain-region"><h2>Terrain region pinned</h2>
+      <p>${region.length} editable terrain scenes and engine kits are in the project Library.</p>
+      <a class="action" href="${base}/content/environment?${e(regionLink.toString())}">Use region in Weather and water</a>
+    </section>` : ''}
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Build terrain</h2>
       <nav class="row" aria-label="Terrain source">
         <a href="${path}?source=elevation${cameraQuery}" ${generated ? '' : activeTab}>Import elevation</a>
         <a href="${path}?source=procedural${cameraQuery}" ${generated ? activeTab : ''}>Generate terrain</a>
@@ -2901,19 +2910,21 @@ export function terrainPage(project, ready, cameras, tiles, selected, generated 
           <label>South edge (m)<input name="south" type="number" step="any" value="${decimal(grid?.southMeters, -500)}" required></label></div>
         <div class="row"><label>Tile width (m)<input name="span" type="number" min="16" max="20000" step="any" value="${decimal(span, 1000)}" required></label>
           <label>Grid size<select name="samples">${options(terrainGridSizes, String(grid?.columns ?? 129))}</select></label></div>
+        <div class="row"><label>Tile columns<select name="tileColumns">${options(terrainRegionSizes, '1')}</select></label>
+          <label>Tile rows<select name="tileRows">${options(terrainRegionSizes, '1')}</select></label></div>
+        <p class="muted">A region extends east and north from the west and south edges. One column and one row build a single tile.</p>
         ${generated ? `<div class="row"><label>Landform<select name="landform">${options(terrainLandforms, generator?.landform ?? 'coast')}</select></label>
           <label>Terrain seed<input name="seed" type="number" value="${e(generator?.seed ?? 31415)}" min="0" max="4294967295" step="1" required></label></div>
         <div class="row"><label>Landform scale (m)<input name="scale" type="number" value="${decimal(generator?.scaleMeters, 570)}" min="32" max="40000" step="any" required></label>
           <label>Base elevation (m)<input name="elevationBase" type="number" value="${decimal(generator?.baseElevationMeters, 12)}" min="-1000" max="6000" step="any" required></label>
           <label>Relief (m)<input name="relief" type="number" value="${decimal(generator?.reliefMeters, 80)}" min="1" max="3000" step="any" required></label></div>
-        <p class="muted">For adjoining tiles, keep the origin, scale, seed, landform, elevation, relief, and sample spacing the same. Change the west or south edge by a tile width.</p>
         <label>Generated terrain usage rights<input name="rights" maxlength="400" value="${e(recipe?.source.rights ?? 'Original project geometry')}" required></label>` : `
         <div class="row"><label>Source vertical datum<input name="verticalDatum" placeholder="NAVD88" maxlength="100" required></label>
           <label>Vertical offset (m)<input name="verticalOffset" type="number" value="0" step="0.001" min="-1000" max="1000" required></label></div>
         <p class="muted">Studio adds the offset to source heights. Enter a measured correction when matching a different reference surface.</p>
         <div class="row"><label>Heightmap minimum (m)<input name="heightMin" type="number" step="0.001"></label>
           <label>Heightmap maximum (m)<input name="heightMax" type="number" step="0.001"></label></div>
-        <p class="muted">Use the same heightmap range for adjoining tiles. Leave both blank to use this tile’s elevation range.</p>
+        <p class="muted">Leave both blank to use one heightmap range across the selected region. Set both to match an existing tile.</p>
         ${input('credit', 'Elevation credit', 200)}
         ${input('rights', 'Elevation usage rights', 400)}
         <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>`}
@@ -2935,7 +2946,7 @@ export function terrainPage(project, ready, cameras, tiles, selected, generated 
     </section></div>`, 'studio');
 }
 
-export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district) {
+export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district, companions = []) {
   const base = projectPath(project.id);
   const path = base + '/content/environment';
   const placement = terrain ? null : draft?.geography?.placement;
@@ -2951,10 +2962,11 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       : { id: source, title: draft.geography.terrain.title });
   }
   const knownTerrain = new Set(choices.map(tile => tile.id));
-  const adjacent = draft?.geography?.landscape?.neighbors ?? [];
+  const adjacent = companions.length ? companions.map(tile => ({ ...tile, sceneVersion: tile.id, receipt: JSON.stringify(tile.receipt) }))
+    : draft?.geography?.landscape?.neighbors ?? [];
   for (const neighbor of adjacent) {
     if (!knownTerrain.has(neighbor.sceneVersion)) {
-      choices.push({ id: neighbor.sceneVersion, title: neighbor.title });
+      choices.push({ id: neighbor.sceneVersion, title: neighbor.title, receipt: neighbor.receipt });
       knownTerrain.add(neighbor.sceneVersion);
     }
   }

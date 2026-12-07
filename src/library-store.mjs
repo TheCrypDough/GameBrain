@@ -522,29 +522,38 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       if (!row) throw new StudioError('Pin the terrain scene and its kit to this project before using this terrain.', 409);
       return { ...row, receipt: JSON.parse(row.receipt) };
     },
-    saveTerrain(projectId, input, scene, kit, receipt) {
+    saveTerrainRegion(projectId, tiles) {
       return write(() => {
         project(projectId);
-        const fields = { title: input.title, credit: input.credit, rights: input.rights, source: input.sourceUrl,
-          tool: `${input.generator ? 'GameBrain terrain generator' : 'Rasterio'} · Blender ${receipt.blender}` };
-        const data = JSON.stringify(receipt);
-        const fingerprint = createHash('sha256').update(data).digest('hex');
-        const previous = db.prepare(`${terrains} AND t.fingerprint = ?`).get(projectId, fingerprint);
-        if (previous) {
-          pinVersion(projectId, previous.id);
-          pinVersion(projectId, previous.kit_version);
-          return { assetId: previous.asset_id, versionId: previous.id };
+        const camera = tiles[0].receipt.camera;
+        if (camera) {
+          const origin = db.prepare(`${pinnedEarthCameras} AND v.id = ?`).get(projectId, camera.sceneVersion);
+          if (!origin || origin.sha256 !== camera.sceneSha256 || origin.source_version !== camera.sourceVersion ||
+              version(origin.source_asset, origin.source_version).sha256 !== camera.sourceSha256) {
+            throw new StudioError('The exact Earth Studio camera and tracking JSON must still be pinned to save the terrain.', 409);
+          }
         }
-        const camera = receipt.camera;
-        const saved = saveVersion(null, { ...fields, label: 'Editable terrain', ...(camera && {
-          credit: terrainSceneNotes(fields.credit, camera.credit, 200),
-          rights: terrainSceneNotes(fields.rights, camera.rights, 400)
-        }) }, scene);
-        const packaged = saveVersion(null, { ...fields, title: input.title + ' terrain kit', label: 'Terrain kit' }, kit);
-        pinVersion(projectId, saved.versionId);
-        pinVersion(projectId, packaged.versionId);
-        db.prepare('INSERT INTO library_terrain VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
-        return saved;
+        return tiles.map(({ input, scene, kit, receipt }) => {
+          const fields = { title: input.title, credit: input.credit, rights: input.rights, source: input.sourceUrl,
+            tool: `${input.generator ? 'GameBrain terrain generator' : 'Rasterio'} · Blender ${receipt.blender}` };
+          const data = JSON.stringify(receipt);
+          const fingerprint = createHash('sha256').update(data).digest('hex');
+          const previous = db.prepare(`${terrains} AND t.fingerprint = ?`).get(projectId, fingerprint);
+          if (previous) {
+            pinVersion(projectId, previous.id);
+            pinVersion(projectId, previous.kit_version);
+            return { assetId: previous.asset_id, versionId: previous.id };
+          }
+          const saved = saveVersion(null, { ...fields, label: 'Editable terrain', ...(camera && {
+            credit: terrainSceneNotes(fields.credit, camera.credit, 200),
+            rights: terrainSceneNotes(fields.rights, camera.rights, 400)
+          }) }, scene);
+          const packaged = saveVersion(null, { ...fields, title: input.title + ' terrain kit', label: 'Terrain kit' }, kit);
+          pinVersion(projectId, saved.versionId);
+          pinVersion(projectId, packaged.versionId);
+          db.prepare('INSERT INTO library_terrain VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
+          return saved;
+        });
       });
     },
     cities(projectId) {
