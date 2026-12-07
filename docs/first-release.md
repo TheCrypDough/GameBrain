@@ -312,6 +312,14 @@ The downloaded kit contains `foliage.json` with the species, position, height an
 blender --background terrain.blend --python-exit-code 1 --python import-foliage.py -- foliage.json wooded.blend
 ```
 
+### Three.js environment revisions
+
+Open a saved environment in **Content Studio → Weather and water**. Enter a browser revision label and choose **Build Three.js revision**. GameBrain checks the pinned profile and kit, then opens a private playable revision. The snapshot records the exact environment, terrain, district, and foliage files it used. Its JavaScript, models and credits travel with the export.
+
+Use the on-screen arrows or WASD to steer the buoy, and **Fly over** to explore adjoining terrain. The weather slider lets you replay a moment in the timeline. This player includes waves, rain, fog, wind-reactive groves, depth-tested storm clouds, and positional thunder when enabled. The Three.js player has its own buoy handling and plant meshes. It uses the same portable terrain, placement, weather and wave data as the Godot kit.
+
+Use the existing private player to review, record findings, or download the browser ZIP. The normal acceptance gate applies before publication in Discover. The published player can record the first interaction against its campaign link. [Browser workflow tests](../test/environment.test.mjs) · [City and terrain workflow tests](../test/geographic-environment.test.mjs) · [Three.js renderer documentation](https://threejs.org/docs/pages/WebGLRenderer)
+
 ### Volumetric storms
 
 In **Content Studio → Weather and water → Storm sky**, enable **Volumetric clouds** and choose the cloud base above still water, cloud depth, and clear-weather cover. The timeline's rainfall increases cloud cover, and the authored wind carries the cloud field across the terrain. Scrub to preview cover and flashes in Studio. Save to pin the settings in the same JSON timeline and playable Godot kit.

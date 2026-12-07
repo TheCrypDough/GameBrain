@@ -694,6 +694,15 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       if (!row) throw new StudioError('Environment timeline not found for this project.', 404);
       return environmentRow(row);
     },
+    pinnedEnvironment(projectId, versionId) {
+      const row = db.prepare(`${environments} AND v.id = ?`).get(projectId, versionId);
+      if (!row) throw new StudioError('Environment timeline not found for this project.', 404);
+      const pinned = db.prepare(`${pinnedAssets} AND v.id = ?`);
+      const profile = pinned.get(projectId, row.id);
+      const kit = pinned.get(projectId, row.kit_version);
+      if (!profile || !kit) throw new StudioError('Pin the environment timeline and its kit to this project first.', 409);
+      return { timeline: environmentRow(row), profile: { ...profile, id: profile.version_id }, kit: { ...kit, id: kit.version_id } };
+    },
     saveEnvironment(projectId, input, profile, kit, receipt) {
       return write(() => {
         project(projectId);

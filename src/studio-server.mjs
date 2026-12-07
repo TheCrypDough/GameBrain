@@ -84,6 +84,7 @@ import { createNedoIntake } from './nedo-intake.mjs';
 import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
+import { stageThreeEnvironment } from './environment-three.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
@@ -153,7 +154,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
-const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/browser)?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -2143,10 +2144,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const environmentTarget = path.match(environmentRoute);
         if (environmentTarget) {
-          const [, projectId] = environmentTarget;
+          const [, projectId, browserVersion] = environmentTarget;
           const project = store.project(projectId);
-          back = path;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/environment';
           const configured = Boolean(libraryFiles && environmentScratchRoot);
+          if (browserVersion) {
+            back += '?timeline=' + browserVersion;
+            if (method !== 'POST') throw new StudioError('Create the browser revision from its saved environment.', 405);
+            if (!configured || !webBuilds) throw new StudioError('Environment browser builds are unavailable on this host.', 409);
+            const label = required((await formData(request)).label, 'Revision label', 80);
+            const selection = store.library.pinnedEnvironment(projectId, browserVersion);
+            const revision = await stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                throw new StudioError('Sign in again before creating the browser revision.', 401);
+              }
+              const current = store.library.pinnedEnvironment(projectId, browserVersion);
+              if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
+                throw new StudioError('The pinned environment changed while the browser build was assembled.', 409);
+              }
+              return store.addRevision(projectId, { label, destination: 'browser',
+                notes: 'Three.js environment assembled from the pinned timeline and terrain kit.' }, null, null, build);
+            });
+            return redirect(response, `${base}/revisions/${revision}/play`);
+          }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             const selection = url.searchParams.get('timeline');
@@ -2161,7 +2182,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const companions = loadTerrainTiles(store.library, projectId, companionVersions, maxLandscapeTiles - 1);
             return page(response, environmentPage(project, configured, store.library.environments(projectId), draft,
-              store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district, companions));
+              store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district, companions,
+              configured && Boolean(webBuilds)));
           }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);

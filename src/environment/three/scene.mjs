@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import { loadCoastalWaves, parseEnvironment, sampleEnvironment } from './environment-sampler.mjs';
+import { landscape } from './landscape.mjs';
+import { weather } from './weather.mjs';
+
+const element = id => document.getElementById(id);
+const status = element('status');
+const controls = document.querySelectorAll('button, input');
+for (const control of controls) control.disabled = true;
+
+async function read(name, type = 'json') {
+  const result = await fetch('./' + name);
+  if (!result.ok) throw new Error('Could not load ' + name + '.');
+  return result[type]();
+}
+
+function createBuoy() {
+  const boat = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.49, 1.52),
+    new THREE.MeshStandardMaterial({ color: 0xdc733d, roughness: 0.57 }));
+  boat.add(hull);
+  const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.25, 7), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  cue.position.y = 0.74;
+  boat.add(cue);
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6), new THREE.MeshBasicMaterial({ color: 0xfcc876 }));
+  light.position.y = 1.3;
+  boat.add(light);
+  return boat;
+}
+
+function wireControls(reset, switchMode, unlock) {
+  const keyboard = new Set();
+  const pointers = new Map();
+  const taps = new Map();
+  const keys = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+    KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+  window.addEventListener('keydown', event => {
+    if (event.target.closest('input, textarea, select, [contenteditable="true"]') || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (keys[event.code]) {
+      event.preventDefault();
+      keyboard.add(event.code);
+    }
+    if (event.code === 'KeyR' && !event.repeat) reset();
+    if (event.code === 'KeyF' && !event.repeat) switchMode();
+    unlock();
+  });
+  window.addEventListener('keyup', event => keyboard.delete(event.code));
+  window.addEventListener('blur', () => {
+    keyboard.clear();
+    pointers.clear();
+    taps.clear();
+    for (const button of document.querySelectorAll('[data-held]')) button.removeAttribute('data-held');
+  });
+  for (const button of document.querySelectorAll('[data-direction]')) {
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, button.dataset.direction);
+      taps.set(button.dataset.direction, performance.now() + 125);
+      button.setAttribute('data-held', '');
+    });
+    button.addEventListener('click', event => {
+      if (event.detail === 0) taps.set(button.dataset.direction, performance.now() + 125);
+    });
+    button.addEventListener('lostpointercapture', event => {
+      pointers.delete(event.pointerId);
+      button.removeAttribute('data-held');
+    });
+  }
+  window.addEventListener('pointerdown', unlock, { once: true });
+  const move = new THREE.Vector2();
+  return () => {
+    const held = new Set([...keyboard].map(key => keys[key]).concat([...pointers.values()]));
+    const now = performance.now();
+    for (const [direction, until] of taps) {
+      if (until > now) held.add(direction);
+      else taps.delete(direction);
+    }
+    return move.set(Number(held.has('right')) - Number(held.has('left')), Number(held.has('down')) - Number(held.has('up')))
+      .clampLength(0, 1);
+  };
+}
+
+async function start() {
+  const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
+  const profile = parseEnvironment(timeline);
+  const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
+  const [grid, plantings, coastal] = await Promise.all([
+    geography && read('terrain.json').then(receipt => receipt.grid),
+    geography?.foliage && read('foliage.json'),
+    geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves))
+  ]);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
+  renderer.domElement.setAttribute('aria-label', 'Three.js environment view');
+  element('view').append(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(59, 1, 0.12, 6500);
+  const land = await landscape(scene, geography, grid, plantings, profile.waterLevel);
+  const conditions = weather(renderer, scene, profile, land, coastal);
+  const boat = createBuoy();
+  scene.add(boat);
+  const flight = new THREE.Vector3();
+  const velocity = new THREE.Vector2();
+  const next = new THREE.Vector2();
+  const limit = land.water.clone().expandByScalar(-0.7);
+  const cameraOffset = new THREE.Vector3(16, 16, 25);
+  const target = new THREE.Vector3();
+  const initial = geography ? new THREE.Vector3() : new THREE.Vector3(-7, 0, 4);
+  let flying = false;
+  let running = true;
+  let time = 0;
+  let then;
+  let lastHud = -1;
+  const slider = element('time');
+  const play = element('play');
+  slider.max = profile.keyframes.at(-1).at;
+  element('title').textContent = manifest.title;
+  document.title = manifest.title;
+  const credit = [manifest.credit, manifest.rights].filter(Boolean).join(' · ');
+  if (credit || manifest.files['terrain-credits.txt']) {
+    element('credits').hidden = false;
+    element('credit-text').textContent = credit;
+    element('terrain-credits').hidden = !manifest.files['terrain-credits.txt'];
+  }
+
+  function cameraView() {
+    if (flying) {
+      camera.position.copy(flight);
+      target.copy(flight).add(new THREE.Vector3(0, -43, -88));
+    } else {
+      target.set(boat.position.x, profile.storm ? profile.waterLevel + 6.8 : boat.position.y, boat.position.z);
+      camera.position.set(boat.position.x, profile.waterLevel, boat.position.z).add(cameraOffset);
+    }
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+
+  function updatePlay() {
+    play.textContent = running ? 'Pause weather' : 'Play weather';
+    play.setAttribute('aria-pressed', String(running));
+  }
+
+  function reset() {
+    time = 0;
+    then = undefined;
+    slider.value = '0';
+    conditions.seek();
+    velocity.set(0, 0);
+    boat.position.copy(initial);
+    boat.position.y = profile.waterLevel + 0.07;
+    if (flying) flight.set(initial.x, profile.waterLevel + 92, initial.z);
+    cameraView();
+  }
+
+  function switchMode() {
+    flying = !flying;
+    if (flying) flight.set(boat.position.x, profile.waterLevel + 92, boat.position.z);
+    element('view-mode').textContent = flying ? 'Return to buoy' : 'Fly over';
+    velocity.set(0, 0);
+    cameraView();
+  }
+
+  function resize() {
+    const { clientWidth, clientHeight } = document.documentElement;
+    if (!clientWidth || !clientHeight) return;
+    camera.aspect = clientWidth / clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(clientWidth, clientHeight, false);
+    conditions.resize();
+  }
+
+  const motion = wireControls(reset, switchMode, conditions.unlock);
+  let started = false;
+  function startExperience() {
+    if (started) return;
+    started = true;
+    window.parent.postMessage({ type: 'gamebrain:experience', phase: 'start' }, '*');
+  }
+  window.addEventListener('pointerdown', startExperience, { once: true });
+  window.addEventListener('keydown', event => {
+    if (/^(?:Arrow|Key[WASDFR])/u.test(event.code)) startExperience();
+  });
+  element('reset').addEventListener('click', reset);
+  element('view-mode').addEventListener('click', switchMode);
+  play.addEventListener('click', () => {
+    running = !running;
+    updatePlay();
+    conditions.unlock();
+  });
+  slider.addEventListener('input', () => {
+    running = false;
+    time = slider.valueAsNumber;
+    conditions.seek();
+    updatePlay();
+  });
+  window.addEventListener('resize', resize);
+  for (const control of controls) control.disabled = false;
+  reset();
+  resize();
+  status.textContent = '';
+
+  function step(now) {
+    const delta = then === undefined ? 0 : Math.min(0.05, (now - then) / 1000);
+    then = now;
+    if (running) time += delta;
+    const state = sampleEnvironment(profile, time);
+    conditions.update(state, camera, running);
+    const input = motion();
+    if (flying && input.lengthSq()) {
+      const x = THREE.MathUtils.clamp(flight.x + input.x * 145 * delta, land.bounds.min.x, land.bounds.max.x);
+      const z = THREE.MathUtils.clamp(flight.z + input.y * 145 * delta, land.bounds.min.y, land.bounds.max.y);
+      if (land.resident(x, z)) {
+        flight.x = x;
+        flight.z = z;
+        const floor = Math.max(profile.waterLevel, land.height(x, z));
+        flight.y = Math.max(floor + 20, THREE.MathUtils.lerp(flight.y, floor + 92, Math.min(1, delta * 3)));
+      }
+    } else if (!flying) {
+      const blend = 1 - Math.exp(-4.5 * delta);
+      velocity.x += (input.x * 5.0 + state.currentEast * 0.62 - velocity.x) * blend;
+      velocity.y += (input.y * 5.0 - state.currentNorth * 0.62 - velocity.y) * blend;
+      next.set(boat.position.x + velocity.x * delta, boat.position.z + velocity.y * delta).clamp(limit.min, limit.max);
+      if (land.height(next.x, next.y) < profile.waterLevel - 0.19) {
+        boat.position.x = next.x;
+        boat.position.z = next.y;
+      } else {
+        velocity.set(0, 0);
+      }
+      const x = boat.position.x;
+      const z = boat.position.z;
+      const height = conditions.waveAt(x, -z);
+      boat.position.y += (height + 0.13 - boat.position.y) * Math.min(delta * 12, 1);
+      boat.rotation.x = THREE.MathUtils.clamp((conditions.waveAt(x, -z - 0.55) - conditions.waveAt(x, -z + 0.55)) * 0.62, -0.42, 0.42);
+      boat.rotation.z = THREE.MathUtils.clamp((conditions.waveAt(x + 0.44, -z) - conditions.waveAt(x - 0.44, -z)) * 0.74, -0.42, 0.42);
+    }
+    cameraView();
+    const availability = land.stream(flying ? flight : boat.position);
+    conditions.draw(camera);
+    if (now - lastHud > 100) {
+      const location = flying ? flight : boat.position;
+      element('conditions').textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(0)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s`;
+      element('position').textContent = `East ${location.x.toFixed(1)} m · North ${(-location.z).toFixed(1)} m`;
+      status.textContent = availability.unavailable ? `Unavailable terrain tiles: ${availability.unavailable}`
+        : availability.pending ? 'Loading terrain…' : '';
+      slider.value = Math.min(time, Number(slider.max));
+      lastHud = now;
+    }
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+start().catch(error => {
+  status.textContent = error.message;
+});

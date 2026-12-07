@@ -19,7 +19,8 @@ export const environmentDefaults = {
 
 const runtime = new URL('./environment/godot/', import.meta.url);
 const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
-  'sampler.gd', 'water.gdshader', 'foliage.gd', 'canopy.gdshader', 'storm.gd', 'storm-volume.gdshader', 'smoke.gd'];
+  'sampler.gd', 'water.gdshader', 'water-surface.gdshaderinc', 'foliage.gd', 'canopy.gdshader', 'storm.gd',
+  'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'smoke.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function environmentInput(fields) {

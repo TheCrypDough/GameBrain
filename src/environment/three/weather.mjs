@@ -1,0 +1,337 @@
+import * as THREE from 'three';
+import { environmentWaves, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
+import clouds from './storm-clouds.mjs';
+import waveSurface from './water-surface.mjs';
+
+const tau = 2 * Math.PI;
+const cap = value => Math.max(0, Math.min(1, value));
+
+function randomStream(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (Math.imul(1664525, value) + 1013904223) >>> 0;
+    return value / 2 ** 32;
+  };
+}
+
+function stormPass(renderer, scene, profile) {
+  const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
+  const pass = new THREE.Scene();
+  const plane = new THREE.PlaneGeometry(2, 2);
+  const eye = new THREE.Camera();
+  const uniforms = {
+    image: { value: target.texture }, depthMap: { value: target.depthTexture },
+    cameraWorld: { value: new THREE.Matrix4() }, projectionInverse: { value: new THREE.Matrix4() },
+    cloud_base: { value: profile.waterLevel + profile.storm.base }, cloud_depth: { value: profile.storm.depth },
+    coverage: { value: 0 }, seed_phase: { value: profile.seed % 997 / 997 * 17 },
+    field_offset: { value: new THREE.Vector2() }, bolt: { value: new THREE.Vector3() },
+    flash: { value: 0 }, horizon: { value: new THREE.Color() }
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){vUv = uv; gl_Position = vec4(position.xy,0.,1.);}',
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform sampler2D image, depthMap;
+      uniform mat4 cameraWorld, projectionInverse;
+      uniform float cloud_base, cloud_depth, coverage, seed_phase, flash;
+      uniform vec2 field_offset;
+      uniform vec3 bolt, horizon;
+      ${clouds}
+      void main() {
+        float depth = texture2D(depthMap, vUv).r;
+        vec4 viewEnd = projectionInverse * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+        vec3 viewPoint = viewEnd.xyz / viewEnd.w;
+        vec3 ray = normalize((cameraWorld * vec4(viewPoint, 0.0)).xyz);
+        bool sky = depth >= 1.0;
+        float limit = sky ? 6500.0 : min(6500.0, length(viewPoint));
+        vec4 field = volume(cameraWorld[3].xyz, ray, limit);
+        vec3 background = texture2D(image, vUv).rgb;
+        if (sky) {
+          vec3 zenith = mix(vec3(0.27, 0.48, 0.68), vec3(0.14, 0.20, 0.29), coverage);
+          background = mix(horizon, zenith, smoothstep(0.0, 0.75, ray.y));
+          background += flash * vec3(0.13, 0.16, 0.23);
+        }
+        gl_FragColor = vec4(field.rgb + (1.0 - field.a) * background, 1.0);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const screen = new THREE.Mesh(plane, material);
+  screen.frustumCulled = false;
+  pass.add(screen);
+  const pixels = new THREE.Vector2();
+  return {
+    uniforms,
+    resize() {
+      renderer.getDrawingBufferSize(pixels);
+      target.setSize(pixels.x, pixels.y);
+    },
+    draw(camera) {
+      uniforms.cameraWorld.value.copy(camera.matrixWorld);
+      uniforms.projectionInverse.value.copy(camera.projectionMatrixInverse);
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(pass, eye);
+    }
+  };
+}
+
+function thunderAudio(seed) {
+  let audio, buffer;
+  const voices = new Set();
+  return {
+    unlock() {
+      const Context = window.AudioContext ?? window.webkitAudioContext;
+      if (!Context) return;
+      if (!audio) {
+        audio = new Context();
+        const random = randomStream(seed);
+        buffer = audio.createBuffer(1, Math.round(audio.sampleRate * 2.65), audio.sampleRate);
+        const pcm = buffer.getChannelData(0);
+        let rumble = 0;
+        let crack = 0;
+        for (let i = 0; i < pcm.length; i++) {
+          const t = i / audio.sampleRate;
+          const noise = random() * 2 - 1;
+          rumble += (noise - rumble) * 0.031;
+          crack += (noise - crack) * 0.18;
+          const roll = Math.sin(Math.PI * cap(t / 2.65)) * Math.exp(-t * 1.1);
+          const snap = (Math.exp(-t * 14) + Math.exp(-Math.abs(t - 0.25) * 11) * 0.43) * Math.min(1, t * 85);
+          pcm[i] = Math.max(-0.95, Math.min(0.95, rumble * roll * 3.3 + crack * snap * 0.6));
+        }
+      }
+      if (audio.state !== 'running') void audio.resume().catch(() => {});
+    },
+    listen(camera) {
+      if (audio?.state !== 'running') return;
+      const { x, y, z } = camera.position;
+      const forward = camera.getWorldDirection(new THREE.Vector3());
+      const listener = audio.listener;
+      if (listener.positionX) {
+        listener.positionX.value = x;
+        listener.positionY.value = y;
+        listener.positionZ.value = z;
+        listener.forwardX.value = forward.x;
+        listener.forwardY.value = forward.y;
+        listener.forwardZ.value = forward.z;
+      } else {
+        listener.setPosition(x, y, z);
+        listener.setOrientation(forward.x, forward.y, forward.z, 0, 1, 0);
+      }
+    },
+    play(point, strength) {
+      if (audio?.state !== 'running') return false;
+      const clip = audio.createBufferSource();
+      const place = audio.createPanner();
+      const gain = audio.createGain();
+      clip.buffer = buffer;
+      place.refDistance = 550;
+      place.maxDistance = 9000;
+      place.setPosition(point.x, point.y, point.z);
+      gain.gain.value = 0.75 * strength;
+      clip.connect(place).connect(gain).connect(audio.destination);
+      voices.add(clip);
+      clip.onended = () => {
+        voices.delete(clip);
+        clip.disconnect();
+        place.disconnect();
+        gain.disconnect();
+      };
+      clip.start();
+      return true;
+    },
+    reset() {
+      for (const clip of voices) clip.stop();
+      voices.clear();
+    }
+  };
+}
+
+function waveTextures(coast) {
+  if (!coast) return [null, null];
+  return [0, coast.samples ** 2 * 4].map(offset => {
+    const components = coast.samples ** 2 * 4;
+    const pixels = new Float32Array(components);
+    for (let i = 0; i < components; i++) pixels[i] = coast.data.getFloat32((offset + i) * 4, true);
+    const texture = new THREE.DataTexture(pixels, coast.samples, coast.samples, THREE.RGBAFormat, THREE.FloatType);
+    texture.needsUpdate = true;
+    return texture;
+  });
+}
+
+function waterSurface(scene, size, profile, waves, coast) {
+  const spacing = coast ? 0.30 : 0.57;
+  const segments = length => Math.max(48, Math.min(512, Math.ceil(length / spacing)));
+  const surface = new THREE.PlaneGeometry(size.x, size.y, segments(size.x), segments(size.y)).rotateX(-Math.PI / 2);
+  const [phase, gain] = waveTextures(coast);
+  const uniforms = {
+    time_seconds: { value: 0 }, wave_height: { value: 0 }, wind_chop: { value: 0 }, rainfall: { value: 0 },
+    water_drift: { value: new THREE.Vector2() },
+    phase_offsets: { value: new THREE.Vector3(...waves.map(band => band.phase)) },
+    shares: { value: new THREE.Vector3(...waves.map(band => band.share)) },
+    coastal_phase: { value: phase }, coastal_gain: { value: gain },
+    coastal_span: { value: coast?.span ?? 1 }, coastal_width: { value: coast?.samples ?? 1 }
+  };
+  for (const [index, band] of waves.entries()) {
+    uniforms[['wave_a', 'wave_b', 'wave_c'][index]] = { value: new THREE.Vector4(band.east, band.north, band.waveNumber, band.radiansPerSecond) };
+  }
+  const material = new THREE.MeshStandardMaterial({ color: 0x217276, roughness: 0.38, metalness: 0.14, flatShading: true });
+  material.customProgramCacheKey = () => coast ? 'coastal' : 'open-water';
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `
+      #define GAMEBRAIN_FLOAT_NEAREST
+      uniform float time_seconds, wave_height, wind_chop, coastal_span, coastal_width;
+      uniform vec2 water_drift;
+      uniform vec3 phase_offsets, shares;
+      uniform vec4 wave_a, wave_b, wave_c;
+      uniform sampler2D coastal_phase, coastal_gain;
+      varying vec3 wave_data;
+      ${waveSurface}
+      ${shader.vertexShader}`.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vec2 point = vec2(position.x, -position.z);
+      vec3 amplitudes = (wave_height * shares + vec3(0.0,0.0,wind_chop)) * 0.5;
+      ${coast ? 'wave_data = coastal_surface(point, amplitudes);' : `
+        wave_data = vec3(wave(wave_a, phase_offsets.x, amplitudes.x, point).x
+          + wave(wave_b, phase_offsets.y, amplitudes.y, point).x
+          + wave(wave_c, phase_offsets.z, amplitudes.z, point).x, 1.0, 0.0);`}
+      transformed.y += wave_data.x;
+      wave_data.x /= max(wave_height * 0.5, 0.01);
+      `);
+    shader.fragmentShader = 'varying vec3 wave_data; uniform float rainfall, wave_height;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      ${coast ? 'if (wave_data.y <= 0.0) discard;' : ''}
+      float foam = smoothstep(0.72, 1.0, wave_data.x) * clamp(wave_height * 0.45, 0.0, 0.75)
+        + wave_data.z * smoothstep(-0.16, 0.14, wave_data.x) * 0.8;
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(rainfall / 190.0, 0.35)), vec3(0.57, 0.82, 0.82), clamp(foam, 0.0, 1.0));
+      `);
+  };
+  const sea = new THREE.Mesh(surface, material);
+  sea.name = 'Water surface';
+  sea.position.y = profile.waterLevel;
+  surface.computeBoundingSphere();
+  surface.boundingSphere.radius += 6;
+  scene.add(sea);
+  return state => {
+    uniforms.time_seconds.value = state.time;
+    uniforms.wave_height.value = state.waveHeight;
+    uniforms.wind_chop.value = state.windChop;
+    uniforms.rainfall.value = state.rain;
+    uniforms.water_drift.value.set(state.driftEast, state.driftNorth);
+  };
+}
+
+export function weather(renderer, scene, profile, landscape, coast) {
+  const origin = landscape.origin;
+  const sky = new THREE.Color();
+  const sun = new THREE.DirectionalLight(0xfff1d9, 2.7);
+  sun.position.set(-80, 120, 60);
+  scene.add(sun, new THREE.HemisphereLight(0xc6e1ed, 0x675b40, 1.6));
+  scene.fog = new THREE.Fog(0x9db8c0, 20, 300);
+  const landSize = landscape.water.getSize(new THREE.Vector2());
+  const waves = environmentWaves(profile.seed, origin.east, origin.north);
+  const updateSurface = waterSurface(scene, landSize, profile, waves, coast);
+  const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.034, 0.49, 0.034),
+    new THREE.MeshBasicMaterial({ color: 0xaec6d6 }), 160);
+  const random = randomStream(profile.seed);
+  const drops = Array.from({ length: 160 }, () => [random(), random(), random()]);
+  const pose = new THREE.Object3D();
+  const wrap = value => value - Math.floor(value);
+  rain.frustumCulled = false;
+  scene.add(rain);
+  const cloudsPass = profile.storm && stormPass(renderer, scene, profile);
+  const thunder = profile.storm?.thunder && thunderAudio(profile.seed);
+  const flashLine = thunder && new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xbbd5ff }));
+  if (flashLine) scene.add(flashLine);
+  const strikes = new Map();
+  const played = new Set();
+  let slot = -1;
+  let waterState;
+
+  function waveAt(east, north) {
+    return sampleWater(profile, waves, waterState, east, north, coast);
+  }
+
+  function update(state, camera, running) {
+    waterState = state;
+    const wet = cap(state.rain / 46);
+    sky.set(0xa9bfc4).lerp(new THREE.Color(0x4b656e), wet);
+    renderer.setClearColor(sky);
+    scene.fog.color.copy(sky);
+    scene.fog.near = state.visibility * 0.13;
+    scene.fog.far = state.visibility * 1.6;
+    sun.intensity = 2.7 - wet * 1.76;
+    updateSurface(state);
+    rain.count = Math.round(drops.length * wet);
+    const center = camera.position;
+    for (let i = 0; i < rain.count; i++) {
+      const [x, y, z] = drops[i];
+      pose.position.set(center.x + (wrap(x + state.windDriftEast * 0.014) - 0.5) * 64,
+        center.y + (wrap(y - state.time * 0.92) - 0.65) * 23,
+        center.z + (wrap(z - state.windDriftNorth * 0.014) - 0.5) * 64);
+      pose.rotation.set(-state.windNorth * 0.019, 0, state.windEast * 0.019);
+      pose.updateMatrix();
+      rain.setMatrixAt(i, pose.matrix);
+    }
+    rain.instanceMatrix.needsUpdate = true;
+    landscape.wind(profile, state);
+    if (!cloudsPass) return;
+    const { uniforms } = cloudsPass;
+    uniforms.horizon.value.copy(sky);
+    uniforms.coverage.value = stormCoverage(profile.storm, state);
+    uniforms.field_offset.value.set(origin.east - state.windDriftEast, state.windDriftNorth - origin.north);
+    if (!thunder) return;
+    const nextSlot = Math.floor(state.time / stormPeriod);
+    if (slot !== nextSlot) {
+      slot = nextSlot;
+      for (const index of strikes.keys()) if (index < slot - 4 || index > slot) strikes.delete(index);
+      for (const index of played) if (index < slot - 4) played.delete(index);
+      for (let index = Math.max(0, slot - 4); index <= slot; index++) {
+        if (strikes.has(index)) continue;
+        const event = stormStrike(profile, index);
+        strikes.set(index, event && { ...event, point: new THREE.Vector3(event.east, event.up + profile.waterLevel, -event.north) });
+      }
+      const event = strikes.get(slot);
+      if (event) {
+        uniforms.bolt.value.copy(event.point);
+        const direction = new THREE.Vector3(Math.cos(event.tilt), -0.28, Math.sin(event.tilt));
+        const jitter = randomStream(profile.seed + slot * 31);
+        const path = Array.from({ length: 13 }, (_, i) => event.point.clone().addScaledVector(direction, i * 27 - 160)
+          .add(new THREE.Vector3(jitter() * 28 - 14, jitter() * 36 - 18, jitter() * 28 - 14)));
+        flashLine.geometry.dispose();
+        flashLine.geometry = new THREE.BufferGeometry().setFromPoints(path);
+      }
+    }
+    const flash = stormFlash(strikes.get(slot), state.time);
+    uniforms.flash.value = flash;
+    flashLine.visible = flash > 0.065;
+    sun.intensity += flash * 3.1;
+    if (running) {
+      thunder.listen(camera);
+      for (const [index, strike] of strikes) {
+        if (!strike || played.has(index)) continue;
+        const distance = strike.point.distanceTo(camera.position);
+        const lateness = state.time - strike.time - distance / 343;
+        if (distance < 9000 && lateness >= 0 && lateness <= 0.18 && thunder.play(strike.point, strike.strength)) played.add(index);
+      }
+    }
+  }
+
+  return {
+    update, waveAt,
+    draw(camera) {
+      if (cloudsPass) cloudsPass.draw(camera);
+      else renderer.render(scene, camera);
+    },
+    resize: () => cloudsPass?.resize(),
+    unlock: () => thunder && thunder.unlock(),
+    seek() {
+      if (thunder) thunder.reset();
+      played.clear();
+    }
+  };
+}

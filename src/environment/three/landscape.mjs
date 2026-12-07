@@ -1,0 +1,190 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
+
+function box(west, south, east, north) {
+  return new THREE.Box2(new THREE.Vector2(west, south), new THREE.Vector2(east, north));
+}
+
+function distance(bounds, point, nearest) {
+  return bounds.clampPoint(point, nearest).distanceTo(point);
+}
+
+function disposeScene(object) {
+  const resources = new Set();
+  object.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    resources.add(mesh.geometry);
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      resources.add(material);
+      for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+    }
+    if (mesh.isInstancedMesh) resources.add(mesh);
+  });
+  object.removeFromParent();
+  for (const resource of resources) resource.dispose();
+}
+
+function animateCanopy(material, uniforms) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `
+      uniform vec2 grovePhase;
+      uniform vec2 baseGroveWind;
+      uniform float groveGust;
+      ${shader.vertexShader}`.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      vec3 root = (modelMatrix * instanceMatrix[3]).xyz;
+      vec2 site = vec2(root.x, -root.z) + baseGroveWind * 0.4;
+      float front = grovePhase.x + 6.2831853 * dot(site, vec2(0.85, 0.53)) / 43.0;
+      float eddy = grovePhase.y + 6.2831853 * dot(site, vec2(-0.39, 0.92)) / 16.0;
+      float surge = 0.5 + 0.35 * sin(front) + 0.15 * sin(eddy);
+      float scale = groveGust / max(length(baseGroveWind), 1.5);
+      vec2 wind = baseGroveWind * (1.0 + surge * scale)
+        + vec2(-baseGroveWind.y, baseGroveWind.x) * (0.24 * scale * surge * sin(eddy));
+      float speed = length(wind);
+      float reach = length(instanceMatrix[1].xyz) * position.y * position.y * 0.215 * tanh(speed * speed / 290.0);
+      vec3 motion = vec3(wind.x, 0.0, -wind.y) * (reach / max(speed, 0.001));
+      mvPosition += viewMatrix * vec4(motion, 0.0);
+      gl_Position = projectionMatrix * mvPosition;
+      `);
+  };
+}
+
+function growWoodland(plants, uniforms) {
+  const grove = new THREE.Group();
+  const colors = [0x315339, 0x4c723b, 0x677c46];
+  const pose = new THREE.Object3D();
+  for (const [kind, tint] of colors.entries()) {
+    const group = plants.filter(plant => plant[0] === kind);
+    if (!group.length) continue;
+    const log = new THREE.CylinderGeometry(0.025, 0.04, 0.64, 7, 4).translate(0, 0.32, 0);
+    const crown = kind === 0
+      ? new THREE.ConeGeometry(0.245, 0.76, 8, 5).translate(0, 0.62, 0)
+      : new THREE.IcosahedronGeometry(0.5, 1).scale(kind === 1 ? 0.82 : 1.15, 0.76, 0.78).translate(0, 0.62, 0);
+    for (const [geometry, color] of [[log, 0x514130], [crown, tint]]) {
+      const material = new THREE.MeshStandardMaterial({ color, roughness: 0.95 });
+      animateCanopy(material, uniforms);
+      const batch = new THREE.InstancedMesh(geometry, material, group.length);
+      for (const [index, [, east, north, up, height, yaw]] of group.entries()) {
+        pose.position.set(east, up, -north);
+        pose.rotation.y = yaw;
+        pose.scale.setScalar(height);
+        pose.updateMatrix();
+        batch.setMatrixAt(index, pose.matrix);
+      }
+      batch.computeBoundingSphere();
+      batch.boundingSphere.radius += 3;
+      grove.add(batch);
+    }
+  }
+  return grove;
+}
+
+export async function landscape(scene, geography, grid, foliage, waterLevel) {
+  const origin = geography?.placement ?? { east: 0, north: 0, up: 0, span: 56 };
+  const water = box(-origin.span / 2, -(geography ? origin.span : 34) / 2, origin.span / 2, (geography ? origin.span : 34) / 2);
+  const localBounds = bounds => box(bounds.westMeters - origin.east, origin.north - bounds.northMeters,
+    bounds.eastMeters - origin.east, origin.north - bounds.southMeters);
+  const bounds = geography ? localBounds(geography.landscape?.bounds ?? grid) : water.clone().expandByScalar(4);
+  const tiles = [];
+  const loader = new GLTFLoader();
+  const colliders = new Set();
+  const ray = new THREE.Raycaster();
+  ray.firstHitOnly = true;
+  const down = new THREE.Vector3(0, -1, 0);
+  const rayOrigin = new THREE.Vector3();
+  const point = new THREE.Vector2();
+  const nearest = new THREE.Vector2();
+  const uniforms = { grovePhase: { value: new THREE.Vector2() }, baseGroveWind: { value: new THREE.Vector2() }, groveGust: { value: 0 } };
+  let pending = false;
+  let unavailable = 0;
+
+  function describe(path, grid, ground) {
+    const limits = localBounds(grid);
+    return { path, limits, keep: limits.intersectsBox(water.clone().expandByScalar(2)), ground, meshes: [] };
+  }
+
+  async function load(tile) {
+    const { scene: model } = await loader.loadAsync('./' + tile.path);
+    const root = new THREE.Group();
+    root.position.set(-origin.east, -origin.up, origin.north);
+    root.add(model);
+    model.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      if (!mesh.geometry.boundsTree) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry, { indirect: true });
+      mesh.raycast = acceleratedRaycast;
+      tile.meshes.push(mesh);
+      colliders.add(mesh);
+    });
+    const plants = foliage?.groups.find(group => group.model === tile.path)?.plants;
+    if (plants?.length) root.add(growWoodland(plants, uniforms));
+    scene.add(root);
+    root.updateMatrixWorld(true);
+    tile.node = root;
+  }
+
+  if (geography) {
+    tiles.push(describe(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', grid, true));
+    for (const neighbor of geography.landscape?.neighbors ?? []) tiles.push(describe(neighbor.model, neighbor.grid, true));
+    for (const chunk of geography.city?.chunks ?? []) tiles.push(describe(chunk.model, chunk.bounds, false));
+    for (const tile of tiles.filter(tile => tile.keep)) await load(tile);
+  } else {
+    const sand = new THREE.Mesh(new THREE.BoxGeometry(55.8, 0.85, 5), new THREE.MeshStandardMaterial({ color: 0x99896c }));
+    sand.position.set(0, waterLevel - 0.06, -15.8);
+    scene.add(sand);
+    sand.updateMatrixWorld(true);
+    colliders.add(sand);
+  }
+  const rayHeight = Math.max(waterLevel, geography?.elevation.max ?? 0,
+    (geography?.city?.highestRoof ?? -Infinity) - origin.up) + 20;
+
+  return {
+    origin, bounds, water,
+    height(x, z) {
+      rayOrigin.set(x, rayHeight, z);
+      ray.set(rayOrigin, down);
+      return ray.intersectObjects([...colliders], false)[0]?.point.y ?? -Infinity;
+    },
+    resident(x, z) {
+      point.set(x, z);
+      return !geography || tiles.some(tile => tile.ground && tile.node && tile.limits.containsPoint(point));
+    },
+    stream(focus) {
+      point.set(focus.x, focus.z);
+      let next;
+      let nearestDistance = 580;
+      for (const tile of tiles) {
+        if (tile.keep || tile.failed) continue;
+        const range = distance(tile.limits, point, nearest);
+        if (tile.node && range > 770) {
+          for (const mesh of tile.meshes) colliders.delete(mesh);
+          tile.meshes.length = 0;
+          disposeScene(tile.node);
+          tile.node = null;
+        }
+        if (!tile.node && range < nearestDistance) {
+          next = tile;
+          nearestDistance = range;
+        }
+      }
+      if (next && !pending) {
+        pending = true;
+        load(next).catch(() => {
+          next.failed = true;
+          unavailable++;
+        }).finally(() => { pending = false; });
+      }
+      return { pending, unavailable };
+    },
+    wind(profile, state) {
+      const x = origin.east - state.windDriftEast;
+      const y = origin.north - state.windDriftNorth;
+      const phase = profile.seed % 997 / 997 * Math.PI * 2;
+      uniforms.grovePhase.value.set(((0.85 * x + 0.53 * y) * Math.PI * 2 / 43 + phase) % (Math.PI * 2),
+        ((-0.39 * x + 0.92 * y) * Math.PI * 2 / 16 - phase) % (Math.PI * 2));
+      uniforms.baseGroveWind.value.set(state.baseWindEast, state.baseWindNorth);
+      uniforms.groveGust.value = state.gustStrength;
+    }
+  };
+}

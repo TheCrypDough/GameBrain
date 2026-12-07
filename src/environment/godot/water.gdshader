@@ -21,23 +21,7 @@ varying float crest;
 varying float coastal_depth;
 varying float breaking;
 
-vec3 wave(vec4 band, float phase_offset, float amplitude, vec2 position) {
-	float phase = band.z * dot(band.xy, position - water_drift) - time_seconds * band.w + phase_offset;
-	return vec3(amplitude * sin(phase), amplitude * band.z * cos(phase) * band.xy);
-}
-
-vec3 coastal_surface(vec2 position, vec3 amplitudes) {
-	vec2 grid = clamp(position / coastal_span + vec2(0.5), vec2(0.0), vec2(1.0));
-	vec2 uv = (grid * (coastal_width - 1.0) + vec2(0.5)) / coastal_width;
-	vec4 bed = textureLod(coastal_phase, uv, 0.0);
-	vec3 adjusted = amplitudes * textureLod(coastal_gain, uv, 0.0).rgb;
-	float total = adjusted.x + adjusted.y + adjusted.z;
-	float limit_factor = total > 0.0 ? min(1.0, max(0.0, bed.r) * 0.39 / total) : 1.0;
-	float height = wave(wave_a, phase_offsets.x + bed.g, adjusted.x, position).x
-		+ wave(wave_b, phase_offsets.y + bed.b, adjusted.y, position).x
-		+ wave(wave_c, phase_offsets.z + bed.a, adjusted.z, position).x;
-	return vec3(height * limit_factor, bed.r, (1.0 - limit_factor) * smoothstep(0.0, 0.4, bed.r));
-}
+#include "res://water-surface.gdshaderinc"
 
 void vertex() {
 	water_position = vec2(VERTEX.x, -VERTEX.z);
