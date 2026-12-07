@@ -81,7 +81,7 @@ import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
 import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
-import { createNedoIntake } from './nedo-intake.mjs';
+import { createNedoIntake, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
@@ -156,7 +156,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -2120,7 +2120,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             throw new StudioError('Method not allowed.', 405);
           }
-          if (operation === 'generate' && method === 'POST') {
+          if (['generate', 'generate-assets'].includes(operation) && method === 'POST') {
             if (!configured || !nedoRunner) throw new StudioError('Configure the local NeDO solver and Blender on the Studio host.', 409);
             const scope = store.missions.scope(projectId);
             if (!scope?.agents.includes(nedoSpecialist.id) || !scope.actions.includes('build')) {
@@ -2128,14 +2128,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const fields = await formData(request);
             if (fields.scopeId !== scope.id) throw new StudioError('Review the current mission scope before submitting a NeDO simulation.', 409);
-            const input = await nedoRunner.draft(projectId, fields);
+            const input = await (operation === 'generate-assets' ? nedoRunner.draftAssets(projectId, fields) : nedoRunner.draft(projectId, fields));
             return redirect(response, `${base}/missions/${store.missions.draftNedoSimulation(projectId, input, fields)}`);
           }
           if (operation) throw new StudioError('Method not allowed.', 405);
           if (method === 'GET') {
             const recipes = await nedoRunner?.recipeNames(projectId);
+            const garmentAssets = nedoRunner?.canPrepareAssets
+              ? store.library.browserAssets(projectId).filter(asset => /\.glb$/iu.test(asset.filename) && asset.size <= nedoSurfaceLimit) : undefined;
             return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId), {
-              recipes, scope: store.missions.scope(projectId), simulations: store.content.nedoSimulations(projectId)
+              recipes, garmentAssets, scope: store.missions.scope(projectId), simulations: store.content.nedoSimulations(projectId)
             }));
           }
           if (method === 'POST') {
@@ -3917,8 +3919,9 @@ async function start() {
     bundles: androidBundles, bundleTest, ...androidEmulator });
   const { GAMEBRAIN_NEDO_PYTHON: nedoPython, GAMEBRAIN_NEDO_SOURCE: nedoSource,
     GAMEBRAIN_NEDO_WEIGHTS: nedoWeights, GAMEBRAIN_NEDO_RECIPES: nedoRecipes } = process.env;
-  const nedoRunner = nedo && nedoPython && nedoSource && nedoWeights && nedoRecipes ? createNedoRunner({
-    jobs: store.nedoJobs, libraryFiles, intake: nedo, python: nedoPython, sourceRoot: nedoSource,
+  const nedoRunner = nedo && nedoPython && nedoSource && nedoWeights ? createNedoRunner({
+    jobs: store.nedoJobs, libraryFiles, library: store.library, intake: nedo, blender: process.env.GAMEBRAIN_BLENDER,
+    python: nedoPython, sourceRoot: nedoSource,
     weights: nedoWeights, recipesRoot: nedoRecipes, scratchRoot: join(directory, 'render-work')
   }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, nedoRunner, desktopStartup, androidStartup,

@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
+import { createNedoAssetPreparation, nedoAssetSettings, preparedNedoFiles, preparedNedoRecipe } from './nedo-assets.mjs';
 import { nedoFields, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { regularFile } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -40,11 +41,13 @@ async function checkedFile(path, maxBytes, target, { allowEmpty = false } = {}) 
   } finally { await handle.close(); }
 }
 
-export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoot, weights, recipesRoot, scratchRoot,
+export function createNedoRunner({ jobs, libraryFiles, library, intake, blender, python, sourceRoot, weights, recipesRoot, scratchRoot,
   cache = join(dirname(scratchRoot), 'nedo-cache'), execute = invoke }) {
-  if (![python, sourceRoot, weights, recipesRoot].every(path => typeof path === 'string' && isAbsolute(path))) {
+  if (![python, sourceRoot, weights, ...(recipesRoot === undefined ? [] : [recipesRoot])]
+    .every(path => typeof path === 'string' && isAbsolute(path))) {
     throw new Error('Use absolute paths for the NeDO Python interpreter, source, weights and recipes.');
   }
+  const assetPreparation = blender && library && createNedoAssetPreparation({ blender, library, libraryFiles });
 
   async function directories(root) {
     const info = await lstat(root).catch(error => {
@@ -54,7 +57,7 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
   }
 
   async function recipeNames(projectId) {
-    if (!projectName.test(projectId)) return [];
+    if (!recipesRoot || !projectName.test(projectId)) return [];
     const projects = await directories(recipesRoot);
     if (!projects.some(entry => entry.name === projectId && entry.isDirectory())) return [];
     const entries = await directories(join(recipesRoot, projectId));
@@ -84,6 +87,12 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
       manifest.push({ path, ...snapshot });
     }
     return createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
+  }
+
+  async function tools(stage) {
+    const checkpoint = await checkedFile(weights, 128 * 1024 * 1024, stage && join(dirname(stage), 'checkpoint.pt'));
+    const solver = await solverSnapshot(stage && join(dirname(stage), 'solver'));
+    return { checkpoint: checkpoint.sha256, solver };
   }
 
   async function sources(projectId, recipe, stage) {
@@ -116,16 +125,30 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
     }
     await walk([]);
     if (!files.some(file => file.path === 'plan.yaml')) throw new StudioError('The selected NeDO recipe needs plan.yaml at its root.', 409);
-    const [checkpoint, solver] = await Promise.all([
-      checkedFile(weights, 128 * 1024 * 1024, stage && join(dirname(stage), 'checkpoint.pt')),
-      solverSnapshot(stage && join(dirname(stage), 'solver'))
-    ]);
-    return { recipe, files, checkpoint: checkpoint.sha256, solver };
+    return { recipe, files, ...await tools(stage) };
+  }
+
+  async function assetSources(projectId, fields, stage) {
+    if (!assetPreparation) throw new StudioError('Configure Blender and the local NeDO solver for Library assets.', 409);
+    const assets = await assetPreparation.review(projectId, fields);
+    const config = await checkedFile(join(sourceRoot, 'config.yaml'), 32 * 1024, stage && join(stage, 'config.yaml'));
+    const toolset = await tools(stage);
+    const files = [
+      { path: 'garment.glb', sha256: assets.garment.sha256, size: assets.garment.size },
+      { path: 'collider.glb', sha256: assets.collider.sha256, size: assets.collider.size },
+      { path: 'config.yaml', ...config }
+    ];
+    return { recipe: preparedNedoRecipe, files, ...toolset, assets };
   }
 
   async function draft(projectId, fields) {
     const settings = nedoFields(fields);
     return { projectId, ...settings, source: await sources(projectId, fields.recipe) };
+  }
+
+  async function draftAssets(projectId, fields) {
+    const settings = nedoFields(fields);
+    return { projectId, ...settings, source: await assetSources(projectId, fields) };
   }
 
   function validate(input) {
@@ -135,6 +158,7 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
       throw new StudioError('Draft a simulation from a project recipe in Cloth and deformation.', 409);
     }
     nedoFields(input);
+    if (input.source.assets) nedoAssetSettings(input.source.assets);
   }
 
   async function perform(job) {
@@ -144,9 +168,34 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
     const scratch = await mkdtemp(join(scratchRoot, 'nedo-run-'));
     try {
       const recipe = join(scratch, 'recipe');
-      const source = await sources(input.projectId, input.source.recipe, recipe);
+      const settings = input.source.assets;
+      const source = settings ? await assetSources(input.projectId, settings, recipe)
+        : await sources(input.projectId, input.source.recipe, recipe);
       if (JSON.stringify(source) !== JSON.stringify(input.source)) {
         throw new StudioError('The NeDO recipe, checkpoint or solver changed after review. Draft a new mission.', 409);
+      }
+      let preparation;
+      let preparedFiles;
+      if (settings) {
+        preparation = await assetPreparation.prepare(scratch, recipe, source.assets);
+        const plan = { base_config: 'config.yaml', sequence: 'sequence', physics: { dt: 1 / 300 },
+          steps: settings.frames * 10, save_stride: 10, check_stride: 30,
+          ...(settings.anchor > 0 && { attachment_stiffness: 1000 }) };
+        // JSON is a YAML subset and avoids merging user text into the solver plan.
+        await writeFile(join(recipe, 'plan.yaml'), JSON.stringify(plan, null, 2), { flag: 'wx', mode: 0o600 });
+        preparedFiles = [];
+        let remaining = maxRecipe;
+        for (const path of preparedNedoFiles) {
+          const snapshot = await checkedFile(join(recipe, path), remaining);
+          remaining -= snapshot.size;
+          preparedFiles.push({ path, ...snapshot });
+        }
+        for (const [version, role] of [[settings.garment, 'garment'], [settings.collider, 'collider']]) {
+          const current = assetPreparation.pinned(input.projectId, version.id);
+          if (current.sha256 !== version.sha256 || current.credit !== version.credit || current.rights !== version.rights) {
+            throw new StudioError('The reviewed ' + role + ' changed while preparing the simulation.', 409);
+          }
+        }
       }
       const output = join(scratch, 'output');
       try {
@@ -158,8 +207,8 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
         if (error.killed) throw new Error('NeDO exceeded the local simulation time limit.');
         throw new Error(detail ?? 'NeDO could not run the simulation. Check the installed CUDA environment and recipe.', { cause: error });
       }
-      const generation = { missionDelivery: job.id, ...source };
-      const recipeFiles = Object.fromEntries(source.files.map(({ path }) => ['recipe/' + path, join(recipe, path)]));
+      const generation = { missionDelivery: job.id, ...source, ...(preparation && { preparation, preparedFiles }) };
+      const recipeFiles = Object.fromEntries((preparedFiles ?? source.files).map(({ path }) => ['recipe/' + path, join(recipe, path)]));
       const surface = recipeFiles['recipe/garment.glb'] &&
         { path: recipeFiles['recipe/garment.glb'], archivePath: 'recipe/garment.glb' };
       const [scene, kit, receipt] = await intake.bakeFiles(scratch, join(output, 'rollout.npz'), join(output, 'metrics.jsonl'),
@@ -173,5 +222,5 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
     }
   }
 
-  return { ...createLocalWorker({ jobs, perform }), recipeNames, draft, validate };
+  return { ...createLocalWorker({ jobs, perform }), recipeNames, draft, draftAssets, canPrepareAssets: Boolean(assetPreparation), validate };
 }
