@@ -114,6 +114,17 @@ test('aligns elevated terrain in the Earth frame and retains one-metre differenc
   assert.ok(Math.abs(height(16, 16) - exact) < 0.002);
   const originalHeight = column => Math.hypot(radius + height(16, column), 49_000 + column * 31.25) - radius;
   assert.ok(originalHeight(30) - originalHeight(2) > 3);
+
+  const edge = 'import math,numpy as n,rasterio as r,sys\n' +
+    'east=math.degrees(math.asin(49996/6371010))\n' +
+    'g=r.transform.from_origin(east-99.5*0.0002,0.02,0.0002,0.0002)\n' +
+    'with r.open(sys.argv[1],"w",driver="GTiff",width=100,height=200,count=1,dtype="float32",crs="EPSG:4326",transform=g) as d:\n' +
+    ' d.write(n.full((200,100),1000,dtype="float32"),1)\n';
+  await run(python, ['-I', '-B', '-c', edge, rasterPath], { timeout: 15_000 });
+  await run(python, ['-I', '-B', script, rasterPath, configPath, root], { timeout: 15_000 });
+  const edgeManifest = JSON.parse(await readFile(join(root, 'terrain.json'), 'utf8'));
+  const edgeHeight = heightmapValues(await readFile(join(root, 'heightmap.png')), edgeManifest);
+  assert.ok(Math.abs(Math.hypot(radius + edgeHeight(16, 32), 50_000) - radius - 1000) < 0.002);
 });
 
 test('Studio pins real geographic terrain, preserves the Earth Studio camera, and matches the neighbouring tile', {

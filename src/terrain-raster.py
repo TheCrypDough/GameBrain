@@ -38,12 +38,14 @@ def write_heightmap(path, heights, shared):
             "elevationMinimumMeters": minimum, "elevationMaximumMeters": maximum}
 
 
-def interpolate(raster, columns, rows):
+def interpolate(raster, columns, rows, clamp_edges=False):
     columns = columns - 0.5
     rows = rows - 0.5
     last_row, last_column = np.array(raster.shape) - 1
-    if (not np.isfinite(columns).all() or not np.isfinite(rows).all() or columns.min() < -1e-8
-            or columns.max() > last_column + 1e-8 or rows.min() < -1e-8 or rows.max() > last_row + 1e-8):
+    if not np.isfinite(columns).all() or not np.isfinite(rows).all():
+        raise ValueError("The elevation projection is invalid at this location.")
+    if not clamp_edges and (columns.min() < -1e-8 or columns.max() > last_column + 1e-8
+                            or rows.min() < -1e-8 or rows.max() > last_row + 1e-8):
         raise ValueError("The selected tile extends outside valid elevation coverage. Move it or reduce its size.")
     columns = np.clip(columns, 0, last_column)
     rows = np.clip(rows, 0, last_row)
@@ -86,12 +88,15 @@ def read_elevation(path, projection, east, north, radius, offset):
             for _ in range(8):
                 x, y = transform(projection, source.crs, ground_east, ground_north)
                 columns, rows = inverse * (np.asarray(x), np.asarray(y))
-                heights = interpolate(samples, columns, rows)
+                heights = interpolate(samples, columns, rows, clamp_edges=True)
                 if heights.min() < -12000 or heights.max() > 10000:
                     raise ValueError("Elevation samples fall outside the supported range in metres.")
                 radial = radius + heights + offset
                 next_east, next_north = east * radius / radial, north * radius / radial
                 if max(np.max(np.abs(next_east - ground_east)), np.max(np.abs(next_north - ground_north))) <= 0.001:
+                    # Clamping can initialize an elevated sample whose ground point
+                    # moves inside the raster. The final position must have real data.
+                    interpolate(samples, columns, rows)
                     local_height = np.sqrt(radial * radial - east * east - north * north) - radius
                     return local_height, {"horizontalCrs": source.crs.to_string(),
                                           "rasterSize": [source.width, source.height], "bounds": list(source.bounds)}
