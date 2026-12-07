@@ -204,7 +204,7 @@ In **Content Studio → Weather and water**, edit keyframes and scrub a timeline
 
 From a pinned geographic tile, choose **Use terrain in a weather scene**. Set the still-water height in the tile’s local Up frame and the width of the water patch. Enter launch coordinates or leave both blank to find a submerged launch. The Godot project includes the exact terrain mesh, terrain collision and shoreline foliage. [Geographic weather workflow](docs/first-release.md#weather-on-geographic-terrain)
 
-Open **Extend the landscape** in Weather and water to include up to three companion tiles. Use a filled rectangle of tiles with the same origin, spacing, and elevation encoding. GameBrain checks the shared edges and carries each mesh and source receipt into the Godot project. The water patch can span a tile boundary. [Multi-tile workflow](docs/first-release.md#weather-across-adjoining-terrain-tiles)
+Open **Extend the landscape** in Weather and water to select up to 15 companion tiles. Use a filled rectangle of tiles with the same origin, spacing, and elevation encoding. GameBrain checks the shared edges and carries each mesh and source receipt into the Godot project. The water patch can span a tile boundary. [Multi-tile workflow](docs/first-release.md#weather-across-adjoining-terrain-tiles)
 
 In a multi-tile Godot scene, press **F** to switch between the buoy and flyover. Use **WASD** or the arrows to fly, **Shift** to speed up, and **Q/E** to change altitude. Nearby tiles load during flight while the water patch keeps its ground and building collision. [Flyover controls and streaming](docs/first-release.md#weather-across-adjoining-terrain-tiles)
 

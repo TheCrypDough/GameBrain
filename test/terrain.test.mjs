@@ -314,7 +314,7 @@ func verify():
     t.diagnostic(`Godot raycast hit the imported terrain at ${actual.toFixed(3)} m.`);
   }
 
-  await t.test('a seeded landscape keeps its recipes and shared edges in exported Godot weather', async () => {
+  await t.test('a seeded landscape keeps its recipes and shared edges in exported Godot weather', async t => {
     const fields = { ...generatedFields, cameraVersion: camera.id, latitude: '', longitude: '' };
     const route = terrainPath + '?source=procedural&camera=' + camera.id;
     function generatorForm(overrides = {}) {
@@ -414,16 +414,14 @@ func verify():
     if (page) {
       await page.goto(origin + environmentPath + '?terrain=' + coast.id);
       await page.getByText('Extend the landscape').click();
-      for (const [index, version] of selected.entries()) await page.getByLabel(`Additional terrain tile ${index + 1}`).selectOption(version);
+      for (const version of selected) await page.locator(`[data-landscape-tile="${version}"]`).check();
       await page.getByLabel('Environment title').fill(landscapeTitle);
       await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
       await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
       await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      for (const [index, version] of selected.toSorted().entries()) {
-        assert.equal(await page.getByLabel(`Additional terrain tile ${index + 1}`).inputValue(), version);
-      }
+      for (const version of selected) assert.equal(await page.locator(`[data-landscape-tile="${version}"]`).isChecked(), true);
     } else await post(environmentPath, weatherForm({
       adjacentTerrain1: selected[0], adjacentTerrain2: selected[1], adjacentTerrain3: selected[2]
     }));
@@ -591,6 +589,114 @@ func verify() -> void:
       assert.ok(buoyEast > 0, 'The buoy crossed the seam.');
       t.diagnostic(`Flyover terrain collision 2 → 4 → 2 in source and PCK · submerged seam delta ${Math.abs(ground[0] - ground[1]).toFixed(4)} m · buoy crossed to ${buoyEast.toFixed(2)} m east.`);
     }
+
+    await t.test('assembles and streams a sixteen-tile landscape from pinned sources', async t => {
+      store.library.pin(project, corner.kit_asset, corner.kit_version);
+      const companionTiles = [neighbors.east, neighbors.north, corner];
+      const side = Number(fields.span);
+      for (let north = 0; north < 4; north++) {
+        for (let east = 0; east < 4; east++) {
+          if (north < 2 && east < 2) continue;
+          await post(route, generatorForm({ title: `Region east ${east}, north ${north}`,
+            west: String(Number(fields.west) + east * side), south: String(Number(fields.south) + north * side) }));
+          companionTiles.push(store.library.terrains(project)[0]);
+        }
+      }
+      const title = 'Four-kilometre coastal region';
+      const all = Object.fromEntries(companionTiles.map(tile => ['companion-' + tile.id, 'yes']));
+      if (page) {
+        await page.goto(origin + environmentPath + '?terrain=' + coast.id);
+        await page.getByText('Extend the landscape').click();
+        const primary = page.locator(`[data-landscape-tile="${coast.id}"]`);
+        assert.equal(await primary.isDisabled(), true);
+        for (const tile of companionTiles) await page.locator(`[data-landscape-tile="${tile.id}"]`).check();
+        await page.getByLabel('Environment title').fill(title);
+        await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
+        await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
+        await page.getByRole('button', { name: 'Save environment and build kit' }).click();
+        await page.getByText('16 terrain tiles', { exact: false }).first().waitFor();
+        assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      } else await post(environmentPath, weatherForm({ ...all, title }));
+      const [regional] = store.library.environments(project);
+      assert.equal(regional.title, title);
+      const region = regional.geography.landscape;
+      assert.equal(region.neighbors.length, 15);
+      assert.equal(region.bounds.eastMeters - region.bounds.westMeters, side * 4);
+      assert.equal(region.bounds.northMeters - region.bounds.southMeters, side * 4);
+
+      const bundle = await readKit(Buffer.from(await (await download(regional.kit_asset, regional.kit_version)).arrayBuffer()));
+      const receipt = JSON.parse(bundle.get('environment-kit.json'));
+      for (const tile of region.neighbors) assert.equal(receipt.runtimeSha256[tile.model], hash(bundle.get(tile.model)));
+      const far = region.neighbors.find(tile => tile.grid.westMeters === region.bounds.westMeters &&
+        tile.grid.northMeters === region.bounds.northMeters);
+      const farKit = await readKit(Buffer.from(await (await download(far.kitAsset, far.kitVersion)).arrayBuffer()));
+      assert.deepEqual(bundle.get(far.model), farKit.get('terrain.glb'));
+      if (!godot) return;
+
+      const engine = join(root, 'regional-weather');
+      const pack = join(root, 'regional-weather.pck');
+      const isolated = join(root, 'regional-pack-only');
+      await Promise.all([mkdir(engine), mkdir(isolated)]);
+      await Promise.all([...bundle].map(([name, bytes]) => writeFile(join(engine, name), bytes)));
+      await run(godot, ['--headless', '--path', engine, '--editor', '--import', '--quit'], { timeout: 45_000 });
+      const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
+      const exported = await run(godot, ['--headless', '--path', engine, '--export-pack', preset, pack], { timeout: 35_000 });
+      assert.doesNotMatch(exported.stdout + '\n' + exported.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      const script = join(root, 'regional-flight.gd');
+      await writeFile(script, `extends SceneTree
+func _initialize() -> void:
+    verify.call_deferred()
+func key(code: Key, down: bool) -> void:
+    var event := InputEventKey.new()
+    event.physical_keycode = code
+    event.pressed = down
+    Input.parse_input_event(event)
+    Input.flush_buffered_events()
+func verify() -> void:
+    var stage = load("res://environment.tscn").instantiate()
+    root.add_child(stage)
+    stage.holding = true
+    var terrain = stage.terrain
+    await physics_frame
+    await physics_frame
+    var initial: int = terrain.terrain_count
+    var peak := initial
+    var intermediate := false
+    key(KEY_F, true)
+    key(KEY_F, false)
+    key(KEY_SHIFT, true)
+    key(KEY_W, true)
+    for frame in range(565):
+        await physics_frame
+        peak = maxi(peak, terrain.terrain_count)
+        if is_finite(terrain.ground_at(1.0, -900.0)):
+            intermediate = true
+        if stage.view_camera.position.z < -3100.0 and is_finite(terrain.ground_at(1.0, -3100.0)):
+            break
+    key(KEY_W, false)
+    key(KEY_SHIFT, false)
+    var reached: bool = stage.view_camera.position.z < -3100.0 and is_finite(terrain.ground_at(1.0, -3100.0))
+    var retired: bool = not is_finite(terrain.ground_at(1.0, -900.0))
+    var shore: bool = is_finite(terrain.ground_at(1.0, 0.0))
+    key(KEY_F, true)
+    key(KEY_F, false)
+    for frame in range(30):
+        await physics_frame
+        if terrain.terrain_count == initial:
+            break
+    print("REGION_CHECK " + JSON.stringify([initial, peak, intermediate, reached, retired, shore, terrain.terrain_count]))
+    quit()
+`);
+      const result = await run(godot, ['--headless', '--main-pack', pack, '--script', script],
+        { cwd: isolated, timeout: 45_000, windowsHide: true });
+      assert.doesNotMatch(result.stdout + '\n' + result.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      const [initial, peak, intermediate, reached, retired, shore, returned] = JSON.parse(/^REGION_CHECK (.+)$/mu.exec(result.stdout)[1]);
+      assert.deepEqual({ initial, intermediate, reached, retired, shore, returned },
+        { initial: 2, intermediate: true, reached: true, retired: true, shore: true, returned: 2 });
+      assert.ok(peak > initial && peak < 16, `Expected selective residency, saw ${peak} live terrain colliders.`);
+      t.diagnostic(`4 × 4 kit · 4,096 m per side · reached the final row with at most ${peak} of 16 ground colliders resident.`);
+    });
   });
   store.library.unpin(project, camera.source_version);
   assert.equal((await send(terrainPath, demForm())).status, 409);

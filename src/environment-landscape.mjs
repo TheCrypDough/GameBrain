@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { terrainMeshEdges } from './environment-district.mjs';
 import { StudioError } from './studio-fields.mjs';
 
-export const additionalTerrainFields = ['adjacentTerrain1', 'adjacentTerrain2', 'adjacentTerrain3'];
+export const maxLandscapeTiles = 16;
+export const companionFieldPrefix = 'companion-';
 const tolerance = 1e-7;
 
 export async function composeLandscape(tiles) {
@@ -37,7 +39,10 @@ export async function composeLandscape(tiles) {
   const rows = Math.max(...[...cells.values()].map(cell => cell.y)) + 1;
   if (columns * rows !== cells.size) throw new StudioError('Fill every cell in the rectangular terrain layout.', 409);
   try {
-    for (const cell of cells.values()) cell.edges = await terrainMeshEdges(cell.tile.files['terrain.glb'], cell.tile.receipt.grid);
+    for (const cell of cells.values()) {
+      const mesh = await readFile(cell.tile.files['terrain.glb']);
+      cell.edges = await terrainMeshEdges(mesh, cell.tile.receipt.grid);
+    }
   } catch {
     throw new StudioError('A saved terrain mesh does not match its elevation grid.', 409);
   }
