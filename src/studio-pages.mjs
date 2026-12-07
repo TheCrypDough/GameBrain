@@ -3024,11 +3024,12 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     (a.hint?.grid.westMeters ?? Infinity) - (b.hint?.grid.westMeters ?? Infinity) || a.title.localeCompare(b.title));
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
-    ${draft && browserReady ? `<section class="panel"><h2>Browser revision</h2>
-      <form method="post" action="${path}/${e(draft.id)}/browser">
+    ${draft && configured ? `<section class="panel"><h2>Saved environment</h2>
+      <a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>
+      ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
         <button class="action">Build Three.js revision</button>
-      </form></section>` : ''}
+      </form>` : ''}</section>` : ''}
     <div class="detail-grid studio-grid environment-grid">
       <section class="panel environment-preview" data-environment-preview><h2>Timeline preview</h2>
         <canvas width="760" height="390" role="img" aria-label="Weather preview with waves, passing gusts in shoreline reeds, and rain">Weather conditions are shown below.</canvas>

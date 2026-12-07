@@ -92,6 +92,7 @@ async function start() {
   ]);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
+  renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', 'Three.js environment view');
   element('view').append(renderer.domElement);
   const scene = new THREE.Scene();

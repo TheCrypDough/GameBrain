@@ -71,12 +71,22 @@ export async function unityDesktopPlan(workspace, platform) {
   const { flag, target, launcher } = unityDesktopTargets[platform];
   const version = await readUnityProjectVersion(workspace);
   await validateUnityPackages(workspace);
+  const marker = await readUnityFile(workspace, 'ProjectSettings/GameBrainEnvironmentBuild.json', 4096, true);
+  let build = [flag, '{output}/' + launcher];
+  if (marker !== null) {
+    let recipe;
+    try { recipe = JSON.parse(marker); } catch { throw new StudioError('Use a valid GameBrain environment build marker.'); }
+    if (recipe?.schema !== 1 || recipe.recipe !== 'gamebrain-environment' || Object.keys(recipe).length !== 2) {
+      throw new StudioError('Use a supported GameBrain environment build recipe.');
+    }
+    build = ['-executeMethod', 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop', '-gamebrainOutput', '{output}/' + launcher];
+  }
   return {
     unityDesktop: true, engine: 'Unity', version, inputs: unitySourceFolders,
     probe: { tool: 'unity', args: ['-version'], line: version },
     commands: { build: [{ tool: 'unity', args: ['-batchmode', '-nographics', '-quit',
       '-projectPath', '{project}', '-buildTarget', target, '-standaloneBuildSubtarget', 'Player',
-      flag, '{output}/' + launcher, '-logFile', '{unityLog}'] }] }
+      ...build, '-logFile', '{unityLog}'] }] }
   };
 }
 

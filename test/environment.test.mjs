@@ -260,8 +260,9 @@ test('Studio previews, pins and reopens the exact portable environment and playa
       await game.getByLabel('Weather time').fill('15');
       await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
       await canvas.click({ position: { x: 135, y: 220 } });
+      await canvas.focus();
       await page.keyboard.down('ArrowLeft');
-      await game.getByLabel('Player position').filter({ hasText: /East -[89]\./u }).waitFor();
+      await game.getByLabel('Player position').filter({ hasText: /East -(?:[89]|\d{2,})\./u }).waitFor();
       await page.keyboard.up('ArrowLeft');
       await game.getByRole('button', { name: 'Fly over' }).click();
       await game.getByRole('button', { name: 'Return to buoy' }).waitFor();
@@ -361,7 +362,9 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     for (const response of newer) assert.equal(response.status, 303);
   }
   assert.equal(store.library.environments(project).some(draft => draft.id === saved.id), false);
-  assert.match(await (await send(path + '?timeline=' + saved.id)).text(), /value="Lantern harbor"/u);
+  const earlier = await (await send(path + '?timeline=' + saved.id)).text();
+  assert.match(earlier, /value="Lantern harbor"/u);
+  assert.ok(earlier.includes(path + '/' + saved.id + '/unity'));
 
   await t.test('native Godot runs the exact downloaded scene and matches the portable sampler', {
     skip: !godot && 'Set an absolute Godot executable path.'

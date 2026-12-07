@@ -312,6 +312,14 @@ The downloaded kit contains `foliage.json` with the species, position, height an
 blender --background terrain.blend --python-exit-code 1 --python import-foliage.py -- foliage.json wooded.blend
 ```
 
+### Unity environment projects
+
+Open a saved environment in **Content Studio → Weather and water** and choose **Download Unity project**. The ZIP includes the pinned terrain and district GLBs, authored timeline, optional nearshore field and woodland records, plus the Unity scene generator. In Unity 6.6, use **GameBrain → Assemble or Open Environment** to create an editable scene. Generated foliage stays individually editable. Reopening the menu preserves an existing scene.
+
+The export targets the Built-in Render Pipeline. Its player implements buoy and flyover controls, waves, wind, precipitation, cloud depth and timed thunder. To run it through Studio, extract the project into a workspace and use the existing Unity **Test then build** flow. The version-checked worker runs the included Edit Mode suite and uses the project’s fixed build entry point in the staged workspace. Successful player packages stay private until reviewed.
+
+Verification covered the ZIP, C# weather and coastal calculations, and staged worker routing. Water, foliage and storm programs compiled with the Windows D3D11 compiler and the pinned Unity includes. Live Unity import, Editor tests, integrated shader playback and packaged gameplay require a licensed Unity 6.6 host. [Unity project and worker tests](../test/unity-desktop.test.mjs) · [Portable C# and shader tests](../test/unity-environment-model.test.mjs) · [Unity glTFast editor import](https://github.com/Unity-Technologies/com.unity.cloud.gltfast/blob/main/Packages/com.unity.cloud.gltfast/Documentation~/ImportEditor.md)
+
 ### Three.js environment revisions
 
 Open a saved environment in **Content Studio → Weather and water**. Enter a browser revision label and choose **Build Three.js revision**. GameBrain checks the pinned profile and kit, then opens a private playable revision. The snapshot records the exact environment, terrain, district, and foliage files it used. Its JavaScript, models and credits travel with the export.

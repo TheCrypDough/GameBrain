@@ -1,0 +1,233 @@
+using System;
+
+namespace GameBrain.EnvironmentKit
+{
+    [Serializable]
+    public sealed class EnvironmentProfile
+    {
+        public int schema, seed;
+        public double waterLevel;
+        public Keyframe[] keyframes;
+        public StormSettings storm;
+    }
+
+    [Serializable]
+    public sealed class Keyframe
+    {
+        public double at, windEast, windNorth, gust, rain, visibility, waveHeight, currentEast, currentNorth;
+    }
+
+    [Serializable]
+    public sealed class StormSettings
+    {
+        public double @base, depth, clearCoverage;
+        public bool thunder;
+    }
+
+    [Serializable]
+    public sealed class SceneData
+    {
+        public string title, credit, rights;
+        public double east, north, up, waterWidth, waterLength, west, south, right, top, highest;
+        public int coastalSamples;
+        public double coastalSpan;
+        public bool mapped, storm;
+        public TileData[] tiles;
+        public PlantData[] plants;
+    }
+
+    [Serializable]
+    public sealed class TileData
+    {
+        public string model;
+        public float west, south, east, north;
+        public bool keep;
+    }
+
+    [Serializable]
+    public sealed class PlantData
+    {
+        public int kind, tile;
+        public float east, north, up, height, yaw;
+    }
+
+    public struct WeatherState
+    {
+        public double Time, WindEast, WindNorth, BaseWindEast, BaseWindNorth, Gust, Rain, Visibility, WaveHeight, WindChop;
+        public double CurrentEast, CurrentNorth, DriftEast, DriftNorth, WindDriftEast, WindDriftNorth;
+    }
+
+    public readonly struct Wave
+    {
+        public readonly double Share, East, North, Number, Speed, Phase;
+
+        public Wave(double share, double east, double north, double number, double speed, double phase)
+        {
+            Share = share;
+            East = east;
+            North = north;
+            Number = number;
+            Speed = speed;
+            Phase = phase;
+        }
+    }
+
+    public readonly struct Strike
+    {
+        public readonly double Time, East, North, Up, Tilt, Strength;
+
+        public Strike(double time, double east, double north, double up, double tilt, double strength)
+        {
+            Time = time;
+            East = east;
+            North = north;
+            Up = up;
+            Tilt = tilt;
+            Strength = strength;
+        }
+    }
+
+    public sealed class CoastalField
+    {
+        public readonly int Samples;
+        public readonly double Span;
+        public readonly float[] Phase, Gain;
+
+        public CoastalField(byte[] bytes, int samples, double span)
+        {
+            if (samples < 2 || samples > 129 || span < 24 || span > 512 || bytes.Length != samples * samples * 32)
+                throw new ArgumentException("Invalid coastal wave field.");
+            Samples = samples;
+            Span = span;
+            Phase = new float[samples * samples * 4];
+            Gain = new float[Phase.Length];
+            Buffer.BlockCopy(bytes, 0, Phase, 0, Phase.Length * sizeof(float));
+            Buffer.BlockCopy(bytes, Phase.Length * sizeof(float), Gain, 0, Phase.Length * sizeof(float));
+        }
+
+        public void At(double east, double north, double[] result)
+        {
+            double x = EnvironmentModel.Clamp(east / Span + 0.5, 0, 1) * (Samples - 1);
+            double y = EnvironmentModel.Clamp(north / Span + 0.5, 0, 1) * (Samples - 1);
+            int left = (int)x, bottom = (int)y, right = Math.Min(left + 1, Samples - 1), top = Math.Min(bottom + 1, Samples - 1);
+            for (int i = 0; i < 7; i++)
+            {
+                float[] plane = i < 4 ? Phase : Gain;
+                int component = i % 4;
+                double a = EnvironmentModel.Lerp(plane[(bottom * Samples + left) * 4 + component],
+                    plane[(bottom * Samples + right) * 4 + component], x - left);
+                double b = EnvironmentModel.Lerp(plane[(top * Samples + left) * 4 + component],
+                    plane[(top * Samples + right) * 4 + component], x - left);
+                result[i] = EnvironmentModel.Lerp(a, b, y - bottom);
+            }
+        }
+    }
+
+    public static class EnvironmentModel
+    {
+        public const double Tau = Math.PI * 2;
+        public const double StrikePeriod = 8;
+        private const long RandomModulus = 2147483647;
+
+        public static double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(high, value));
+        public static double Lerp(double a, double b, double ratio) => a + (b - a) * ratio;
+
+        public static WeatherState Sample(EnvironmentProfile profile, double seconds)
+        {
+            Keyframe[] keys = profile.keyframes;
+            double time = Math.Max(0, seconds);
+            double keyTime = Math.Min(time, keys[keys.Length - 1].at);
+            int index = 0;
+            while (keys[index].at < keyTime) index++;
+            Keyframe left = keys[Math.Max(0, index - 1)], right = keys[index];
+            double ratio = index == 0 ? 0 : (keyTime - left.at) / (right.at - left.at);
+            double east = Lerp(left.windEast, right.windEast, ratio), north = Lerp(left.windNorth, right.windNorth, ratio);
+            double gustStrength = Lerp(left.gust, right.gust, ratio);
+            double speed = Math.Sqrt(east * east + north * north), phase = profile.seed % 997 / 997.0 * Tau;
+            double scale = (0.5 + 0.3 * Math.Sin(time * 1.4 + phase) + 0.2 * Math.Sin(time * 2.7 + phase * 2))
+                * gustStrength / Math.Max(speed, 1.5);
+            double currentEast = Lerp(left.currentEast, right.currentEast, ratio), currentNorth = Lerp(left.currentNorth, right.currentNorth, ratio);
+            double waveHeight = Lerp(left.waveHeight, right.waveHeight, ratio), remainder = time - keyTime;
+            var state = new WeatherState {
+                Time = time, BaseWindEast = east, BaseWindNorth = north, Gust = gustStrength, WindEast = east * (1 + scale),
+                WindNorth = north * (1 + scale), Rain = Lerp(left.rain, right.rain, ratio), Visibility = Lerp(left.visibility, right.visibility, ratio),
+                WaveHeight = waveHeight, WindChop = waveHeight * 0.17 * Math.Min((speed * (1 + scale)) / 25, 1),
+                CurrentEast = currentEast, CurrentNorth = currentNorth, DriftEast = remainder * currentEast, DriftNorth = remainder * currentNorth,
+                WindDriftEast = remainder * east, WindDriftNorth = remainder * north
+            };
+            for (int i = 1; i <= index; i++)
+            {
+                var start = keys[i - 1];
+                var end = keys[i];
+                double elapsed = Math.Min(end.at, keyTime) - start.at;
+                double midpoint = elapsed / (end.at - start.at) * 0.5;
+                state.DriftEast += elapsed * Lerp(start.currentEast, end.currentEast, midpoint);
+                state.DriftNorth += elapsed * Lerp(start.currentNorth, end.currentNorth, midpoint);
+                state.WindDriftEast += elapsed * Lerp(start.windEast, end.windEast, midpoint);
+                state.WindDriftNorth += elapsed * Lerp(start.windNorth, end.windNorth, midpoint);
+            }
+            return state;
+        }
+
+        public static Wave[] Waves(int seed, double originEast, double originNorth)
+        {
+            Wave Band(int index, double share, double wavelength, double speed, double offset)
+            {
+                double angle = seed % 360 / 360.0 * Tau + offset;
+                double east = Math.Cos(angle), north = Math.Sin(angle), number = Tau / wavelength;
+                double phase = ((seed + 53.0 * index) % 997) / 997 * Tau + number * (east * originEast + north * originNorth);
+                return new Wave(share, east, north, number, speed, ((phase % Tau) + Tau) % Tau);
+            }
+            return new[] { Band(0, .56, 7.5, 1.7, .16), Band(1, .30, 4.2, 2.5, .93), Band(2, .14, 2.1, 3.6, -.62) };
+        }
+
+        public static double Water(double waterLevel, Wave[] waves, WeatherState state, double east, double north,
+            CoastalField coast = null, double[] bed = null)
+        {
+            if (coast != null)
+            {
+                bed ??= new double[7];
+                coast.At(east, north, bed);
+            }
+            double displacement = 0, total = 0;
+            for (int i = 0; i < waves.Length; i++)
+            {
+                Wave band = waves[i];
+                double phase = band.Number * (band.East * (east - state.DriftEast) + band.North * (north - state.DriftNorth))
+                    - state.Time * band.Speed + band.Phase + (coast == null ? 0 : bed[i + 1]);
+                double amplitude = (state.WaveHeight * band.Share + (i == 2 ? state.WindChop : 0)) * (coast == null ? 1 : bed[i + 4]) / 2;
+                total += amplitude;
+                displacement += amplitude * Math.Sin(phase);
+            }
+            if (coast != null && total > 0) displacement *= Math.Min(1, Math.Max(0, bed[0]) * .39 / total);
+            return waterLevel + displacement;
+        }
+
+        public static double Cover(StormSettings storm, WeatherState state) => Lerp(storm.clearCoverage, 1, Clamp(state.Rain / 54, 0, 1));
+
+        public static Strike? Lightning(EnvironmentProfile profile, long ordinal)
+        {
+            if (profile.storm == null || !profile.storm.thunder || ordinal < 0) return null;
+            long value = (profile.seed + (ordinal % RandomModulus) * 104729) % (RandomModulus - 1) + 1;
+            double Draw()
+            {
+                value = (value * 48271) % RandomModulus;
+                return (double)value / RandomModulus;
+            }
+            double time = ordinal * StrikePeriod + 1.1 + 4 * Draw();
+            double angle = Draw() * Tau, radius = 240 + 840 * Draw(), tilt = Draw() * Tau;
+            double rain = Sample(profile, time).Rain;
+            if (rain < 8) return null;
+            return new Strike(time, radius * Math.Cos(angle), radius * Math.Sin(angle),
+                profile.storm.@base + profile.storm.depth * .38, tilt, Clamp(rain / 32, .24, 1));
+        }
+
+        public static double Flash(Strike? strike, double time)
+        {
+            if (!strike.HasValue) return 0;
+            double age = time - strike.Value.Time;
+            if (age < 0 || age >= .48) return 0;
+            return strike.Value.Strength * (Math.Exp(-age * 23) + Math.Max(0, 1 - Math.Abs(age - .16) * 21) * .45);
+        }
+    }
+}
