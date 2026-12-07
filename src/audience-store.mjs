@@ -104,6 +104,15 @@ export function createAudienceStore(db, write, project, release) {
     return { byRelease, byCampaign };
   }
 
+  function campaignTotals(projectId) {
+    return db.prepare(`SELECT c.id, c.label, c.release_id, ${totals},
+      COALESCE((SELECT sum(d.clicks) FROM release_destination_daily d
+        WHERE d.release_id = c.release_id AND d.campaign_id = c.id), 0) AS clicks
+      FROM release_campaign c JOIN release r ON r.id = c.release_id
+      LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
+      WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId);
+  }
+
   function projectReport(projectId) {
     const ownerProject = project(projectId);
     const { byRelease, byCampaign } = destinationActivity(projectId);
@@ -117,15 +126,13 @@ export function createAudienceStore(db, write, project, release) {
         WHERE release_id IN (SELECT id FROM release WHERE project_id = ?) GROUP BY release_id) a ON a.release_id = r.id
       WHERE r.project_id = ? ORDER BY r.created_at DESC, r.rowid DESC`).all(projectId, projectId)
       .map(row => ({ ...row, destinations: [...(byRelease.get(row.id)?.values() ?? [])].sort(compareClicks) }));
-    const links = db.prepare(`SELECT c.id, c.label, c.release_id, ${totals}
-      FROM release_campaign c JOIN release r ON r.id = c.release_id
-      LEFT JOIN release_activity_daily a ON a.release_id = c.release_id AND a.campaign_id = c.id
-      WHERE r.project_id = ? GROUP BY c.id ORDER BY c.label, c.id`).all(projectId)
+    const links = campaignTotals(projectId)
       .map(row => ({ ...row, destinations: (byCampaign.get(row.id) ?? []).sort(compareClicks) }));
     return { project: ownerProject, releases, links };
   }
   return {
     campaign,
+    campaignTotals,
     campaignLinks(projectId) {
       return db.prepare(`SELECT c.id, c.release_id, c.label FROM release_campaign c JOIN release r ON r.id = c.release_id
         WHERE r.project_id = ? ORDER BY c.label, c.id`).all(projectId);

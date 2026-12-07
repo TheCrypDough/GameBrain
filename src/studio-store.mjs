@@ -35,7 +35,7 @@ import { createLibraryStore, gameplayFootageSchema, libraryFlowSchema, libraryHa
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
-import { createLaunchPlanStore, launchPlanSchema } from './launch-plan-store.mjs';
+import { createLaunchPlanStore, launchPlanSchema, placementPressSchema } from './launch-plan-store.mjs';
 import { announcementCampaignSchema, createProjectAnnouncementStore, followingFilter, projectAnnouncementSchema } from './project-announcement-store.mjs';
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
@@ -264,7 +264,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 63) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 64) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -331,6 +331,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 60) db.exec(listingDraftSchema);
       if (version <= 61) db.exec(announcementCampaignSchema);
       if (version <= 62) db.exec(playTestingSchema);
+      if (version <= 63) db.exec(placementPressSchema);
     });
   } catch (error) {
     db.close();
@@ -779,7 +780,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseParent,
     creators,
     audience: createAudienceStore(db, write, project, release),
-    launchPlan: createLaunchPlanStore(db, write, project, release),
+    launchPlan: createLaunchPlanStore(db, write, project, release,
+      (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId))),
     announcements,
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),

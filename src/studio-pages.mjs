@@ -3166,7 +3166,12 @@ export function announcementEditPage({ project, version, draft, published, follo
     </section></div>`, 'studio');
 }
 
-function launchPlacement(item, releases, base, origin) {
+function releaseActivityCounts(visits, clicks) {
+  return `${formatBytes.format(visits)} ${visits === 1 ? 'visit' : 'visits'} ·
+    ${formatBytes.format(clicks)} destination ${clicks === 1 ? 'click' : 'clicks'}`;
+}
+
+function launchPlacement(item, releases, base, origin, activity) {
   const path = `${base}/launch/${e(item.id)}`;
   const available = item.release_available && !item.retired_at && !item.cancelled_at;
   const closed = item.delivered_at || item.cancelled_at;
@@ -3187,13 +3192,26 @@ function launchPlacement(item, releases, base, origin) {
     ${!closed && choices.length ? `<form method="post" action="${path}/prepare">
       <label>Published release<select name="releaseId">${options(Object.fromEntries(choices.map(release =>
         [release.id, `${release.revision} · ${formatUtc.format(new Date(release.created_at))} UTC · ${release.id.slice(0, 8)}`])))}</select></label>
+      ${item.availablePress?.length ? `<details><summary>Select press assets</summary>
+        <fieldset class="scope-actions"><legend>Include in this placement</legend>
+          ${item.availablePress.map(version => `<label><input type="checkbox" name="press-${e(version.id)}" value="yes">
+            ${e(version.title)} · ${e(version.label)}</label>`).join('')}
+        </fieldset></details>` : ''}
       <button class="action">Prepare release handoff</button></form>` : ''}
     ${available ? `<label>Tracked release URL<input readonly value="${e(origin + campaign)}"></label>
       <div class="row"><a href="${path}/copy">Download placement copy</a>
-        <a href="${base}/releases/${e(item.release_id)}/export?format=zip&amp;campaign=${e(item.campaign_id)}">Download campaign press kit</a></div>` : ''}
-    ${campaign ? `<p><a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
+        ${item.press_versions === null ? `<a href="${base}/releases/${e(item.release_id)}/export?format=zip&amp;campaign=${e(item.campaign_id)}">Download campaign press kit</a>`
+          : item.pressReady ? `<a href="${path}/press">Download placement kit</a>` : ''}</div>
+      ${item.pressCount && !item.pressReady ? '<p>A selected press asset is unavailable.</p>' : ''}` : ''}
+    ${campaign ? `<p>${activity ? `${releaseActivityCounts(activity.visits, activity.clicks)} · ` : ''}
+      <a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
     ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
-      <p class="prose">${e(item.receipt)}</p>` : ''}
+      <p class="prose">${e(item.receipt)}</p>
+      <form method="post" action="${base}/audience/analysis">
+        <input type="hidden" name="releaseId" value="${e(item.release_id)}">
+        <input type="hidden" name="campaignId" value="${e(item.campaign_id)}">
+        <button class="quiet">Draft placement analysis</button>
+      </form>` : ''}
     ${!closed ? `<div class="review">
       ${campaign ? `<form method="post" action="${path}/deliver">
         ${area('receipt', 'Posting URL or delivery reference', launchPlacementLimits.receipt)}
@@ -3208,7 +3226,7 @@ function launchPlacement(item, releases, base, origin) {
     </article>`;
 }
 
-export function launchPlanPage({ project, placements, approvedCopy, releases }, origin, copyId) {
+export function launchPlanPage({ project, placements, approvedCopy, releases }, origin, copyId, activityByCampaign) {
   const base = `${projectPath(project.id)}/marketing`;
   return layout(`${project.title} launch plan`, `
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Launch plan</h1>
@@ -3224,7 +3242,7 @@ export function launchPlanPage({ project, placements, approvedCopy, releases }, 
         <button class="action">Add placement</button></form>`
         : `<p><a href="${base}#release-copy">Approve release copy</a> to plan a placement.</p>`}</section>
     <section class="feedback"><h2>Placements</h2>
-      ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin)).join('')
+      ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin, activityByCampaign.get(item.campaign_id))).join('')
         : '<p>No placements planned yet.</p>'}</section>`, 'studio');
 }
 
@@ -3233,8 +3251,8 @@ export function audiencePage({ project, releases, links }, origin, announcement,
   const status = release => release.withdrawn_at ? 'Withdrawn' : release.held ? 'Moderation hold' : '';
   const available = releases.filter(release => !status(release));
   const announcementOptions = Object.fromEntries(announcement.links.map(link => [link.id, link.label]));
-  const counts = ({ visits, opens }) =>
-    `${formatBytes.format(visits ?? 0)} visits · ${formatBytes.format(opens ?? 0)} destination clicks`;
+  const counts = ({ visits, destinations, clicks = destinations.reduce((total, row) => total + row.clicks, 0) }) =>
+    releaseActivityCounts(visits ?? 0, clicks);
   const breakdown = (rows, label) => rows.length ? `<details><summary>Clicks by destination</summary>
     <ul class="index">${rows.map(row => `<li>${e(row.label)}${row.revision === label ? '' : ` · ${e(row.revision)}`}
       · ${formatBytes.format(row.clicks)} ${row.clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul></details>` : '';
