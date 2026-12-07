@@ -138,6 +138,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (extname(version.filename).toLowerCase() !== '.blend') throw new StudioError('Select a pinned .blend file.');
       await stage(version, target);
     },
+    async stageSomaBvh(version, target) {
+      if (extname(version.filename).toLowerCase() !== '.bvh') throw new StudioError('Select a pinned SOMA BVH.');
+      await stage(version, target);
+    },
     async stageBrowserAsset(version, target) {
       if (!isBrowserAsset(version.filename)) throw new StudioError('Select a supported browser asset.');
       await stage(version, target);

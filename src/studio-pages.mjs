@@ -64,6 +64,7 @@ import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runn
 import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } from './higgsfield-runner.mjs';
 import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
+import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -956,7 +957,7 @@ function assetVersion(asset, version, projects, pins) {
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
         sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission', kimodo: 'Source Kimodo mission',
-        genie: 'Source Genie mission' })[version.source_kind]
+        genie: 'Source Genie mission', motionbricks: 'Source MotionBricks mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.blender_motion_asset ? `<p>Pinned motion source <a href="${assetPath(version.blender_motion_asset)}#version-${e(version.blender_motion_version)}">${e(version.blender_motion_title)}</a></p>
@@ -2903,6 +2904,7 @@ export function somaMotionPage(project, ready, motions) {
   return layout('Motion capture', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Motion capture</h1><p>Bring Kimodo and MotionBricks clips into Blender for ${e(project.title)}.</p>
     <div class="row"><a class="quiet" href="${path}/generate">Generate motion with Kimodo</a>
+      <a class="quiet" href="${path}/transition">Generate a MotionBricks transition</a>
       <a class="quiet" href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html" rel="noreferrer" target="_blank">Kimodo BVH export ↗</a>
       <a class="quiet" href="https://github.com/NVlabs/motionbricks" rel="noreferrer" target="_blank">MotionBricks ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Import SOMA motion</h2>
@@ -2926,6 +2928,19 @@ export function somaMotionPage(project, ready, motions) {
     </section></div>`, 'studio');
 }
 
+function generatedSomaMotions(base, path, results, empty) {
+  if (!results.length) return `<p class="empty">${e(empty)}</p>`;
+  const anchor = path.endsWith('/generate') ? 'kimodo' : 'motionbricks';
+  return `<ul class="index">${results.map(motion => `<li class="project-row" id="${anchor}-${e(motion.id)}">
+    <div><h3>${e(motion.title)}</h3><p class="muted">${formatBytes.format(motion.blender.frames)} frames
+      ${motion.seed === undefined ? '' : ` · Seed ${e(motion.seed)}`}</p></div>
+    <div class="row"><a class="quiet" href="${path}/${e(motion.id)}/blend">Download Blender motion</a>
+      <a href="${path}/${e(motion.id)}/bvh">Download BVH</a>
+      <a href="${base}/missions/${e(motion.mission_id)}">Generation mission</a>
+      <form method="post" action="${path}/${e(motion.id)}/library"><button class="quiet">Pin motion to Library</button></form></div>
+  </li>`).join('')}</ul>`;
+}
+
 export function kimodoGenerationPage(project, configured, scope, motions) {
   const base = projectPath(project.id);
   const path = base + '/content/motion/generate';
@@ -2943,13 +2958,34 @@ export function kimodoGenerationPage(project, configured, scope, motions) {
             <label>Seed<input type="number" name="seed" value="1" min="0" max="4294967295" step="1" required></label>
             <button class="action">Draft Kimodo motion mission</button></form>`}
     </section><section><h2>Generated motion</h2>
-      ${motions.length ? `<ul class="index">${motions.map(motion => `<li class="project-row" id="kimodo-${e(motion.id)}">
-        <div><h3>${e(motion.title)}</h3><p class="muted">${formatBytes.format(motion.blender.frames)} frames · Seed ${e(motion.seed)}</p></div>
-        <div class="row"><a class="quiet" href="${path}/${e(motion.id)}/blend">Download Blender motion</a>
-          <a href="${path}/${e(motion.id)}/bvh">Download BVH</a>
-          <a href="${base}/missions/${e(motion.mission_id)}">Generation mission</a>
-          <form method="post" action="${path}/${e(motion.id)}/library"><button class="quiet">Pin motion to Library</button></form></div>
-      </li>`).join('')}</ul>` : '<p class="empty">No Kimodo motion generated yet.</p>'}
+      ${generatedSomaMotions(base, path, motions, 'No Kimodo motion generated yet.')}
+    </section></div>`, 'studio');
+}
+
+export function motionbricksTransitionPage(project, ready, scope, clips, results) {
+  const base = projectPath(project.id);
+  const path = base + '/content/motion/transition';
+  const enabled = scope?.agents.includes(motionbricksSpecialist.id) && scope.actions.includes('build');
+  const clipOptions = clips.map(clip => {
+    const last = Math.floor(((clip.frames - 1) * clip.frameTime + 0.000001) * 1000) / 1000;
+    return `<option value="${e(clip.scene_id)}">${e(clip.title)} · ${e(last)} s</option>`;
+  }).join('');
+  return layout('MotionBricks transitions', `<div class="hero"><a class="back" href="${base}/content/motion">← Motion capture</a>
+    <h1>MotionBricks transitions</h1><p>${e(motionbricksModel)} · Local transition from two SOMA poses</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Choose the start and target poses</h2>
+      ${!ready ? '<p>Configure the MotionBricks CUDA runtime, SOMA assets and Blender on the Studio host.</p>'
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the MotionBricks Transition Specialist</a>.</p>`
+          : !clips.length ? `<p><a href="${base}/content/motion">Import and pin a full SOMA BVH and its Blender motion</a>.</p>`
+          : `<form method="post" action="${path}">
+            ${input('title', 'Transition title', 100)}
+            <label>Start clip<select name="startClip" required><option value="">Choose a clip</option>${clipOptions}</select></label>
+            <label>Start time in seconds<input name="startSeconds" type="number" min="0.1" step="0.001" required></label>
+            <label>Target clip<select name="targetClip" required><option value="">Choose a clip</option>${clipOptions}</select></label>
+            <label>Target time in seconds<input name="targetSeconds" type="number" min="0" step="0.001" required></label>
+            <p class="muted">You can use the same clip twice. Leave 0.1 seconds before the start time and after the target time. Both poses use their source clips’ coordinates.</p>
+            <button class="action">Draft MotionBricks transition</button></form>`}
+    </section><section><h2>Generated transitions</h2>
+      ${generatedSomaMotions(base, path, results, 'No MotionBricks transitions generated yet.')}
     </section></div>`, 'studio');
 }
 
@@ -4343,6 +4379,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p class="prose">${e(edit.kimodoMotion.prompt)}</p>
       <p>${e(edit.kimodoMotion.model)} · Durations ${e(edit.kimodoMotion.durations)} s · ${e(edit.kimodoMotion.frames)} frames · Seed ${e(edit.kimodoMotion.seed)}</p>
       <a href="${projectPath(mission.project_id)}/content/motion/generate">${task.run_state === 'completed' ? 'Review generated motion' : 'Open Kimodo generation'}</a></div>` : ''}
+    ${edit?.motionbricksTransition ? `<div class="review"><h4>Reviewed MotionBricks transition</h4>
+      <p>${e(edit.motionbricksTransition.model)}</p>
+      <ul>${['start', 'target'].map(side => {
+        const pose = edit.motionbricksTransition[side];
+        return `<li>${side === 'start' ? 'Start' : 'Target'} at ${e(pose.seconds)} s
+          <a href="${assetPath(pose.clip.asset_id)}#version-${e(pose.clip.version_id)}">${e(pose.clip.title)} BVH</a></li>`;
+      }).join('')}</ul>
+      <a href="${projectPath(mission.project_id)}/content/motion/transition">${task.run_state === 'completed' ? 'Review generated transition' : 'Open MotionBricks transitions'}</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.launch_copy_id ? `<a href="${project}/marketing#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}
@@ -4368,7 +4412,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4552,7 +4596,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

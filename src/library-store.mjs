@@ -141,6 +141,13 @@ const somaMotionRows = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS
 const somaMotions = `${somaMotionRows} WHERE m.project_id = ?`;
 const pinnedSomaMotions = `${somaMotionRows} WHERE EXISTS (SELECT 1 FROM project_library_version p
   WHERE p.project_id = ? AND p.version_id = m.scene_version)`;
+const pinnedSomaBvhs = `SELECT s.id AS version_id, s.asset_id, s.filename, s.size, s.sha256, s.credit, s.rights,
+  m.scene_version AS scene_id, a.title, m.frames, m.frame_time AS frameTime
+  FROM library_soma_motion m JOIN library_version s ON s.id = m.source_version
+  JOIN library_version v ON v.id = m.scene_version JOIN library_asset a ON a.id = v.asset_id
+  JOIN project_library_version p ON p.version_id = s.id
+  JOIN project_library_version b ON b.version_id = v.id AND b.project_id = p.project_id
+  WHERE p.project_id = ? AND m.joints = 78 AND m.frames > 1`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -410,6 +417,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return { version_id: motion.id, asset_id: motion.asset_id, title: motion.title, label: motion.label,
         filename: motion.filename, size: motion.size, sha256: motion.sha256, credit: motion.credit, rights: motion.rights,
         provider: motion.motion_tool, frames: motion.frames, frameTime: motion.frame_time };
+    },
+    pinnedSomaBvhs(projectId) {
+      return db.prepare(`${pinnedSomaBvhs} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedSomaBvh(projectId, id) {
+      const source = db.prepare(`${pinnedSomaBvhs} AND m.scene_version = ?`).get(projectId, id ?? '');
+      if (!source) throw new StudioError('Choose a full SOMA motion and its BVH source pinned to this project.', 409);
+      return source;
     },
     saveSomaMotion(projectId, input, scene, source, receipt, generationId) {
       return write(() => {

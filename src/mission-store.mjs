@@ -4,6 +4,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { kimodoSpecialist } from './kimodo-runner.mjs';
+import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
@@ -659,6 +660,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, genieSpecialist.id)) {
       throw new StudioError('Draft a new Genie mission to change the world preview.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, motionbricksSpecialist.id)) {
+      throw new StudioError('Draft a new MotionBricks mission to change either pose or its timing.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, modelTrialSpecialist.id)) {
       throw new StudioError('Draft a new model trial to change the brief or model pair.', 409);
@@ -2872,6 +2876,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftMotionBricksTransition(projectId, transition) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(motionbricksSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the MotionBricks Transition Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Transition · ${transition.title}`,
+          goal: 'Generate a SOMA transition between the reviewed poses and verify its BVH and Blender scene.' });
+        insertTask(draft, 1, { specialist: motionbricksSpecialist.name, agentId: motionbricksSpecialist.id, action: 'build',
+          instructions: 'Use the selected BVH versions and pose times.' },
+        { workspace: current.workspace, motionbricksTransition: { ...transition, projectId } });
+        return draft;
+      });
+    },
     draftTripoModel(projectId, tripoModel) {
       return write(() => {
         const current = scope(projectId);
@@ -3022,6 +3040,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,
+        motionbricksTransition: steps.some(task => task.agent_id === motionbricksSpecialist.id),
         sourceReview: steps.some(task => task.agent_id === sourceSpecialist.id),
         godotWeb: steps.some(task => task.input && JSON.parse(task.input).godotWeb),
         editorCheck: steps.some(task => task.input && JSON.parse(task.input).editorCheck),

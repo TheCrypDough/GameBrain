@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { createKimodoRunner, kimodoDraft, kimodoSpecialist } from './kimodo-runner.mjs';
+import { createMotionBricksRunner, motionbricksDraft, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { createGenieRunner, geniePreviewDraft, genieSpecialist } from './genie-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
@@ -88,7 +89,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -141,7 +142,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
-const kimodoGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/generate(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
+const motionGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/(generate|transition)(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
@@ -667,7 +668,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const androidBundle = path.match(androidBundleRoute);
       const revisionPackage = path.match(revisionPackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
-      const kimodoTarget = path.match(kimodoGenerationRoute);
+      const motionGenerationTarget = path.match(motionGenerationRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
       const geniePreviewTarget = path.match(geniePreviewRoute);
@@ -684,7 +685,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || ['blend', 'bvh'].includes(kimodoTarget?.[3])
+        || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
@@ -2052,28 +2053,40 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#motion-' + saved.versionId);
           }
         }
-        if (kimodoTarget) {
-          const [, projectId, id, operation] = kimodoTarget;
+        if (motionGenerationTarget) {
+          const [, projectId, kind, id, operation] = motionGenerationTarget;
           const base = `/studio/projects/${projectId}`;
           const project = store.project(projectId);
-          back = `${base}/content/motion/generate`;
-          if (!operation && method === 'GET') return page(response, kimodoGenerationPage(project,
-            Boolean(runner.kimodoConfigured), store.missions.scope(projectId), store.content.kimodoMotions(projectId)));
+          const tool = kind === 'generate' ? 'kimodo' : 'motionbricks';
+          back = `${base}/content/motion/${kind}`;
+          if (!operation && method === 'GET') {
+            const scope = store.missions.scope(projectId);
+            return page(response, tool === 'kimodo'
+              ? kimodoGenerationPage(project, Boolean(runner.kimodoConfigured), scope, store.content.kimodoMotions(projectId))
+              : motionbricksTransitionPage(project, Boolean(await runner.motionbricksReady?.()), scope,
+                store.library.pinnedSomaBvhs(projectId), store.content.motionbricksMotions(projectId)));
+          }
           if (!libraryFiles) throw new StudioError('Motion storage is unavailable on this host.', 409);
-          if (!operation && method === 'POST') {
+          if (!operation && method === 'POST' && tool === 'kimodo') {
             if (!runner.kimodoConfigured) throw new StudioError('Configure local Kimodo and Blender on the Studio host.', 409);
             const input = kimodoDraft(await formData(request));
             runner.validateTask({ agentId: kimodoSpecialist.id, action: 'build' }, { kimodoMotion: input });
             return redirect(response, `${base}/missions/${store.missions.draftKimodoMotion(projectId, input)}`);
           }
+          if (!operation && method === 'POST') {
+            if (!await runner.motionbricksReady?.()) throw new StudioError('Configure MotionBricks, its NVIDIA runtime, and Blender on the Studio host.', 409);
+            const input = motionbricksDraft(projectId, await formData(request), store.library.pinnedSomaBvh);
+            runner.validateTask({ agentId: motionbricksSpecialist.id, action: 'build' }, { motionbricksTransition: input });
+            return redirect(response, `${base}/missions/${store.missions.draftMotionBricksTransition(projectId, input)}`);
+          }
           if ((operation === 'blend' || operation === 'bvh') && (method === 'GET' || method === 'HEAD')) {
-            const motion = store.content.kimodoMotion(projectId, id);
+            const motion = store.content.generatedSomaMotion(projectId, tool, id);
             return await libraryFiles.serve(request, response, motion[operation], false);
           }
           if (operation === 'library' && method === 'POST') {
-            const motion = store.content.kimodoMotion(projectId, id);
+            const motion = store.content.generatedSomaMotion(projectId, tool, id);
             await Promise.all([libraryFiles.verify(motion.blend), libraryFiles.verify(motion.bvh)]);
-            const saved = store.library.saveSomaMotion(projectId, { tool: 'kimodo', title: motion.title },
+            const saved = store.library.saveSomaMotion(projectId, { ...motion.provenance, tool, title: motion.title },
               motion.blend, motion.bvh, motion.blender, motion.id);
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
@@ -3616,6 +3629,10 @@ async function start() {
   const kimodo = process.env.GAMEBRAIN_KIMODO && process.env.GAMEBRAIN_BLENDER ? createKimodoRunner({ jobs: store.kimodoJobs,
     executable: process.env.GAMEBRAIN_KIMODO, blender: process.env.GAMEBRAIN_BLENDER, libraryFiles,
     scratchRoot: join(directory, 'render-work') }) : undefined;
+  const motionbricks = process.env.GAMEBRAIN_MOTIONBRICKS_PYTHON && process.env.GAMEBRAIN_BLENDER ? createMotionBricksRunner({
+    jobs: store.motionbricksJobs, python: process.env.GAMEBRAIN_MOTIONBRICKS_PYTHON, blender: process.env.GAMEBRAIN_BLENDER,
+    libraryFiles, scratchRoot: join(directory, 'render-work'), cache: join(directory, 'motionbricks-cache'),
+    loadClip: store.library.pinnedSomaBvh }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
@@ -3658,7 +3675,7 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, desktopStartup, androidStartup,
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
