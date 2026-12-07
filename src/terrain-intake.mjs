@@ -12,21 +12,24 @@ import { readMultipartForm } from './multipart-form.mjs';
 import { rasterImageTypes } from './raster-image.mjs';
 import { regularFile } from './studio-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { fetchUsgsElevation, usgsTerrainSource } from './usgs-elevation.mjs';
 
 const raster = fileURLToPath(new URL('./terrain-raster.py', import.meta.url));
 const sceneScript = fileURLToPath(new URL('./blender/import-terrain.py', import.meta.url));
 const runFile = promisify(execFile);
 const demByteLimit = 64 * 1024 * 1024;
-const commonKeys = ['title', 'cameraVersion', 'latitude', 'longitude', 'west', 'south', 'span', 'samples', 'rights',
+const commonKeys = ['title', 'cameraVersion', 'latitude', 'longitude', 'west', 'south', 'span', 'samples',
   'tileColumns', 'tileRows'];
-const rasterKeys = new Set([...commonKeys, 'elevation', 'verticalDatum', 'verticalOffset', 'heightMin', 'heightMax', 'credit', 'sourceUrl']);
-const generatedKeys = new Set([...commonKeys, 'mode', 'landform', 'seed', 'scale', 'elevationBase', 'relief']);
+const rangeKeys = ['verticalOffset', 'heightMin', 'heightMax'];
+const rasterKeys = new Set([...commonKeys, ...rangeKeys, 'elevation', 'verticalDatum', 'credit', 'rights', 'sourceUrl']);
+const usgsKeys = new Set([...commonKeys, ...rangeKeys, 'mode']);
+const generatedKeys = new Set([...commonKeys, 'mode', 'landform', 'seed', 'scale', 'elevationBase', 'relief', 'rights']);
 export const terrainGridSizes = { 33: '33 × 33', 65: '65 × 65', 129: '129 × 129', 257: '257 × 257', 513: '513 × 513' };
 export const terrainRegionSizes = { 1: '1', 2: '2', 3: '3', 4: '4' };
 export const terrainLimits = { offset: 50_000, minSpan: 16, maxSpan: 20_000 };
 export const terrainLandforms = { coast: 'Coast', hills: 'Rolling hills', mountains: 'Mountain ridges' };
 export const generatedTerrainSource = 'terrain-recipe.json';
-const invalidForm = () => new StudioError('Submit either a terrain recipe or one georeferenced elevation GeoTIFF.');
+const invalidForm = () => new StudioError('Choose a terrain recipe, a USGS elevation download, or one georeferenced elevation GeoTIFF.');
 
 function number(value, label, low, high) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -47,7 +50,7 @@ function sourceUrl(value) {
 }
 
 export function terrainSettings(fields) {
-  if (fields.mode !== undefined && fields.mode !== 'procedural') throw invalidForm();
+  if (fields.mode !== undefined && !['procedural', 'usgs'].includes(fields.mode)) throw invalidForm();
   const { offset, minSpan, maxSpan } = terrainLimits;
   const cameraVersion = fields.cameraVersion || '';
   if (cameraVersion && (fields.latitude?.trim() || fields.longitude?.trim())) {
@@ -89,9 +92,10 @@ export function terrainSettings(fields) {
     if (max <= min) throw new StudioError('The maximum heightmap elevation must exceed the minimum.');
     heightEncoding = { min, max };
   }
-  return { ...tile, heightEncoding,
+  const verticalOffset = number(fields.verticalOffset ?? (fields.mode === 'usgs' ? '0' : undefined), 'Vertical offset', -1000, 1000);
+  if (fields.mode === 'usgs') return { ...tile, ...usgsTerrainSource, heightEncoding, verticalOffset };
+  return { ...tile, heightEncoding, verticalOffset,
     verticalDatum: required(fields.verticalDatum, 'Source vertical datum', 100),
-    verticalOffset: number(fields.verticalOffset, 'Vertical offset', -1000, 1000),
     credit: required(fields.credit, 'Elevation credit', 200), rights: required(fields.rights, 'Elevation usage rights', 400),
     sourceUrl: sourceUrl(fields.sourceUrl) };
 }
@@ -118,7 +122,7 @@ function tiff(bytes) {
   return [0x49492a00, 0x4d4d002a, 0x49492b00, 0x4d4d002b].includes(magic);
 }
 
-export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles, loadCamera }) {
+export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles, loadCamera, requestElevation }) {
   if (!isAbsolute(python)) throw new Error('Set GAMEBRAIN_TERRAIN_PYTHON to the absolute path of a Python environment with Rasterio.');
   const writeScene = blenderSceneWriter(blender, sceneScript);
   const run = (args, cwd, timeout) => runFile(python, ['-I', '-B', raster, ...args],
@@ -206,14 +210,14 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       try {
         const form = await readMultipartForm(request, { fileLimit: demByteLimit, wrongForm: invalidForm().message,
           tooLarge: 'Elevation GeoTIFFs can be up to 64 MiB per tile.', unreadable: invalidForm().message });
-        const generated = form.get('mode') === 'procedural';
-        const keys = generated ? generatedKeys : rasterKeys;
+        const mode = form.get('mode') ?? 'elevation';
+        const keys = mode === 'procedural' ? generatedKeys : mode === 'usgs' ? usgsKeys : rasterKeys;
         for (const [key, value] of form) {
           if (!keys.has(key) || form.getAll(key).length !== 1 || (key !== 'elevation' && typeof value !== 'string')) throw invalidForm();
         }
         const settings = terrainSettings(Object.fromEntries(form));
         let bytes;
-        if (!generated) {
+        if (mode === 'elevation') {
           const file = form.get('elevation');
           if (!(file instanceof File) || !/\.tiff?$/iu.test(file.name) || file.name.startsWith('.') || file.name.length > 180 ||
               /[\\/:<>"|?*\u0000-\u001f\u007f]/u.test(file.name) || file.size < 16) throw invalidForm();
@@ -225,6 +229,13 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
         await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
         scratch = await mkdtemp(join(scratchRoot, 'terrain-'));
         const camera = settings.cameraVersion ? await cameraSettings(projectId, settings.cameraVersion, scratch) : null;
+        if (mode === 'usgs') {
+          const downloaded = await fetchUsgsElevation({ ...settings, anchor: camera?.anchor ?? settings.anchor }, requestElevation);
+          bytes = downloaded.bytes;
+          if (bytes.length < 16 || !tiff(bytes)) throw new StudioError('USGS did not return a valid elevation GeoTIFF.', 502);
+          settings.sourceUrl = downloaded.url;
+          settings.sourceRaster = downloaded.raster;
+        }
         let rasterSource;
         if (bytes) {
           rasterSource = { path: join(scratch, 'source.tif'), sha256: createHash('sha256').update(bytes).digest('hex') };
@@ -240,7 +251,7 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
         await compileElevations(jobs, scratch);
         const finished = [];
         for (const job of jobs) finished.push(await finishTile(job, camera));
-        return { procedural: generated, tiles: await retain(finished) };
+        return { mode, tiles: await retain(finished) };
       } finally {
         try { if (scratch) await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }); }
         finally { pending = false; if (!request.complete) request.resume(); }

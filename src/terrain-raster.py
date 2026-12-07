@@ -192,6 +192,8 @@ def write_tile(work_dir, settings, heights, source, source_hash):
     source = {**source, "filename": settings["sourceName"], "sha256": source_hash,
               "verticalDatum": settings["verticalDatum"], "verticalOffsetMeters": settings["verticalOffset"],
               "credit": settings["credit"], "rights": settings["rights"], "url": settings["sourceUrl"]}
+    if settings.get("provider"):
+        source["provider"] = settings["provider"]
     receipt = {"schema": 1, "rasterio": rasterio.__version__, "title": settings["title"], "anchor": settings["anchor"],
                "source": source, "grid": tiles,
                "camera": settings["camera"], "axisOrderGlb": ["east", "up", "south"], "heightmap": heightmap}
@@ -203,6 +205,12 @@ def build_region(entries):
     first = Path(entries[0]["source"])
     imported = first.suffix != ".json"
     raster = open_elevation(first) if imported else None
+    requested = entries[0]["settings"].get("sourceRaster")
+    if requested:
+        source = raster[3]
+        if (source["horizontalCrs"] != "EPSG:4326" or source["rasterSize"] != requested["size"]
+                or not np.allclose(source["bounds"], requested["bounds"], rtol=0, atol=1e-8)):
+            raise ValueError("The USGS GeoTIFF does not match the requested extent and raster size.")
     raster_hash = digest(first) if imported else None
     derive_range = imported and len(entries) > 1 and entries[0]["settings"]["heightEncoding"] is None
     low, high = np.inf, -np.inf
