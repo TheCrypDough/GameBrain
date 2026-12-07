@@ -64,7 +64,7 @@ def interpolate(raster, columns, rows, clamp_edges=False):
     return heights
 
 
-def read_elevation(path, projection, east, north, radius, offset):
+def open_elevation(path):
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO", GDAL_NUM_THREADS="2",
                       PROJ_NETWORK="OFF", GDAL_CHECK_WITH_INVERT_PROJ="YES"):
         with rasterio.open(path, driver="GTiff", sharing=False, GEOREF_SOURCES="INTERNAL") as source:
@@ -82,27 +82,48 @@ def read_elevation(path, projection, east, north, radius, offset):
             samples = source.read(1, masked=True, out_dtype="float64").filled(np.nan)
             samples *= source.scales[0]
             samples += source.offsets[0]
-            inverse = ~source.transform
-            ground_east, ground_north = east, north
-            # Projected horizontal distance expands with radial height. Find the ground
-            # coordinates that land on the requested regular grid at the sampled height.
-            for _ in range(8):
-                x, y = transform(projection, source.crs, ground_east, ground_north)
-                columns, rows = inverse * (np.asarray(x), np.asarray(y))
-                heights = interpolate(samples, columns, rows, clamp_edges=True)
-                if heights.min() < -12000 or heights.max() > 10000:
-                    raise ValueError("Elevation samples fall outside the supported range in metres.")
-                radial = radius + heights + offset
-                next_east, next_north = east * radius / radial, north * radius / radial
-                if max(np.max(np.abs(next_east - ground_east)), np.max(np.abs(next_north - ground_north))) <= 0.001:
-                    # Clamping can initialize an elevated sample whose ground point
-                    # moves inside the raster. The final position must have real data.
-                    interpolate(samples, columns, rows)
-                    local_height = np.sqrt(radial * radial - east * east - north * north) - radius
-                    return local_height, {"horizontalCrs": source.crs.to_string(),
-                                          "rasterSize": [source.width, source.height], "bounds": list(source.bounds)}
-                ground_east, ground_north = next_east, next_north
-            raise ValueError("The elevation surface could not be aligned to the regular tile grid.")
+            return (samples, ~source.transform, source.crs, {"horizontalCrs": source.crs.to_string(),
+                    "rasterSize": [source.width, source.height], "bounds": list(source.bounds)})
+
+
+def coordinate_grid(settings):
+    size = settings["samples"]
+    step = Decimal(str(settings["span"])) / (size - 1)
+    west, south = Decimal(str(settings["west"])), Decimal(str(settings["south"]))
+    east = np.array([float(west + index * step) for index in range(size)])
+    north = np.array([float(south + index * step) for index in range(size - 1, -1, -1)])
+    return np.meshgrid(east, north)
+
+
+def read_elevation(raster, settings):
+    samples, inverse, crs, source = raster
+    anchor = settings["anchor"]
+    radius = anchor["radius"]
+    projection = CRS.from_proj4(
+        f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
+    )
+    east, north = coordinate_grid(settings)
+    ground_east, ground_north = east.ravel(), north.ravel()
+    # Projected horizontal distance expands with radial height. Find the ground
+    # coordinates that land on the requested regular grid at the sampled height.
+    with rasterio.Env(PROJ_NETWORK="OFF", GDAL_CHECK_WITH_INVERT_PROJ="YES"):
+        for _ in range(8):
+            x, y = transform(projection, crs, ground_east, ground_north)
+            columns, rows = inverse * (np.asarray(x), np.asarray(y))
+            heights = interpolate(samples, columns, rows, clamp_edges=True).reshape(east.shape)
+            if heights.min() < -12000 or heights.max() > 10000:
+                raise ValueError("Elevation samples fall outside the supported range in metres.")
+            radial = radius + heights + settings["verticalOffset"]
+            next_east, next_north = (east * radius / radial).ravel(), (north * radius / radial).ravel()
+            stable = (np.abs(next_east - ground_east) <= 0.001) & (np.abs(next_north - ground_north) <= 0.001)
+            if stable.all():
+                # The first estimate may be clamped. The final samples must all have real data.
+                interpolate(samples, columns, rows)
+                return np.sqrt(radial * radial - east * east - north * north) - radius, source
+            # Freeze a sample at its own convergence point, including at shared tile edges.
+            ground_east = np.where(stable, ground_east, next_east)
+            ground_north = np.where(stable, ground_north, next_north)
+    raise ValueError("The elevation surface could not be aligned to the regular tile grid.")
 
 
 def lattice(x, y, seed):
@@ -127,15 +148,7 @@ def generate_elevation(recipe):
     options = recipe["generator"]
     if recipe["schema"] != 1 or options["algorithm"] != "gamebrain-terrain-v1":
         raise ValueError("This terrain recipe version is unsupported.")
-    size = recipe["samples"]
-    step = Decimal(str(recipe["span"])) / (size - 1)
-
-    def coordinates(edge, indices):
-        # Construct the same world coordinate for a point shared by different tiles.
-        origin = Decimal(str(recipe[edge]))
-        return np.array([float(origin + index * step) for index in indices])
-
-    east, north = np.meshgrid(coordinates("west", range(size)), coordinates("south", range(size - 1, -1, -1)))
+    east, north = coordinate_grid(recipe)
     x, y = east / options["scaleMeters"], north / options["scaleMeters"]
     seed = options["seed"]
     broad = value_noise(x, y, seed)
@@ -157,25 +170,10 @@ def generate_elevation(recipe):
     return heights, {"kind": "procedural", "generator": options}
 
 
-def build(input_path, settings_path, work_dir):
-    settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    anchor = settings["anchor"]
-    radius = anchor["radius"]
+def write_tile(work_dir, settings, heights, source, source_hash):
     west, south, span, size = (settings[field] for field in ("west", "south", "span", "samples"))
     north = south + span
     step = span / (size - 1)
-    if input_path.suffix == ".json":
-        heights, source = generate_elevation(json.loads(input_path.read_text(encoding="utf-8")))
-    else:
-        # Use the spherical orthographic axes already used by the Earth Studio importer.
-        projection = CRS.from_proj4(
-            f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
-        )
-        east, northing = np.meshgrid(np.linspace(west, west + span, size), np.linspace(north, south, size))
-        heights, source = read_elevation(
-            input_path, projection, east.ravel(), northing.ravel(), radius, settings["verticalOffset"]
-        )
-        heights = heights.reshape((size, size))
     tiles = {
         "axisOrder": ["east", "north", "up"],
         "metersPerSample": step,
@@ -184,13 +182,43 @@ def build(input_path, settings_path, work_dir):
     }
     heightmap_path = work_dir / "heightmap.png"
     heightmap = write_heightmap(heightmap_path, heights, settings["heightEncoding"])
-    source.update({"filename": settings["sourceName"], "sha256": digest(input_path),
-                   "verticalDatum": settings["verticalDatum"], "verticalOffsetMeters": settings["verticalOffset"],
-                   "credit": settings["credit"], "rights": settings["rights"], "url": settings["sourceUrl"]})
-    receipt = {"schema": 1, "rasterio": rasterio.__version__, "title": settings["title"], "anchor": anchor, "source": source, "grid": tiles,
+    source = {**source, "filename": settings["sourceName"], "sha256": source_hash,
+              "verticalDatum": settings["verticalDatum"], "verticalOffsetMeters": settings["verticalOffset"],
+              "credit": settings["credit"], "rights": settings["rights"], "url": settings["sourceUrl"]}
+    receipt = {"schema": 1, "rasterio": rasterio.__version__, "title": settings["title"], "anchor": settings["anchor"],
+               "source": source, "grid": tiles,
                "camera": settings["camera"], "axisOrderGlb": ["east", "up", "south"], "heightmap": heightmap}
     (work_dir / "terrain.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     heights.astype("<f4").tofile(work_dir / "heights.bin")
+
+
+def build_region(entries):
+    first = Path(entries[0]["source"])
+    imported = first.suffix != ".json"
+    raster = open_elevation(first) if imported else None
+    raster_hash = digest(first) if imported else None
+    derive_range = imported and len(entries) > 1 and entries[0]["settings"]["heightEncoding"] is None
+    low, high = np.inf, -np.inf
+    for entry in entries:
+        source_path, work_dir = Path(entry["source"]), Path(entry["directory"])
+        settings = entry["settings"]
+        if imported:
+            heights, source = read_elevation(raster, settings)
+        else:
+            heights, source = generate_elevation(json.loads(source_path.read_text(encoding="utf-8")))
+        if derive_range:
+            low = min(low, float(heights.min()))
+            high = max(high, float(heights.max()))
+            np.save(work_dir / "regional-elevations.npy", heights, allow_pickle=False)
+        else:
+            write_tile(work_dir, settings, heights, source, raster_hash if imported else digest(source_path))
+    if derive_range:
+        for entry in entries:
+            settings = {**entry["settings"], "heightEncoding": {"min": low, "max": high}}
+            work_dir = Path(entry["directory"])
+            cache = work_dir / "regional-elevations.npy"
+            write_tile(work_dir, settings, np.load(cache, allow_pickle=False), raster[3], raster_hash)
+            cache.unlink()
 
 
 if __name__ == "__main__":
@@ -198,7 +226,12 @@ if __name__ == "__main__":
         print("GameBrain Rasterio " + rasterio.__version__)
     else:
         try:
-            build(*(Path(path) for path in sys.argv[1:]))
+            if sys.argv[1] == "--region":
+                build_region(json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
+            else:
+                source, config, directory = sys.argv[1:]
+                build_region([{"source": source, "directory": directory,
+                               "settings": json.loads(Path(config).read_text(encoding="utf-8"))}])
         except ValueError as error:
             print(f"GameBrain Terrain: {error}", file=sys.stderr)
             raise SystemExit(2)

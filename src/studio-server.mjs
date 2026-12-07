@@ -82,6 +82,7 @@ import { createTerrainIntake } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake } from './nedo-intake.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
+import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -185,6 +186,14 @@ const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
+
+function loadTerrainTiles(library, projectId, versions, limit) {
+  if (versions.length > limit || new Set(versions).size !== versions.length ||
+      versions.some(version => !new RegExp(`^${uuid}$`, 'u').test(version))) {
+    throw new StudioError('Select distinct pinned terrain tiles within the landscape limit.');
+  }
+  return versions.map(version => library.pinnedTerrain(projectId, version));
+}
 
 async function formData(request, limit = 64 * 1024) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
@@ -2024,20 +2033,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const ready = Boolean(libraryFiles && await terrain?.ready());
           if (method === 'GET') {
             const generated = url.searchParams.get('source') === 'procedural';
-            const tile = generated && url.searchParams.get('tile');
+            const region = loadTerrainTiles(store.library, projectId, url.searchParams.getAll('region'), maxLandscapeTiles);
+            const tile = generated && (url.searchParams.get('tile') || region[0]?.id);
             const recipe = tile ? store.library.pinnedTerrain(projectId, tile).receipt : null;
             if (recipe && recipe.source.kind !== 'procedural') throw new StudioError('Select a generated terrain recipe.');
             const camera = recipe ? recipe.camera?.sceneVersion : url.searchParams.get('camera');
             return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
-              store.library.terrains(projectId), camera, generated, recipe));
+              store.library.terrains(projectId), camera, generated, recipe, region));
           }
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Rasterio on the Studio host.', 409);
-            const saved = await terrain.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
-              (blend, bundle) => ({ ...store.library.saveTerrain(projectId, input, blend, bundle, receipt),
-                procedural: Boolean(input.generator) })));
-            const query = saved.procedural ? '?source=procedural&tile=' + saved.versionId : '';
-            return redirect(response, path + query + '#terrain-' + saved.versionId);
+            const { procedural, tiles } = await terrain.receive(request, projectId, built => libraryFiles.retainTerrainRegion(built,
+              snapshots => store.library.saveTerrainRegion(projectId, snapshots)));
+            const query = new URLSearchParams();
+            if (procedural) query.set('source', 'procedural');
+            if (tiles.length > 1) {
+              for (const tile of tiles) query.append('region', tile.versionId);
+              return redirect(response, path + '?' + query + '#terrain-region');
+            }
+            if (procedural) query.set('tile', tiles[0].versionId);
+            return redirect(response, path + (query.size ? '?' + query : '') + '#terrain-' + tiles[0].versionId);
           }
         }
         const cityTarget = path.match(cityRoute);
@@ -2083,8 +2098,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const district = citySelection ? store.library.pinnedCity(projectId, citySelection) : null;
             const terrainSelection = district?.terrain_version ?? url.searchParams.get('terrain');
             const terrain = terrainSelection ? store.library.pinnedTerrain(projectId, terrainSelection) : null;
+            const companionVersions = url.searchParams.getAll('companion');
+            if (companionVersions.length && (!terrain || companionVersions.includes(terrain.id))) {
+              throw new StudioError('Choose distinct companion tiles alongside a primary terrain.');
+            }
+            const companions = loadTerrainTiles(store.library, projectId, companionVersions, maxLandscapeTiles - 1);
             return page(response, environmentPage(project, configured, store.library.environments(projectId), draft,
-              store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district));
+              store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district, companions));
           }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);

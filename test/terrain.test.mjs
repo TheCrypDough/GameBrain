@@ -98,6 +98,13 @@ test('procedural terrain settings retain the seed and a shared height range', ()
   assert.throws(() => terrainSettings({ ...generatedFields, landform: 'unknown' }), /landform/u);
 });
 
+test('terrain regions validate the full footprint before any tool runs', () => {
+  assert.deepEqual(terrainSettings({ ...generatedFields, tileColumns: '4', tileRows: '3' }).region, { columns: 4, rows: 3 });
+  assert.deepEqual(terrainSettings({ ...template, tileColumns: '2', tileRows: '1' }).region, { columns: 2, rows: 1 });
+  assert.throws(() => terrainSettings({ ...generatedFields, tileColumns: '5' }), /tile columns/u);
+  assert.throws(() => terrainSettings({ ...generatedFields, tileRows: '2', south: '48500' }), /tile edges/u);
+});
+
 test('aligns elevated terrain in the Earth frame and retains one-metre differences in scaled integer data', {
   timeout: 40_000, skip: !python && 'Set the Rasterio Python test interpreter.'
 }, async t => {
@@ -148,6 +155,15 @@ test('Studio pins geographic and generated terrain, preserves the Earth Studio c
   const scratchRoot = join(root, 'scratch');
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ storageDirectory: library });
+  const retainRegion = libraryFiles.retainTerrainRegion;
+  let rejectRegionSave = false;
+  libraryFiles.retainTerrainRegion = (tiles, save) => retainRegion(tiles, snapshots => {
+    if (rejectRegionSave) {
+      rejectRegionSave = false;
+      snapshots[1].kit.kind = 'invalid';
+    }
+    return save(snapshots);
+  });
   const earth = createEarthIntake({ executable: blender, scratchRoot });
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
   const key = 'terrain-studio-verification-access';
@@ -268,6 +284,42 @@ test('Studio pins geographic and generated terrain, preserves the Earth Studio c
   const eastKit = await readKit(Buffer.from(await (await download(east.kit_asset, east.kit_version)).arrayBuffer()));
   const eastHeight = heightmapValues(eastKit.get('heightmap.png'), east.receipt);
   for (let row = 0; row < 65; row++) assert.equal(height(row, 64), eastHeight(row, 0));
+
+  await t.test('an imported region uses one encoding and rolls back an incomplete region', async () => {
+    const regionForm = (overrides = {}) => demForm({ title: 'Harbor survey region', tileColumns: '2', tileRows: '1',
+      heightMin: '', heightMax: '', ...overrides });
+    const startFiles = new Set(await readdir(library));
+    const startTiles = store.library.terrains(project).map(tile => tile.id);
+    const uncovered = await send(terrainPath, regionForm({ west: '0', tileColumns: '4' }));
+    assert.equal(uncovered.status, 422, await uncovered.text());
+    assert.deepEqual(new Set(await readdir(library)), startFiles);
+    assert.deepEqual(store.library.terrains(project).map(tile => tile.id), startTiles);
+
+    rejectRegionSave = true;
+    const rejected = await send(terrainPath, regionForm());
+    assert.equal(rejected.status, 400, await rejected.text());
+    assert.deepEqual(new Set(await readdir(library)), startFiles);
+    assert.deepEqual(store.library.terrains(project).map(tile => tile.id), startTiles);
+
+    const location = new URL(await post(terrainPath, regionForm()), origin);
+    const ids = location.searchParams.getAll('region');
+    assert.equal(location.hash, '#terrain-region');
+    assert.equal(ids.length, 2);
+    const [west, east] = ids.map(id => store.library.pinnedTerrain(project, id));
+    assert.equal(west.receipt.heightmap.minimumMeters, east.receipt.heightmap.minimumMeters);
+    assert.equal(west.receipt.heightmap.maximumMeters, east.receipt.heightmap.maximumMeters);
+    const [westKit, eastKit] = await Promise.all([west, east].map(async tile =>
+      readKit(Buffer.from(await (await download(tile.kit_asset, tile.kit_version)).arrayBuffer()))));
+    assert.deepEqual(westKit.get('source.tif'), source);
+    assert.deepEqual(eastKit.get('source.tif'), source);
+    const start = heightmapValues(westKit.get('heightmap.png'), west.receipt);
+    const end = heightmapValues(eastKit.get('heightmap.png'), east.receipt);
+    for (let row = 0; row < 65; row++) assert.equal(start(row, 64), end(row, 0));
+    const retainedFiles = new Set(await readdir(library));
+    const repeated = new URL(await post(terrainPath, regionForm()), origin);
+    assert.deepEqual(repeated.searchParams.getAll('region'), ids);
+    assert.deepEqual(new Set(await readdir(library)), retainedFiles);
+  });
 
   const scene = join(root, 'verified.blend');
   await writeFile(scene, Buffer.from(await (await download(tile.asset_id, tile.id)).arrayBuffer()));
@@ -591,25 +643,26 @@ func verify() -> void:
     }
 
     await t.test('assembles and streams a sixteen-tile landscape from pinned sources', async t => {
-      store.library.pin(project, corner.kit_asset, corner.kit_version);
-      const companionTiles = [neighbors.east, neighbors.north, corner];
       const side = Number(fields.span);
-      for (let north = 0; north < 4; north++) {
-        for (let east = 0; east < 4; east++) {
-          if (north < 2 && east < 2) continue;
-          await post(route, generatorForm({ title: `Region east ${east}, north ${north}`,
-            west: String(Number(fields.west) + east * side), south: String(Number(fields.south) + north * side) }));
-          companionTiles.push(store.library.terrains(project)[0]);
-        }
-      }
       const title = 'Four-kilometre coastal region';
-      const all = Object.fromEntries(companionTiles.map(tile => ['companion-' + tile.id, 'yes']));
+      let regionUrl;
       if (page) {
-        await page.goto(origin + environmentPath + '?terrain=' + coast.id);
-        await page.getByText('Extend the landscape').click();
-        const primary = page.locator(`[data-landscape-tile="${coast.id}"]`);
+        await page.goto(origin + route);
+        await page.getByLabel('Terrain title').fill(title);
+        await page.getByLabel('West edge (m)').fill(fields.west);
+        await page.getByLabel('South edge (m)').fill(fields.south);
+        await page.getByLabel('Tile width (m)').fill(fields.span);
+        await page.getByLabel('Grid size').selectOption(fields.samples);
+        await page.getByLabel('Terrain seed').fill(fields.seed);
+        await page.getByLabel('Tile columns').selectOption('4');
+        await page.getByLabel('Tile rows').selectOption('4');
+        await page.getByRole('button', { name: 'Generate terrain and pin' }).click({ timeout: 90_000 });
+        await page.getByRole('heading', { name: 'Terrain region pinned' }).waitFor({ timeout: 90_000 });
+        regionUrl = new URL(page.url());
+        await page.getByRole('link', { name: 'Use region in Weather and water' }).click();
+        const primary = page.locator(`[data-landscape-tile="${regionUrl.searchParams.get('region')}"]`);
         assert.equal(await primary.isDisabled(), true);
-        for (const tile of companionTiles) await page.locator(`[data-landscape-tile="${tile.id}"]`).check();
+        assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
         await page.getByLabel('Environment title').fill(title);
         await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
         await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
@@ -617,11 +670,21 @@ func verify() -> void:
         await page.getByText('16 terrain tiles', { exact: false }).first().waitFor();
         assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      } else await post(environmentPath, weatherForm({ ...all, title }));
+      } else {
+        regionUrl = new URL(await post(route, generatorForm({ title, tileColumns: '4', tileRows: '4' })), origin);
+        const [terrainVersion, ...companions] = regionUrl.searchParams.getAll('region');
+        const all = Object.fromEntries(companions.map(id => ['companion-' + id, 'yes']));
+        await post(environmentPath, weatherForm({ ...all, terrainVersion, title }));
+      }
+      const builtIds = regionUrl.searchParams.getAll('region');
+      assert.equal(builtIds.length, 16);
+      await send(terrainPath.replace(project, other) + regionUrl.search).then(response => assert.equal(response.status, 409));
       const [regional] = store.library.environments(project);
       assert.equal(regional.title, title);
       const region = regional.geography.landscape;
       assert.equal(region.neighbors.length, 15);
+      assert.deepEqual([regional.geography.terrain.sceneVersion, ...region.neighbors.map(tile => tile.sceneVersion)].sort(),
+        builtIds.toSorted());
       assert.equal(region.bounds.eastMeters - region.bounds.westMeters, side * 4);
       assert.equal(region.bounds.northMeters - region.bounds.southMeters, side * 4);
 

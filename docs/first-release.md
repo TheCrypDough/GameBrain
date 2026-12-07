@@ -252,6 +252,12 @@ In **Geographic terrain → Generate terrain**, choose a coast, rolling hills or
 
 Studio pins the editable Blender scene and the kit with the exact versioned recipe, terrain GLB, heightmap and receipt. **Reuse terrain recipe** opens the saved settings, including the camera or coordinates used to build that tile. The generated coast rehearsal matched all 130 samples on its two measured edges. [Seeded terrain tests](../test/terrain.test.mjs) · [Multi-tile weather workflow](#weather-across-adjoining-terrain-tiles)
 
+### Terrain regions
+
+Set **Tile columns** and **Tile rows** in either terrain mode. A region extends east and north from the stated west and south edges, with up to four columns and four rows. Every tile shares the selected anchor, tile width, grid spacing, and elevation encoding. For a GeoTIFF, leave the heightmap range blank to derive it from the entire requested region. The source must cover that region. A seeded region uses the same landform recipe and range across its tiles.
+
+Studio verifies the complete region before pinning its editable Blender scenes and terrain kits together. Each imported tile kit carries the exact original GeoTIFF for independent use. Repeating an unchanged build reuses the existing versions. **Use region in Weather and water** opens the weather form with the primary tile and all companions selected. [Region verification](../test/terrain.test.mjs) · [Weather across adjoining tiles](#weather-across-adjoining-terrain-tiles)
+
 ### Terrain-aligned city districts
 
 Studio builds editable city massing from a pinned terrain tile and WGS84 building footprints. It creates a separate Blender object per footprint and preserves courtyards and disconnected parts. Footprint vertices are placed on the retained terrain surface in the same east/north/up frame as the imported camera. Roofs are flat for blockout. The highest ground sampled at the building’s footprint vertices establishes the level roof reference. Reported height and base offset are retained, and estimates from floor count or the chosen fallback are labelled separately. Unsupported, invalid, underground or out-of-tile features are listed in the receipt. [Overture height fields](https://docs.overturemaps.org/schema/reference/buildings/building/) · [Shapely constrained triangulation](https://shapely.readthedocs.io/en/stable/reference/shapely.constrained_delaunay_triangles.html)

@@ -126,6 +126,15 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     }
   }
 
+  async function snapshotFile(file) {
+    const { handle, info } = await regularFile(file.path);
+    try {
+      return await retain(handle, info, { id: randomUUID(), filename: file.filename }, saved => saved);
+    } finally {
+      await handle.close();
+    }
+  }
+
   return {
     canImport: sourceDirectory !== undefined,
     async stageVideo(clip, target) {
@@ -180,18 +189,35 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       let retained = false;
       try {
         for (const file of companion ? [primary, companion] : [primary]) {
-          const { handle, info } = await regularFile(file.path);
-          try {
-            snapshots.push(await retain(handle, info, { id: randomUUID(), filename: file.filename }, saved => saved));
-          } finally {
-            await handle.close();
-          }
+          snapshots.push(await snapshotFile(file));
         }
         const result = save(...snapshots);
         retained = result.versionId === snapshots[0].id;
         return result;
       } finally {
         if (!retained) await Promise.all(snapshots.map(snapshot => unlink(join(storageDirectory, snapshot.id))));
+      }
+    },
+    async retainTerrainRegion(tiles, save) {
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const snapshots = [];
+      let result;
+      try {
+        for (const { input, receipt, scene, kit } of tiles) {
+          const tile = { input, receipt };
+          snapshots.push(tile);
+          tile.scene = await snapshotFile(scene);
+          tile.kit = await snapshotFile(kit);
+        }
+        result = save(snapshots);
+        return result;
+      } finally {
+        for (const [index, tile] of snapshots.entries()) {
+          if (tile.scene && result?.[index]?.versionId !== tile.scene.id) {
+            await unlink(join(storageDirectory, tile.scene.id));
+            if (tile.kit) await unlink(join(storageDirectory, tile.kit.id));
+          }
+        }
       }
     },
     async retainRender(handle, info, media, save, filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : 'voice-take.mp3') {
