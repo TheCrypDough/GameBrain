@@ -111,6 +111,18 @@ export const somaMotionSchema = `
   PRAGMA user_version = 69;
 `;
 
+export const terrainSchema = `
+  CREATE TABLE library_terrain (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    scene_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    kit_version TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    receipt TEXT NOT NULL CHECK(json_valid(receipt)),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 70;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -127,10 +139,20 @@ const flowSources = `SELECT v.*, a.title, m.asset_id AS metadata_asset, m.id AS 
   JOIN library_asset a ON a.id = v.asset_id LEFT JOIN library_version m ON m.id = f.metadata_version
   WHERE f.project_id = ?`;
 
-const earthCameras = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, c.frames, c.rate, c.track_points
+const earthCameraRows = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, c.frames, c.rate, c.track_points
   FROM library_earth_camera c JOIN library_version v ON v.id = c.scene_version
-  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = c.source_version
-  WHERE c.project_id = ?`;
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = c.source_version`;
+const earthCameras = `${earthCameraRows} WHERE c.project_id = ?`;
+
+const pinnedEarthCameras = `${earthCameraRows}
+  JOIN project_library_version scene_pin ON scene_pin.version_id = v.id
+  JOIN project_library_version source_pin ON source_pin.project_id = scene_pin.project_id AND source_pin.version_id = s.id
+  WHERE scene_pin.project_id = ?`;
+
+const terrains = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, t.receipt
+  FROM library_terrain t JOIN library_version v ON v.id = t.scene_version
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = t.kit_version
+  WHERE t.project_id = ?`;
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
@@ -160,6 +182,11 @@ function provenance(input) {
   if (source && (url?.protocol !== 'https:' || url.username || url.password)) throw new StudioError('Use an HTTPS source URL without credentials.');
   return [optional(input.credit, 'Credit', 200), optional(input.rights, 'Usage rights', 400),
     optional(input.tool, 'Source tool', 100), url?.href ?? ''];
+}
+
+function terrainSceneNotes(elevation, camera, max) {
+  const notes = `Elevation: ${elevation} | Camera: ${camera || 'See its original tracking entry.'}`;
+  return notes.length <= max ? notes : 'See the terrain kit receipt for the elevation and camera provenance.';
 }
 
 export function createLibraryStore(db, write, project, revision, artDirection) {
@@ -364,6 +391,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     earthCameras(projectId) {
       return db.prepare(`${earthCameras} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
     },
+    pinnedEarthCameras(projectId) {
+      return db.prepare(`${pinnedEarthCameras} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedEarthCamera(projectId, id) {
+      const scene = db.prepare(`${pinnedEarthCameras} AND v.id = ?`).get(projectId, id);
+      if (!scene) throw new StudioError('Pin the selected Earth Studio camera and its original tracking JSON to this project.', 409);
+      return { scene, source: version(scene.source_asset, scene.source_version) };
+    },
     saveEarthCamera(projectId, input, scene, source, receipt) {
       return write(() => {
         project(projectId);
@@ -384,6 +419,35 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, tracking.versionId);
         db.prepare('INSERT INTO library_earth_camera VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(projectId, fingerprint, saved.versionId, tracking.versionId, receipt.frames, receipt.rate, receipt.points);
+        return saved;
+      });
+    },
+    terrains(projectId) {
+      return db.prepare(`${terrains} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
+        .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
+    },
+    saveTerrain(projectId, input, scene, kit, receipt) {
+      return write(() => {
+        project(projectId);
+        const fields = { title: input.title, credit: input.credit, rights: input.rights, source: input.sourceUrl,
+          tool: `Rasterio · Blender ${receipt.blender}` };
+        const data = JSON.stringify(receipt);
+        const fingerprint = createHash('sha256').update(data).digest('hex');
+        const previous = db.prepare(`${terrains} AND t.fingerprint = ?`).get(projectId, fingerprint);
+        if (previous) {
+          pinVersion(projectId, previous.id);
+          pinVersion(projectId, previous.kit_version);
+          return { assetId: previous.asset_id, versionId: previous.id };
+        }
+        const camera = receipt.camera;
+        const saved = saveVersion(null, { ...fields, label: 'Editable terrain', ...(camera && {
+          credit: terrainSceneNotes(fields.credit, camera.credit, 200),
+          rights: terrainSceneNotes(fields.rights, camera.rights, 400)
+        }) }, scene);
+        const packaged = saveVersion(null, { ...fields, title: input.title + ' terrain kit', label: 'Terrain kit' }, kit);
+        pinVersion(projectId, saved.versionId);
+        pinVersion(projectId, packaged.versionId);
+        db.prepare('INSERT INTO library_terrain VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId, packaged.versionId, data);
         return saved;
       });
     },

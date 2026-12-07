@@ -65,6 +65,7 @@ import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } fr
 import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
+import { terrainGridSizes } from './terrain-intake.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -2385,6 +2386,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
         <a class="quiet" href="${path}/content/flow">Google Flow media</a>
         <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
+        <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
@@ -2849,8 +2851,55 @@ export function earthCamerasPage(project, ready, cameras) {
         <div><h3><a href="${assetPath(camera.asset_id)}#version-${e(camera.id)}">${e(camera.title)}</a></h3>
           <p class="muted">${formatBytes.format(camera.frames)} frames at ${e(camera.rate)} fps · ${formatBytes.format(camera.track_points)} track points</p></div>
         <div class="row"><a class="quiet" href="${assetPath(camera.asset_id)}/versions/${e(camera.id)}/download">Download Blender scene</a>
+          <a href="${base}/content/terrain?camera=${e(camera.id)}">Build terrain for this camera</a>
           <a href="${assetPath(camera.source_asset)}#version-${e(camera.source_version)}">Original tracking JSON</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No Earth Studio cameras imported yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function terrainPage(project, ready, cameras, tiles, selected) {
+  const base = projectPath(project.id);
+  const path = base + '/content/terrain';
+  const cameraOptions = Object.fromEntries(cameras.map(camera => [camera.id, camera.title]));
+  return layout('Geographic terrain', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Geographic terrain</h1><p>Build editable terrain from elevation data. Use the same origin for neighbouring tiles.</p>
+    <div class="row"><a class="quiet" href="${base}/content/earth-camera">Google Earth cameras</a>
+      <a class="quiet" href="https://apps.nationalmap.gov/downloader/" rel="noreferrer" target="_blank">USGS elevation data ↗</a></div></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Build a terrain tile</h2>
+      ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
+        ${input('title', 'Terrain title', 100)}
+        <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
+        <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>
+        <label>Earth Studio camera<select name="cameraVersion">
+          <option value="">Use coordinates below</option>${options(cameraOptions, selected)}</select></label>
+        ${selected && !Object.hasOwn(cameraOptions, selected) ? '<p class="error">Pin the camera scene and its tracking JSON to use this camera.</p>' : ''}
+        <div class="row"><label>Origin latitude<input type="number" name="latitude" step="any" min="-89.99" max="89.99"></label>
+          <label>Origin longitude<input type="number" name="longitude" step="any" min="-180" max="180"></label></div>
+        <p class="muted">Leave latitude and longitude blank to use the selected camera’s first-frame ground position.</p>
+        <div class="row"><label>West edge (m)<input name="west" type="number" step="0.001" value="-500" required></label>
+          <label>South edge (m)<input name="south" type="number" step="0.001" value="-500" required></label></div>
+        <div class="row"><label>Tile width (m)<input name="span" type="number" min="16" max="20000" step="0.001" value="1000" required></label>
+          <label>Grid size<select name="samples">${options(terrainGridSizes, '129')}</select></label></div>
+        <div class="row"><label>Source vertical datum<input name="verticalDatum" placeholder="NAVD88" maxlength="100" required></label>
+          <label>Vertical offset (m)<input name="verticalOffset" type="number" value="0" step="0.001" min="-1000" max="1000" required></label></div>
+        <p class="muted">Studio adds the offset to source heights. Enter a measured correction when matching a different reference surface.</p>
+        <div class="row"><label>Heightmap minimum (m)<input name="heightMin" type="number" step="0.001"></label>
+          <label>Heightmap maximum (m)<input name="heightMax" type="number" step="0.001"></label></div>
+        <p class="muted">Use the same heightmap range for adjoining tiles. Leave both blank to use this tile’s elevation range.</p>
+        ${input('credit', 'Elevation credit', 200)}
+        ${input('rights', 'Elevation usage rights', 400)}
+        <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>
+        <button class="action">Build terrain and pin</button>
+      </form>` : '<p>Configure native Blender and Python with Rasterio on the Studio host.</p>'}
+    </section><section><h2>Terrain tiles</h2>
+      ${tiles.length ? `<ul class="index">${tiles.map(tile => `<li class="project-row" id="terrain-${e(tile.id)}">
+        <div><h3><a href="${assetPath(tile.asset_id)}#version-${e(tile.id)}">${e(tile.title)}</a></h3>
+          <p class="muted">${e(tile.receipt.grid.rows)} × ${e(tile.receipt.grid.columns)} samples · ${e(tile.receipt.source.verticalDatum)}</p></div>
+        <div class="row">
+          <a class="quiet" href="${assetPath(tile.asset_id)}/versions/${e(tile.id)}/download">Download Blender terrain</a>
+          <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>
+          ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
+        </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
     </section></div>`, 'studio');
 }
 
