@@ -1,12 +1,64 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { readUnrealProject, unrealSourceFolders } from './editor-tests.mjs';
 export { unrealInvocation } from './unreal-command.mjs';
+import { unrealAssemblyReceipt, unrealAssemblyScript, unrealEnvironmentMap, unrealEnvironmentMarker,
+  unrealEnvironmentPreview, unrealEnvironmentProject, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
 import { regularFile } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 export const unrealBuildSpecialist = { id: 'gamebrain-unreal-build', name: 'Unreal desktop build worker', actions: ['build'] };
+
+async function smallUnrealRecord(path) {
+  const { handle, info } = await regularFile(path);
+  try {
+    if (info.size > 4096) throw new Error('Unexpected Unreal recipe record size.');
+    return JSON.parse(await handle.readFile('utf8'));
+  } finally {
+    await handle.close();
+  }
+}
+
+async function environmentBuild(workspace, version, windows) {
+  if (!await lstat(join(workspace, unrealEnvironmentMarker)).then(() => true, error => {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  })) return [];
+  const marker = await smallUnrealRecord(join(workspace, unrealEnvironmentMarker)).catch(() => null);
+  if (!isDeepStrictEqual(marker, { schema: 1, recipe: 'gamebrain-environment' }) ||
+      version.descriptor !== unrealEnvironmentProject || ![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
+    throw new StudioError('Use the supported GameBrain Unreal environment build recipe.', 409);
+  }
+  for (const path of [unrealAssemblyScript, 'Source/GameBrainEnvironmentEditor.Target.cs']) {
+    const file = await regularFile(join(workspace, path)).catch(() => {
+      throw new StudioError('The GameBrain Unreal environment sources are incomplete.', 409);
+    });
+    await file.handle.close();
+  }
+  // Resolve the reviewed project path inside Unreal so spaces and ambient Python directories cannot change the selection.
+  const loader = "__import__('runpy').run_path(str(__import__('pathlib').Path(__import__('unreal').Paths.project_dir())/"
+    + `'${unrealAssemblyScript}'),run_name='__main__')`;
+  return [
+    { tool: 'unreal-compile', args: ['GameBrainEnvironmentEditor', windows ? 'Win64' : 'Linux', 'Development',
+      '-Project={project}/' + version.descriptor, '-NoHotReloadFromIDE'] },
+    { tool: 'unreal-editor', args: ['{project}/' + version.descriptor, '-unattended', '-nop4', '-NullRHI',
+      '-nosound', '-NoSplash', '-stdout', '-FullStdOutLogOutput', '-run=pythonscript', '-script=' + loader] }
+  ];
+}
+
+export async function checkUnrealEnvironmentAssembly(project) {
+  const receipt = await smallUnrealRecord(join(project, unrealAssemblyReceipt)).catch(() => null);
+  if (!isDeepStrictEqual(receipt, { schema: 1, map: '/Game/GameBrain/PinnedEnvironment' })) {
+    throw new Error('Unreal did not confirm that the pinned environment map was saved or reopened.');
+  }
+  const { handle, info } = await regularFile(join(project, unrealEnvironmentMap)).catch(() => {
+    throw new Error('Unreal did not produce the pinned environment map.');
+  });
+  await handle.close();
+  if (info.size === 0) throw new Error('Unreal produced an empty pinned environment map.');
+}
 
 export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   if (!isAbsolute(configuredEditor)) throw new StudioError('Set the Unreal editor to an absolute file path.', 409);
@@ -27,11 +79,13 @@ export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   }
   const windows = platform === 'windows';
   const executable = join(dirname(version.versionFile), 'BatchFiles', windows ? 'RunUAT.bat' : 'RunUAT.sh');
+  const assemble = await environmentBuild(workspace, version, windows);
   return {
     engine: 'Unreal', version: version.version, inputs, probe: null,
-    unrealDesktop: { project: version.descriptor, versionFile: version.versionFile, versionSha256: version.versionSha256 },
+    unrealDesktop: { project: version.descriptor, versionFile: version.versionFile, versionSha256: version.versionSha256,
+      ...(assemble.length && { environmentKit: true }) },
     executable,
-    commands: { build: [{ tool: 'unreal', args: ['BuildCookRun', '-project={project}/' + version.descriptor,
+    commands: { build: [...assemble, { tool: 'unreal', args: ['BuildCookRun', '-project={project}/' + version.descriptor,
       '-platform=' + (windows ? 'Win64' : 'Linux'), '-clientconfig=Shipping', '-unattended', '-nop4', '-utf8output',
       '-build', '-cook', '-stage', '-pak', '-package', '-archive', '-archivedirectory={output}'] }] }
   };

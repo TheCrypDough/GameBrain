@@ -1,0 +1,225 @@
+"""Assemble the pinned scene in the Unreal Editor, including during staged desktop builds."""
+
+from itertools import permutations
+import json
+import math
+from pathlib import Path
+import struct
+
+
+MAP = "/Game/GameBrain/PinnedEnvironment"
+BASE = "/Game/GameBrain"
+# Source glTF is (east, up, -north) in metres. Unreal stage is (north, east, up) in cm.
+TARGET = ((2, -1), (0, 1), (1, 1))
+
+
+def basis_from_probe(low, high):
+    center = tuple((a + b) / 2 for a, b in zip(low, high))
+    half = tuple((b - a) / 2 for a, b in zip(low, high))
+    reference, radii = (11, 23, -37), (1, 2, 3)
+    for order in permutations(range(3)):
+        signs = tuple(1 if a * reference[i] > 0 else -1 for a, i in zip(center, order))
+        if all(abs(center[j] - signs[j] * reference[i] * 100) < 1 and abs(half[j] - radii[i] * 100) < 1
+               for j, i in enumerate(order)):
+            return tuple(zip(order, signs))
+    raise ValueError("The Unreal glTF importer changed the scale or origin of the calibration model.")
+
+
+def actor_basis(imported):
+    desired = {source: (axis, sign) for axis, (source, sign) in enumerate(TARGET)}
+    rotations = (
+        (0, ((0, 1), (1, 1), (2, 1))),
+        (90, ((1, 1), (0, -1), (2, 1))),
+        (180, ((0, -1), (1, -1), (2, 1))),
+        (-90, ((1, -1), (0, 1), (2, 1))),
+    )
+    for yaw, rotated in rotations:
+        if all(rotated[local][0] == desired[source][0] for local, (source, _) in enumerate(imported)):
+            scale = tuple(rotated[local][1] * desired[source][1] * sign for local, (source, sign) in enumerate(imported))
+            return yaw, scale
+    raise ValueError("The Unreal glTF importer did not map the vertical axis to Z.")
+
+
+def gltf_bounds(path):
+    with path.open("rb") as source:
+        magic, version, length, size, kind = struct.unpack("<4sIII4s", source.read(20))
+        if magic != b"glTF" or version != 2 or length != path.stat().st_size or kind != b"JSON" or size > 16 * 1024 * 1024:
+            raise ValueError(f"Invalid GLB: {path.name}")
+        document = json.loads(source.read(size))
+    positions = [document["accessors"][primitive["attributes"]["POSITION"]]
+                 for mesh in document["meshes"] for primitive in mesh["primitives"]]
+    if not positions:
+        raise ValueError(f"No geometry in {path.name}")
+    return (
+        tuple(min(accessor["min"][i] for accessor in positions) for i in range(3)),
+        tuple(max(accessor["max"][i] for accessor in positions) for i in range(3)),
+    )
+
+
+def projected_bounds(bounds, target, origin):
+    low, high = bounds
+    return tuple(tuple(v[source] * sign * 100 - origin[axis] * 100
+                       for axis, (source, sign) in enumerate(target))
+                 for v in (low, high))
+
+
+def require_bounds(actual, expected, name):
+    for axis in range(3):
+        low, high = sorted(bound[axis] for bound in expected)
+        for value, limit in zip((actual[0][axis], actual[1][axis]), (low, high)):
+            if not math.isclose(value, limit, rel_tol=2e-6, abs_tol=1.5):
+                raise ValueError(f"Imported geometry does not match the pinned world bounds of {name} on axis {axis}.")
+
+
+def assemble(unreal):
+    project = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    content = project / "Content"
+    data = content / "GameBrainData"
+    source = project / "Build" / "GameBrain" / "Input"
+    level = unreal.EditorLoadingAndSavingUtils
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = unreal.MaterialEditingLibrary
+    stage_class = unreal.load_class(None, "/Script/GameBrainEnvironment.GameBrainStage")
+    if not stage_class:
+        raise RuntimeError("Build the GameBrainEnvironmentEditor target before assembling the environment.")
+
+    def finish():
+        receipt = project / "Saved" / "GameBrain" / "EnvironmentAssembly.json"
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        pending = receipt.with_suffix(".tmp")
+        pending.write_text(json.dumps({"schema": 1, "map": MAP}), encoding="utf-8")
+        pending.replace(receipt)
+        unreal.log("GameBrain environment map ready.")
+
+    if (content / "GameBrain" / "PinnedEnvironment.umap").is_file():
+        if not level.load_map(MAP) or not any(actor.get_class() == stage_class for actor in actors.get_all_level_actors()):
+            raise RuntimeError("The existing environment does not open with its GameBrain stage.")
+        finish()
+        return
+
+    def import_assets(path, dest, asset_type):
+        task = unreal.AssetImportTask()
+        for name, value in (
+            ("filename", str(path)), ("destination_path", dest), ("automated", True),
+            ("async_", False), ("replace_existing", True), ("save", True)
+        ):
+            task.set_editor_property(name, value)
+        tools.import_asset_tasks([task])
+        result = [asset for asset in task.get_objects() if isinstance(asset, asset_type)]
+        if not result:
+            raise RuntimeError(f"Unreal did not import {path.name}.")
+        return result
+
+    def vec(value):
+        return (value.x, value.y, value.z)
+
+    def mesh_bounds(meshes):
+        boxes = [mesh.get_bounding_box() for mesh in meshes]
+        return (tuple(min(vec(box.min)[i] for box in boxes) for i in range(3)),
+                tuple(max(vec(box.max)[i] for box in boxes) for i in range(3)))
+
+    def material(name, color=None, *, roughness=.86, metallic=0, rain=False):
+        path = BASE + "/Materials"
+        loaded = assets.load_asset(path + "/" + name) if assets.does_asset_exist(path + "/" + name) else None
+        if loaded:
+            return loaded
+        entry = tools.create_asset(name, path, unreal.Material, unreal.MaterialFactoryNew())
+        if not entry:
+            raise RuntimeError(f"Could not create {name}.")
+        entry.set_editor_property("two_sided", name in ("Water", "Rain"))
+        if color:
+            tint = mat.create_material_expression(entry, unreal.MaterialExpressionConstant3Vector, -350, 0)
+            tint.set_editor_property("constant", unreal.LinearColor(*color, 1))
+        else:
+            tint = mat.create_material_expression(entry, unreal.MaterialExpressionVertexColor, -350, 0)
+        if rain:
+            entry.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+            entry.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+            mat.connect_material_property(tint, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        else:
+            mat.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        settings = [(unreal.MaterialProperty.MP_OPACITY, .38)] if rain else [
+            (unreal.MaterialProperty.MP_ROUGHNESS, roughness), (unreal.MaterialProperty.MP_METALLIC, metallic)
+        ]
+        for index, (field, amount) in enumerate(settings):
+            constant = mat.create_material_expression(entry, unreal.MaterialExpressionConstant, -350, 130 + 100 * index)
+            constant.set_editor_property("r", amount)
+            mat.connect_material_property(constant, "", field)
+        mat.recompile_material(entry)
+        if not assets.save_loaded_asset(entry):
+            raise RuntimeError(f"Could not save {name}.")
+        return entry
+
+    layout = json.loads((data / "scene.json").read_text(encoding="utf-8"))
+    world = level.new_blank_map(False)
+    if not world:
+        raise RuntimeError("Unreal was unable to create the environment map.")
+    stage = actors.spawn_actor_from_class(stage_class, unreal.Vector())
+    stage.set_actor_label("GameBrain · Weather, water and foliage")
+    stage.set_editor_property("water_material", material("Water", roughness=.23, metallic=.48))
+    stage.set_editor_property("rain_material", material("Rain", rain=True))
+    if (source / "Thunder.wav").is_file():
+        sounds = import_assets(source / "Thunder.wav", BASE + "/Audio", unreal.SoundWave)
+        stage.set_editor_property("thunder_audio", sounds[0])
+    credit = [line for line in (layout["credit"], layout["rights"]) if line]
+    if (data / "terrain-credits.txt").is_file():
+        credit = (data / "terrain-credits.txt").read_text(encoding="utf-8").strip().splitlines()
+    stage.set_editor_property("source_credit", "\n".join(credit))
+    cylinder = unreal.load_asset("/Engine/BasicShapes/Cylinder.Cylinder")
+    cone = unreal.load_asset("/Engine/BasicShapes/Cone.Cone")
+    cube = unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
+    if not all((cylinder, cone, cube)):
+        raise RuntimeError("The Unreal engine basic meshes are unavailable.")
+    stage.set_plant_assets(cylinder, cone, material("Bark", (.16, .086, .048)), material("Woodland", (.084, .235, .102)))
+    for plant in layout["plants"]:
+        stage.add_plant(plant["kind"], plant["east"], plant["north"], plant["up"], plant["height"], plant["yaw"])
+    for cls in (unreal.PlayerStart, unreal.SkyAtmosphere, unreal.SkyLight):
+        actor = actors.spawn_actor_from_class(cls, unreal.Vector(0, 0, 220))
+        if cls == unreal.SkyLight:
+            light = actor.get_component_by_class(unreal.SkyLightComponent)
+            light.set_mobility(unreal.ComponentMobility.MOVABLE)
+            light.set_editor_property("real_time_capture", True)
+    if layout["mapped"]:
+        calibration = BASE + "/Calibration"
+        probe = import_assets(source / "AxisProbe.glb", calibration, unreal.StaticMesh)
+        imported = basis_from_probe(*mesh_bounds(probe))
+        yaw, scale = actor_basis(imported)
+        origin = (layout["north"], layout["east"], layout["up"])
+        offset = unreal.Vector(*(-100 * value for value in origin))
+        for tile in layout["tiles"]:
+            name = tile["model"]
+            path = source / name
+            parent = BASE + "/Geography/" + path.stem.replace("-", "_")
+            meshes = import_assets(path, parent, unreal.StaticMesh)
+            bounds = gltf_bounds(path)
+            require_bounds(mesh_bounds(meshes), projected_bounds(bounds, imported, (0, 0, 0)), name)
+            placed = []
+            for mesh in meshes:
+                actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, offset, unreal.Rotator(yaw=yaw))
+                actor.set_actor_scale3d(unreal.Vector(*scale))
+                actor.static_mesh_component.set_static_mesh(mesh)
+                actor.set_actor_label(mesh.get_name())
+                actor.set_folder_path("Pinned geography/" + path.stem)
+                placed.append(actor.get_actor_bounds(False))
+            actual = (tuple(min(vec(point - half)[i] for point, half in placed) for i in range(3)),
+                      tuple(max(vec(point + half)[i] for point, half in placed) for i in range(3)))
+            require_bounds(actual, projected_bounds(bounds, TARGET, origin), name)
+        assets.delete_directory(calibration)
+    else:
+        sand = material("Shore", (.23, .19, .11))
+        for north in (-19, 19):
+            bank = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(north * 100, 0, -120))
+            bank.set_actor_label("Shore bank")
+            bank.set_actor_scale3d(unreal.Vector(5, 64, 2.8))
+            bank.static_mesh_component.set_static_mesh(cube)
+            bank.static_mesh_component.set_material(0, sand)
+    if not level.save_map(world, MAP):
+        raise RuntimeError("Unreal could not save the assembled environment map.")
+    finish()
+
+
+if __name__ == "__main__":
+    import unreal
+    assemble(unreal)

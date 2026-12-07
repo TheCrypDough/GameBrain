@@ -1,0 +1,132 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/Pawn.h"
+#include "ProceduralMeshComponent.h"
+#include "EnvironmentModel.h"
+#include "GameBrainStage.generated.h"
+
+class UCameraComponent;
+class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+class USoundAttenuation;
+class USoundBase;
+class UStaticMesh;
+class APlayerController;
+
+UCLASS()
+class AGameBrainExplorer : public APawn
+{
+    GENERATED_BODY()
+public:
+    AGameBrainExplorer();
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UCameraComponent> View;
+};
+
+UCLASS()
+class AGameBrainEnvironmentHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+};
+
+UCLASS()
+class AGameBrainEnvironmentMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AGameBrainEnvironmentMode();
+};
+
+UCLASS()
+class AGameBrainStage : public AActor
+{
+    GENERATED_BODY()
+public:
+    AGameBrainStage();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+
+    UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
+    void SetPlantAssets(UStaticMesh* Trunk, UStaticMesh* Crown, UMaterialInterface* Wood, UMaterialInterface* Leaves);
+
+    UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
+    void AddPlant(int32 Kind, double East, double North, double HeightAtGround, double Height, double Yaw);
+
+    UPROPERTY(EditAnywhere, Category="GameBrain")
+    TObjectPtr<UMaterialInterface> WaterMaterial;
+
+    UPROPERTY(EditAnywhere, Category="GameBrain")
+    TObjectPtr<UMaterialInterface> RainMaterial;
+
+    UPROPERTY(EditAnywhere, Category="GameBrain")
+    TObjectPtr<USoundBase> ThunderAudio;
+
+    UPROPERTY(EditAnywhere, Category="GameBrain")
+    FString SourceCredit;
+
+    FString Conditions;
+    bool bFlying = false;
+
+private:
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProceduralMeshComponent> WaterMesh;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProceduralMeshComponent> RainMesh;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UInstancedStaticMeshComponent> Trunks;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UInstancedStaticMeshComponent> Crowns;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UDirectionalLightComponent> Sun;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UExponentialHeightFogComponent> Fog;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USoundAttenuation> ThunderAttenuation;
+
+    GameBrainWeather::Profile Profile;
+    GameBrainWeather::Coast Coast;
+    std::array<GameBrainWeather::Wave, 3> Waves{};
+    std::vector<std::array<double, 7>> WaterBed;
+    GameBrainWeather::Strike Strike;
+    TArray<FVector> Surface, SurfaceNormals, Drops;
+    TArray<FVector2D> NoUVs;
+    TArray<FColor> SurfaceColors, DropColors;
+    TArray<FProcMeshTangent> NoTangents;
+    TArray<FTransform> CrownRest;
+    TArray<int32> Bent;
+    TMap<FIntPoint, TArray<int32>> PlantCells;
+    int32 Rows = 0, Columns = 0;
+    double Width = 0, Length = 0, Highest = 0, Seconds = 0, NextSurface = 0, Heading = 0;
+    double West = 0, East = 0, South = 0, North = 0;
+    struct ThunderArrival
+    {
+        FVector Position;
+        double At, Strength;
+    };
+    TArray<ThunderArrival> ThunderQueue;
+    int64 StrikeSlot = -1;
+    bool LoadTimeline();
+    void CreateWater();
+    void CreateRain();
+    void MoveExplorer(AGameBrainExplorer& Explorer, APlayerController& Controller, const GameBrainWeather::State& Weather, double Step, bool Reset);
+    void UpdateWater(const GameBrainWeather::State& Weather);
+    void UpdateRain(const GameBrainWeather::State& Weather, const FVector& Eye);
+    void UpdatePlants(const GameBrainWeather::State& Weather, const FVector& Eye);
+    void UpdateStorm(const GameBrainWeather::State& Weather, const FVector& Eye);
+};

@@ -19,7 +19,7 @@ import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from 
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
-import { checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
+import { checkUnrealDesktopPackage, checkUnrealEnvironmentAssembly, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
 function godotSourcePipeline(plan, actions) {
@@ -365,9 +365,12 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     if (plan.editorTest) names.add(plan.editorTest.engine === 'unity' ? 'unity' : 'unreal-editor');
     const registered = {};
     for (const name of names) {
-      const configured = name === 'unreal-editor' ? unrealEditor : plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
+      const unrealBatch = name === 'unreal' || (name === 'unreal-compile' && plan.unrealDesktop);
+      const configured = name === 'unreal-editor' ? unrealEditor : name === 'unreal-compile' && plan.unrealDesktop ?
+        join(dirname(plan.unrealDesktop.versionFile), 'BatchFiles', platform === 'windows' ? 'Build.bat' : 'Linux/Build.sh')
+        : plan.unityDesktop ? unityEditor : plan.unrealDesktop ? plan.executable
         : plan.godotWeb || plan.godotDesktop || plan.godotIOS || plan.godotAndroid ? godotEditor : tools.get(name);
-      const path = await registeredToolPath(configured, name, name === 'unreal' ? '.bat' : '.exe');
+      const path = await registeredToolPath(configured, name, unrealBatch ? '.bat' : '.exe');
       const { handle, info } = await regularFile(path).catch(() => { throw new StudioError('The registered ' + name + ' executable is unavailable.', 409); });
       await handle.close();
       registered[name] = { path, versionKey: [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':') };
@@ -681,7 +684,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         : arg.replaceAll('{output}', output));
       try {
         const executable = approved.selectedTools[command.tool].path;
-        const invocation = approved.unrealDesktop ? unrealInvocation(platform, executable, args, env) : { file: executable, args };
+        const invocation = approved.unrealDesktop && command.tool !== 'unreal-editor' ?
+          unrealInvocation(platform, executable, args, env) : { file: executable, args };
         const { stdout, stderr } = await execute(invocation.file, invocation.args,
           { cwd: project, env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments,
             timeout, maxBuffer: (approved.unrealDesktop ? 16 * 1024 : 256) * 1024 });
@@ -731,7 +735,10 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       } else if (stageProject) await stageDesktopSources(job.workspace, project, approved);
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
-      for (const command of approved.commands[job.action]) checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
+      for (const command of approved.commands[job.action]) {
+        checks.push(await run(command, (stageProject ? 30 : 10) * 60_000));
+        if (approved.unrealDesktop?.environmentKit && command.tool === 'unreal-editor') await checkUnrealEnvironmentAssembly(project);
+      }
       await confirm();
       if (job.action === 'build' && approved.webExport) {
         if (await realpath(output) !== output) throw new StudioError('The web export folder must stay inside the build staging directory.', 409);

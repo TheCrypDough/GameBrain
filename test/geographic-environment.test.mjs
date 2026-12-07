@@ -359,6 +359,12 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     }
     assert.ok(Math.min(...depths) < 0 && Math.max(...depths) > 0.7);
     assert.deepEqual(bundle.get('terrain.glb'), source.get('terrain.glb'));
+    const unrealResponse = await send(path + '/' + build.id + '/unreal');
+    assert.equal(unrealResponse.status, 200);
+    const unreal = await readKit(Buffer.from(await unrealResponse.arrayBuffer()), true);
+    const unrealReceipt = JSON.parse(unreal.get('environment-unreal.json'));
+    assert.equal(unrealReceipt.files['coastal-waves.bin'], hash(bundle.get('coastal-waves.bin')));
+    assert.deepEqual(unreal.get('Content/GameBrainData/coastal-waves.bin'), bundle.get('coastal-waves.bin'));
     const directory = join(root, 'seattle-nearshore');
     await mkdir(directory);
     for (const [name, bytes] of bundle) await writeFile(join(directory, name), bytes);
@@ -543,6 +549,34 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
           east: east - stage.east, north: north - stage.north, up: up - stage.up, height, yaw });
       }
       t.diagnostic(`Unity source retained ${stage.tiles.length} exact models and positioned ${trees.length} plants in the launch frame.`);
+    });
+    await districtTest.test('Unreal retains the exact city and woodland in the same launch frame', async t => {
+      const response = await send(path + '/' + environment.id + '/unreal?version=5.9.0');
+      assert.equal(response.status, 200);
+      const unreal = await readKit(Buffer.from(await response.arrayBuffer()), true);
+      const receipt = JSON.parse(unreal.get('environment-unreal.json'));
+      assert.equal(receipt.kitVersion, environment.kit_version);
+      const folder = 'Content/GameBrainData/';
+      const stageBytes = unreal.get(folder + 'scene.json');
+      const stage = JSON.parse(stageBytes);
+      assert.equal(hash(stageBytes), receipt.convertedSha256);
+      for (const name of ['environment.json', 'geography.json', 'foliage.json']) {
+        assert.deepEqual(unreal.get(folder + name), combined.get(name));
+      }
+      for (const tile of stage.tiles) {
+        const model = unreal.get('Build/GameBrain/Input/' + tile.model);
+        assert.equal(hash(model), receipt.files[tile.model]);
+        assert.deepEqual(model, combined.get(tile.model));
+      }
+      assert.deepEqual([stage.north, stage.east, stage.up], ['north', 'east', 'up'].map(key => environment.geography.placement[key]));
+      const trees = stage.plants.filter(plant => plant.kind !== 3);
+      const plants = JSON.parse(combined.get('foliage.json')).groups.flatMap(group => group.plants.map(point => [group.model, ...point]));
+      assert.equal(trees.length, environment.geography.foliage.count);
+      for (const [i, [model, kind, east, north, up, height, yaw]] of plants.entries()) {
+        assert.deepEqual(trees[i], { kind, tile: stage.tiles.findIndex(tile => tile.model === model),
+          east: east - stage.east, north: north - stage.north, up: up - stage.up, height, yaw });
+      }
+      t.diagnostic(`Unreal source retained ${stage.tiles.length} exact models and positioned ${trees.length} plants in the launch frame.`);
     });
     if (!useRealCity) {
       const probe = join(root, 'verify-courtyard.gd');
