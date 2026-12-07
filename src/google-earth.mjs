@@ -1,13 +1,10 @@
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { blenderSceneWriter } from './blender-scene.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { regularFile } from './studio-files.mjs';
 
-const convert = promisify(execFile);
 const script = fileURLToPath(new URL('./blender/import-earth-camera.py', import.meta.url));
 const byteLimit = 12 * 1024 * 1024;
 const frameLimit = 24_000;
@@ -78,9 +75,7 @@ export function earthTracking(bytes) {
 }
 
 export function createEarthIntake({ scratchRoot, executable }) {
-  if (executable !== 'blender' && !isAbsolute(executable)) {
-    throw new Error('Set GAMEBRAIN_BLENDER to blender on PATH or the absolute path to the native executable.');
-  }
+  const writeScene = blenderSceneWriter(executable, script);
   let importing = false;
   return async (request, retain) => {
     if (importing) throw new StudioError('Another Earth Studio camera is importing. Try again after it finishes.', 409);
@@ -111,16 +106,7 @@ export function createEarthIntake({ scratchRoot, executable }) {
       await writeFile(normalized, JSON.stringify(tracking), { mode: 0o600 });
       let version;
       try {
-        const { stdout } = await convert(executable, ['--background', '--factory-startup', '--disable-autoexec',
-          '--python-exit-code', '1', '--python', script, '--', normalized, scene],
-        { cwd: scratch, windowsHide: true, timeout: 120_000, maxBuffer: 512 * 1024 });
-        version = /^GameBrain Blender version: (\d+\.\d+(?:\.\d+)?)(?:[^\r\n]*)$/mu.exec(stdout)?.[1];
-        const { handle, info } = await regularFile(scene);
-        try {
-          const header = Buffer.alloc(7);
-          await handle.read(header, 0, header.length, 0);
-          if (!version || info.size < 12 || !header.equals(Buffer.from('BLENDER'))) throw new Error();
-        } finally { await handle.close(); }
+        version = await writeScene(scratch, scene, [normalized, scene]);
       } catch (error) {
         if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host to import Earth Studio cameras.', 409);
         throw new StudioError('Blender could not create the Earth Studio camera scene.', 422);

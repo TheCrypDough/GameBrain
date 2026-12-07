@@ -61,6 +61,7 @@ import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runne
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } from './higgsfield-runner.mjs';
+import { somaTools } from './soma-motion.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -965,6 +966,8 @@ function assetVersion(asset, version, projects, pins) {
         <dd><a href="${assetPath(version.flow_metadata_asset)}#version-${e(version.flow_metadata_version)}">View paired metadata</a></dd>` : ''}
       ${version.earth_source_asset ? `<dt>Earth Studio source</dt>
         <dd><a href="${assetPath(version.earth_source_asset)}#version-${e(version.earth_source_version)}">View original tracking JSON</a></dd>` : ''}
+      ${version.motion_source_asset ? `<dt>Motion source</dt>
+        <dd><a href="${assetPath(version.motion_source_asset)}#version-${e(version.motion_source_version)}">View original BVH</a></dd>` : ''}
       ${version.source ? `<dt>Source</dt><dd><a href="${e(version.source)}" rel="noreferrer" target="_blank">Open source ↗</a></dd>` : ''}
       <dt>File size</dt><dd>${e(formatBytes.format(version.size))} bytes</dd>
       <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
@@ -2369,6 +2372,7 @@ export function contentPage(project, cuts) {
       <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
+        <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
@@ -2854,6 +2858,35 @@ export function geniePlaythroughPage(project, ready, playthroughs) {
         ${item.source ? `<a class="quiet" href="${e(item.source)}" rel="noreferrer" target="_blank">Open Experience ↗</a>` : ''}
       </li>`).join('')}</ul>` : '<p class="empty">No playthroughs imported yet.</p>'}
       <p><a href="${base}/content">Open cuts in Content Studio</a></p>
+    </section></div>`, 'studio');
+}
+
+export function somaMotionPage(project, ready, motions) {
+  const base = projectPath(project.id);
+  const path = base + '/content/motion';
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  return layout('Motion capture', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Motion capture</h1><p>Bring Kimodo and MotionBricks clips into Blender for ${e(project.title)}.</p>
+    <div class="row"><a class="quiet" href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html" rel="noreferrer" target="_blank">Kimodo BVH export ↗</a>
+      <a class="quiet" href="https://github.com/NVlabs/motionbricks" rel="noreferrer" target="_blank">MotionBricks ↗</a></div></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Import SOMA motion</h2>
+      ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
+        ${input('title', 'Motion title', 100)}
+        <label for="soma-motion-source">Motion source</label>
+        <select id="soma-motion-source" name="tool" required><option value="">Choose a tool</option>${options(somaTools)}</select>
+        <label>SOMA BVH clip<input type="file" name="clip" accept=".bvh" required></label>
+        <p class="muted">Choose a SOMA BVH exported in centimeters, up to 12 MiB. For a Kimodo T-pose export, use <code>--bvh --bvh_standard_tpose</code>.</p>
+        <label>Credit (optional)<input name="credit" maxlength="200"></label>
+        <label>Usage rights (optional)<input name="rights" maxlength="400"></label>
+        <button class="action">Create Blender motion and pin</button>
+      </form>` : '<p>Configure native Blender on the Studio host to import SOMA motion.</p>'}
+    </section><section><h2>Project motion clips</h2>
+      ${motions.length ? `<ul class="index">${motions.map(motion => `<li class="project-row" id="motion-${e(motion.id)}">
+        <div><h3><a href="${assetPath(motion.asset_id)}#version-${e(motion.id)}">${e(motion.title)}</a></h3>
+          <p class="muted">${e(motion.motion_tool)} · ${number.format(motion.frames)} frames at ${number.format(1 / motion.frame_time)} fps · ${number.format(motion.joints)} joints</p></div>
+        <div class="row"><a class="quiet" href="${assetPath(motion.asset_id)}/versions/${e(motion.id)}/download">Download Blender motion</a>
+          <a href="${assetPath(motion.source_asset)}#version-${e(motion.source_version)}">Original BVH</a></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No motion clips imported yet.</p>'}
     </section></div>`, 'studio');
 }
 
