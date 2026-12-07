@@ -6,6 +6,7 @@ import { blenderSceneWriter } from './blender-scene.mjs';
 import { inspectGlb } from './glb-model.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { readMultipartForm } from './multipart-form.mjs';
+import { bakeNedoRuntime, deformationRuntimeFile } from './nedo-runtime.mjs';
 import { regularFile } from './studio-files.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -77,9 +78,11 @@ export function createNedoIntake({ scratchRoot, blender }) {
     }
     if (generation) receipt.generation = generation;
     if (surface) receipt.surface.archivePath = surface.archivePath;
-    await packageLibraryKit(bundle, { 'deformation.abc': alembic, 'rollout.npz': rollout, 'metrics.jsonl': metrics, ...sourceFiles,
-      ...(surface && { [surface.archivePath]: surface.path }) },
-      'deformation.json', receipt);
+    const kitFiles = { 'deformation.abc': alembic, 'rollout.npz': rollout, 'metrics.jsonl': metrics, ...sourceFiles,
+      ...(surface && { [surface.archivePath]: surface.path }) };
+    receipt.runtime = await bakeNedoRuntime({ blender, scratch, blend, rollout, receipt, kitFiles });
+    if (receipt.runtime.status === 'ready') kitFiles[deformationRuntimeFile] = join(scratch, deformationRuntimeFile);
+    await packageLibraryKit(bundle, kitFiles, 'deformation.json', receipt);
     return [{ path: blend, filename: 'deformation.blend' }, { path: bundle, filename: 'deformation-kit.zip' }, receipt];
   }
 

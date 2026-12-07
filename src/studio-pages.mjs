@@ -3107,6 +3107,14 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
   const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
+  function runtimeNote(runtime) {
+    if (!runtime) return '';
+    if (runtime.status === 'ready') return '<p class="muted">Animated glTF included</p>';
+    const reason = runtime.reason === 'clip-budget' ? 'The clip exceeds the morph export budget.'
+      : runtime.reason === 'package-budget' ? 'The animated asset exceeds the kit size budget.'
+      : 'The animated glTF export could not be verified.';
+    return `<p class="muted">${reason} The Blender scene and Alembic cache are available.</p>`;
+  }
   return layout('Cloth and deformation', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Cloth and deformation</h1><p>Generate or import a NeDO simulation for a film or game project.</p>
     <div class="row"><a class="quiet" href="https://github.com/zhojyu/nedo#inference" rel="noreferrer" target="_blank">NeDO inference guide ↗</a></div></div>
@@ -3141,10 +3149,11 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
       return `<li class="project-row"><div><h3>${e(result.input.title)}</h3>
         <p>${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(measurements.checkpoints)} solver checkpoints</p>
         ${surface ? `<p>Authored surface · ${e(surface.uvLayers.length)} UV maps · ${e(surface.materials.length)} materials</p>` : ''}
+        ${runtimeNote(result.receipt.runtime)}
         ${measurements.bodyMaxDepthMm === undefined ? '' : `<p>Maximum reported collider penetration ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm</p>`}
         <a href="${base}/missions/${e(result.mission_id)}">Source NeDO mission</a></div>
         <div class="row"><a href="${download}/blend">Download simulation scene</a>
-        <a href="${download}/cache">Download simulation cache</a>
+        <a href="${download}/cache">Download simulation kit</a>
         <form method="post" action="${download}/library"><button class="action">Pin simulation in Library</button></form></div></li>`;
     }).join('')}</ul></section>` : ''}<section><h2>Deformation caches</h2>
       ${runs.length ? `<ul class="index">${runs.map(run => {
@@ -3153,10 +3162,11 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
         <div><h3><a href="${assetPath(run.asset_id)}#version-${e(run.id)}">${e(run.title)}</a></h3>
           <p class="muted">${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(components)} mesh components</p>
           ${surface ? `<p class="muted">Authored surface · ${e(surface.uvLayers.length)} UV maps · ${e(surface.materials.length)} materials</p>` : ''}
+          ${runtimeNote(run.receipt.runtime)}
           <p class="muted">${e(measurements.checkpoints)} solver checkpoints${measurements.bodyMaxDepthMm === undefined ? ''
             : ` · ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm maximum reported collider penetration`}</p></div>
         <div class="row"><a class="quiet" href="${assetPath(run.asset_id)}/versions/${e(run.id)}/download">Download Blender scene</a>
-          <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download Alembic kit</a></div></li>`;
+          <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download deformation kit</a></div></li>`;
       }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
     </section></div></div>`, 'studio');
 }
