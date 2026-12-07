@@ -7,7 +7,7 @@ var grid: Dictionary
 var rest: PackedVector3Array
 var error_message := "The imported garment must contain triangle surfaces."
 
-func bind(root: Node3D, prepared: PackedVector3Array) -> bool:
+func bind(root: Node3D, prepared: PackedVector3Array, fitting_frame: Node3D) -> bool:
 	rest = prepared
 	for i in range(rest.size()):
 		var key := cell(rest[i])
@@ -15,11 +15,13 @@ func bind(root: Node3D, prepared: PackedVector3Array) -> bool:
 			grid[key] = []
 		grid[key].append(i)
 	var parts := root.find_children("*", "MeshInstance3D", true, false)
+	var world_to_fitting := fitting_frame.global_transform.affine_inverse()
 	if root is MeshInstance3D:
 		parts.push_front(root)
 	for child in parts:
 		var part := child as MeshInstance3D
 		var source := part.mesh
+		var local_to_fitting := world_to_fitting * part.global_transform
 		var surfaces: Array[Dictionary] = []
 		if not source is ArrayMesh:
 			return false
@@ -27,7 +29,7 @@ func bind(root: Node3D, prepared: PackedVector3Array) -> bool:
 			var arrays := source.surface_get_arrays(index)
 			var map := PackedInt32Array()
 			for value in arrays[Mesh.ARRAY_VERTEX]:
-				var point: Vector3 = part.global_transform * value
+				var point: Vector3 = local_to_fitting * value
 				var vertex := match_point(point)
 				if vertex < 0:
 					var distance := INF
@@ -37,8 +39,8 @@ func bind(root: Node3D, prepared: PackedVector3Array) -> bool:
 					return false
 				map.append(vertex)
 			surfaces.append({"map": map, "arrays": arrays, "material": part.get_active_material(index), "name": source.surface_get_name(index)})
-		bindings.append({"part": part, "mesh": ArrayMesh.new(), "surfaces": surfaces, "inverse": part.global_transform.affine_inverse(),
-			"normal_basis": part.global_transform.basis.transposed()})
+		bindings.append({"part": part, "mesh": ArrayMesh.new(), "surfaces": surfaces, "inverse": local_to_fitting.affine_inverse(),
+			"normal_basis": local_to_fitting.basis.transposed()})
 	return not bindings.is_empty()
 
 func cell(point: Vector3) -> Vector3i:

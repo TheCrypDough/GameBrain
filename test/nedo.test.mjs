@@ -14,6 +14,7 @@ import { ZipFile } from 'yazl';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
+import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
 import { stageLiveFitting } from '../src/nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from '../src/nedo-runner.mjs';
@@ -1191,8 +1192,7 @@ if sys.argv[-1] == "live":
       assert.doesNotMatch(output.stderr, /(?:SCRIPT ERROR|Parse Error|ERROR:)/u);
       return output.stdout;
     };
-    await runGodot(['--editor', '--import']);
-    const output = await runGodot(['--script', 'res://smoke.gd', '--quit-after', '35']);
+    const { output } = await runGodotSmoke({ directory: project, entry: 'smoke.gd', executable: godot });
     const native = JSON.parse(/^GameBrain fitting result: (.+)$/mu.exec(output)?.[1] ?? 'null');
     assert.ok(native, output);
     assert.equal(native.pins, 24);
@@ -1205,6 +1205,7 @@ if sys.argv[-1] == "live":
     const isolated = join(root, 'packed-fitting');
     await mkdir(isolated);
     const pack = join(isolated, 'fitting.pck');
+    await runGodot(['--editor', '--import']);
     await runGodot(['--export-pack', process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
     const packaged = await run(godot, ['--headless', '--main-pack', pack, '--quit-after', '5'], { cwd: isolated, timeout: 20_000, windowsHide: true });
     assert.doesNotMatch(packaged.stderr, /(?:SCRIPT ERROR|ERROR:)/u);

@@ -29,9 +29,8 @@ func _ready() -> void:
 	controls.add_child(heading)
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://fitting.json"))
 	var receipt: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://fitting-build.json"))
-	var garment_scene := load("res://garment.glb") as PackedScene
-	if not data is Dictionary or not receipt is Dictionary or not garment_scene:
-		failure("The fitting data or imported garment is unavailable.")
+	if not data is Dictionary or not receipt is Dictionary:
+		failure("The saved fitting data is unavailable.")
 		return
 	model = data
 	var motion := FileAccess.get_file_as_bytes("res://body-motion.bin")
@@ -40,9 +39,12 @@ func _ready() -> void:
 		return
 	add_child(cloth)
 	cloth.setup(model, false, body)
-	var garment := garment_scene.instantiate() as Node3D
+	var garment := load_garment()
+	if not garment:
+		failure("The imported garment is unavailable.")
+		return
 	add_child(garment)
-	if not surface.bind(garment, cloth.rest):
+	if not surface.bind(garment, cloth.rest, self):
 		failure(surface.error_message)
 		return
 	for face in body.faces:
@@ -85,6 +87,22 @@ func _ready() -> void:
 	active = true
 	print("GameBrain live garment ready.")
 
+func load_garment() -> Node3D:
+	const path := "res://garment.glb"
+	if ResourceLoader.exists(path, "PackedScene"):
+		var scene := load(path) as PackedScene
+		if scene:
+			return scene.instantiate() as Node3D
+	# A just-extracted workspace has source bytes before the editor's first import.
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_buffer(bytes, "", state, GLTFDocument.IMPORT_FLAG_FORCE_DISABLE_MESH_COMPRESSION) != OK:
+		return null
+	return document.generate_scene(state) as Node3D
+
 func failure(message: String) -> void:
 	var status := Label.new()
 	status.text = message
@@ -119,7 +137,7 @@ func place_camera(degrees: float) -> void:
 	camera.near = radius / 150.0
 	camera.far = radius * 18.0
 	camera.position = centre + Vector3(sin(angle), 0.24, cos(angle)) * radius * 3.5
-	camera.look_at(centre)
+	camera.look_at(to_global(centre), global_transform.basis.y.normalized())
 
 func paint() -> void:
 	surface.update(cloth.points, model.triangles)

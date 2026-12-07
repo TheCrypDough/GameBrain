@@ -8,6 +8,8 @@ func _initialize() -> void:
 
 func check() -> void:
 	var scene = load("res://fitting.tscn").instantiate()
+	scene.position = Vector3(5, -1, 7)
+	scene.rotation.y = 0.38
 	root.add_child(scene)
 	if not scene.active or scene.surface.bindings.is_empty() or scene.body.anchors.size() < 3:
 		fail("The live fitting did not open with a textured garment and body anchors.")
