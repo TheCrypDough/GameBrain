@@ -2039,29 +2039,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (terrainTarget) {
           const [, projectId] = terrainTarget;
           const project = store.project(projectId);
-          back = path;
+          const requested = url.searchParams.get('source');
+          const source = ['procedural', 'usgs'].includes(requested) ? requested : 'elevation';
+          const cameraSelection = url.searchParams.get('camera');
+          const terrainQuery = new URLSearchParams(source === 'elevation' ? {} : { source });
+          if (cameraSelection) terrainQuery.set('camera', cameraSelection);
+          back = path + (terrainQuery.size ? '?' + terrainQuery : '');
           const ready = Boolean(libraryFiles && await terrain?.ready());
           if (method === 'GET') {
-            const generated = url.searchParams.get('source') === 'procedural';
             const region = loadTerrainTiles(store.library, projectId, url.searchParams.getAll('region'), maxLandscapeTiles);
-            const tile = generated && (url.searchParams.get('tile') || region[0]?.id);
+            const tile = source === 'procedural' && (url.searchParams.get('tile') || region[0]?.id);
             const recipe = tile ? store.library.pinnedTerrain(projectId, tile).receipt : null;
             if (recipe && recipe.source.kind !== 'procedural') throw new StudioError('Select a generated terrain recipe.');
-            const camera = recipe ? recipe.camera?.sceneVersion : url.searchParams.get('camera');
+            const camera = recipe ? recipe.camera?.sceneVersion : cameraSelection;
             return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
-              store.library.terrains(projectId), camera, generated, recipe, region));
+              store.library.terrains(projectId), camera, source, recipe, region));
           }
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Rasterio on the Studio host.', 409);
-            const { procedural, tiles } = await terrain.receive(request, projectId, built => libraryFiles.retainTerrainRegion(built,
+            const { mode, tiles } = await terrain.receive(request, projectId, built => libraryFiles.retainTerrainRegion(built,
               snapshots => store.library.saveTerrainRegion(projectId, snapshots)));
             const query = new URLSearchParams();
-            if (procedural) query.set('source', 'procedural');
+            if (mode !== 'elevation') query.set('source', mode);
             if (tiles.length > 1) {
               for (const tile of tiles) query.append('region', tile.versionId);
               return redirect(response, path + '?' + query + '#terrain-region');
             }
-            if (procedural) query.set('tile', tiles[0].versionId);
+            if (mode === 'procedural') query.set('tile', tiles[0].versionId);
             return redirect(response, path + (query.size ? '?' + query : '') + '#terrain-' + tiles[0].versionId);
           }
         }

@@ -252,6 +252,12 @@ In **Geographic terrain → Generate terrain**, choose a coast, rolling hills or
 
 Studio pins the editable Blender scene and the kit with the exact versioned recipe, terrain GLB, heightmap and receipt. **Reuse terrain recipe** opens the saved settings, including the camera or coordinates used to build that tile. The generated coast rehearsal matched all 130 samples on its two measured edges. [Seeded terrain tests](../test/terrain.test.mjs) · [Multi-tile weather workflow](#weather-across-adjoining-terrain-tiles)
 
+### Download USGS elevation
+
+From a pinned Earth Studio camera, choose **Download USGS terrain for this camera**. To enter an origin directly, open **Geographic terrain → Download USGS elevation**. Set the tile size, grid size, and region dimensions. On submission, Studio sends the geographic bounds to the USGS 3D Elevation Program. It verifies the returned extent and raster size and builds every tile from one GeoTIFF. [ArcGIS image export](https://developers.arcgis.com/rest/services-reference/enterprise/export-image/) · [USGS product coverage](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services)
+
+This mode targets the contiguous U.S. and records NAVD88 source elevation in metres. Enter a measured vertical offset if matching the camera or other surveyed assets requires a correction. Coverage and native resolution vary by location. The **Import elevation** tab accepts a compatible GeoTIFF for other regions. The receipt stores the exact request, source checksum, actual extent, raster size, and USGS credit. Weather and city exports reference the saved tiles. [USGS elevation specifications](https://pubs.usgs.gov/tm/11b9/tm11B9.pdf) · [Studio verification](../test/terrain.test.mjs)
+
 ### Terrain regions
 
 Set **Tile columns** and **Tile rows** in either terrain mode. A region extends east and north from the stated west and south edges, with up to four columns and four rows. Every tile shares the selected anchor, tile width, grid spacing, and elevation encoding. For a GeoTIFF, leave the heightmap range blank to derive it from the entire requested region. The source must cover that region. A seeded region uses the same landform recipe and range across its tiles.

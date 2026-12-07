@@ -16,11 +16,13 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake, terrainSettings } from '../src/terrain-intake.mjs';
+import { fetchUsgsElevation, usgsElevationRequest } from '../src/usgs-elevation.mjs';
 
 const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
 const nativeDem = process.env.GAMEBRAIN_TEST_TERRAIN_DEM;
+const liveUsgs = process.env.GAMEBRAIN_TEST_USGS_LIVE === '1';
 const godot = process.env.GAMEBRAIN_TEST_GODOT_MODEL;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -29,6 +31,8 @@ const longitude = -122.345;
 const radius = 6_371_010;
 const template = { title: 'Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-1000', south: '-500',
   span: '1000', samples: '65', verticalDatum: 'NAVD88', verticalOffset: '12', credit: 'Elevation project', rights: 'Public domain' };
+const usgsFields = { mode: 'usgs', title: 'USGS Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-500', south: '-500',
+  span: '500', samples: '65', tileColumns: '2', tileRows: '2', verticalOffset: '0' };
 
 function trackingBytes() {
   const lat = latitude * Math.PI / 180;
@@ -105,6 +109,43 @@ test('terrain regions validate the full footprint before any tool runs', () => {
   assert.throws(() => terrainSettings({ ...generatedFields, tileRows: '2', south: '48500' }), /tile edges/u);
 });
 
+test('USGS terrain settings bind the source credit and datum to the built-in provider', () => {
+  const fields = terrainSettings(usgsFields);
+  assert.equal(fields.provider, 'usgs-3dep');
+  assert.equal(fields.verticalDatum, 'NAVD88');
+  assert.equal(fields.credit, 'USGS 3D Elevation Program (3DEP)');
+  assert.equal(fields.rights, 'Public domain');
+  assert.deepEqual(fields.region, { columns: 2, rows: 2 });
+});
+
+test('USGS requests use one bounded extent and retry a transient gateway error once', async () => {
+  const fields = terrainSettings({ ...usgsFields, west: '-40000', south: '-40000', span: '20000', samples: '513', tileColumns: '4', tileRows: '4' });
+  const url = usgsElevationRequest(fields);
+  assert.equal(url.origin, 'https://elevation.nationalmap.gov');
+  assert.equal(url.searchParams.get('size'), '2048,2048');
+  assert.equal(url.searchParams.get('pixelType'), 'F32');
+  assert.equal(url.searchParams.get('adjustAspectRatio'), 'false');
+  const [west, south, east, north] = url.searchParams.get('bbox').split(',').map(Number);
+  assert.ok(west < -122.87 && east > -121.82 && south < 47.26 && north > 47.98);
+  let calls = 0;
+  await assert.rejects(fetchUsgsElevation({ ...fields, anchor: { latitude: 51.5, longitude: -0.12, radius } }, () => { calls++; }),
+    { status: 422 });
+  assert.equal(calls, 0);
+  const bytes = Buffer.alloc(16, 4);
+  const saved = await fetchUsgsElevation(fields, (target, options) => {
+    assert.equal(target.href, url.href);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'omit');
+    return ++calls === 1 ? new Response(null, { status: 503 }) : new Response(bytes, { headers: { 'Content-Type': 'image/tiff' } });
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(saved.bytes, bytes);
+  assert.deepEqual(saved.raster, { bounds: [west, south, east, north], size: [2048, 2048] });
+  await assert.rejects(fetchUsgsElevation(fields, () => new Response(bytes, {
+    headers: { 'Content-Type': 'image/tiff', 'Content-Length': String(21 * 1024 * 1024) }
+  })), { status: 502 });
+});
+
 test('aligns elevated terrain in the Earth frame and retains one-metre differences in scaled integer data', {
   timeout: 40_000, skip: !python && 'Set the Rasterio Python test interpreter.'
 }, async t => {
@@ -165,7 +206,31 @@ test('Studio pins geographic and generated terrain, preserves the Earth Studio c
     return save(snapshots);
   });
   const earth = createEarthIntake({ executable: blender, scratchRoot });
-  const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
+  const usgsQueries = [];
+  let usgsResponse;
+  let wrongExtent = false;
+  async function requestElevation(url, options) {
+    usgsQueries.push(url.href);
+    if (wrongExtent) return new Response(source, { headers: { 'Content-Type': 'image/tiff' } });
+    if (liveUsgs) {
+      const response = await fetch(url, options);
+      if (response.ok) usgsResponse = Buffer.from(await response.clone().arrayBuffer());
+      return response;
+    }
+    const terrainRaster = join(root, 'provider-fixture.tif');
+    const prepare = `import numpy as n,rasterio as r,sys
+width,height=map(int,sys.argv[3].split(','))
+bounds=list(map(float,sys.argv[2].split(',')))
+transform=r.transform.from_bounds(*bounds,width,height)
+z=(n.arange(height)[:,None]/8+n.arange(width)[None,:]/5).astype('float32')
+with r.open(sys.argv[1],'w',driver='GTiff',width=width,height=height,count=1,dtype='float32',crs='EPSG:4326',transform=transform) as d:
+ d.write(z,1)
+`;
+    await run(python, ['-I', '-B', '-c', prepare, terrainRaster, url.searchParams.get('bbox'), url.searchParams.get('size')], { timeout: 15_000 });
+    usgsResponse = await readFile(terrainRaster);
+    return new Response(usgsResponse, { headers: { 'Content-Type': 'image/tiff' } });
+  }
+  const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera, requestElevation });
   const key = 'terrain-studio-verification-access';
   const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles, environmentScratchRoot: scratchRoot });
   let browser;
@@ -780,6 +845,70 @@ func verify() -> void:
       assert.ok(peak > initial && peak < 16, `Expected selective residency, saw ${peak} live terrain colliders.`);
       t.diagnostic(`4 × 4 kit · 4,096 m per side · reached the final row with at most ${peak} of 16 ground colliders resident.`);
     });
+  });
+  await t.test('one Earth Studio camera download fills a four-tile USGS region and rejects a mismatched provider raster', async () => {
+    const requestForm = overrides => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ ...usgsFields, latitude: '', longitude: '', cameraVersion: camera.id, ...overrides })) {
+        form.set(key, value);
+      }
+      return form;
+    };
+    const selection = `?source=usgs&camera=${camera.id}`;
+    assert.equal((await send(terrainPath + selection, requestForm(), { anonymous: true })).status, 401);
+    assert.equal((await send(terrainPath + selection, requestForm(), { from: 'https://other.example' })).status, 403);
+    assert.equal((await send(terrainPath.replace(project, other) + selection, requestForm())).status, 409);
+    assert.equal((await send(terrainPath + selection, requestForm({ sourceUrl: 'https://elsewhere.example/' }))).status, 400);
+    assert.equal((await send(terrainPath + selection, requestForm({ cameraVersion: '', latitude: '51.5', longitude: '-0.12' }))).status, 422);
+    assert.equal(usgsQueries.length, 0);
+    let completed;
+    if (page) {
+      await page.goto(origin + content + '/earth-camera');
+      await page.locator(`[id="earth-${camera.id}"]`).getByRole('link', { name: 'Download USGS terrain for this camera' }).click();
+      assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), camera.id);
+      assert.equal(await page.getByLabel('Elevation GeoTIFF').count(), 0);
+      await page.getByLabel('Terrain title').fill(usgsFields.title);
+      await page.getByLabel('Tile width (m)').fill(usgsFields.span);
+      await page.getByLabel('Grid size').selectOption(usgsFields.samples);
+      await page.getByLabel('Tile columns').selectOption(usgsFields.tileColumns);
+      await page.getByLabel('Tile rows').selectOption(usgsFields.tileRows);
+      await page.getByRole('button', { name: 'Download USGS terrain and pin' }).click();
+      await page.waitForURL(/#terrain-region/u, { timeout: 60_000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      completed = new URL(page.url());
+    } else completed = new URL(await post(terrainPath + selection, requestForm()), origin);
+    assert.equal(completed.searchParams.get('source'), 'usgs');
+    assert.equal(completed.searchParams.getAll('region').length, 4);
+    assert.ok(usgsQueries.length === 1 || (liveUsgs && usgsQueries.length === 2));
+    assert.equal(new Set(usgsQueries).size, 1);
+    const regional = completed.searchParams.getAll('region').map(id => store.library.pinnedTerrain(project, id));
+    const heights = [];
+    for (const tile of regional) {
+      assert.equal(tile.receipt.camera.sceneVersion, camera.id);
+      assert.equal(tile.receipt.source.provider, 'usgs-3dep');
+      assert.equal(tile.receipt.source.sha256, hash(usgsResponse));
+      assert.equal(tile.receipt.source.url, usgsQueries[0]);
+      const kit = await readKit(Buffer.from(await (await download(tile.kit_asset, tile.kit_version)).arrayBuffer()));
+      assert.deepEqual(kit.get('source.tif'), usgsResponse);
+      heights.push(heightmapValues(kit.get('heightmap.png'), tile.receipt));
+    }
+    for (let row = 0; row < 65; row++) assert.equal(heights[0](row, 64), heights[1](row, 0));
+    for (let col = 0; col < 65; col++) assert.equal(heights[0](0, col), heights[2](64, col));
+    const [primary, ...neighbors] = regional;
+    const environment = new URL(await post(content + '/environment', new URLSearchParams({ title: 'USGS harbor weather', terrainVersion: primary.id,
+      timeline: JSON.stringify(environmentDefaults), launchEast: '-250', launchNorth: '-250', waterUp: '200', waterSpan: '64',
+      ...Object.fromEntries(neighbors.map(tile => ['companion-' + tile.id, 'yes'])) })), origin);
+    const weather = store.library.environment(project, environment.searchParams.get('timeline'));
+    assert.equal(weather.geography.terrain.sceneVersion, primary.id);
+    assert.deepEqual(weather.geography.landscape.neighbors.map(tile => tile.sceneVersion).sort(), neighbors.map(tile => tile.id).sort());
+    if (liveUsgs) t.diagnostic(`Live USGS · ${usgsResponse.length} bytes · SHA-256 ${hash(usgsResponse)} · four exact terrain pins.`);
+    const before = new Set(await readdir(library));
+    wrongExtent = true;
+    const rejected = await send(terrainPath + selection, requestForm({ title: 'Wrong response extent' }));
+    assert.equal(rejected.status, 422);
+    assert.match(await rejected.text(), /does not match the requested extent and raster size/u);
+    assert.deepEqual(new Set(await readdir(library)), before);
+    assert.equal(store.library.terrains(project).some(tile => tile.title.startsWith('Wrong response extent')), false);
   });
   store.library.unpin(project, camera.source_version);
   assert.equal((await send(terrainPath, demForm())).status, 409);
