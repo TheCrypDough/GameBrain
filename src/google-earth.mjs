@@ -9,7 +9,7 @@ const script = fileURLToPath(new URL('./blender/import-earth-camera.py', import.
 const byteLimit = 12 * 1024 * 1024;
 const frameLimit = 24_000;
 const bearing = Math.PI / 180;
-const earthRadius = 6_371_010;
+export const earthRadius = 6_371_010;
 const sensorHeight = 24;
 const maxVerticalFov = 2 * Math.atan(sensorHeight / 2) / bearing;
 const keys = new Set(['tracking', 'title', 'credit', 'rights']);
@@ -71,7 +71,9 @@ export function earthTracking(bytes) {
         point.name.length > 120 || /[\u0000-\u001f\u007f]/u.test(point.name)) throw invalid();
     return { name: point.name, position };
   });
-  return { width, height, frameRate, numFrames, frames, markers, origin, axes: [east, north, up], sensorHeight };
+  const { latitude, longitude } = cameraFrames[0].coordinate;
+  return { width, height, frameRate, numFrames, frames, markers, origin, axes: [east, north, up], sensorHeight,
+    anchor: { latitude, longitude, radius: earthRadius } };
 }
 
 export function createEarthIntake({ scratchRoot, executable }) {

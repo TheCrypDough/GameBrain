@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { inflateSync } from 'node:zlib';
+import yauzl from 'yauzl';
+import { createEarthIntake } from '../src/google-earth.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createTerrainIntake, terrainSettings } from '../src/terrain-intake.mjs';
+
+const run = promisify(execFile);
+const blender = process.env.GAMEBRAIN_TEST_BLENDER;
+const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
+const nativeDem = process.env.GAMEBRAIN_TEST_TERRAIN_DEM;
+const godot = process.env.GAMEBRAIN_TEST_GODOT_MODEL;
+const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const latitude = 47.62;
+const longitude = -122.345;
+const radius = 6_371_010;
+const template = { title: 'Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-1000', south: '-500',
+  span: '1000', samples: '65', verticalDatum: 'NAVD88', verticalOffset: '12', credit: 'Elevation project', rights: 'Public domain' };
+
+function trackingBytes() {
+  const lat = latitude * Math.PI / 180;
+  const lon = longitude * Math.PI / 180;
+  const normal = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+  const position = altitude => Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, (radius + altitude) * normal[i]]));
+  return Buffer.from(JSON.stringify({ width: 1280, height: 720, frameRate: 30, numFrames: 2,
+    cameraFrames: [180, 190].map(altitude => ({
+      position: position(altitude), coordinate: { latitude, longitude, altitude }, rotation: { x: 0, y: 0, z: 0 }, fovVertical: 42
+    })), trackPoints: [{ name: 'Terrain origin', position: position(0) }] }));
+}
+
+async function readKit(bytes) {
+  const archive = await promisify(yauzl.fromBuffer)(bytes, { lazyEntries: true });
+  const files = new Map();
+  try {
+    while (true) {
+      const next = Promise.race([once(archive, 'entry'), once(archive, 'end').then(() => [])]);
+      archive.readEntry();
+      const [entry] = await next;
+      if (!entry) return files;
+      const stream = await promisify(archive.openReadStream.bind(archive))(entry);
+      files.set(entry.fileName, await readFileFromStream(stream));
+    }
+  } finally { archive.close(); }
+}
+
+async function readFileFromStream(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+function heightmapValues(png, receipt) {
+  const { rows, columns } = receipt.grid;
+  const size = png.readUInt32BE(33);
+  assert.equal(png.toString('ascii', 37, 41), 'IDAT');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]], [columns, rows, 16, 0]);
+  const raw = inflateSync(png.subarray(41, 41 + size));
+  const stride = 1 + columns * 2;
+  const { minimumMeters, metersPerCode } = receipt.heightmap;
+  return (row, column) => {
+    assert.equal(raw[row * stride], 0);
+    return minimumMeters + raw.readUInt16BE(row * stride + 1 + column * 2) * metersPerCode;
+  };
+}
+
+test('terrain settings distinguish the camera anchor from a manual origin and keep valid local extents', () => {
+  const parsed = terrainSettings(template);
+  assert.deepEqual(parsed.anchor, { latitude, longitude, radius });
+  assert.equal(parsed.samples, 65);
+  assert.throws(() => terrainSettings({ ...template, cameraVersion: '123' }), /camera origin/u);
+  assert.throws(() => terrainSettings({ ...template, west: '49001' }), /tile edges/u);
+  assert.throws(() => terrainSettings({ ...template, sourceUrl: 'http://example.test' }), /HTTPS/u);
+  assert.throws(() => terrainSettings({ ...template, heightMin: '100', heightMax: '50' }), /must exceed/u);
+});
+
+test('aligns elevated terrain in the Earth frame and retains one-metre differences in scaled integer data', {
+  timeout: 40_000, skip: !python && 'Set the Rasterio Python test interpreter.'
+}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-elevated-terrain-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }));
+  const rasterPath = join(root, 'scaled.tif');
+  const configPath = join(root, 'settings.json');
+  const generate = 'import numpy as n,rasterio as r,sys\n' +
+    'g=r.transform.from_origin(0.36,0.03,0.002,0.002)\n' +
+    'z=n.broadcast_to(1000003000+n.arange(100,dtype="int32"),(50,100))\n' +
+    'with r.open(sys.argv[1],"w",driver="GTiff",width=100,height=50,count=1,dtype="int32",crs="EPSG:4326",transform=g) as d:\n' +
+    ' d.write(z,1)\n d.offsets=(-1000000000,)\n';
+  await run(python, ['-I', '-B', '-c', generate, rasterPath], { timeout: 15_000 });
+  await writeFile(configPath, JSON.stringify({ ...terrainSettings({ ...template, latitude: '0', longitude: '0',
+    west: '49000', verticalOffset: '0', samples: '33' }), camera: null, sourceName: 'scaled.tif' }));
+  const script = fileURLToPath(new URL('../src/terrain-raster.py', import.meta.url));
+  await run(python, ['-I', '-B', script, rasterPath, configPath, root], { timeout: 15_000 });
+  const manifest = JSON.parse(await readFile(join(root, 'terrain.json'), 'utf8'));
+  const height = heightmapValues(await readFile(join(root, 'heightmap.png')), manifest);
+  const x = 49_500;
+  let h = 3000;
+  for (let i = 0; i < 6; i++) {
+    const longitude = Math.asin(x / (radius + h)) * 180 / Math.PI;
+    h = 3000 + (longitude - 0.36) / 0.002 - 0.5;
+  }
+  const exact = Math.sqrt((radius + h) ** 2 - x ** 2) - radius;
+  assert.ok(Math.abs(height(16, 16) - exact) < 0.002);
+  const originalHeight = column => Math.hypot(radius + height(16, column), 49_000 + column * 31.25) - radius;
+  assert.ok(originalHeight(30) - originalHeight(2) > 3);
+});
+
+test('Studio pins real geographic terrain, preserves the Earth Studio camera, and matches the neighbouring tile', {
+  timeout: 120_000, skip: (!blender || !python) && 'Set the native Blender and Rasterio Python test interpreters.'
+}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-terrain-test-'));
+  const library = join(root, 'library');
+  const scratchRoot = join(root, 'scratch');
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ storageDirectory: library });
+  const earth = createEarthIntake({ executable: blender, scratchRoot });
+  const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
+  const key = 'terrain-studio-verification-access';
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles });
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
+  });
+  const fixtureFile = nativeDem ?? join(root, 'test-dem.tif');
+  if (!nativeDem) {
+    const generate = 'import numpy as n,rasterio as r,sys\n' +
+      'g=r.transform.from_origin(-122.37,47.64,0.00010,0.00010)\n' +
+      'z=(n.arange(400)[:,None]/8+n.arange(500)[None,:]/5).astype("float32")\n' +
+      'with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="float32",crs="EPSG:4326",transform=g) as d:d.write(z,1)\n';
+    await run(python, ['-I', '-B', '-c', generate, fixtureFile], { timeout: 15_000 });
+  }
+  const source = await readFile(fixtureFile);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  function send(path, body, { anonymous = false, from = origin } = {}) {
+    return fetch(origin + path, { method: body ? 'POST' : 'GET', body, redirect: 'manual',
+      headers: { Origin: from, Cookie: anonymous ? '' : cookie } });
+  }
+  async function post(path, body) {
+    const response = await send(path, body);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', new URLSearchParams({ key }))).headers.get('set-cookie').split(';')[0];
+  const fields = { title: 'Harbor', media: 'game', creator: 'Studio', description: 'Editable coastal terrain' };
+  const project = store.createProject(fields);
+  const other = store.createProject({ ...fields, title: 'Another Project' });
+  const content = `/studio/projects/${project}/content`;
+  const terrainPath = content + '/terrain';
+  const cameraForm = new FormData();
+  cameraForm.set('title', 'Harbor camera');
+  cameraForm.set('tracking', new Blob([trackingBytes()]), 'harbor-tracking.json');
+  cameraForm.set('credit', 'Studio camera operator');
+  cameraForm.set('rights', 'Internal camera rehearsal');
+  await post(content + '/earth-camera', cameraForm);
+  const [camera] = store.library.pinnedEarthCameras(project);
+  const buildFields = { ...template, latitude: '', longitude: '', cameraVersion: camera.id,
+    heightMin: '-50', heightMax: '250', credit: nativeDem ? 'USGS 3DEP' : 'Synthetic elevations' };
+  function demForm(overrides = {}, bytes = source) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ ...buildFields, ...overrides })) form.set(key, value);
+    form.set('elevation', new Blob([bytes]), 'harbor.tif');
+    return form;
+  }
+  assert.equal((await send(terrainPath, demForm(), { anonymous: true })).status, 401);
+  assert.equal((await send(terrainPath, demForm(), { from: 'https://other.example' })).status, 403);
+  assert.equal((await send(terrainPath.replace(project, other), demForm())).status, 409);
+  store.library.pin(other, camera.asset_id, camera.id);
+  assert.equal(store.library.pinnedEarthCameras(other).length, 0);
+  store.library.pin(other, camera.source_asset, camera.source_version);
+  assert.equal(store.library.pinnedEarthCamera(other, camera.id).source.id, camera.source_version);
+  store.library.unpin(other, camera.source_version);
+  assert.equal((await send(terrainPath, demForm({}, Buffer.alloc(64)))).status, 400);
+  const empty = await send(terrainPath, demForm({ west: '49000' }));
+  assert.equal(empty.status, 422, await empty.text());
+  assert.equal(store.library.terrains(project).length, 0);
+
+  let first;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + content + '/earth-camera');
+    await page.getByRole('link', { name: 'Build terrain for this camera' }).click();
+    assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), camera.id);
+    await page.getByLabel('Terrain title').fill(buildFields.title);
+    await page.getByLabel('Elevation GeoTIFF').setInputFiles({ name: 'harbor.tif', mimeType: 'image/tiff', buffer: source });
+    await page.getByLabel('West edge (m)').fill(buildFields.west);
+    await page.getByLabel('Grid size').selectOption(buildFields.samples);
+    await page.getByLabel('Source vertical datum').fill(buildFields.verticalDatum);
+    await page.getByLabel('Vertical offset (m)').fill(buildFields.verticalOffset);
+    await page.getByLabel('Heightmap minimum (m)').fill(buildFields.heightMin);
+    await page.getByLabel('Heightmap maximum (m)').fill(buildFields.heightMax);
+    await page.getByLabel('Elevation credit').fill(buildFields.credit);
+    await page.getByLabel('Elevation usage rights').fill(buildFields.rights);
+    await page.getByRole('button', { name: 'Build terrain and pin' }).click();
+    await page.getByRole('link', { name: 'Download terrain kit' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    first = new URL(page.url()).hash;
+  } else first = new URL(await post(terrainPath, demForm()), origin).hash;
+  const [tile] = store.library.terrains(project);
+  assert.equal(first, '#terrain-' + tile.id);
+  assert.deepEqual(tile.receipt.anchor, { latitude, longitude, radius });
+  assert.equal(tile.receipt.camera.sceneVersion, camera.id);
+  assert.equal(tile.receipt.camera.sourceSha256, hash(trackingBytes()));
+  assert.equal(tile.receipt.camera.rights, 'Internal camera rehearsal');
+  assert.match(store.library.version(tile.asset_id, tile.id).rights, /Elevation: Public domain \| Camera: Internal camera rehearsal/u);
+  assert.equal(tile.receipt.source.sha256, hash(source));
+  assert.equal(tile.receipt.source.verticalOffsetMeters, 12);
+  if (nativeDem) assert.equal(tile.receipt.source.horizontalCrs, 'EPSG:26910');
+  assert.equal((await post(terrainPath, demForm())).split('#')[1], 'terrain-' + tile.id);
+  assert.equal((await readdir(library)).length, 4);
+
+  async function download(asset, version, anonymous = false) {
+    return send(`/studio/library/assets/${asset}/versions/${version}/download`, undefined, { anonymous });
+  }
+  assert.equal((await download(tile.kit_asset, tile.kit_version, true)).status, 401);
+  const kit = await readKit(Buffer.from(await (await download(tile.kit_asset, tile.kit_version)).arrayBuffer()));
+  assert.deepEqual([...kit.keys()].sort(), ['heightmap.png', 'source.tif', 'terrain.glb', 'terrain.json']);
+  assert.deepEqual(kit.get('source.tif'), source);
+  assert.deepEqual(JSON.parse(kit.get('terrain.json')), tile.receipt);
+  const height = heightmapValues(kit.get('heightmap.png'), tile.receipt);
+  await post(terrainPath, demForm({ west: '0', title: 'East terrain' }));
+  const [east] = store.library.terrains(project);
+  const eastKit = await readKit(Buffer.from(await (await download(east.kit_asset, east.kit_version)).arrayBuffer()));
+  const eastHeight = heightmapValues(eastKit.get('heightmap.png'), east.receipt);
+  for (let row = 0; row < 65; row++) assert.equal(height(row, 64), eastHeight(row, 0));
+
+  const scene = join(root, 'verified.blend');
+  await writeFile(scene, Buffer.from(await (await download(tile.asset_id, tile.id)).arrayBuffer()));
+  const probe = 'import bpy,json\ns=bpy.context.scene\ns.frame_set(1)\nm=bpy.data.objects["Harbor terrain"].data\n' +
+    'print("CHECK "+json.dumps([list(s.camera.location),len(m.vertices),len(m.polygons),list(m.vertices[2112].co)]))';
+  const { stdout } = await run(blender, ['--background', scene, '--python-expr', probe], { timeout: 30_000 });
+  const [location, vertices, faces, center] = JSON.parse(/^CHECK (.+)$/mu.exec(stdout)[1]);
+  assert.ok(Math.hypot(location[0], location[1], location[2] - 180) < 0.001);
+  assert.equal(vertices, 4225);
+  assert.equal(faces, 4096);
+  assert.deepEqual(center.slice(0, 2), [-500, 0]);
+  assert.ok(Math.abs(center[2] - height(32, 32)) < 0.01);
+
+  if (godot) {
+    const engine = join(root, 'engine');
+    await mkdir(engine);
+    await writeFile(join(engine, 'terrain.glb'), kit.get('terrain.glb'));
+    await writeFile(join(engine, 'project.godot'), 'config_version=5\n[application]\nconfig/name="Terrain verification"\n');
+    const script = `extends SceneTree
+func _initialize():
+    call_deferred("verify")
+
+func verify():
+    var stage = load("res://terrain.glb").instantiate()
+    root.add_child(stage)
+    var terrain = stage if stage is MeshInstance3D else stage.find_children("*", "MeshInstance3D", true, false)[0]
+    terrain.create_trimesh_collision()
+    await physics_frame
+    await physics_frame
+    var query = PhysicsRayQueryParameters3D.create(Vector3(-500, 500, 0), Vector3(-500, -500, 0))
+    var result = root.world_3d.direct_space_state.intersect_ray(query)
+    if result.is_empty():
+        push_error("The imported terrain had no ground collision.")
+        quit(1)
+        return
+    print("TERRAIN_RAY ", result.position.y)
+    quit()
+`;
+    await writeFile(join(engine, 'verify.gd'), script);
+    await run(godot, ['--headless', '--path', engine, '--editor', '--import', '--quit'], { timeout: 45_000 });
+    const { stdout: result } = await run(godot, ['--headless', '--path', engine, '--script', 'res://verify.gd'], { timeout: 30_000 });
+    const actual = Number(/^TERRAIN_RAY (-?\d+(?:\.\d+)?)$/mu.exec(result)?.[1]);
+    assert.ok(Math.abs(actual - height(32, 32)) < 0.05, `Godot collision height mismatch: ${actual}`);
+    t.diagnostic(`Godot raycast hit the imported terrain at ${actual.toFixed(3)} m.`);
+  }
+  store.library.unpin(project, camera.source_version);
+  assert.equal((await send(terrainPath, demForm())).status, 409);
+  assert.deepEqual(await readdir(scratchRoot), []);
+});

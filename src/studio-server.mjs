@@ -78,6 +78,7 @@ import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createGoogleImageRunner } from './google-image-runner.mjs';
 import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
+import { createTerrainIntake } from './terrain-intake.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -89,7 +90,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, motionbricksTransitionPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -139,6 +140,7 @@ const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?
 const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfield(?:/([a-f0-9]{64})/(preview|library))?$`);
 const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
+const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -459,7 +461,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, genie, motion, gameplay,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, genie, motion, gameplay,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -1998,6 +2000,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await earth(request, (input, scene, source, receipt) => libraryFiles.retainFilePair(scene, source,
               (blend, tracking) => store.library.saveEarthCamera(projectId, input, blend, tracking, receipt)));
             return redirect(response, path + '#earth-' + saved.versionId);
+          }
+        }
+        const terrainTarget = path.match(terrainRoute);
+        if (terrainTarget) {
+          const [, projectId] = terrainTarget;
+          const project = store.project(projectId);
+          back = path;
+          const ready = Boolean(libraryFiles && await terrain?.ready());
+          if (method === 'GET') return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
+            store.library.terrains(projectId), url.searchParams.get('camera')));
+          if (method === 'POST') {
+            if (!ready) throw new StudioError('Configure native Blender and Python with Rasterio on the Studio host.', 409);
+            const saved = await terrain.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
+              (blend, bundle) => store.library.saveTerrain(projectId, input, blend, bundle, receipt)));
+            return redirect(response, path + '#terrain-' + saved.versionId);
           }
         }
         if (geniePreviewTarget) {
@@ -3613,6 +3630,9 @@ async function start() {
   const genie = createGenieIntake({ scratchRoot: join(directory, 'genie-work') });
   const earth = process.env.GAMEBRAIN_BLENDER ? createEarthIntake({ executable: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
+  const terrain = process.env.GAMEBRAIN_BLENDER && process.env.GAMEBRAIN_TERRAIN_PYTHON ? createTerrainIntake({
+    python: process.env.GAMEBRAIN_TERRAIN_PYTHON, blender: process.env.GAMEBRAIN_BLENDER, libraryFiles,
+    scratchRoot: join(directory, 'render-work'), loadCamera: store.library.pinnedEarthCamera }) : undefined;
   const motion = process.env.GAMEBRAIN_BLENDER ? createSomaIntake({ executable: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
   const gameplay = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createGameplayIntake({
@@ -3680,7 +3700,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, genie, motion, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, genie, motion, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())
