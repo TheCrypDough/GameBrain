@@ -3128,11 +3128,12 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
 }
 
-export function nedoPage(project, configured, runs, { recipes, scope, simulations = [] } = {}) {
+export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [] } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
   const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
   const mayBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
+  const sources = options(Object.fromEntries((garmentAssets ?? []).map(asset => [asset.version_id, `${asset.title} · ${asset.label}`])));
   function runtimeNote(runtime) {
     if (!runtime) return '';
     if (runtime.status === 'ready') return '<p class="muted">Animated glTF included</p>';
@@ -3144,7 +3145,27 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
   return layout('Cloth and deformation', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Cloth and deformation</h1><p>Generate or import a NeDO simulation for a film or game project.</p>
     <div class="row"><a class="quiet" href="https://github.com/zhojyu/nedo#inference" rel="noreferrer" target="_blank">NeDO inference guide ↗</a></div></div>
-    <div class="detail-grid studio-grid"><div><section class="panel"><h2>Run a simulation</h2>
+    <div class="detail-grid studio-grid"><div>
+    ${garmentAssets ? `<section class="panel"><h2>Simulate from Library assets</h2>
+      ${garmentAssets.length < 2 ? '<p>Pin a posed garment GLB and an animated body proxy GLB to this project.</p>'
+        : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Cloth and Deformation Specialist</a>.</p>`
+        : `<form method="post" action="${path}/generate-assets">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+          ${input('title', 'Garment simulation title', 100)}
+          <label>Posed garment<select name="garmentVersion" required><option value="">Choose a static garment</option>${sources}</select></label>
+          <label>Animated collider<select name="colliderVersion" required><option value="">Choose a closed body proxy</option>${sources}</select></label>
+          <p class="muted">Use the same scale and origin for both models. Pose the garment around the collider at the first sampled frame.</p>
+          <div class="row">
+            <label>Collider start frame (30 fps)<input name="firstFrame" type="number" min="0" max="108000" step="1" value="0" required></label>
+            <label>Frame intervals<input name="frames" type="number" min="1" max="120" step="1" value="30" required></label>
+            <label>Upper attachment band (%)<input name="anchor" type="number" min="0" max="20" step="1" value="0" required></label>
+          </div>
+          <p class="muted">Use an upper band to fasten the garment to the moving collider. Leave it at zero for a loose drape.</p>
+          ${input('credit', 'Garment simulation credit', 200)}
+          ${input('rights', 'Garment simulation usage rights', 400)}
+          <button class="action">${scope.mode === 'yolo' ? 'Start garment simulation' : 'Draft garment simulation'}</button>
+        </form>`}</section>` : ''}
+    <section class="panel"><h2>Run a simulation from a recipe</h2>
       ${!recipes ? '<p>Configure the local NeDO solver and Blender on the Studio host.</p>'
         : !recipes.length ? '<p>Add a NeDO recipe for this project on the Studio host.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Cloth and Deformation Specialist</a>.</p>`
@@ -4784,11 +4805,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           <a href="${assetPath(pose.clip.asset_id)}#version-${e(pose.clip.version_id)}">${e(pose.clip.title)} BVH</a></li>`;
       }).join('')}</ul>
       <a href="${projectPath(mission.project_id)}/content/motion/transition">${task.run_state === 'completed' ? 'Review generated transition' : 'Open MotionBricks transitions'}</a></div>` : ''}
-    ${edit?.nedoSimulation ? `<div class="review"><h4>Reviewed NeDO recipe</h4>
-      <p>${e(edit.nedoSimulation.source.recipe)} · ${e(edit.nedoSimulation.credit)} · ${e(edit.nedoSimulation.rights)}</p>
+    ${edit?.nedoSimulation ? `<div class="review"><h4>Reviewed NeDO inputs</h4>
+      <p>${e(edit.nedoSimulation.source.assets ? 'Library garment and collider' : edit.nedoSimulation.source.recipe)} · ${e(edit.nedoSimulation.credit)} · ${e(edit.nedoSimulation.rights)}</p>
+      ${edit.nedoSimulation.source.assets ? `<ul>${[['Garment', edit.nedoSimulation.source.assets.garment], ['Collider', edit.nedoSimulation.source.assets.collider]].map(([role, source]) =>
+        `<li>${role} · ${e(source.title)} · version <code>${e(source.id)}</code>${source.credit ? ` · ${e(source.credit)}` : ''}${source.rights ? ` · ${e(source.rights)}` : ''}</li>`).join('')}</ul>
+        <p>Start frame ${e(edit.nedoSimulation.source.assets.firstFrame)} · ${e(edit.nedoSimulation.source.assets.frames)} intervals at 30 fps · upper band ${e(edit.nedoSimulation.source.assets.anchor)}%</p>` : ''}
       <p>Checkpoint SHA-256 <code class="preview-hash">${e(edit.nedoSimulation.source.checkpoint)}</code></p>
       <p>Solver source SHA-256 <code class="preview-hash">${e(edit.nedoSimulation.source.solver)}</code></p>
-      <details><summary>Recipe files</summary><ul>${edit.nedoSimulation.source.files.map(file =>
+      <details><summary>Source files</summary><ul>${edit.nedoSimulation.source.files.map(file =>
         `<li>${e(file.path)} <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul></details>
       <a href="${project}/content/deformation">${task.run_state === 'completed' ? 'Review generated simulation' : 'Open Cloth and deformation'}</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?

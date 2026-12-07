@@ -735,7 +735,7 @@ def run_rollout(plan, weights, output):
     await page.getByLabel('Simulation source credit').fill(fields.credit);
     await page.getByLabel('Simulation usage rights').fill(fields.rights);
     await page.getByRole('button', { name: 'Draft NeDO simulation' }).click();
-    await page.getByRole('heading', { name: 'Reviewed NeDO recipe' }).waitFor();
+    await page.getByRole('heading', { name: 'Reviewed NeDO inputs' }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     mission = new URL(page.url()).pathname;
   } else mission = await post(path + '/generate', draftFields());
@@ -861,3 +861,236 @@ test('the Cloth and Deformation Specialist runs a reviewed recipe and offers pri
 test('an approved GameBrain mission runs the CUDA NeDO solver on an original skirt and animated collider', {
   timeout: 240_000, skip: !(blender && realPython && realSource && realWeights) && 'Set the native CUDA NeDO installation and Blender.'
 }, t => checkMission(t, true));
+
+test('pinned garment and skinned collider are sampled and simulated in an approved mission', {
+  timeout: 220_000, skip: !blender && 'Set native Blender with Alembic.'
+}, async t => {
+  const live = Boolean(realPython && realSource && realWeights);
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-library-garment-'));
+  const scratchRoot = join(root, 'scratch');
+  const sourceRoot = live ? realSource : join(root, 'solver');
+  const weights = live ? realWeights : join(root, 'checkpoint.pt');
+  const store = openStudio(':memory:');
+  const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
+  let runner, worker, server, browser;
+  t.after(async () => {
+    await browser?.close();
+    await worker?.stop();
+    await runner?.stop();
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 75 });
+  });
+  if (!live) {
+    await mkdir(sourceRoot);
+    await writeFile(join(sourceRoot, 'infer.py'), '# Solver fixture');
+    await writeFile(join(sourceRoot, 'config.yaml'), '{}');
+    await writeFile(weights, 'Checkpoint fixture');
+  }
+  const native = (script, ...paths) => run(blender, ['--background', '--factory-startup', '--disable-autoexec',
+    '--python-exit-code', '1', '--python-expr', script, '--', ...paths], { cwd: root, timeout: 45_000 });
+  await native(wardrobe + `
+import bpy
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.fps, scene.frame_start, scene.frame_end = 30, 0, 30
+with np.load(sequence/"body.npz") as raw:
+    vertices = raw["vertices"][0][:, [0,2,1]] * [1,-1,1]
+    mesh = bpy.data.meshes.new("Body proxy")
+    mesh.from_pydata(vertices.tolist(), [], raw["body_triangles"].tolist())
+body = bpy.data.objects.new("Body proxy", mesh)
+scene.collection.objects.link(body)
+rig = bpy.data.objects.new("Movement rig", bpy.data.armatures.new("Rig"))
+scene.collection.objects.link(rig)
+body.parent = rig
+bpy.context.view_layer.objects.active = rig
+rig.select_set(True)
+bpy.ops.object.mode_set(mode="EDIT")
+bone = rig.data.edit_bones.new("Pelvis")
+bone.head, bone.tail = (0,0,0), (0,0,1)
+bpy.ops.object.mode_set(mode="OBJECT")
+body.vertex_groups.new(name="Pelvis").add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
+body.modifiers.new("Body rig", "ARMATURE").object = rig
+for frame, shift in ((0,0), (15,.045), (30,-.012)):
+    pose = rig.pose.bones["Pelvis"]
+    pose.location.x = shift
+    pose.keyframe_insert(data_path="location", frame=frame)
+data = rig.animation_data
+for curve in data.action.layers[0].strips[0].channelbag(data.action_slot).fcurves:
+    for key in curve.keyframe_points:
+        key.interpolation = "LINEAR"
+scene.frame_set(0)
+assert "FINISHED" in bpy.ops.export_scene.gltf(filepath=str(sequence/"collider.glb"), export_format="GLB",
+    export_animations=True, export_animation_mode="ACTIVE_ACTIONS", export_force_sampling=True,
+    export_frame_range=True, export_anim_slide_to_zero=True)
+`, root);
+  await surfaceFixture(join(root, 'garment.npz'), join(root, 'garment.glb'));
+  const project = store.createProject({ title: 'Wardrobe', media: 'game', creator: 'Studio', description: 'Cloth fitting.' });
+  const other = store.createProject({ title: 'Separate wardrobe', media: 'film', creator: 'Studio', description: 'Other inputs.' });
+  async function asset(filename, title) {
+    const { snapshot } = await libraryFiles.retainGlb(join(root, filename), readGlbDocument);
+    const saved = store.library.save(null, { title, label: 'Fitting source', credit: 'GameBrain', rights: 'Studio test asset' }, snapshot);
+    store.library.pin(project, saved.assetId, saved.versionId);
+    return saved;
+  }
+  const garment = await asset('garment.glb', 'Fitted skirt');
+  const body = await asset('collider.glb', 'Walking proxy');
+  const bytes = await readFile(join(root, 'collider.glb'));
+  const model = await readGlbDocument(bytes, bytes.length);
+  assert.equal(model.skins.length, 1);
+  const binary = Buffer.from(bytes.subarray(20 + bytes.readUInt32LE(12)));
+  for (const index of new Set(model.animations[0].samplers.map(sampler => sampler.input))) {
+    const time = model.accessors[index];
+    const view = model.bufferViews[time.bufferView];
+    const start = 8 + (view.byteOffset ?? 0) + (time.byteOffset ?? 0);
+    for (let i = 0; i < time.count; i++) {
+      const at = start + i * (view.byteStride ?? 4);
+      binary.writeFloatLE(binary.readFloatLE(at) + 1, at);
+    }
+    time.min[0] += 1;
+    time.max[0] += 1;
+  }
+  const json = Buffer.from(JSON.stringify(model));
+  const data = Buffer.alloc(Math.ceil(json.length / 4) * 4, 0x20);
+  json.copy(data);
+  const header = Buffer.from(bytes.subarray(0, 20));
+  header.writeUInt32LE(header.length + data.length + binary.length, 8);
+  header.writeUInt32LE(data.length, 12);
+  await writeFile(join(root, 'delayed.glb'), Buffer.concat([header, data, binary]));
+  const delayed = await asset('delayed.glb', 'Delayed proxy');
+  store.library.pin(other, garment.assetId, garment.versionId);
+  let attempts = 0;
+  const execute = async (executable, args, options) => {
+    attempts++;
+    if (live) return run(executable, args, options);
+    return native(`
+import json, sys
+import numpy as np
+from pathlib import Path
+root, output = map(Path, sys.argv[-2:])
+c = np.load(root/"sequence"/"garment.npz")
+b = np.load(root/"sequence"/"body.npz")
+frames, times = b["vertices"], b["timestamps"]
+positions = c["cloth_positions"][None,:,:] + (frames[:, :1] - frames[:1, :1])
+steps = (len(times) - 1) * 10
+output.mkdir()
+np.savez(output/"rollout.npz", positions=positions, body_positions=frames, faces=c["triangles"],
+    body_faces=b["body_triangles"], component_id=c["component_id"], saved_steps=np.arange(len(times))*10,
+    times=times, dt=1/30, metadata_json=json.dumps({"status":"complete", "steps":steps, "total_steps":steps}))
+(output/"metrics.jsonl").write_text(json.dumps({"step":steps,"time":float(times[-1]),"edge_max":1.0,"edge_p99":1.0})+"\\n")
+`, args[4], args[6]);
+  };
+  const intake = createNedoIntake({ scratchRoot, blender });
+  const nedoRunner = createNedoRunner({ jobs: store.nedoJobs, library: store.library, libraryFiles, blender, intake,
+    python: live ? realPython : process.execPath, sourceRoot, weights, scratchRoot, execute,
+    cache: process.env.GAMEBRAIN_TEST_NEDO_CACHE || join(root, 'kernels') });
+  runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, nedoRunner });
+  const key = 'library-garment-local-test-key';
+  server = createStudioServer({ store, accessKey: key, runner, nedo: intake, libraryFiles, nedoRunner });
+  let clock = Date.now();
+  worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie;
+  const send = (path, fields) => fetch(origin + path, { redirect: 'manual', headers: { Origin: origin, ...(cookie && { Cookie: cookie }) },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  const post = async (path, fields) => {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  };
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  for (const id of [project, other]) store.missions.saveScope(id, { workspace: root, mode: 'mission',
+    agentIds: [nedoSpecialist.id], actions: ['build'] });
+  const path = '/studio/projects/' + project + '/content/deformation';
+  const payload = (id = project) => ({ title: 'Anchored skirt', garmentVersion: garment.versionId, colliderVersion: body.versionId,
+    firstFrame: '3', frames: '9', anchor: '5', credit: 'GameBrain wardrobe', rights: 'Studio test asset',
+    scopeId: store.missions.scope(id).id, requestId: randomUUID() });
+  assert.match(await (await send(path)).text(), /Simulate from Library assets[\s\S]+Fitted skirt[\s\S]+Walking proxy/u);
+  assert.equal((await send(path.replace(project, other) + '/generate-assets', payload(other))).status, 409);
+  assert.equal((await send(path + '/generate-assets', { ...payload(), firstFrame: '30' })).status, 422);
+  assert.equal((await send(path + '/generate-assets', { ...payload(), colliderVersion: delayed.versionId })).status, 422);
+  async function finish(mission) {
+    const id = mission.split('/').at(-1);
+    assert.equal(await worker.tick(), false);
+    const info = store.missions.details(project, id);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: info.reviewKey });
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    clock += 4_000;
+    assert.equal(await worker.tick(), true);
+    return store.missions.details(project, id).tasks[0];
+  }
+  const revoked = await post(path + '/generate-assets', payload());
+  store.library.unpin(project, body.versionId);
+  assert.equal((await finish(revoked)).run_state, 'failed');
+  assert.equal(attempts, 0);
+  store.library.pin(project, body.assetId, body.versionId);
+  let mission;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+    await page.goto(origin + path);
+    const options = payload();
+    for (const [name, value] of Object.entries(options)) {
+      if (['scopeId', 'requestId'].includes(name)) continue;
+      const field = page.locator('[action$="/generate-assets"] [name="' + name + '"]');
+      if (name.endsWith('Version')) await field.selectOption(value);
+      else await field.fill(value);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.getByRole('button', { name: 'Draft garment simulation' }).click();
+    await page.getByRole('heading', { name: 'Reviewed NeDO inputs' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    mission = new URL(page.url()).pathname;
+  } else mission = await post(path + '/generate-assets', payload());
+  assert.match(await (await send(mission)).text(), /Fitted skirt[\s\S]+Walking proxy[\s\S]+Start frame 3/u);
+  const completed = await finish(mission);
+  assert.equal(completed.run_state, 'completed', completed.answer);
+  assert.equal(attempts, 1);
+  const [result] = store.content.nedoSimulations(project);
+  assert.equal(result.receipt.sourceFrames, 10);
+  assert.equal(result.receipt.generation.assets.collider.sha256, sha256(bytes));
+  assert.equal(result.receipt.generation.preparation.attachments, 24);
+  assert.equal(result.receipt.runtime.status, 'ready');
+  const cache = await send(path + '/' + result.id + '/cache');
+  assert.equal(cache.status, 200);
+  const kit = await loadZip(Buffer.from(await cache.arrayBuffer()));
+  for (const file of result.receipt.generation.preparedFiles) assert.equal(sha256(kit.get('recipe/' + file.path)), file.sha256);
+  for (const name of ['garment', 'body']) await writeFile(join(root, 'verified-' + name + '.npz'), kit.get('recipe/sequence/' + name + '.npz'));
+  await writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'));
+  await native(`
+import json
+import numpy as np
+from pathlib import Path
+import sys
+root = Path(sys.argv[-2])
+source = np.load(root/"body.npz")["vertices"][0]
+body = np.load(root/"verified-body.npz")["vertices"]
+garment = np.load(root/"verified-garment.npz")
+assert np.isclose(body[0,:,0].mean() - source[:,0].mean(), .009, atol=1e-5), body[0,:,0].mean()
+assert np.allclose(body[-1]-body[0], [.027,0,0], atol=1e-5)
+assert np.allclose(garment["barycentric"].sum(axis=1), 1)
+assert len(garment["local_offset"]) == 24
+with np.load(root/"verified-rollout.npz") as rollout:
+    cloth = rollout["positions"]
+    times = rollout["times"]
+    (root/"runtime-poses.json").write_text(json.dumps({"base":cloth[0].tolist(), "morphTargets":len(times)-1, "authored":True,
+        "samples":[[float(times[0]), cloth[0].tolist()], [float((times[-2]+times[-1])/2), ((cloth[-2]+cloth[-1])/2).tolist()],
+                   [float(times[-1]), cloth[-1].tolist()]]}), encoding="utf-8")
+if sys.argv[-1] == "live":
+    movement = cloth[-1] - cloth[0]
+    assert np.max(np.ptp(movement, axis=0)) > .003, "Expected nonrigid cloth movement"
+`, root, live ? 'live' : 'fixture');
+  await verifyGameAnimation(t, root, kit);
+  await verifyBrowserAnimation(t, root, kit);
+  await post(path + '/' + result.id + '/library', {});
+  const [pinned] = store.library.nedoRuns(project);
+  await post(path + '/' + pinned.id + '/runtime', {});
+  assert.ok(store.library.nedoRuns(project)[0].runtime_pinned);
+  assert.deepEqual(await readdir(scratchRoot), []);
+  t.diagnostic((live ? 'CUDA NeDO' : 'NeDO fixture') + ' · 10 poses, 24 attachment vertices, animated glTF pinned');
+});

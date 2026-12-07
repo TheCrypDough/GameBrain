@@ -2911,9 +2911,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return existing.id;
         }
         const draft = create(projectId, { title: `Run NeDO · ${simulation.title}`,
-          goal: 'Run the reviewed NeDO recipe locally and bake its verified deformation into Blender and Alembic.' });
+          goal: simulation.source.assets ? 'Sample the reviewed garment and animated collider, run NeDO, and bake the deformation.'
+            : 'Run the reviewed NeDO recipe locally and bake its verified deformation into Blender and Alembic.' });
         insertTask(draft, 1, { specialist: nedoSpecialist.name, agentId: nedoSpecialist.id, action: 'build',
-          instructions: 'Run the reviewed recipe and validate the rollout and solver measurements.' },
+          instructions: 'Use the reviewed inputs and validate the rollout and solver measurements.' },
         { workspace: current.workspace, nedoSimulation: { ...simulation, projectId }, nedoRequest: { id: requestId, signature } });
         if (current.mode === 'yolo') startReady(draft, current);
         return draft;
