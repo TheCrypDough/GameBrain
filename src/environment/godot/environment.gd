@@ -2,11 +2,15 @@ extends Node3D
 
 const Sampler = preload("res://sampler.gd")
 const WaterShader = preload("res://water.gdshader")
+const GeographicTerrain = preload("res://geographic-terrain.gd")
 const PROBES: Array[Vector3] = [
 	Vector3(-0.45, -0.22, -0.67), Vector3(0.45, -0.22, -0.67),
 	Vector3(-0.45, -0.22, 0.67), Vector3(0.45, -0.22, 0.67)
 ]
-const VIEW_WATER := Rect2(-28.0, -17.0, 56.0, 34.0)
+var water_bounds := Rect2(-28.0, -17.0, 56.0, 34.0)
+var geography: Dictionary = {}
+var terrain: GeographicTerrain
+var shore_aligned := false
 
 var sampler: Sampler
 var clock := 0.0
@@ -29,7 +33,24 @@ func _ready() -> void:
 		push_error("Open this project beside a GameBrain environment.json.")
 		set_physics_process(false)
 		return
-	sampler = Sampler.new(source)
+	if FileAccess.file_exists("res://geography.json"):
+		var site: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://geography.json"))
+		if not site is Dictionary or site.get("schema") != 1 or not site.get("placement") is Dictionary:
+			push_error("The geographic environment record is missing or invalid.")
+			set_physics_process(false)
+			return
+		geography = site
+		terrain = GeographicTerrain.new()
+		add_child(terrain)
+		if not terrain.load_terrain(geography):
+			push_error("The pinned geographic terrain could not be opened.")
+			set_physics_process(false)
+			return
+		var span := float(geography.placement.span)
+		water_bounds = Rect2(-span * 0.5, -span * 0.5, span, span)
+		sampler = Sampler.new(source, float(geography.placement.east), float(geography.placement.north))
+	else:
+		sampler = Sampler.new(source)
 	water_level = float(source.waterLevel)
 	setup_view()
 	setup_water()
@@ -92,6 +113,11 @@ func setup_view() -> void:
 	camera.look_at(Vector3(0.0, water_level + 0.2, -1.0))
 	camera.current = true
 	camera.fov = 49.0
+	if terrain:
+		var scale_factor := clampf(water_bounds.size.x / 56.0, 0.85, 4.0)
+		camera.position = Vector3(24.0 * scale_factor, water_level + 22.0 * scale_factor, 29.0 * scale_factor)
+		camera.look_at(Vector3(0.0, water_level, 0.0))
+		camera.far = 6000.0
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
@@ -103,9 +129,13 @@ func setup_view() -> void:
 
 func setup_water() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = VIEW_WATER.size
+	plane.size = water_bounds.size
 	plane.subdivide_width = 111
 	plane.subdivide_depth = 67
+	if terrain:
+		var subdivisions := clampi(ceili(water_bounds.size.x / 0.57), 48, 512) - 1
+		plane.subdivide_width = subdivisions
+		plane.subdivide_depth = subdivisions
 	water_material = ShaderMaterial.new()
 	water_material.shader = WaterShader
 	for i in range(sampler.waves.size()):
@@ -124,7 +154,7 @@ func setup_buoy() -> void:
 	float_body.linear_damp = 0.30
 	float_body.angular_damp = 1.6
 	float_body.can_sleep = false
-	float_body.position = Vector3(-7.0, water_level + 0.9, 4.0)
+	float_body.position = launch_position()
 	add_child(float_body)
 	var hull := BoxShape3D.new()
 	hull.size = Vector3(1.3, 0.48, 1.8)
@@ -138,23 +168,31 @@ func setup_buoy() -> void:
 	box(float_body, Vector3(0.40, 0.22, 0.04), material(Color("#fd7242")), Vector3(0.16, 1.12, 0.0))
 
 func setup_shore(seed_value: int) -> void:
-	var stone := material(Color("#434947"))
-	var sand := material(Color("#97896c"))
-	obstacle(Vector3(55.8, 0.86, 5.0), sand, Vector3(0.0, water_level - 0.06, -15.8))
-	obstacle(Vector3(11.5, 0.8, 1.6), stone, Vector3(-9.0, water_level + 0.2, -10.8))
-	obstacle(Vector3(2.2, 0.72, 4.7), stone, Vector3(-3.4, water_level + 0.16, -11.9))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var leaf := material(Color("#829269"), 0.92)
 	var tip_color := material(Color("#c4b588"), 0.87)
-	for i in range(72):
-		var reed := Node3D.new()
-		reed.position = Vector3(rng.randf_range(-23.0, 23.0), water_level + 0.22, rng.randf_range(-15.9, -12.55))
-		add_child(reed)
-		var height := rng.randf_range(0.48, 1.49)
-		box(reed, Vector3(0.085, height, 0.08), leaf, Vector3.UP * height * 0.5)
-		box(reed, Vector3(0.11, 0.21, 0.12), tip_color, Vector3.UP * height)
-		reeds.append(reed)
+	if terrain:
+		float_body.collision_mask |= GeographicTerrain.TERRAIN_LAYER
+		for point in geography.reeds:
+			add_reed(Vector3(point[0], point[1], point[2]), rng.randf_range(0.48, 1.49), leaf, tip_color)
+	else:
+		var stone := material(Color("#434947"))
+		var sand := material(Color("#97896c"))
+		obstacle(Vector3(55.8, 0.86, 5.0), sand, Vector3(0.0, water_level - 0.06, -15.8))
+		obstacle(Vector3(11.5, 0.8, 1.6), stone, Vector3(-9.0, water_level + 0.2, -10.8))
+		obstacle(Vector3(2.2, 0.72, 4.7), stone, Vector3(-3.4, water_level + 0.16, -11.9))
+		for i in range(72):
+			var point := Vector3(rng.randf_range(-23.0, 23.0), water_level + 0.22, rng.randf_range(-15.9, -12.55))
+			add_reed(point, rng.randf_range(0.48, 1.49), leaf, tip_color)
+
+func add_reed(point: Vector3, height: float, leaf: Material, tip_color: Material) -> void:
+	var reed := Node3D.new()
+	reed.position = point
+	add_child(reed)
+	box(reed, Vector3(0.085, height, 0.08), leaf, Vector3.UP * height * 0.5)
+	box(reed, Vector3(0.11, 0.21, 0.12), tip_color, Vector3.UP * height)
+	reeds.append(reed)
 
 func setup_rain(seed_value: int) -> void:
 	var streak := BoxMesh.new()
@@ -174,6 +212,14 @@ func setup_rain(seed_value: int) -> void:
 		rain_seeds.append(Vector3(rng.randf(), rng.randf(), rng.randf()))
 
 func _physics_process(delta: float) -> void:
+	if terrain and not shore_aligned:
+		for reed in reeds:
+			var ground := terrain.ground_at(reed.position.x, reed.position.z)
+			if is_finite(ground) and ground >= water_level - 0.05:
+				reed.position.y = ground
+			else:
+				reed.hide()
+		shore_aligned = true
 	var wants_reset := Input.is_physical_key_pressed(KEY_R)
 	if wants_reset and not reset_held:
 		restart()
@@ -188,9 +234,12 @@ func restart() -> void:
 	reset_buoy()
 
 func reset_buoy() -> void:
-	float_body.global_transform = Transform3D(Basis.IDENTITY, Vector3(-7.0, water_level + 0.9, 4.0))
+	float_body.global_transform = Transform3D(Basis.IDENTITY, launch_position())
 	float_body.linear_velocity = Vector3.ZERO
 	float_body.angular_velocity = Vector3.ZERO
+
+func launch_position() -> Vector3:
+	return Vector3(0.0, water_level + 0.9, 0.0) if terrain else Vector3(-7.0, water_level + 0.9, 4.0)
 
 func update_environment(delta: float) -> void:
 	conditions = sampler.sample(clock)
@@ -231,12 +280,13 @@ func animate_rain(wind: Vector2, wet: float) -> void:
 	rain_mesh.visible_instance_count = roundi(wet * rain_mesh.instance_count)
 	var drift := Vector3(wind.x * 0.32, -13.0, -wind.y * 0.32)
 	var orientation := Basis(Quaternion(Vector3.DOWN, drift.normalized()))
+	var rain_area := (water_bounds.size - Vector2(4.0, 2.0)).min(Vector2(120.0, 120.0))
 	for i in range(rain_mesh.visible_instance_count):
 		var seed_point := rain_seeds[i]
 		var point := Vector3(
-			fposmod(seed_point.x * 52.0 + clock * drift.x, 52.0) - 26.0,
+			fposmod(seed_point.x * rain_area.x + clock * drift.x, rain_area.x) - rain_area.x * 0.5,
 			water_level + fposmod(seed_point.y * 15.0 + clock * drift.y, 15.0),
-			fposmod(seed_point.z * 32.0 + clock * drift.z, 32.0) - 16.0
+			fposmod(seed_point.z * rain_area.y + clock * drift.z, rain_area.y) - rain_area.y * 0.5
 		)
 		rain_mesh.set_instance_transform(i, Transform3D(orientation, point))
 
@@ -245,18 +295,19 @@ func apply_buoyancy(delta: float) -> void:
 	for probe in PROBES:
 		var offset := float_body.global_basis * probe
 		var point := float_body.global_position + offset
-		if not VIEW_WATER.has_point(Vector2(point.x, point.z)):
+		if not water_bounds.has_point(Vector2(point.x, point.z)):
 			continue
 		var east_north := Vector2(point.x, -point.z)
 		var surface := sampler.water(conditions, east_north)
 		var depth := surface - point.y
-		if depth <= 0.0:
+		if depth <= 0.0 or (terrain and terrain.ground_at(point.x, point.z) >= surface):
 			continue
 		var speed := (float_body.linear_velocity + float_body.angular_velocity.cross(offset)).y
 		var surface_speed := (surface - sampler.water(previous, east_north)) / delta
 		var lift := clampf(minf(depth, 1.1) * 1350.0 - (speed - surface_speed) * 130.0, 0.0, 1500.0)
 		float_body.apply_force(Vector3.UP * lift, offset)
-	if VIEW_WATER.has_point(Vector2(float_body.position.x, float_body.position.z)) and float_body.position.y < water_level + 0.8:
+	if water_bounds.has_point(Vector2(float_body.position.x, float_body.position.z)) and float_body.position.y < water_level + 0.8 \
+		and (not terrain or terrain.ground_at(float_body.position.x, float_body.position.z) < water_level):
 		var current: Vector2 = conditions.current
 		var wind: Vector2 = conditions.wind
 		var velocity := float_body.linear_velocity

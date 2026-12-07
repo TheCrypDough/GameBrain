@@ -9,15 +9,19 @@ const BANDS: Array[Vector4] = [
 var profile: Dictionary
 var waves: Array[Dictionary] = []
 
-func _init(source: Dictionary) -> void:
+func _init(source: Dictionary, origin_east: float = 0.0, origin_north: float = 0.0) -> void:
 	profile = source
 	var seed_value := int(profile.seed)
 	var angle := float(seed_value % 360) / 360.0 * TAU
 	for i in range(BANDS.size()):
 		var band := BANDS[i]
+		var east := cos(angle + band.w)
+		var north := sin(angle + band.w)
+		var wave_number := TAU / band.y
 		waves.append({
-			"share": band.x, "direction": Vector2(cos(angle + band.w), sin(angle + band.w)),
-			"wave_number": TAU / band.y, "speed": band.z, "phase": float((seed_value + 53 * i) % 997) / 997.0 * TAU
+			"share": band.x, "direction": Vector2(east, north), "wave_number": wave_number, "speed": band.z,
+			"phase": fposmod(float((seed_value + 53 * i) % 997) / 997.0 * TAU
+				+ wave_number * (east * origin_east + north * origin_north), TAU)
 		})
 
 func sample(seconds: float) -> Dictionary:

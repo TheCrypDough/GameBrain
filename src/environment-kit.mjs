@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnvironment } from './environment-sampler.mjs';
+import { environmentPlacement, geographicEnvironment } from './environment-geography.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -16,16 +17,17 @@ export const environmentDefaults = {
 };
 
 const runtime = new URL('./environment/godot/', import.meta.url);
-const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'environment.gd', 'environment.tscn', 'sampler.gd', 'water.gdshader', 'smoke.gd'];
+const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
+  'sampler.gd', 'water.gdshader', 'smoke.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function environmentInput(fields) {
   const title = required(fields.title, 'Environment title', 100);
-  try { return { title, profile: parseEnvironment(fields.timeline) }; }
+  try { return { title, profile: parseEnvironment(fields.timeline), placement: environmentPlacement(fields) }; }
   catch (error) { throw new StudioError(error.message); }
 }
 
-export async function buildEnvironmentKit({ profile, scratchRoot, retain }) {
+export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource, retain }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(scratchRoot, 'environment-'));
   try {
@@ -34,9 +36,12 @@ export async function buildEnvironmentKit({ profile, scratchRoot, retain }) {
     const sourceBytes = Buffer.from(JSON.stringify(profile, null, 2) + '\n');
     const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name, await readFile(new URL(name, runtime))])));
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
+    const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
+    if (mapped) Object.assign(files, mapped.files);
     const runtimeSha256 = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)]));
     const receipt = { schema: 1, profileSha256: sha(sourceBytes), runtimeSha256, engine: 'Godot 4',
-      axisOrder: ['east', 'up', 'south'], keyframes: profile.keyframes.length, durationSeconds: profile.keyframes.at(-1).at };
+      axisOrder: ['east', 'up', 'south'], keyframes: profile.keyframes.length, durationSeconds: profile.keyframes.at(-1).at,
+      ...(mapped && { geography: mapped.geography, elevationCredit: mapped.source.credit, elevationRights: mapped.source.rights }) };
     await writeFile(source, sourceBytes, { mode: 0o600 });
     await packageLibraryKit(kit, { 'environment.json': sourceBytes, ...files }, 'environment-kit.json', receipt);
     return await retain({ path: source, filename: 'environment.json' }, { path: kit, filename: 'environment-godot.zip' }, receipt);

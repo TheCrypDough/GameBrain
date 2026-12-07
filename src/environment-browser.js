@@ -15,6 +15,8 @@ const inputs = [...editor.querySelectorAll('[data-keyframe-field]')];
 const editorStatus = editor.querySelector('[data-keyframe-status]');
 const add = editor.querySelector('[data-add-keyframe]');
 const remove = editor.querySelector('[data-remove-keyframe]');
+const terrain = document.querySelector('[name=terrainVersion]');
+const extent = document.querySelector('[data-terrain-extent]');
 let profile;
 let waves;
 let frame = 0;
@@ -145,6 +147,16 @@ function loadTimeline() {
   }
 }
 
+function showTerrainExtent() {
+  const summary = terrain.selectedOptions[0]?.dataset.terrain;
+  if (!summary) {
+    extent.textContent = terrain.value ? 'Pin both files for this terrain before exporting it again.' : '';
+    return;
+  }
+  const { grid, min, max } = JSON.parse(summary);
+  extent.textContent = `East ${grid.westMeters} to ${grid.eastMeters} m · North ${grid.southMeters} to ${grid.northMeters} m · Up ${min.toFixed(2)} to ${max.toFixed(2)} m`;
+}
+
 function displayKeyframes() {
   const keys = profile.keyframes;
   keyframes.replaceChildren(...keys.map((key, index) => new Option(`${key.at} s`, index)));
@@ -224,6 +236,8 @@ form.addEventListener('submit', event => {
   if (status.textContent || editorStatus.textContent) event.preventDefault();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+terrain.addEventListener('change', showTerrainExtent);
+showTerrainExtent();
 editor.hidden = false;
 document.querySelector('[data-environment-json]').open = false;
 loadTimeline();
