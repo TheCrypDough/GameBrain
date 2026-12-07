@@ -7,6 +7,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { districtGeometry, insideBuilding } from './environment-district.mjs';
+import { additionalTerrainFields, composeLandscape } from './environment-landscape.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { generatedTerrainSource } from './terrain-intake.mjs';
 
@@ -24,11 +25,17 @@ function metres(value, label, min, max) {
 }
 
 export function environmentPlacement(fields) {
-  if (!fields.terrainVersion && !fields.cityVersion) return null;
+  const adjacentTerrain = additionalTerrainFields.map(field => fields[field]).filter(Boolean).sort();
+  if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length) return null;
   if (!terrainVersions.test(fields.terrainVersion)) throw new StudioError('Choose a pinned geographic terrain tile.');
   if (fields.cityVersion && !terrainVersions.test(fields.cityVersion)) throw new StudioError('Choose a pinned city district.');
+  if (adjacentTerrain.some(version => !terrainVersions.test(version))) throw new StudioError('Choose pinned companion terrain tiles.');
+  if (new Set([fields.terrainVersion, ...adjacentTerrain]).size !== adjacentTerrain.length + 1) {
+    throw new StudioError('Select distinct terrain tiles for the landscape.');
+  }
   const automatic = !fields.launchEast?.trim() && !fields.launchNorth?.trim();
   return { terrainVersion: fields.terrainVersion, ...(fields.cityVersion && { cityVersion: fields.cityVersion }),
+    ...(adjacentTerrain.length && { adjacentTerrain }),
     east: automatic ? null : metres(fields.launchEast, 'Launch east', -50_000, 50_000),
     north: automatic ? null : metres(fields.launchNorth, 'Launch north', -50_000, 50_000),
     up: metres(fields.waterUp, 'Still-water elevation', -15_000, 12_000),
@@ -77,7 +84,7 @@ function terrainHeightmap(bytes, receipt) {
     }
     return highest;
   }
-  return { height, highestUnderHull };
+  return { height, highestUnderHull, value };
 }
 
 async function readGeographicFiles(path, limits, excluded = []) {
@@ -205,36 +212,52 @@ function chooseLaunch(grid, terrainSamples, span, water, minimumDepth, buildings
   return best;
 }
 
-export async function geographicEnvironment({ placement, profile, terrain, kit, citySource, libraryFiles, scratch }) {
-  const archivePath = join(scratch, 'source-terrain.zip');
+async function loadTerrain({ terrain, kit }, libraryFiles, scratch, index) {
+  const archivePath = join(scratch, `source-terrain-${index}.zip`);
   if (kit.filename !== 'terrain-kit.zip' || kit.size > 112 * 1024 * 1024) {
     throw new StudioError('Select a GameBrain geographic terrain kit up to 112 MiB.', 409);
   }
-  let files;
-  let receipt;
-  let terrainSamples;
   try {
     await stageArchive(libraryFiles, kit, archivePath);
     const generated = terrain.receipt.source.kind === 'procedural';
-    files = generated
+    const files = generated
       ? await readGeographicFiles(archivePath, { ...terrainBytes, [generatedTerrainSource]: 8 * 1024 })
       : await readGeographicFiles(archivePath, terrainBytes, ['source.tif']);
-    receipt = JSON.parse(files['terrain.json'].toString('utf8'));
+    const receipt = JSON.parse(files['terrain.json'].toString('utf8'));
     if (!isDeepStrictEqual(receipt, terrain.receipt) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
         (generated && createHash('sha256').update(files[generatedTerrainSource]).digest('hex') !== receipt.source.sha256)) {
       throw new Error('The packaged geography does not match the pinned terrain.');
     }
-    terrainSamples = terrainHeightmap(files['heightmap.png'], receipt);
+    return { terrain, kit, files, receipt, samples: terrainHeightmap(files['heightmap.png'], receipt) };
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The pinned terrain kit could not be verified. Restore the exact saved kit to build an environment.', 409);
   }
+}
+
+function referenceFor({ terrain, kit, receipt }) {
+  return { title: terrain.title, sceneAsset: terrain.asset_id, sceneVersion: terrain.id,
+    kitAsset: kit.asset_id, kitVersion: kit.id, kitSha256: kit.sha256,
+    ...(receipt.source.generator && { recipeSha256: receipt.source.sha256, generator: receipt.source.generator }) };
+}
+
+function attribution({ credit, rights, url }) {
+  return { credit, rights, url };
+}
+
+export async function geographicEnvironment({ placement, profile, terrain, kit, companions = [], citySource, libraryFiles, scratch }) {
+  const primary = await loadTerrain({ terrain, kit }, libraryFiles, scratch, 1);
+  const tiles = [primary];
+  for (const source of companions) tiles.push(await loadTerrain(source, libraryFiles, scratch, tiles.length + 1));
+  const { receipt, files } = primary;
+  const landscape = companions.length ? await composeLandscape(tiles) : { bounds: receipt.grid, samples: primary.samples };
+  const { bounds, samples: terrainSamples } = landscape;
   const { up, span } = placement;
   const { height, highestUnderHull } = terrainSamples;
-  const { westMeters, eastMeters, southMeters, northMeters, metersPerSample } = receipt.grid;
+  const { westMeters, eastMeters, southMeters, northMeters, metersPerSample } = bounds;
   const half = span / 2;
   if (span > Math.min(eastMeters - westMeters, northMeters - southMeters)) {
-    throw new StudioError('The water patch must fit within the selected terrain tile.', 409);
+    throw new StudioError('The water patch must fit within the selected terrain.', 409);
   }
   const water = up + profile.waterLevel;
   const district = citySource && await geographicCity({ terrain, terrainGlb: files['terrain.glb'], citySource, libraryFiles, scratch });
@@ -242,10 +265,10 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const surge = Math.max(...profile.keyframes.map(frame => frame.waveHeight)) * 1.17 / 2;
   const obstacles = buildings.filter(box => box.roof >= water - surge - 0.45 && box.base <= water + Math.max(1.4, surge + 0.7));
   const minimumDepth = 0.7 + receipt.heightmap.metersPerCode / 2;
-  const { east, north } = placement.east === null ? chooseLaunch(receipt.grid, terrainSamples, span, water, minimumDepth, buildings, obstacles) : placement;
+  const { east, north } = placement.east === null ? chooseLaunch(bounds, terrainSamples, span, water, minimumDepth, buildings, obstacles) : placement;
   if (east - half < westMeters - 1e-7 || east + half > eastMeters + 1e-7 ||
       north - half < southMeters - 1e-7 || north + half > northMeters + 1e-7) {
-    throw new StudioError('Keep all four edges of the water patch inside the selected terrain tile.', 409);
+    throw new StudioError('Keep all four edges of the water patch inside the selected terrain.', 409);
   }
   const depth = launchDepth(height, water, east, north);
   const guaranteedDepth = water - highestUnderHull(east, north) - receipt.heightmap.metersPerCode / 2;
@@ -257,19 +280,27 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   }
   const chosen = { ...placement, east, north };
   const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings);
-  const geography = { schema: 1, placement: chosen, terrain: {
-    title: terrain.title, sceneAsset: terrain.asset_id, sceneVersion: terrain.id,
-    kitAsset: kit.asset_id, kitVersion: kit.id, kitSha256: kit.sha256,
-    ...(receipt.source.generator && { recipeSha256: receipt.source.sha256, generator: receipt.source.generator })
-  }, ...(district && { city: district.city }),
-  elevation: { min: receipt.heightmap.elevationMinimumMeters - up, max: receipt.heightmap.elevationMaximumMeters - up },
-  launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,
-  ...(district && { attribution: {
-    elevation: { credit: receipt.source.credit, rights: receipt.source.rights, url: receipt.source.url },
-    footprints: { credit: district.source.credit, rights: district.source.rights, url: district.source.url }
-  } }) };
+  const extras = {};
+  const neighbors = tiles.slice(1).map((tile, index) => {
+    const name = `terrain-${index + 2}`;
+    const model = name + '.glb';
+    const record = name + '.json';
+    extras[model] = tile.files['terrain.glb'];
+    extras[record] = tile.files['terrain.json'];
+    const recipe = tile.receipt.source.generator && name + '-recipe.json';
+    if (recipe) extras[recipe] = tile.files[generatedTerrainSource];
+    return { ...referenceFor(tile), model, record, recordSha256: createHash('sha256').update(extras[record]).digest('hex'),
+      ...(recipe && { recipe }), attribution: attribution(tile.receipt.source) };
+  });
+  const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), ...(district && { city: district.city }),
+    ...(neighbors.length && { landscape: { bounds, neighbors } }),
+    elevation: { min: Math.min(...tiles.map(tile => tile.receipt.heightmap.elevationMinimumMeters)) - up,
+      max: Math.max(...tiles.map(tile => tile.receipt.heightmap.elevationMaximumMeters)) - up },
+    launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,
+    ...((district || neighbors.length) && { attribution: { elevation: attribution(receipt.source),
+      ...(district && { footprints: attribution(district.source) }) } }) };
   const models = district ? district.files : { 'terrain.glb': files['terrain.glb'] };
-  return { geography, files: { ...models, 'terrain.json': files['terrain.json'],
+  return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },
   source: receipt.source, footprintSource: district?.source };

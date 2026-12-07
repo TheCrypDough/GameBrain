@@ -67,6 +67,7 @@ import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runne
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { terrainGridSizes, terrainLandforms } from './terrain-intake.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
+import { additionalTerrainFields } from './environment-landscape.mjs';
 import { environmentSourceLimit } from './environment-sampler.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2950,6 +2951,13 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       : { id: source, title: draft.geography.terrain.title });
   }
   const knownTerrain = new Set(choices.map(tile => tile.id));
+  const adjacent = draft?.geography?.landscape?.neighbors ?? [];
+  for (const neighbor of adjacent) {
+    if (!knownTerrain.has(neighbor.sceneVersion)) {
+      choices.push({ id: neighbor.sceneVersion, title: neighbor.title });
+      knownTerrain.add(neighbor.sceneVersion);
+    }
+  }
   for (const city of districts) {
     if (city.terrain_receipt && !knownTerrain.has(city.terrain_version)) {
       choices.push({ id: city.terrain_version, title: city.terrain_title, receipt: city.terrain_receipt });
@@ -3002,13 +3010,19 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               }).join('')}
             </select>
             <p class="muted" data-terrain-extent></p><p class="muted" role="status" data-city-selection></p>
+            ${choices.length > 1 ? `<details${adjacent.length ? ' open' : ''}><summary>Extend the landscape</summary>
+              <p class="muted">Add up to three tiles to make a filled rectangle with matching heights along every shared edge.</p>
+              ${additionalTerrainFields.map((name, index) => `<label>Additional terrain tile ${index + 1}<select name="${name}">
+                <option value="">None</option>${options(Object.fromEntries(choices.map(tile => [tile.id, tile.title])),
+                  adjacent[index]?.sceneVersion)}</select></label>`).join('')}
+            </details>` : ''}
             <div class="environment-fields">
               <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? 0))}"></label>
               <label>Water patch width (m)<input name="waterSpan" type="number" step="any" value="${e(location(placement?.span ?? 96))}"></label>
               <label>Launch east (m)<input name="launchEast" type="number" step="any" value="${e(location(placement?.east))}"></label>
               <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
             </div>
-            <p class="muted">Use the tile’s local east, north and Up coordinates. Leave both launch coordinates empty to find a point with enough water. The timeline’s waterLevel adds an offset to still water.</p>
+            <p class="muted">Use the terrain’s shared east, north and Up coordinates. Leave both launch coordinates empty to find a point with enough water. The timeline’s waterLevel adds an offset to still water.</p>
           </fieldset>
           <details><summary>Field units</summary>
             <p>Use seconds for <code>at</code>, metres per second for wind, gust and current, millimetres per hour for rain, and metres for visibility, water level and wave height. East and north are positive. Wave height is the baseline peak-to-trough height before wind chop.</p>
@@ -3020,7 +3034,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     <section class="panel"><h2>Recent environments</h2>
       ${drafts.length ? `<ul class="index">${drafts.map(entry => `<li class="project-row">
         <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s
-          ${entry.geography ? ` · ${e(entry.geography.city?.title ?? entry.geography.terrain.title)}` : ''}</p></div>
+          ${entry.geography ? ` · ${e(entry.geography.city?.title ?? entry.geography.terrain.title)}` : ''}
+          ${entry.geography?.landscape ? ` · ${entry.geography.landscape.neighbors.length + 1} terrain tiles` : ''}</p></div>
         <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>

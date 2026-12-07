@@ -614,9 +614,12 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         const geography = receipt.geography;
         if (geography) {
           const { terrain } = geography;
-          const source = db.prepare(`${pinnedTerrains} AND v.id = ?`).get(projectId, terrain.sceneVersion);
-          if (!source || source.kit_version !== terrain.kitVersion || version(source.kit_asset, source.kit_version).sha256 !== terrain.kitSha256) {
-            throw new StudioError('The source terrain scene and kit must still be pinned when the environment is saved.', 409);
+          const pinnedTile = db.prepare(`${pinnedTerrains} AND v.id = ?`);
+          for (const reference of [terrain, ...(geography.landscape?.neighbors ?? [])]) {
+            const source = pinnedTile.get(projectId, reference.sceneVersion);
+            if (!source || source.kit_version !== reference.kitVersion || version(source.kit_asset, source.kit_version).sha256 !== reference.kitSha256) {
+              throw new StudioError('Every source terrain scene and kit must still be pinned when the environment is saved.', 409);
+            }
           }
           if (geography.city) {
             const city = geography.city;

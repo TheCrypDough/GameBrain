@@ -108,6 +108,15 @@ test('coastal placement validates a selected tile and distinguishes explicit and
   assert.equal(environmentPlacement({ ...trialPlacement, launchEast: '-40.67', launchNorth: '53' }).east, -40.67);
 });
 
+test('a landscape keeps one primary terrain and a canonical set of distinct companion tiles', () => {
+  const east = '92d9eb98-d3c1-4578-ab6a-39c96a72c8dc';
+  const north = '2c6d4c7e-725e-41ba-a78d-b8326b8d385b';
+  assert.deepEqual(environmentPlacement({ ...trialPlacement, adjacentTerrain1: east, adjacentTerrain3: north }).adjacentTerrain,
+    [north, east]);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, adjacentTerrain2: trialPlacement.terrainVersion }), /distinct/u);
+  assert.throws(() => environmentPlacement({ adjacentTerrain1: east }), /pinned geographic terrain/u);
+});
+
 test('Studio locates a coastal launch on the exact pinned Earth-aligned tile and plays it in native Godot', {
   timeout: 120_000, skip: (!blender || !python || !godot) && 'Set native Godot and Blender, and Python with Rasterio.'
 }, async t => {
@@ -134,10 +143,10 @@ test('Studio locates a coastal launch on the exact pinned Earth-aligned tile and
   if (!realRaster) {
     const generate = `
 import numpy as n,rasterio as r,sys
-cols = n.arange(500)[None,:]
+cols = n.arange(540)[None,:]
 rows = n.arange(400)[:,None]
 values = ((cols-220)*0.195 + n.sin(rows/12)*0.55).astype("float32")
-with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="float32",crs="EPSG:4326",transform=r.transform.from_origin(-122.375,47.64,0.0001,0.0001)) as d:
+with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="float32",crs="EPSG:4326",transform=r.transform.from_origin(-122.375,47.64,0.0001,0.0001)) as d:
     d.write(values,1)
 `;
     await run(python, ['-I', '-B', '-c', generate, dem], { timeout: 15_000 });
@@ -266,8 +275,11 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
 
   await t.test('the pinned district rides the same weather timeline with isolated terrain and building collision', { skip: !city }, async () => {
-    await post(content + '/terrain', demForm({ title: 'District survey', west: '-700', south: '-700', span: '1400' }));
+    const districtGrid = { west: '-700', south: '-700', span: '1400', heightMin: '-500', heightMax: '1000' };
+    await post(content + '/terrain', demForm({ title: 'District survey', ...districtGrid }));
     const [cityTile] = store.library.pinnedTerrains(project);
+    await post(content + '/terrain', demForm({ title: 'East of district', ...districtGrid, west: '700' }));
+    const [cityNeighbor] = store.library.pinnedTerrains(project);
     const useRealCity = Boolean(realRaster && nativeBuildings);
     const footprints = useRealCity ? await readFile(nativeBuildings) : courtyardFootprint();
     const cityForm = new FormData();
@@ -281,7 +293,8 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
     const [district] = store.library.cities(project);
     const count = useRealCity ? 79 : 2;
     assert.equal(district.receipt.summary.placed, count);
-    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district' };
+    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district',
+      adjacentTerrain1: cityNeighbor.id };
     const mismatched = await send(path, form({ ...districtFields, terrainVersion: tile.id }));
     assert.equal(mismatched.status, 409);
     assert.match(await mismatched.text(), /original terrain/u);
@@ -304,6 +317,8 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
       assert.equal(await page.getByLabel('Source terrain tile').inputValue(), cityTile.id);
       await page.getByLabel('Environment title').fill(districtFields.title);
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
+      await page.getByText('Extend the landscape').click();
+      await page.getByLabel('Additional terrain tile 1').selectOption(cityNeighbor.id);
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
       await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
       cityLocation = new URL(page.url()).searchParams.get('timeline');
@@ -315,6 +330,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
     assert.equal(environment.geography.city.sceneVersion, district.id);
     assert.equal(environment.geography.city.buildings, count);
     assert.equal(environment.geography.terrain.sceneVersion, cityTile.id);
+    assert.equal(environment.geography.landscape.neighbors[0].sceneVersion, cityNeighbor.id);
     assert.equal(environment.geography.attribution.footprints.credit, buildingCredit);
     assert.match(store.library.version(environment.kit_asset, environment.kit_version).rights, new RegExp(buildingRights.replace('.', '\\.')));
     assert.equal((await post(path, form(districtFields))).split('=')[1], environment.id);
@@ -338,7 +354,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
     for (const [name, bytes] of combined) await writeFile(join(stage, name), bytes);
     const cityResult = await runGodotSmoke({ directory: stage, entry: 'smoke.gd', executable: godot });
     const cityProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(cityResult.output)[1]);
-    assert.equal(cityProof.geography.terrainColliders, 1);
+    assert.equal(cityProof.geography.terrainColliders, 2);
     assert.equal(cityProof.geography.buildingColliders, count);
     assert.equal(cityProof.geography.buoyCollisionMask & 4, 4);
     const districtPack = await playPack(root, stage, 'district-stage');
@@ -390,6 +406,6 @@ func check() -> void:
         { cwd: districtPack.isolated, timeout: 30_000, windowsHide: true });
       assert.match(probeResult.stdout, /DISTRICT_COURTYARD_AND_CONTACT_OK/u);
     }
-    t.diagnostic(`${useRealCity ? 'Overture Seattle' : 'Authored courtyard'} · ${count} building colliders and one terrain collider in the exported pack`);
+    t.diagnostic(`${useRealCity ? 'Overture Seattle' : 'Authored courtyard'} · ${count} building colliders and two terrain colliders in the exported pack`);
   });
 });
