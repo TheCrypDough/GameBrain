@@ -26,6 +26,8 @@ const realPython = process.env.GAMEBRAIN_TEST_NEDO_PYTHON;
 const realSource = process.env.GAMEBRAIN_TEST_NEDO_SOURCE;
 const realWeights = process.env.GAMEBRAIN_TEST_NEDO_WEIGHTS;
 const fixturePython = process.env.GAMEBRAIN_TEST_NEDO_FIXTURE_PYTHON;
+const godot = process.env.GAMEBRAIN_TEST_NEDO_GODOT;
+const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function loadZip(bytes) {
@@ -57,6 +59,13 @@ np.savez(root/"partial.npz", **fields, metadata_json=json.dumps(dict(result,stat
 fields["faces"][0,0] = 99
 np.savez(root/"bad-topology.npz", **fields, metadata_json=json.dumps(result))
 np.savez(root/"unsupported.npz", **fields, metadata_json=json.dumps(result), object_payload=np.array([{}],dtype=object))
+long_steps = np.arange(65)*10
+long_time = long_steps/300
+long_cloth = np.stack([rest + [0,t*.3,0] for t in long_time]).astype("float32")
+long_body = np.stack([body[0]]*len(long_steps))
+np.savez(root/"long.npz", **dict(fields, positions=long_cloth, body_positions=long_body, saved_steps=long_steps,
+         times=long_time, faces=np.array([[0,2,1],[1,2,3]]), metadata_json=json.dumps(dict(result, steps=640, total_steps=640))))
+(root/"long-metrics.jsonl").write_text(json.dumps(dict(step=640,time=float(long_time[-1]),edge_max=1,edge_p99=1))+"\\n")
 bad_probe = dict(step=10,time=1/30,edge_max=1.08,edge_p99=1.02,body_max_depth_mm=0.1)
 last_probe = dict(step=15,time=.05,edge_max=1.07,edge_p99=1.03,body_max_depth_mm=0.2,vt_dropped_last_query=0)
 (root/"metrics.jsonl").write_text(json.dumps(bad_probe)+"\\n"+json.dumps(last_probe)+"\\n")
@@ -141,6 +150,16 @@ with np.load(sys.argv[-2], allow_pickle=False) as source:
     for actual, index in ((initial,0),(final,-1)):
         expected = [(x,-z,y) for x,y,z in source["positions"][index]]
         assert equal_vertices(actual, expected), index
+${(godot || three) && imported.runtime?.status === 'ready' ? `    import json
+    times = source["times"]
+    positions = source["positions"]
+    mid = float((times[-2]+times[-1])*0.5)
+    Path(sys.argv[-2]).with_name("runtime-poses.json").write_text(json.dumps({
+        "base": positions[0].tolist(), "morphTargets": len(times)-1, "authored": ${imported.surface ? 'True' : 'False'},
+        "samples": [[float(times[0]), positions[0].tolist()], [float(times[-2]), positions[-2].tolist()],
+                    [mid, ((positions[-2]+positions[-1])*0.5).tolist()], [float(times[-1]), positions[-1].tolist()]]
+    }), encoding="utf-8")
+` : ''}
 ${imported.surface ? `cache_materials = dict(zip(${JSON.stringify(imported.surface.materials)}, ${JSON.stringify(imported.surface.faceSets)}))
 def verify_surface(mesh, cached=False):
     names = cache_materials if cached else {name: name for name in cache_materials}
@@ -196,6 +215,52 @@ print("GameBrain Alembic vertex verification passed")`;
   const { stdout } = await run(blender, ['--background', '--disable-autoexec', join(root, 'deformation.blend'),
     '--python-exit-code', '1', '--python-expr', probe, '--', join(root, 'verified-rollout.npz'), join(root, 'deformation.abc')], { timeout: 30_000 });
   assert.match(stdout, /GameBrain Alembic vertex verification passed/u);
+}
+
+async function verifyGameAnimation(t, root, kit) {
+  if (!godot) return;
+  const project = join(root, 'engine');
+  await mkdir(project);
+  await Promise.all([
+    writeFile(join(project, 'deformation.glb'), kit.get('deformation.glb')),
+    writeFile(join(project, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n'),
+    copyFile(join(root, 'runtime-poses.json'), join(project, 'runtime-poses.json')),
+    copyFile(new URL('./fixtures/nedo-runtime.gd', import.meta.url), join(project, 'runtime-probe.gd'))
+  ]);
+  await run(godot, ['--headless', '--editor', '--path', project, '--import'], { timeout: 60_000, windowsHide: true });
+  const { stdout, stderr } = await run(godot, ['--path', project, '--rendering-method', 'gl_compatibility',
+    '--audio-driver', 'Dummy', '--position', '-2000,-2000', '--resolution', '200x120', '--script', 'res://runtime-probe.gd'],
+  { timeout: 25_000, windowsHide: true });
+  assert.doesNotMatch(stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const report = /^CLOTH_GLTF (.+)$/mu.exec(stdout);
+  assert.ok(report, stdout);
+  t.diagnostic('Godot deformation · ' + report[1]);
+}
+
+async function verifyBrowserAnimation(t, root, kit) {
+  if (!three) return;
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome });
+  try {
+    const page = await browser.newPage();
+    await page.route('https://cloth.gamebrain.test/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/') return route.fulfill({
+        contentType: 'text/html',
+        body: await readFile(new URL('./fixtures/nedo-runtime-browser.html', import.meta.url))
+      });
+      if (path === '/deformation.glb') return route.fulfill({ contentType: 'model/gltf-binary', body: kit.get('deformation.glb') });
+      if (path === '/runtime-poses.json') return route.fulfill({ path: join(root, 'runtime-poses.json'), contentType: 'application/json' });
+      if (/^\/vendor\/(?:build|examples\/jsm)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.js$/u.test(path)) {
+        return route.fulfill({ path: join(three, path.slice('/vendor/'.length)), contentType: 'text/javascript' });
+      }
+      return route.abort();
+    });
+    await page.goto('https://cloth.gamebrain.test/');
+    await page.waitForFunction(() => typeof window.verifyDeformation === 'function');
+    const report = await page.evaluate(() => window.verifyDeformation());
+    t.diagnostic('Three.js deformation · ' + JSON.stringify(report));
+  } finally { await browser.close(); }
 }
 
 async function checkImport(t, { providerRun = false } = {}) {
@@ -273,7 +338,8 @@ async function checkImport(t, { providerRun = false } = {}) {
     await page.getByLabel('Solver measurements').setInputFiles({ name: 'metrics.jsonl', mimeType: 'application/x-ndjson', buffer: metrics });
     await page.getByLabel('Textured garment GLB').setInputFiles({ name: 'garment.glb', mimeType: 'model/gltf-binary', buffer: surface });
     await page.getByRole('button', { name: 'Import and pin in Library' }).click();
-    await page.getByRole('link', { name: 'Download Alembic kit' }).waitFor();
+    await page.getByRole('link', { name: 'Download deformation kit' }).waitFor();
+    await page.getByText('Animated glTF included', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     anchor = new URL(page.url()).hash;
   } else {
@@ -315,7 +381,10 @@ async function checkImport(t, { providerRun = false } = {}) {
   }
   assert.equal((await get(imported.kit_asset, imported.kit_version, { anonymous: true })).status, 401);
   const kit = await loadZip(Buffer.from(await (await get(imported.kit_asset, imported.kit_version)).arrayBuffer()));
-  assert.deepEqual([...kit.keys()].sort(), ['deformation.abc', 'deformation.json', ...(surface ? ['garment.glb'] : []), 'metrics.jsonl', 'rollout.npz']);
+  assert.deepEqual([...kit.keys()].sort(), ['deformation.abc', 'deformation.glb', 'deformation.json', ...(surface ? ['garment.glb'] : []), 'metrics.jsonl', 'rollout.npz']);
+  assert.equal(receipt.runtime.file, 'deformation.glb');
+  assert.equal(receipt.runtime.sha256, sha256(kit.get('deformation.glb')));
+  assert.equal(receipt.runtime.morphTargets, receipt.sourceFrames - 1);
   if (surface) assert.deepEqual(kit.get('garment.glb'), surface);
   assert.deepEqual(kit.get('rollout.npz'), rollout);
   assert.deepEqual(kit.get('metrics.jsonl'), metrics);
@@ -325,6 +394,20 @@ async function checkImport(t, { providerRun = false } = {}) {
   await Promise.all([writeFile(join(root, 'deformation.blend'), sceneBytes), writeFile(join(root, 'deformation.abc'), kit.get('deformation.abc')),
     writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
   await verifyBake(root, receipt, !providerRun);
+  if (!providerRun) {
+    await verifyGameAnimation(t, root, kit);
+    await verifyBrowserAnimation(t, root, kit);
+    const oversized = form(await readFile(join(root, 'long.npz')), await readFile(join(root, 'long-metrics.jsonl')), null);
+    oversized.set('title', 'Long cloth take');
+    const response = await send(path, oversized);
+    assert.equal(response.status, 303, await response.text());
+    const [long] = store.library.nedoRuns(project);
+    assert.equal(long.receipt.sourceFrames, 65);
+    assert.deepEqual(long.receipt.runtime, { status: 'unavailable', reason: 'clip-budget' });
+    const longKit = await loadZip(Buffer.from(await (await get(long.kit_asset, long.kit_version)).arrayBuffer()));
+    assert.ok(longKit.has('deformation.abc'));
+    assert.equal(longKit.has('deformation.glb'), false);
+  }
 }
 
 test('Studio pins a verified NeDO archive, editable Blender samples and a replayable Alembic cache', {
@@ -542,6 +625,7 @@ def run_rollout(plan, weights, output):
   assert.equal((await send(generated.replace(project, other) + '/cache')).status, 404);
   const kit = await loadZip(Buffer.from(await (await send(generated + '/cache')).arrayBuffer()));
   const receipt = JSON.parse(kit.get('deformation.json'));
+  assert.equal(receipt.runtime.sha256, sha256(kit.get('deformation.glb')));
   assert.deepEqual(receipt.generation, { missionDelivery: result.id, ...savedSource });
   assert.equal(receipt.surface.sha256, sha256(garment));
   assert.equal(receipt.surface.archivePath, 'recipe/garment.glb');
@@ -552,7 +636,7 @@ def run_rollout(plan, weights, output):
     await page.goto(origin + mission);
     await page.getByRole('link', { name: 'Review generated simulation' }).click();
     await page.getByRole('button', { name: 'Pin simulation in Library' }).click();
-    await page.getByRole('link', { name: 'Download Alembic kit' }).waitFor();
+    await page.getByRole('link', { name: 'Download deformation kit' }).waitFor();
   }
   const pin = await post(generated + '/library', {});
   assert.equal(await post(generated + '/library', {}), pin);
@@ -567,6 +651,8 @@ def run_rollout(plan, weights, output):
     await Promise.all([writeFile(join(root, 'deformation.blend'), Buffer.from(await (await send(generated + '/blend')).arrayBuffer())),
       writeFile(join(root, 'deformation.abc'), kit.get('deformation.abc')), writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
     await verifyBake(root, receipt, false);
+    await verifyGameAnimation(t, root, kit);
+    await verifyBrowserAnimation(t, root, kit);
     t.diagnostic(`CUDA skirt fitting · ${receipt.vertices} vertices · ${receipt.sourceFrames} samples · ${JSON.stringify(receipt.measurements)}`);
   }
 

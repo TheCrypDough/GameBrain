@@ -9,7 +9,7 @@ import { required, StudioError } from './studio-fields.mjs';
 
 export const assetKinds = { image: 'Image', audio: 'Audio', video: 'Video', model: '3D and engine assets', document: 'Document', file: 'Other file' };
 const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-const maxBytes = 512 * 1024 * 1024;
+export const maxLibraryFileBytes = 512 * 1024 * 1024;
 export const maxReferenceBytes = 12 * 1024;
 const previewTypes = new Map(Object.entries({
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
@@ -92,7 +92,7 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
   }
 
   async function retain(handle, info, { id, filename, sha256 }, save) {
-    if (info.size === 0 || info.size > maxBytes) throw new StudioError('Choose a non-empty Library file up to 512 MiB.');
+    if (info.size === 0 || info.size > maxLibraryFileBytes) throw new StudioError('Choose a non-empty Library file up to 512 MiB.');
     const path = join(storageDirectory, id);
     const snapshot = await saveSnapshot(handle, info, path);
     try {
@@ -158,7 +158,7 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     async retainGlb(path, inspect) {
       const { handle, info } = await regularFile(path);
       try {
-        if (info.size > maxBytes) throw new StudioError('The GLB exceeds the 512 MiB Library limit.');
+        if (info.size > maxLibraryFileBytes) throw new StudioError('The GLB exceeds the 512 MiB Library limit.');
         const counts = await inspect(handle, info.size);
         await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
         const snapshot = await retain(handle, info, { id: randomUUID(), filename: 'model.glb' }, saved => saved);

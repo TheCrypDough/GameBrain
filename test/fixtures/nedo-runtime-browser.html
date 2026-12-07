@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="importmap">
+{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}
+</script>
+<script type="module">
+import { AnimationMixer, LoopOnce, REVISION, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+window.verifyDeformation = async () => {
+  const [model, reference] = await Promise.all([
+    new GLTFLoader().loadAsync('/deformation.glb'),
+    fetch('/runtime-poses.json').then(response => response.json())
+  ]);
+  const meshes = [];
+  model.scene.traverse(object => {
+    if (object.isMesh) meshes.push(object);
+  });
+  if (reference.authored && (meshes.length !== 2 || !meshes.some(mesh => mesh.material.map) ||
+      meshes.some(mesh => !mesh.geometry.hasAttribute('uv') || !mesh.geometry.hasAttribute('color')))) {
+    throw new Error('The imported garment is missing its authored surfaces, texture, UVs, or colors.');
+  }
+  if (!meshes.length || meshes.some(mesh => mesh.morphTargetInfluences.length !== reference.morphTargets)) {
+    throw new Error('Three.js imported a different morph target count.');
+  }
+  const animation = model.animations.find(clip => clip.name === 'Deformation');
+  if (!animation || Math.abs(animation.duration - reference.samples.at(-1)[0]) >= 1e-6) {
+    throw new Error('The glTF animation duration changed at import.');
+  }
+  const mixer = new AnimationMixer(model.scene);
+  const action = mixer.clipAction(animation).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  const point = new Vector3();
+  const mapping = meshes.map(mesh => {
+    const position = mesh.geometry.getAttribute('position');
+    return Array.from({ length: position.count }, (_, index) => {
+      point.fromBufferAttribute(position, index);
+      const match = reference.base.findIndex(([x, y, z]) => Math.hypot(point.x - x, point.y - y, point.z - z) < 1e-4);
+      if (match < 0) throw new Error('A runtime mesh vertex does not match the source.');
+      return match;
+    });
+  });
+  let maximum = 0;
+  for (const [time, expected] of reference.samples) {
+    mixer.setTime(time);
+    meshes.forEach((mesh, surface) => {
+      mapping[surface].forEach((sourceIndex, index) => {
+        mesh.getVertexPosition(index, point);
+        const [x, y, z] = expected[sourceIndex];
+        maximum = Math.max(maximum, Math.hypot(point.x - x, point.y - y, point.z - z));
+      });
+    });
+  }
+  if (maximum >= 0.0003) throw new Error(`Three.js cloth positions differ from the solver by ${maximum} metres.`);
+  return { revision: REVISION, duration: animation.duration, surfaces: meshes.length, error: maximum };
+};
+</script>
