@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
@@ -479,6 +480,18 @@ async function checkImport(t, { providerRun = false } = {}) {
     writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
   await verifyBake(root, receipt, !providerRun);
   if (!providerRun) {
+    const previousDb = join(root, 'schema-74.sqlite');
+    const sourceDb = new DatabaseSync(join(root, 'studio.sqlite'));
+    try { sourceDb.prepare('VACUUM INTO ?').run(previousDb); } finally { sourceDb.close(); }
+    const previousSchema = new DatabaseSync(previousDb);
+    try { previousSchema.exec('DROP TABLE library_nedo_runtime; PRAGMA user_version = 74;'); } finally { previousSchema.close(); }
+    const migrated = openStudio(previousDb);
+    try {
+      const previous = migrated.library.nedoRuntimeSource(project, imported.id);
+      assert.equal(previous.kit.id, imported.kit_version);
+      assert.equal(previous.runtime.sha256, receipt.runtime.sha256);
+      assert.equal(previous.existing, null);
+    } finally { migrated.close(); }
     const pin = path + '/' + imported.id + '/runtime';
     const body = new URLSearchParams();
     assert.equal((await send(pin, body, { anonymous: true })).status, 401);
