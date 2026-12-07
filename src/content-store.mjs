@@ -109,8 +109,8 @@ const completedGenie = `SELECT j.id, j.created_at, j.result, m.id AS mission_id 
 const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'blender-model' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
-const completedKimodo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
-  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'kimodo' AND j.status = 'completed'
+const completedSomaMotion = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = ? AND j.status = 'completed'
     AND json_extract(j.result, '$.blend') IS NOT NULL AND json_extract(j.result, '$.bvh') IS NOT NULL`;
 const completedTripo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'tripo' AND j.status = 'completed'
@@ -281,10 +281,13 @@ export function createContentStore(db, write, project, storyboards, library) {
       return renderRecord(row);
     },
     kimodoMotions(projectId) {
-      return db.prepare(`${completedKimodo} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+      return db.prepare(`${completedSomaMotion} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId, 'kimodo').map(renderRecord);
     },
-    kimodoMotion(projectId, id) {
-      const row = db.prepare(`${completedKimodo} AND j.id = ?`).get(projectId, id);
+    motionbricksMotions(projectId) {
+      return db.prepare(`${completedSomaMotion} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId, 'motionbricks').map(renderRecord);
+    },
+    generatedSomaMotion(projectId, provider, id) {
+      const row = db.prepare(`${completedSomaMotion} AND j.id = ?`).get(projectId, provider, id);
       if (!row) throw new StudioError('This generated motion is unavailable in this project.', 404);
       return renderRecord(row);
     },
