@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,9 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
+import { createNedoRunner, nedoSpecialist } from '../src/nedo-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -18,6 +21,10 @@ const blender = process.env.GAMEBRAIN_TEST_BLENDER;
 const realRollout = process.env.GAMEBRAIN_TEST_NEDO_ROLLOUT;
 const realMetrics = process.env.GAMEBRAIN_TEST_NEDO_METRICS;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const realPython = process.env.GAMEBRAIN_TEST_NEDO_PYTHON;
+const realSource = process.env.GAMEBRAIN_TEST_NEDO_SOURCE;
+const realWeights = process.env.GAMEBRAIN_TEST_NEDO_WEIGHTS;
+const fixturePython = process.env.GAMEBRAIN_TEST_NEDO_FIXTURE_PYTHON;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function loadZip(bytes) {
@@ -219,3 +226,269 @@ test('Studio pins a verified NeDO archive, editable Blender samples and a replay
 test('imports and replays the actual NeDO CUDA rollout in Blender and Alembic', {
   timeout: 120_000, skip: (!blender || !realRollout || !realMetrics) && 'Set native Blender and matching outputs from a completed CUDA run.'
 }, t => checkImport(t, { providerRun: true }));
+
+test('Studio holds NeDO mission drafts when the local solver is unavailable', async t => {
+  const store = openStudio(':memory:');
+  const key = 'local-nedo-configuration-test';
+  const server = createStudioServer({ store, accessKey: key });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = await fetch(origin + '/studio/sign-in', { method: 'POST', redirect: 'manual',
+    headers: { Origin: origin }, body: new URLSearchParams({ key }) });
+  const project = store.createProject({ title: 'Wardrobe test', media: 'film', creator: 'Studio', description: 'Local solver' });
+  const response = await fetch(origin + `/studio/projects/${project}/content/deformation/generate`, {
+    method: 'POST', redirect: 'manual', headers: { Origin: origin, Cookie: session.headers.get('set-cookie').split(';')[0] },
+    body: new URLSearchParams({ recipe: 'wardrobe' })
+  });
+  assert.equal(response.status, 409);
+  assert.match(await response.text(), /Configure the local NeDO solver/u);
+});
+
+const wardrobe = `from pathlib import Path
+import sys
+import numpy as np
+
+def ring_mesh(levels, segments, offset=0, caps=False):
+    points = [(r * np.cos(a), y, r * np.sin(a)) for y, r in levels
+              for a in 2 * np.pi * (np.arange(segments) + offset) / segments]
+    triangles = []
+    for row in range(len(levels) - 1):
+        for column in range(segments):
+            a = row * segments + column
+            b = row * segments + (column + 1) % segments
+            c, d = a + segments, b + segments
+            triangles.extend([(a, b, c), (b, d, c)])
+    if caps:
+        top, bottom = len(points), len(points) + 1
+        points.extend([(0, levels[0][0], 0), (0, levels[-1][0], 0)])
+        last_ring = (len(levels) - 1) * segments
+        for column in range(segments):
+            next_column = (column + 1) % segments
+            triangles.extend([(top, next_column, column), (bottom, last_ring + column, last_ring + next_column)])
+    return np.array(points, dtype=np.float32), np.array(triangles, dtype=np.int64)
+
+sequence = Path(sys.argv[-1])
+cloth, triangles = ring_mesh([(0.25 - 0.045 * i, 0.215 + 0.011 * i) for i in range(12)], 24, 0.5)
+body, faces = ring_mesh([(0.29, 0.14), (0.20, 0.18), (0.14, 0.19), (0.06, 0.215), (0.0, 0.255),
+                         (-0.12, 0.265), (-0.25, 0.23), (-0.36, 0.19)], 32, caps=True)
+body_frames = np.stack([body + np.array([x, y, 0], dtype=np.float32) for x,y in [(0,0), (.015,.005), (-.012,.009)]])
+np.savez(sequence / "garment.npz", rest=cloth, triangles=triangles, cloth_positions=cloth,
+         cloth_velocities=np.zeros_like(cloth), component_id=np.zeros(len(cloth), dtype=np.int64))
+np.savez(sequence / "body.npz", vertices=body_frames, body_triangles=faces, timestamps=[0, 0.15, 0.3])
+`;
+
+async function checkMission(t, live = false) {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-nedo-mission-test-'));
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const project = store.createProject({ title: 'Wardrobe', media: 'film', creator: 'Studio', description: 'Cloth fitting' });
+  const other = store.createProject({ title: 'Other wardrobe', media: 'film', creator: 'Studio', description: 'Private separation' });
+  const recipesRoot = join(root, 'recipes');
+  const recipe = join(recipesRoot, project, 'skirt-fitting');
+  const sequence = join(recipe, 'body-motion');
+  const scratchRoot = join(root, 'scratch');
+  const sourceRoot = live ? realSource : join(root, 'solver');
+  const weights = live ? realWeights : join(root, 'weights.pt');
+  const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
+  const intake = createNedoIntake({ scratchRoot, blender });
+  const python = live ? realPython : (fixturePython ?? process.execPath);
+  let submissions = 0;
+  const execute = async (python, args, options) => {
+    submissions++;
+    const [, , , source, stagedRecipe, stagedWeights, output] = args;
+    assert.deepEqual(await readFile(join(source, 'infer.py')), await readFile(join(sourceRoot, 'infer.py')));
+    assert.deepEqual(await readFile(join(stagedRecipe, 'plan.yaml')), await readFile(join(recipe, 'plan.yaml')));
+    assert.deepEqual(await readFile(stagedWeights), await readFile(weights));
+    if (live || fixturePython) return run(python, args, options);
+    await mkdir(output);
+    await Promise.all(['rollout.npz', 'metrics.jsonl'].map(file => copyFile(join(root, file), join(output, file))));
+  };
+  const nedoRunner = createNedoRunner({ jobs: store.nedoJobs, libraryFiles, intake, python,
+    sourceRoot, weights, recipesRoot, scratchRoot, cache: process.env.GAMEBRAIN_TEST_NEDO_CACHE || join(root, 'kernel-cache'), execute });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, nedoRunner });
+  const key = 'approved-deformation-local-test';
+  const server = createStudioServer({ store, accessKey: key, runner, nedo: intake, nedoRunner, libraryFiles });
+  let clock = Date.now();
+  let browser;
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
+  t.after(async () => {
+    await browser?.close();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
+  });
+  await mkdir(sequence, { recursive: true });
+  const planPath = join(recipe, 'plan.yaml');
+  const plan = `base_config: config.yaml
+sequence: body-motion
+steps: 90
+save_stride: 10
+check_stride: 30
+physics:
+  body_contact_radius: 0.008
+  body_contact_stiffness: 10000.0
+`;
+  await writeFile(planPath, plan);
+  if (live) {
+    await copyFile(join(realSource, 'config.yaml'), join(recipe, 'config.yaml'));
+    await run(realPython, ['-I', '-B', '-c', wardrobe, sequence], { timeout: 30_000 });
+  } else {
+    await mkdir(join(sourceRoot, 'examples'), { recursive: true });
+    await Promise.all([writeFile(weights, 'Checked fixture weights'), writeFile(join(sourceRoot, 'infer.py'), '# Local test solver\n'),
+      writeFile(join(sourceRoot, 'examples', '__init__.py'), ''),
+      writeFile(join(recipe, 'config.yaml'), 'material: {}\n'), writeFile(join(sequence, 'garment.npz'), 'Fixture garment'),
+      writeFile(join(sequence, 'body.npz'), 'Fixture collider')]);
+    await run(blender, ['--background', '--factory-startup', '--python-exit-code', '1', '--python-expr', generate, '--', root],
+      { timeout: 30_000 });
+    if (fixturePython) {
+      await copyFile(join(root, 'rollout.npz'), join(sequence, 'garment.npz'));
+      const metrics = await readFile(join(root, 'metrics.jsonl'), 'utf8');
+      await writeFile(join(sourceRoot, 'infer.py'), `from shutil import copyfile
+
+def run_rollout(plan, weights, output):
+    assert weights.read_text() == "Checked fixture weights"
+    output.mkdir()
+    copyfile(plan.parent / "body-motion" / "garment.npz", output / "rollout.npz")
+    (output / "metrics.jsonl").write_bytes(${JSON.stringify(metrics)}.encode("utf-8"))
+`);
+    }
+  }
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const path = `/studio/projects/${project}/content/deformation`;
+  let cookie = '';
+  async function send(url, fields, options = {}) {
+    return fetch(origin + url, { method: fields ? 'POST' : (options.method ?? 'GET'),
+      body: fields && new URLSearchParams(fields), redirect: 'manual',
+      headers: { Origin: origin, Cookie: options.anonymous ? '' : cookie } });
+  }
+  async function post(url, fields) {
+    const response = await send(url, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  const fields = { title: 'Walk fitting', recipe: 'skirt-fitting', credit: 'Original GameBrain skirt',
+    rights: 'Private studio verification fixture' };
+  assert.equal((await send(path + '/generate', fields, { anonymous: true })).status, 401);
+  assert.equal((await send(path + '/generate', fields)).status, 409);
+  for (const id of [project, other]) store.missions.saveScope(id, {
+    workspace: root, mode: 'mission', agentIds: [nedoSpecialist.id], actions: ['build']
+  });
+  assert.equal((await send(path.replace(project, other) + '/generate', fields)).status, 409);
+  assert.equal((await send(path + '/generate', { ...fields, recipe: '../../skirt-fitting' })).status, 409);
+  let mission;
+  let page;
+  if (!live && chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + path);
+    await page.getByLabel('Simulation title').fill(fields.title);
+    await page.getByLabel('NeDO recipe').selectOption(fields.recipe);
+    await page.getByLabel('Simulation source credit').fill(fields.credit);
+    await page.getByLabel('Simulation usage rights').fill(fields.rights);
+    await page.getByRole('button', { name: 'Draft NeDO simulation' }).click();
+    await page.getByRole('heading', { name: 'Reviewed NeDO recipe' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    mission = new URL(page.url()).pathname;
+  } else mission = await post(path + '/generate', fields);
+  const details = url => store.missions.details(project, url.split('/').at(-1));
+  assert.equal(details(mission).state, 'draft');
+  assert.equal(await worker.tick(), false);
+  assert.equal(submissions, 0);
+  const [draft] = details(mission).tasks;
+  assert.equal((await send(mission + '/tasks/' + draft.id + '/remove', {})).status, 409);
+  const savedSource = JSON.parse(draft.input).nedoSimulation.source;
+  assert.equal(savedSource.files.find(file => file.path === 'plan.yaml').sha256, sha256(Buffer.from(plan)));
+  assert.equal(savedSource.checkpoint, sha256(await readFile(weights)));
+
+  async function executeMission(url, change) {
+    await post(url + '/authorize', { mode: 'mission', reviewed: details(url).reviewKey });
+    if (change) await change();
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    clock += 180_000;
+    assert.equal(await worker.tick(), true);
+    return details(url).tasks[0];
+  }
+  const finished = await executeMission(mission);
+  assert.equal(finished.run_state, 'completed', finished.answer);
+  assert.equal(submissions, 1);
+  assert.deepEqual(store.library.nedoRuns(project), []);
+  const [result] = store.content.nedoSimulations(project);
+  assert.ok(result);
+  const generated = path + '/' + result.id;
+  assert.equal((await send(generated + '/blend', undefined, { anonymous: true })).status, 401);
+  assert.equal((await send(generated + '/cache', undefined, { method: 'HEAD' })).status, 200);
+  assert.equal((await send(generated.replace(project, other) + '/cache')).status, 404);
+  const kit = await loadZip(Buffer.from(await (await send(generated + '/cache')).arrayBuffer()));
+  const receipt = JSON.parse(kit.get('deformation.json'));
+  assert.deepEqual(receipt.generation, { missionDelivery: result.id, ...savedSource });
+  for (const file of savedSource.files) assert.equal(sha256(kit.get('recipe/' + file.path)), file.sha256);
+  assert.equal(sha256(kit.get('rollout.npz')), receipt.rolloutSha256);
+  if (page) {
+    await page.goto(origin + mission);
+    await page.getByRole('link', { name: 'Review generated simulation' }).click();
+    await page.getByRole('button', { name: 'Pin simulation in Library' }).click();
+    await page.getByRole('link', { name: 'Download Alembic kit' }).waitFor();
+  }
+  const pin = await post(generated + '/library', {});
+  assert.equal(await post(generated + '/library', {}), pin);
+  const [saved] = store.library.nedoRuns(project);
+  assert.equal(saved.receipt.generation.missionDelivery, result.id);
+  assert.equal(saved.title, fields.title);
+  assert.equal(store.library.version(saved.asset_id, saved.id).rights, fields.rights);
+  assert.equal(sha256(Buffer.from(await (await send(generated + '/blend')).arrayBuffer())), result.blend.sha256);
+  if (live) {
+    assert.equal(receipt.vertices, 288);
+    assert.equal(receipt.triangles, 528);
+    await Promise.all([writeFile(join(root, 'deformation.blend'), Buffer.from(await (await send(generated + '/blend')).arrayBuffer())),
+      writeFile(join(root, 'deformation.abc'), kit.get('deformation.abc')), writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
+    await verifyBake(root, receipt, false);
+    t.diagnostic(`CUDA skirt fitting · ${receipt.vertices} vertices · ${receipt.sourceFrames} samples · ${JSON.stringify(receipt.measurements)}`);
+  }
+
+  const stale = await post(path + '/generate', fields);
+  const failed = await executeMission(stale, () => writeFile(planPath, plan + '\n# changed after review\n'));
+  assert.equal(failed.run_state, 'failed');
+  assert.match(failed.answer, /changed after review/u);
+  assert.equal(submissions, 1);
+  if (!live) {
+    const solverChanged = await post(path + '/generate', fields);
+    const newModule = join(sourceRoot, 'nedo', 'updated.py');
+    const refused = await executeMission(solverChanged, async () => {
+      await mkdir(join(sourceRoot, 'nedo'));
+      await writeFile(newModule, '# Represents a solver package update.\n');
+    });
+    assert.equal(refused.run_state, 'failed');
+    assert.match(refused.answer, /solver changed after review/u);
+    assert.equal(submissions, 1);
+  }
+  if (live || fixturePython) {
+    await writeFile(planPath, plan.replace('config.yaml', '../config.yaml'));
+    const escaped = await post(path + '/generate', fields);
+    const invalid = await executeMission(escaped);
+    assert.equal(invalid.run_state, 'failed');
+    assert.match(invalid.answer, /must exist inside the recipe/u);
+    assert.equal(submissions, 2);
+  }
+  assert.equal(store.library.nedoRuns(project).length, 1);
+  assert.deepEqual(await readdir(scratchRoot), []);
+}
+
+test('the Cloth and Deformation Specialist runs a reviewed recipe and offers private, pinnable results', {
+  timeout: 90_000, skip: !blender && 'Set native Blender with Alembic.'
+}, t => checkMission(t));
+
+test('an approved GameBrain mission runs the CUDA NeDO solver on an original skirt and animated collider', {
+  timeout: 240_000, skip: !(blender && realPython && realSource && realWeights) && 'Set the native CUDA NeDO installation and Blender.'
+}, t => checkMission(t, true));

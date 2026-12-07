@@ -81,6 +81,7 @@ import { createEarthIntake } from './google-earth.mjs';
 import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake } from './nedo-intake.mjs';
+import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
@@ -150,7 +151,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
-const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation$`);
+const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library))?$`);
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
@@ -490,7 +491,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay, environmentScratchRoot,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -700,6 +701,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const revisionPackage = path.match(revisionPackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
       const motionGenerationTarget = path.match(motionGenerationRoute);
+      const nedoTarget = path.match(nedoRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
       const geniePreviewTarget = path.match(geniePreviewRoute);
@@ -717,6 +719,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
+        || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
@@ -2087,13 +2090,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#city-' + saved.versionId);
           }
         }
-        const nedoTarget = path.match(nedoRoute);
         if (nedoTarget) {
-          const [, projectId] = nedoTarget;
+          const [, projectId, operation, job, output] = nedoTarget;
           const project = store.project(projectId);
-          back = path;
+          const base = `/studio/projects/${projectId}`;
+          back = base + '/content/deformation';
           const configured = Boolean(libraryFiles && nedo);
-          if (method === 'GET') return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId)));
+          if (job) {
+            if (!libraryFiles) throw new StudioError('Deformation storage is unavailable on this host.', 409);
+            const result = store.content.nedoSimulation(projectId, job);
+            if (['blend', 'cache'].includes(output) && (method === 'GET' || method === 'HEAD')) {
+              return await libraryFiles.serve(request, response, result[output], false);
+            }
+            if (output === 'library' && method === 'POST') {
+              await Promise.all([libraryFiles.verify(result.blend), libraryFiles.verify(result.cache)]);
+              const saved = store.library.saveNedo(projectId, result.input, result.blend, result.cache, result.receipt);
+              return redirect(response, back + '#nedo-' + saved.versionId);
+            }
+            throw new StudioError('Method not allowed.', 405);
+          }
+          if (operation === 'generate' && method === 'POST') {
+            if (!configured || !nedoRunner) throw new StudioError('Configure the local NeDO solver and Blender on the Studio host.', 409);
+            const scope = store.missions.scope(projectId);
+            if (!scope?.agents.includes(nedoSpecialist.id) || !scope.actions.includes('build')) {
+              throw new StudioError('Allow Build for the Cloth and Deformation Specialist in this project’s mission scope.', 409);
+            }
+            const input = await nedoRunner.draft(projectId, await formData(request));
+            return redirect(response, `${base}/missions/${store.missions.draftNedoSimulation(projectId, input)}`);
+          }
+          if (operation) throw new StudioError('Method not allowed.', 405);
+          if (method === 'GET') {
+            const recipes = await nedoRunner?.recipeNames(projectId);
+            return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId), {
+              recipes, scope: store.missions.scope(projectId), simulations: store.content.nedoSimulations(projectId)
+            }));
+          }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure Blender 4.4 or later with Alembic on the Studio host.', 409);
             const saved = await nedo.receive(request, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
@@ -3827,12 +3858,18 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, desktopStartup, androidStartup,
+  const { GAMEBRAIN_NEDO_PYTHON: nedoPython, GAMEBRAIN_NEDO_SOURCE: nedoSource,
+    GAMEBRAIN_NEDO_WEIGHTS: nedoWeights, GAMEBRAIN_NEDO_RECIPES: nedoRecipes } = process.env;
+  const nedoRunner = nedo && nedoPython && nedoSource && nedoWeights && nedoRecipes ? createNedoRunner({
+    jobs: store.nedoJobs, libraryFiles, intake: nedo, python: nedoPython, sourceRoot: nedoSource,
+    weights: nedoWeights, recipesRoot: nedoRecipes, scratchRoot: join(directory, 'render-work')
+  }) : undefined;
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, nedoRunner, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, genie, motion, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay,
     environmentScratchRoot: join(directory, 'render-work'),
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });

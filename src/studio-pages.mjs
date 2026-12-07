@@ -65,6 +65,7 @@ import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } fr
 import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
+import { nedoSpecialist } from './nedo-runner.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
@@ -3102,13 +3103,25 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
 }
 
-export function nedoPage(project, configured, runs) {
+export function nedoPage(project, configured, runs, { recipes, scope, simulations = [] } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/deformation';
+  const scoped = scope?.agents.includes(nedoSpecialist.id) && scope.actions.includes('build');
   return layout('Cloth and deformation', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-    <h1>Cloth and deformation</h1><p>Use a finished NeDO simulation in a film or game project.</p>
+    <h1>Cloth and deformation</h1><p>Generate or import a NeDO simulation for a film or game project.</p>
     <div class="row"><a class="quiet" href="https://github.com/zhojyu/nedo#inference" rel="noreferrer" target="_blank">NeDO inference guide ↗</a></div></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>Import a simulation</h2>
+    <div class="detail-grid studio-grid"><div><section class="panel"><h2>Run a simulation</h2>
+      ${!recipes ? '<p>Configure the local NeDO solver and Blender on the Studio host.</p>'
+        : !recipes.length ? '<p>Add a NeDO recipe for this project on the Studio host.</p>'
+        : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Cloth and Deformation Specialist</a>.</p>`
+        : `<form method="post" action="${path}/generate">
+          ${input('title', 'Simulation title', 100)}
+          <label>NeDO recipe<select name="recipe" required><option value="">Choose a project recipe</option>
+            ${options(Object.fromEntries(recipes.map(recipe => [recipe, recipe])))}</select></label>
+          ${input('credit', 'Simulation source credit', 200)}
+          ${input('rights', 'Simulation usage rights', 400)}
+          <button class="action">Draft NeDO simulation</button></form>`}
+    </section><section class="panel"><h2>Import a simulation</h2>
       ${!configured ? '<p>Configure Blender 4.4 or later with Alembic on the Studio host.</p>'
         : `<form method="post" enctype="multipart/form-data" action="${path}">
           ${input('title', 'Deformation title', 100)}
@@ -3119,7 +3132,17 @@ export function nedoPage(project, configured, runs) {
           ${input('rights', 'Usage rights', 400)}
           <button class="action">Import and pin in Library</button>
         </form>`}
-    </section><section><h2>Deformation caches</h2>
+    </section></div><div>${simulations.length ? `<section><h2>Simulation results</h2><ul class="index">${simulations.map(result => {
+      const download = path + '/' + e(result.id);
+      const { sourceFrames, durationSeconds, measurements } = result.receipt;
+      return `<li class="project-row"><div><h3>${e(result.input.title)}</h3>
+        <p>${e(sourceFrames)} samples · ${e(durationSeconds.toFixed(3))} s · ${e(measurements.checkpoints)} solver checkpoints</p>
+        ${measurements.bodyMaxDepthMm === undefined ? '' : `<p>Maximum reported collider penetration ${e(measurements.bodyMaxDepthMm.toFixed(3))} mm</p>`}
+        <a href="${base}/missions/${e(result.mission_id)}">Source NeDO mission</a></div>
+        <div class="row"><a href="${download}/blend">Download simulation scene</a>
+        <a href="${download}/cache">Download simulation cache</a>
+        <form method="post" action="${download}/library"><button class="action">Pin simulation in Library</button></form></div></li>`;
+    }).join('')}</ul></section>` : ''}<section><h2>Deformation caches</h2>
       ${runs.length ? `<ul class="index">${runs.map(run => {
         const { measurements, sourceFrames, durationSeconds, components } = run.receipt;
         return `<li class="project-row" id="nedo-${e(run.id)}">
@@ -3130,7 +3153,7 @@ export function nedoPage(project, configured, runs) {
         <div class="row"><a class="quiet" href="${assetPath(run.asset_id)}/versions/${e(run.id)}/download">Download Blender scene</a>
           <a href="${assetPath(run.kit_asset)}/versions/${e(run.kit_version)}/download">Download Alembic kit</a></div></li>`;
       }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
-    </section></div>`, 'studio');
+    </section></div></div>`, 'studio');
 }
 
 export function cityPage(project, ready, tiles, districts, selected, region = []) {
@@ -4714,6 +4737,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           <a href="${assetPath(pose.clip.asset_id)}#version-${e(pose.clip.version_id)}">${e(pose.clip.title)} BVH</a></li>`;
       }).join('')}</ul>
       <a href="${projectPath(mission.project_id)}/content/motion/transition">${task.run_state === 'completed' ? 'Review generated transition' : 'Open MotionBricks transitions'}</a></div>` : ''}
+    ${edit?.nedoSimulation ? `<div class="review"><h4>Reviewed NeDO recipe</h4>
+      <p>${e(edit.nedoSimulation.source.recipe)} · ${e(edit.nedoSimulation.credit)} · ${e(edit.nedoSimulation.rights)}</p>
+      <p>Checkpoint SHA-256 <code class="preview-hash">${e(edit.nedoSimulation.source.checkpoint)}</code></p>
+      <p>Solver source SHA-256 <code class="preview-hash">${e(edit.nedoSimulation.source.solver)}</code></p>
+      <details><summary>Recipe files</summary><ul>${edit.nedoSimulation.source.files.map(file =>
+        `<li>${e(file.path)} <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul></details>
+      <a href="${project}/content/deformation">${task.run_state === 'completed' ? 'Review generated simulation' : 'Open Cloth and deformation'}</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.launch_copy_id ? `<a href="${project}/marketing#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}
@@ -4739,7 +4769,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4923,7 +4953,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
