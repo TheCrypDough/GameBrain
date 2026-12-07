@@ -105,7 +105,11 @@ test('imports an Earth Studio camera through Content Studio and opens the pinned
       await page.getByLabel('3D tracking JSON').setInputFiles({ name: 'Island tracking.json', mimeType: 'application/json', buffer: fixture });
       await page.getByLabel('Credit (optional)').fill('Example producer');
       await page.getByLabel('Usage rights (optional)').fill('Private editorial reference');
-      await page.getByRole('button', { name: 'Create Blender scene and pin' }).click();
+      const [posted] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && response.url() === origin + path),
+        page.getByRole('button', { name: 'Create Blender scene and pin' }).click()
+      ]);
+      assert.equal(posted.status(), 303, posted.status() === 303 ? '' : await posted.text());
       await page.getByRole('link', { name: 'Download Blender scene' }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.getByRole('link', { name: 'Island approach' }).click();

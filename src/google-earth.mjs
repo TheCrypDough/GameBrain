@@ -114,7 +114,7 @@ export function createEarthIntake({ scratchRoot, executable }) {
         const { stdout } = await convert(executable, ['--background', '--factory-startup', '--disable-autoexec',
           '--python-exit-code', '1', '--python', script, '--', normalized, scene],
         { cwd: scratch, windowsHide: true, timeout: 120_000, maxBuffer: 512 * 1024 });
-        version = /^Blender (\d+\.\d+(?:\.\d+)?)(?:[^\r\n]*)$/mu.exec(stdout)?.[1];
+        version = /^GameBrain Blender version: (\d+\.\d+(?:\.\d+)?)(?:[^\r\n]*)$/mu.exec(stdout)?.[1];
         const { handle, info } = await regularFile(scene);
         try {
           const header = Buffer.alloc(7);

@@ -77,4 +77,5 @@ for marker in tracking['markers']:
     markers.objects.link(point)
 
 scene.frame_set(scene.frame_start)
-bpy.ops.wm.save_as_mainfile(filepath=str(target))
+bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=False)
+print('GameBrain Blender version: ' + bpy.app.version_string, flush=True)
