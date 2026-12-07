@@ -410,6 +410,12 @@ Godot 4.7.2 imported and played the skirt’s exact downloaded GLB. Three.js r18
 
 A disposable Studio imported a textured cloth clip, pinned its animated GLB, and staged it through an approved Vite build. Phone-width Chrome played the result in private review. After acceptance and publication on the local test site, the audience player delivered the same GLB SHA-256. The test also rejected a damaged kit and an attempt to pin through another project. [Studio handoff and release verification](../test/nedo.test.mjs)
 
+### Live cloth on the water
+
+In **Content Studio → Weather and water → Live cloth**, enable **Wear a rain cape** and choose the fabric, width and length. Save the environment, then download the playable Godot project or build a Three.js revision. Press **C** or use **Inspect cape** in the browser for a close view as you steer.
+
+The cape follows its pinned shoulders and reacts to local wind and buoy movement. Rain adds mass and makes the fabric darker. The solver handles stretch, shear, bending, and contact against the operator and deck at a fixed timestep. Both players use the same pinned mesh, collision dimensions and fabric parameters. Canvas, wool and the rain shell respond differently as they soak and dry. [Portable cloth checks](../test/live-cloth.test.mjs) · [Playable environment checks](../test/environment.test.mjs)
+
 ### SOMA motion capture
 
 Motion capture turns a centimeter-scale Kimodo or MotionBricks SOMA BVH into a metric Blender armature with its frame time, joint rotations, and root movement. Library pins the exact BVH and the Blender scene with source, credit, and usage rights. In Blender, the scene carries a named `SOMA Motion` action for use with a compatible armature. [Kimodo output formats](https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html) · [MotionBricks runtime](https://github.com/NVlabs/motionbricks/blob/main/docs/runtime_api.md)

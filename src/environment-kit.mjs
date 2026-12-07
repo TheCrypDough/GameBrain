@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { environmentPlacement, geographicEnvironment } from './environment-geography.mjs';
+import { environmentCloth } from './environment-cloth.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -20,7 +21,7 @@ export const environmentDefaults = {
 const runtime = new URL('./environment/godot/', import.meta.url);
 const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
   'sampler.gd', 'water.gdshader', 'water-surface.gdshaderinc', 'foliage.gd', 'canopy.gdshader', 'storm.gd',
-  'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'smoke.gd'];
+  'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'live-cloth.gd', 'live-cloth.gdshader', 'smoke.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function environmentInput(fields) {
@@ -38,6 +39,7 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     const sourceBytes = Buffer.from(JSON.stringify(profile, null, 2) + '\n');
     const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name, await readFile(new URL(name, runtime))])));
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
+    if (profile.cloth) files['live-cloth.json'] = Buffer.from(JSON.stringify(environmentCloth(profile.cloth)) + '\n');
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
     if (mapped?.geography.foliage) {

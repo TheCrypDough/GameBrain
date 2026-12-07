@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Stage = preload("res://environment.tscn")
+const Cloth = preload("res://live-cloth.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -8,6 +9,23 @@ func _initialize() -> void:
 func fail(message: String) -> void:
 	printerr(message)
 	quit(1)
+
+func cloth_proof() -> Array:
+	var model: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://live-cloth.json"))
+	var probe := Cloth.new()
+	probe.setup(model, false)
+	var samples := []
+	var cases := [[Vector3(6, 0, -7), 30.0, 20], [Vector3(20, 0, -26), 210.0, 60],
+		[Vector3(-20, 8, 26), 80.0, 60], [Vector3.ZERO, 0.0, 120]]
+	for entry in cases:
+		var contacts := 0
+		for _i in range(entry[2]):
+			probe.advance(1.0 / 60.0, entry[0], Vector3(0.0, -9.81, 0.0), entry[1])
+			contacts += probe.contacts
+		var point := probe.points[-1]
+		samples.append([probe.wetness, point.x, point.y, point.z, contacts])
+	probe.free()
+	return samples
 
 func run() -> void:
 	var stage = Stage.instantiate()
@@ -126,10 +144,18 @@ func run() -> void:
 		var offset: Vector2 = material.get_shader_parameter("field_offset")
 		clouds = [material.get_shader_parameter("cloud_base"), material.get_shader_parameter("cloud_depth"),
 			material.get_shader_parameter("coverage"), offset.x, offset.y]
+	var garment := []
+	if stage.cloth:
+		garment = cloth_proof()
+		stage.inspect_cape = true
+		stage.update_environment(1.0 / 60.0)
+		if stage.cloth.wetness <= 0.0 or stage.view_camera.position.distance_to(stage.float_body.position) > 5.0:
+			fail("The worn cape did not react to rain or appear in the inspection view.")
+			return
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
 		"samples": sample_output, "localWindSamples": local_wind_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
 		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "clouds": clouds,
-		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof
+		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof, "cloth": garment
 	}))
 	quit()

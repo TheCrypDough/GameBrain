@@ -245,6 +245,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   const title = 'Rehearse a coastal storm';
   const profile = structuredClone(environmentDefaults);
   profile.storm = { ...stormDefaults };
+  profile.cloth = { material: 'shell', width: 1.2, length: 1.08 };
   const form = overrides => new URLSearchParams({ ...trialPlacement, title, terrainVersion: tile.id, timeline: JSON.stringify(profile), ...overrides });
   assert.equal((await send(path.replace(project, other), form())).status, 409);
   store.library.pin(other, tile.asset_id, tile.id);
@@ -342,6 +343,8 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   assert.deepEqual(packaged.samples, proof.samples);
   assert.deepEqual(packaged.localWindSamples, proof.localWindSamples);
   assert.deepEqual(packaged.clouds, proof.clouds);
+  assert.equal(proof.cloth.length, 4);
+  assert.deepEqual(packaged.cloth, proof.cloth);
   assert.equal(packaged.geography.launchGroundUp, proof.geography.launchGroundUp);
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
 
@@ -489,6 +492,8 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     const packedProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(districtPack.packLog)[1]);
     assert.deepEqual(packedProof.geography, cityProof.geography);
     assert.deepEqual(packedProof.clouds, cityProof.clouds);
+    assert.equal(cityProof.cloth.length, 4);
+    assert.deepEqual(packedProof.cloth, cityProof.cloth);
     assert.equal(packedProof.clouds.length, 5);
     await districtTest.test('the Three.js revision imports the exact district and woodland', async t => {
       const action = path + '/' + environment.id + '/browser';

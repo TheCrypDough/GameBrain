@@ -18,7 +18,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
       [new URL('../build/index.module.js', bvh), 'vendor/three-mesh-bvh.js'],
       [new URL('../LICENSE', bvh), 'THREE-MESH-BVH-LICENSE.txt']
     ];
-    await Promise.all([...vendor, ...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'weather.mjs'].map(name =>
+    await Promise.all([...vendor, ...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'weather.mjs', 'live-cloth.mjs'].map(name =>
       [new URL(name, template), name]), [new URL('./environment-sampler.mjs', import.meta.url), 'environment-sampler.mjs']]
       .map(async ([source, path]) => {
         const destination = join(output, path);

@@ -11,6 +11,8 @@ const ranges = {
 };
 const stormRanges = { base: [140, 5000], depth: [80, 3000], clearCoverage: [0, 1] };
 export const stormDefaults = { base: 430, depth: 600, clearCoverage: 0.22, thunder: true };
+export const clothDefaults = { material: 'canvas', width: 0.85, length: 0.86 };
+export const clothMaterials = { canvas: 'Waxed canvas', shell: 'Rain shell', wool: 'Wool' };
 
 function record(value, keys, message) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -33,7 +35,8 @@ export function parseEnvironment(source) {
   catch { throw new Error('Enter a valid environment timeline JSON object.'); }
   const keys = ['schema', 'seed', 'waterLevel', 'keyframes'];
   if (profile && Object.hasOwn(profile, 'storm')) keys.push('storm');
-  record(profile, keys, 'Use schema, seed, waterLevel, keyframes and optional storm settings in the environment timeline.');
+  if (profile && Object.hasOwn(profile, 'cloth')) keys.push('cloth');
+  record(profile, keys, 'Use schema, seed, waterLevel, keyframes and optional storm and cloth settings in the environment timeline.');
   if (profile.schema !== 1 || !Number.isInteger(profile.seed) || profile.seed < 0 || profile.seed >= 2 ** 31
       || !Array.isArray(profile.keyframes) || profile.keyframes.length < 2 || profile.keyframes.length > 48) {
     throw new Error('Use schema 1, a nonnegative 31-bit integer seed, and 2 to 48 keyframes.');
@@ -47,11 +50,21 @@ export function parseEnvironment(source) {
   if (keyframes[0].at !== 0 || keyframes.some((frame, i) => i > 0 && frame.at - keyframes[i - 1].at < 0.1 - 1e-9)) {
     throw new Error('Start at zero and leave at least 0.1 seconds between successive keyframes.');
   }
-  if (!Object.hasOwn(profile, 'storm')) return { schema: 1, seed: profile.seed, waterLevel, keyframes };
-  record(profile.storm, [...Object.keys(stormRanges), 'thunder'], 'Storm settings need base, depth, clearCoverage and thunder.');
-  const storm = Object.fromEntries(Object.entries(stormRanges).map(([field, range]) => [field, number(profile.storm[field], range, `Storm ${field}`)]));
-  if (typeof profile.storm.thunder !== 'boolean') throw new Error('Storm thunder must be true or false.');
-  return { schema: 1, seed: profile.seed, waterLevel, keyframes, storm: { ...storm, thunder: profile.storm.thunder } };
+  const result = { schema: 1, seed: profile.seed, waterLevel, keyframes };
+  if (Object.hasOwn(profile, 'storm')) {
+    record(profile.storm, [...Object.keys(stormRanges), 'thunder'], 'Storm settings need base, depth, clearCoverage and thunder.');
+    const storm = Object.fromEntries(Object.entries(stormRanges).map(([field, range]) => [field, number(profile.storm[field], range, `Storm ${field}`)]));
+    if (typeof profile.storm.thunder !== 'boolean') throw new Error('Storm thunder must be true or false.');
+    result.storm = { ...storm, thunder: profile.storm.thunder };
+  }
+  if (Object.hasOwn(profile, 'cloth')) {
+    const cloth = profile.cloth;
+    record(cloth, Object.keys(clothDefaults), 'Cloth settings need material, width and length.');
+    if (typeof cloth.material !== 'string' || !Object.hasOwn(clothMaterials, cloth.material)) throw new Error('Choose a cape material.');
+    result.cloth = { material: cloth.material, width: number(cloth.width, [.58, 1.30], 'Cape width'),
+      length: number(cloth.length, [.48, 1.15], 'Cape length') };
+  }
+  return result;
 }
 
 export function environmentWaves(seed, originEast = 0, originNorth = 0) {

@@ -14,6 +14,7 @@
     <h1 id="title">Environment</h1>
     <output id="conditions" aria-label="Weather conditions"></output>
     <output id="position" aria-label="Player position"></output>
+    <output id="cloth-state" aria-label="Cape conditions" hidden></output>
     <p role="status" id="status">Loading landscape…</p>
   </header>
   <section class="controls" aria-label="Game controls">
@@ -26,6 +27,7 @@
     <div class="timeline">
       <div class="actions">
         <button id="view-mode">Fly over</button>
+        <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>
         <button id="play" aria-pressed="true">Pause weather</button>
         <button id="reset">Reset</button>
       </div>

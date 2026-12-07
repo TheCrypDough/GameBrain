@@ -1,4 +1,4 @@
-import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormDefaults,
+import { clothDefaults, environmentWaves, parseEnvironment, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormDefaults,
   stormFlash, stormPeriod, stormStrike } from '/environment/sampler.mjs';
 
 const root = document.querySelector('[data-environment-preview]');
@@ -19,6 +19,10 @@ const stormToggle = stormEditor.querySelector('[data-storm-enabled]');
 const thunderToggle = stormEditor.querySelector('[data-storm-thunder]');
 const stormInputs = [...stormEditor.querySelectorAll('[data-storm-field]')];
 const stormStatus = stormEditor.querySelector('[data-storm-status]');
+const clothEditor = form.querySelector('[data-cloth-editor]');
+const clothToggle = clothEditor.querySelector('[data-cloth-enabled]');
+const clothInputs = [...clothEditor.querySelectorAll('[data-cloth-field]')];
+const clothStatus = clothEditor.querySelector('[data-cloth-status]');
 const add = editor.querySelector('[data-add-keyframe]');
 const remove = editor.querySelector('[data-remove-keyframe]');
 const terrain = document.querySelector('[name=terrainVersion]');
@@ -173,7 +177,9 @@ function loadTimeline() {
     status.textContent = '';
     editor.disabled = false;
     stormEditor.disabled = false;
+    clothEditor.disabled = false;
     stormStatus.textContent = '';
+    clothStatus.textContent = '';
     stormToggle.checked = Boolean(profile.storm);
     const settings = profile.storm ?? stormDefaults;
     thunderToggle.checked = settings.thunder;
@@ -182,6 +188,11 @@ function loadTimeline() {
       const field = input.dataset.stormField;
       input.value = field === 'clearCoverage' ? settings[field] * 100 : settings[field];
       input.disabled = !profile.storm;
+    }
+    clothToggle.checked = Boolean(profile.cloth);
+    for (const input of clothInputs) {
+      input.value = (profile.cloth ?? clothDefaults)[input.dataset.clothField];
+      input.disabled = !profile.cloth;
     }
     selected = Math.min(selected, profile.keyframes.length - 1);
     displayKeyframes();
@@ -192,6 +203,7 @@ function loadTimeline() {
     scrub.disabled = true;
     editor.disabled = true;
     stormEditor.disabled = true;
+    clothEditor.disabled = true;
     status.textContent = error.message;
   }
 }
@@ -266,6 +278,24 @@ stormEditor.addEventListener('change', () => {
   }
 });
 
+function editCloth() {
+  const settings = { ...profile };
+  delete settings.cloth;
+  if (clothToggle.checked) {
+    const [material, width, length] = clothInputs;
+    settings.cloth = { material: material.value, width: width.valueAsNumber, length: length.valueAsNumber };
+  }
+  try {
+    const source = JSON.stringify(settings, null, 2);
+    parseEnvironment(source);
+    timeline.value = source;
+    loadTimeline();
+  } catch (error) {
+    clothStatus.textContent = error.message;
+  }
+}
+clothEditor.addEventListener('change', editCloth);
+
 editor.addEventListener('change', event => {
   if (event.target === keyframes) {
     pause();
@@ -310,7 +340,8 @@ form.addEventListener('submit', event => {
   if (profile && inputs.includes(focused) && focused.valueAsNumber !== profile.keyframes[selected][focused.dataset.keyframeField]) {
     editKeyframe(focused);
   }
-  if (status.textContent || editorStatus.textContent || stormStatus.textContent) event.preventDefault();
+  if (profile?.cloth && clothInputs.includes(focused)) editCloth();
+  if (status.textContent || editorStatus.textContent || stormStatus.textContent || clothStatus.textContent) event.preventDefault();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 terrain.addEventListener('change', () => {
@@ -329,5 +360,6 @@ city?.addEventListener('change', () => {
 showTerrainExtent();
 editor.hidden = false;
 stormEditor.hidden = false;
+clothEditor.hidden = false;
 document.querySelector('[data-environment-json]').open = false;
 loadTimeline();
