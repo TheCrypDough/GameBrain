@@ -3,6 +3,8 @@
 import json
 import math
 import sys
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,22 @@ def read_cell(tile, bounds):
         return heights, Affine.translation(shift, 0) * dataset.window_transform(window)
 
 
+def read_band(tiles, bounds):
+    cells = [cell for tile in tiles if (cell := read_cell(tile, bounds)) is not None]
+    if not cells:
+        return None
+    if len(cells) == 1:
+        return cells[0]
+    # Join this band's native columns before warping so bilinear sampling can cross a provider seam.
+    transform = min((placement for _, placement in cells), key=lambda placement: placement.c)
+    windows = [(round((placement.c - transform.c) / transform.a), pixels) for pixels, placement in cells]
+    width = max(start + pixels.shape[1] for start, pixels in windows)
+    heights = np.full((cells[0][0].shape[0], width), np.nan, dtype="float32")
+    for start, pixels in windows:
+        heights[:, start:start + pixels.shape[1]] = pixels
+    return heights, transform
+
+
 def mosaic(plan, output):
     west, south, east, north = plan["bounds"]
     sources = plan["sources"]
@@ -57,11 +75,13 @@ def mosaic(plan, output):
     bounds = rasterio.transform.array_bounds(height, width, transform)
     heights = np.full((height, width), np.nan, dtype="float32")
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO", PROJ_NETWORK="OFF"):
-        for tile in sources:
-            cell = read_cell(tile, bounds)
-            if cell is None:
+        # Latitude spacing is constant. Output rows land on native rows, while longitude spacing varies by band.
+        by_south = itemgetter("south")
+        for _, tiles in groupby(sorted(sources, key=by_south), key=by_south):
+            band = read_band(tiles, bounds)
+            if band is None:
                 continue
-            pixels, placement = cell
+            pixels, placement = band
             reproject(pixels, heights, src_transform=placement, dst_transform=transform,
                       src_crs="EPSG:4326", dst_crs="EPSG:4326", src_nodata=np.nan, dst_nodata=np.nan,
                       init_dest_nodata=False, resampling=Resampling.bilinear, num_threads=2)

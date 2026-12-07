@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
@@ -61,6 +62,44 @@ test('Copernicus plans degree tiles at the dateline and applies the published la
   assert.deepEqual([southern.south, southern.west, southern.rows, southern.columns], [-56, -71, 1200, 800]);
   assert.throws(() => planCopernicus(terrainSettings({ ...fields, latitude: '89.8', longitude: '0', west: '-40000', span: '20000', tileColumns: '4' })),
     /pole|source tiles/u);
+});
+
+test('the Copernicus mosaic interpolates across a degree seam when source spacing changes at 50° north', {
+  skip: !python && 'Set a Rasterio Python environment.'
+}, async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'gamebrain-copernicus-seam-'));
+  t.after(() => rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }));
+  const plan = planCopernicus(terrainSettings({ ...fields, latitude: '50' }));
+  const manifest = join(scratch, 'source.json');
+  const output = join(scratch, 'mosaic.tif');
+  await writeFile(manifest, JSON.stringify({ ...plan, credit: 'Test fixture', rights: 'Test fixture',
+    sources: plan.cells.map(cell => ({ ...cell, path: join(scratch, cell.id + '.tif') })) }));
+  const prepare = `import json,numpy as n,rasterio as r,sys
+plan=json.load(open(sys.argv[1]))
+for tile in plan['sources']:
+ width,height=tile['columns'],tile['rows']
+ west,south=tile['west'],tile['south']
+ dx,dy=1/width,1/height
+ extent=r.transform.from_origin(west-dx/2,south+1+dy/2,dx,dy)
+ heights=(west+n.arange(width)/width-12)*10000
+ with r.open(tile['path'],'w',driver='GTiff',width=width,height=height,count=1,dtype='float32',
+  crs='EPSG:4326',transform=extent,compress='deflate',predictor=3) as d:
+  d.update_tags(AREA_OR_POINT='Point')
+  d.write(n.broadcast_to(heights.astype('float32'),(height,width)),1)
+`;
+  await run(python, ['-I', '-B', '-c', prepare, manifest], { timeout: 15_000 });
+  const compiler = fileURLToPath(new URL('../src/copernicus-mosaic.py', import.meta.url));
+  await run(python, ['-I', '-B', compiler, manifest, output], { timeout: 15_000 });
+  const measure = `import json,rasterio as r,sys
+with r.open(sys.argv[1]) as d:
+ values=d.read(1)
+ west=12-1/1200
+ print(json.dumps([float(values[d.index(west,lat)]) for lat in (50-1/1200,50+1/1200)]))
+`;
+  const { stdout } = await run(python, ['-I', '-B', '-c', measure, output], { timeout: 10_000 });
+  const [south, north] = JSON.parse(stdout);
+  assert.ok(Math.abs(south + 10000 / 1200) < 0.01, `South band's slope at the shared longitude was ${south}`);
+  assert.ok(Math.abs(north + 10000 / 1200) < 0.01, `North band's slope at the shared longitude was ${north}`);
 });
 
 test('Studio mosaics Copernicus terrain, rejects missing data and exports its credit notice', {
