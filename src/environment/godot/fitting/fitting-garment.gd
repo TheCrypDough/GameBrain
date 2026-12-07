@@ -67,7 +67,7 @@ func load_garment() -> Node3D:
 	return document.generate_scene(state) as Node3D
 
 func advance(delta: float, wind: Vector3, gravity: Vector3, rain: float) -> void:
-	if cloth.advance(delta, wind / scale.x, gravity / scale.x, rain):
+	if cloth.advance(delta, wind, gravity, rain):
 		paint()
 
 func reset(rain: float = 0.0) -> void:

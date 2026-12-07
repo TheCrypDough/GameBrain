@@ -67,6 +67,29 @@ test('a long cape can hang below the deck beyond its visible edge', () => {
     (Math.abs(point.x) > halfWidth + .007 || Math.abs(point.z) > halfLength + .007)));
 });
 
+test('equivalent mounted garments keep the same physical response at different source scales', () => {
+  const { fabric } = environmentCloth(cape);
+  const model = { schema: 1, fabric, positions: [[0, 1, 0], [1, 1, 0], [0, 2, 0]],
+    triangles: [[0, 1, 2]], area: [.16, .16, .16], links: [[0, 1, 1, .00002], [0, 2, 1, .00002]] };
+  const fitting = { pins: new Set([0]), pose() {}, contact() { return false; } };
+  const original = clothSimulation(model, fitting);
+  const renderedScale = .5;
+  const scaled = clothSimulation({ ...model, mount: { scale: renderedScale },
+    positions: model.positions.map(point => point.map(value => value / renderedScale)),
+    area: model.area.map(area => area / renderedScale ** 2),
+    links: model.links.map(([a, b, length, compliance]) => [a, b, length / renderedScale, compliance]) }, fitting);
+  for (const wind of [new Vector3(0, 0, 3), new Vector3(24, 8, -40)]) {
+    for (let frame = 0; frame < 30; frame++) {
+      original.advance(1 / 60, wind, gravity, 30);
+      scaled.advance(1 / 60, wind, gravity, 30);
+    }
+    assert.ok(original.points[2].distanceTo(new Vector3(0, 2, 0)) > .08);
+    for (const [i, point] of original.points.entries()) {
+      assert.ok(point.distanceTo(scaled.points[i].clone().multiplyScalar(renderedScale)) < 1e-9);
+    }
+  }
+});
+
 test('each fabric gives the same cloth state across frame schedules and stays bounded in a strong gust', () => {
   const wind = new Vector3(64, -8, 31);
   const soak = {};

@@ -1570,6 +1570,7 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
           assert.ok(result, output);
           assert.equal(result.fitting.anchors, 24);
           assert.ok(result.fitting.wetness > 0);
+          assert.ok(result.fitting.heaveDeflection > .0001);
           assert.ok(Math.abs(result.fitting.scale - mounted.mount.scale) < 1e-6);
         }
         const { output } = await runGodotSmoke({ directory: native, entry: 'smoke.gd', executable: godot });

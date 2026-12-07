@@ -48,6 +48,9 @@ var conditions: Dictionary
 var float_body: RigidBody3D
 var cloth: LiveCloth
 var fitted_operator: Fitting
+var previous_wear_velocity := Vector3.ZERO
+var wear_acceleration := Vector3.ZERO
+var wear_sampled := false
 var atmosphere: Environment
 var storm: Storm
 var sunlight: DirectionalLight3D
@@ -113,6 +116,7 @@ func _ready() -> void:
 		fitted_operator = Fitting.new()
 		float_body.add_child(fitted_operator)
 		if not fitted_operator.load_fitting(true):
+			hud.text = "The fitted garment could not be opened.\n" + fitted_operator.error_message
 			push_error(fitted_operator.error_message)
 			fitted_operator.free()
 			fitted_operator = null
@@ -420,6 +424,18 @@ func reset_buoy() -> void:
 	float_body.global_transform = Transform3D(Basis.IDENTITY, launch_position())
 	float_body.linear_velocity = Vector3.ZERO
 	float_body.angular_velocity = Vector3.ZERO
+	wear_sampled = false
+	wear_acceleration = Vector3.ZERO
+
+func mounted_airflow(airflow: Vector3, delta: float) -> Vector3:
+	var offset := float_body.basis * Vector3.UP * float(fitted_operator.model.mount.centreHeight)
+	var travel := float_body.linear_velocity + float_body.angular_velocity.cross(offset)
+	if wear_sampled and delta > 0.0:
+		var change := ((travel - previous_wear_velocity) / delta).limit_length(24.0)
+		wear_acceleration = wear_acceleration.lerp(change, 1.0 - exp(-12.0 * delta))
+	previous_wear_velocity = travel
+	wear_sampled = true
+	return airflow - travel
 
 func launch_position() -> Vector3:
 	return Vector3(0.0, water_level + 0.9, 0.0) if terrain else Vector3(-7.0, water_level + 0.9, 4.0)
@@ -452,14 +468,15 @@ func update_environment(delta: float) -> void:
 		var buoy := float_body.position
 		var airflow := sampler.wind_at(conditions, Vector2(buoy.x, -buoy.z))
 		var local := float_body.basis.orthonormalized().inverse()
-		var travel := float_body.linear_velocity
-		travel.y = 0.0
-		var relative := local * (Vector3(airflow.x, 0.0, -airflow.y) - travel)
-		var gravity := local * Vector3(0.0, -9.81, 0.0)
+		var wind_at_buoy := Vector3(airflow.x, 0.0, -airflow.y)
+		var gravity := Vector3(0.0, -9.81, 0.0)
 		if fitted_operator:
-			fitted_operator.advance(delta, relative, gravity, rain)
+			var relative := mounted_airflow(wind_at_buoy, delta)
+			fitted_operator.advance(delta, local * relative, local * (gravity - wear_acceleration), rain)
 		else:
-			cloth.advance(delta, relative, gravity, rain)
+			var travel := float_body.linear_velocity
+			travel.y = 0.0
+			cloth.advance(delta, local * (wind_at_buoy - travel), local * gravity, rain)
 		if inspect_cape:
 			view_camera.position = buoy + Vector3(1.92, 1.42, 3.02)
 			var focus := float(fitted_operator.model.mount.centreHeight) if fitted_operator else 1.04

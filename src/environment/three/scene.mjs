@@ -128,6 +128,9 @@ async function start() {
   const target = new THREE.Vector3();
   const eyeOffset = new THREE.Vector3(1.92, 1.42, 3.02);
   const clothWind = new THREE.Vector3(), clothGravity = new THREE.Vector3();
+  const wearPoint = new THREE.Vector3(), lastWearPoint = new THREE.Vector3();
+  const wearVelocity = new THREE.Vector3(), lastWearVelocity = new THREE.Vector3();
+  const wearAcceleration = new THREE.Vector3(), accelerationSample = new THREE.Vector3();
   const toLocal = new THREE.Quaternion();
   const clothView = element('cloth-view');
   const clothState = element('cloth-state');
@@ -140,6 +143,7 @@ async function start() {
   let running = true;
   let time = 0;
   let then;
+  let wearSamples = 0;
   let lastHud = -1;
   const slider = element('time');
   const play = element('play');
@@ -183,6 +187,7 @@ async function start() {
     boat.position.copy(initial);
     boat.position.y = profile.waterLevel + 0.07;
     boat.rotation.set(0, 0, 0);
+    wearSamples = 0;
     if (cloth) { cloth.sim.reset(); cloth.paint(); }
     if (flying) flight.set(initial.x, profile.waterLevel + 92, initial.z);
     cameraView();
@@ -244,6 +249,7 @@ async function start() {
     running = false;
     time = slider.valueAsNumber;
     conditions.seek();
+    wearSamples = 0;
     if (cloth) { cloth.sim.reset(sampleEnvironment(profile, time).rain); cloth.paint(); }
     updatePlay();
   });
@@ -290,10 +296,29 @@ async function start() {
     if (cloth && delta > 0) {
       const wind = sampleWind(profile, state, boat.position.x, -boat.position.z);
       toLocal.copy(boat.quaternion).invert();
-      clothWind.set(wind.east - velocity.x, 0, -wind.north - velocity.y).applyQuaternion(toLocal);
-      clothGravity.set(0, -9.81, 0).applyQuaternion(toLocal);
-      if (mount) { clothWind.divideScalar(mount.scale); clothGravity.divideScalar(mount.scale); }
-      if (cloth.sim.advance(delta, clothWind, clothGravity, state.rain)) cloth.paint();
+      clothWind.set(wind.east, 0, -wind.north);
+      clothGravity.set(0, -9.81, 0);
+      if (mount) {
+        // The raised mount rides the buoy's heave and rotation. Sample its world motion,
+        // then apply relative airflow and apparent gravity in the garment frame.
+        wearPoint.set(0, mount.centreHeight, 0).applyQuaternion(boat.quaternion).add(boat.position);
+        if (wearSamples === 0) { wearVelocity.set(0, 0, 0); wearAcceleration.set(0, 0, 0); }
+        else wearVelocity.subVectors(wearPoint, lastWearPoint).divideScalar(delta);
+        if (wearSamples >= 2) {
+          const blend = 1 - Math.exp(-12 * delta);
+          accelerationSample.subVectors(wearVelocity, lastWearVelocity).divideScalar(delta).clampLength(0, 24);
+          wearAcceleration.lerp(accelerationSample, blend);
+        }
+        wearSamples = Math.min(2, wearSamples + 1);
+        lastWearPoint.copy(wearPoint);
+        lastWearVelocity.copy(wearVelocity);
+        clothWind.sub(wearVelocity);
+        clothGravity.sub(wearAcceleration);
+      } else {
+        clothWind.x -= velocity.x;
+        clothWind.z -= velocity.y;
+      }
+      if (cloth.sim.advance(delta, clothWind.applyQuaternion(toLocal), clothGravity.applyQuaternion(toLocal), state.rain)) cloth.paint();
     }
     cameraView();
     const availability = land.stream(flying ? flight : boat.position);

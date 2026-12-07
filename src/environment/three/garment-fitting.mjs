@@ -3,7 +3,6 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { clothSimulation } from './live-cloth.mjs';
 
 const stepTime = 1 / 30;
-const thickness = .004;
 
 export function movingBodyFitting(model, motion) {
   const { body, anchors } = model;
@@ -20,6 +19,9 @@ export function movingBodyFitting(model, motion) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const tangent = new THREE.Vector3(), side = new THREE.Vector3(), normal = new THREE.Vector3();
   const nearest = { point: new THREE.Vector3() };
+  const scale = model.mount?.scale ?? 1;
+  const thickness = .004 / scale;
+  const contactRange = .15 / scale;
   const deck = model.mount && new THREE.Box3(...model.mount.deck.map(values => new THREE.Vector3(...values)));
   let clock = 0, lastPose = -1, moving = true;
 
@@ -45,7 +47,7 @@ export function movingBodyFitting(model, motion) {
       const start = from * stride;
       for (let i = 0; i < stride; i++) positions[i] = THREE.MathUtils.lerp(motion[start + i], motion[start + stride + i], blend);
       tree.refit();
-      tree.getBoundingBox(bounds).expandByScalar(.15);
+      tree.getBoundingBox(bounds).expandByScalar(contactRange);
       attribute.needsUpdate = true;
       for (const { point, face, weight, offset } of anchors) {
         triangle(face);
@@ -57,7 +59,7 @@ export function movingBodyFitting(model, motion) {
     },
     contact(point) {
       let hit = false;
-      if (bounds.containsPoint(point) && tree.closestPointToPoint(point, nearest, 0, .15) && nearest.distance < .15) {
+      if (bounds.containsPoint(point) && tree.closestPointToPoint(point, nearest, 0, contactRange) && nearest.distance < contactRange) {
         triangle(body.triangles[nearest.faceIndex]);
         const penetration = thickness - side.subVectors(point, nearest.point).dot(normal);
         if (penetration > 0 && normal.lengthSq() >= .5) {
@@ -66,7 +68,7 @@ export function movingBodyFitting(model, motion) {
         }
       }
       if (!deck?.containsPoint(point)) return hit;
-      projectDeck(point, deck);
+      projectDeck(point, deck, thickness);
       return true;
     }
   };
@@ -74,7 +76,7 @@ export function movingBodyFitting(model, motion) {
   return { simulation, geometry, pins: driver.pins, setMoving(value) { moving = value; } };
 }
 
-function projectDeck(point, { min, max }) {
+function projectDeck(point, { min, max }, thickness) {
   const dx = Math.min(point.x - min.x, max.x - point.x);
   const dy = Math.min(point.y - min.y, max.y - point.y);
   const dz = Math.min(point.z - min.z, max.z - point.z);
