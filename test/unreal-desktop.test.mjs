@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
+import yauzl from 'yauzl';
+import { environmentDefaults } from '../src/environment-kit.mjs';
+import { stormDefaults } from '../src/environment-sampler.mjs';
+import { readGlbDocument } from '../src/glb-model.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -13,6 +20,7 @@ import { unrealInvocation } from '../src/unreal-desktop.mjs';
 
 const windows = process.platform === 'win32';
 const platform = windows ? 'windows' : 'linux';
+const runFile = promisify(execFile);
 
 test('an Unreal Shipping package links a verified build mission to revision review and SteamPipe', {
   skip: !['win32', 'linux'].includes(process.platform) && 'Run on an Unreal desktop build host.', timeout: 90_000
@@ -23,6 +31,7 @@ test('an Unreal Shipping package links a verified build mission to revision revi
   const build = join(root, 'UE Fixture', 'Engine', 'Build');
   const editor = join(root, 'UE Fixture', 'Engine', 'Binaries', windows ? 'Win64/UnrealEditor-Cmd.exe' : 'Linux/UnrealEditor');
   const uat = join(build, 'BatchFiles', windows ? 'RunUAT.bat' : 'RunUAT.sh');
+  const compiler = join(build, 'BatchFiles', windows ? 'Build.bat' : 'Linux/Build.sh');
   const outputRoot = join(root, 'portable-packages');
   const version = join(build, 'Build.version');
   const mode = join(workspace, 'Config', 'fixture-mode.txt');
@@ -32,6 +41,8 @@ test('an Unreal Shipping package links a verified build mission to revision revi
     join(workspace, 'Saved')].map(folder => mkdir(folder, { recursive: true })));
   await writeFile(editor, 'Editor installation fixture');
   await writeFile(version, versionInfo);
+  await mkdir(dirname(compiler), { recursive: true });
+  await writeFile(compiler, windows ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   await writeFile(join(workspace, descriptor), '{"FileVersion":3,"EngineAssociation":"5.9"}');
   await writeFile(join(workspace, 'gamebrain-unreal.json'), JSON.stringify({ project: descriptor, editorVersion: '5.9.0' }));
   await writeFile(join(workspace, 'Content', 'Relay.umap'), 'Original map content');
@@ -43,21 +54,27 @@ test('an Unreal Shipping package links a verified build mission to revision revi
   await writeFile(fixture, `
     import assert from 'node:assert/strict';
     import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-    import { dirname, join, resolve } from 'node:path';
+    import { basename, dirname, join, resolve } from 'node:path';
     const args = process.argv.slice(2);
     const windows = process.platform === 'win32';
     const project = args.find(arg => arg.startsWith('-project=')).slice(9);
+    const name = basename(project, '.uproject');
     const output = args.find(arg => arg.startsWith('-archivedirectory=')).slice(18);
     assert.deepEqual(args, ['BuildCookRun', '-project=' + project, '-platform=' + (windows ? 'Win64' : 'Linux'),
       '-clientconfig=Shipping', '-unattended', '-nop4', '-utf8output',
       '-build', '-cook', '-stage', '-pak', '-package', '-archive', '-archivedirectory=' + output]);
     assert.equal(resolve(dirname(project)), process.cwd());
-    assert.equal(await readFile(join(process.cwd(), 'Content', 'Relay.umap'), 'utf8'), 'Original map content');
-    await assert.rejects(stat(join(process.cwd(), 'Saved')), { code: 'ENOENT' });
-    const mode = await readFile(join(process.cwd(), 'Config', 'fixture-mode.txt'), 'utf8');
-    await writeFile(join(process.cwd(), 'Content', 'Relay.umap'), 'Generated import in the copied workspace');
+    let mode = 'valid';
+    if (name === 'GameBrainEnvironment') {
+      assert.equal(await readFile(join(process.cwd(), 'Content', 'GameBrain', 'PinnedEnvironment.umap'), 'utf8'), 'Assembled environment');
+    } else {
+      assert.equal(await readFile(join(process.cwd(), 'Content', 'Relay.umap'), 'utf8'), 'Original map content');
+      await assert.rejects(stat(join(process.cwd(), 'Saved')), { code: 'ENOENT' });
+      mode = await readFile(join(process.cwd(), 'Config', 'fixture-mode.txt'), 'utf8');
+      await writeFile(join(process.cwd(), 'Content', 'Relay.umap'), 'Generated import in the copied workspace');
+    }
     const folder = join(output, windows ? 'Windows' : 'Linux');
-    const cooked = join(folder, 'Relay', 'Content', 'Paks');
+    const cooked = join(folder, name, 'Content', 'Paks');
     await mkdir(cooked, { recursive: true });
     if (mode !== 'uncooked') {
       await writeFile(join(cooked, 'Relay.utoc'), 'Cooked package directory');
@@ -69,8 +86,8 @@ test('an Unreal Shipping package links a verified build mission to revision revi
       binary.writeUInt32LE(64, 0x3c);
       binary.write('PE\\0\\0', 64);
       binary.writeUInt16LE(mode === 'wrong-arch' ? 0xaa64 : 0x8664, 68);
-      await writeFile(join(folder, 'Relay.exe'), binary);
-      const inner = join(folder, 'Relay', 'Binaries', 'Win64', 'Relay-Win64-Shipping.exe');
+      await writeFile(join(folder, name + '.exe'), binary);
+      const inner = join(folder, name, 'Binaries/Win64', name + '-Win64-Shipping.exe');
       await mkdir(dirname(inner), { recursive: true });
       await writeFile(inner, binary);
     } else {
@@ -78,21 +95,47 @@ test('an Unreal Shipping package links a verified build mission to revision revi
       binary[4] = 2;
       binary[5] = 1;
       binary.writeUInt16LE(mode === 'wrong-arch' ? 0xb7 : 0x3e, 18);
-      const path = join(folder, 'Relay/Binaries/Linux/Relay-Linux-Shipping');
+      const player = name + '/Binaries/Linux/' + name + '-Linux-Shipping';
+      const path = join(folder, player);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, binary);
       await chmod(path, 0o755);
-      await writeFile(join(folder, 'Relay.sh'), '#!/bin/sh\\nexec "./Relay/Binaries/Linux/Relay-Linux-Shipping" "$@"\\n', { mode: 0o755 });
+      await writeFile(join(folder, name + '.sh'), '#!/bin/sh\\nexec "./' + player + '" "$@"\\n', { mode: 0o755 });
     }
   `);
   if (windows) assert.throws(() => unrealInvocation(platform, uat, ['-project=C:/Test/%PATH%/Relay.uproject'], process.env), /command characters/u);
   const store = openStudio(':memory:');
   let clock = Date.now();
-  const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, unrealEditor: editor, clock: () => clock });
+  let produceAssembly = false;
+  let importCalls = 0;
+  async function execute(file, args, options) {
+    if (file !== editor) return runFile(file, args, options);
+    importCalls += 1;
+    assert.equal(dirname(args[0]), options.cwd);
+    assert.ok(args[0].endsWith('/GameBrainEnvironment.uproject'));
+    assert.ok(args.includes('-run=pythonscript'));
+    assert.match(args.at(-1), /^-script=.*Paths\.project_dir\(\).*Content\/Python\/AssemblePinnedGameBrainEnvironment\.py/u);
+    const scene = JSON.parse(await readFile(join(options.cwd, 'Content', 'GameBrainData', 'scene.json'), 'utf8'));
+    assert.equal(scene.title, 'Unreal harbor');
+    if (produceAssembly) {
+      for (const [path, content] of [
+        ['Content/GameBrain/PinnedEnvironment.umap', 'Assembled environment'],
+        ['Saved/GameBrain/EnvironmentAssembly.json', JSON.stringify({ schema: 1, map: '/Game/GameBrain/PinnedEnvironment' })]
+      ]) {
+        const target = join(options.cwd, path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, content);
+      }
+    }
+    return { stdout: 'Editor subprocess fixture', stderr: '' };
+  }
+  const portableEngine = createPortableEngineRunner({ jobs: store.portableEngines, outputRoot, unrealEditor: editor, execute, clock: () => clock });
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, portableEngine });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const key = 'local-unreal-fixture-access-key';
-  const server = createStudioServer({ store, accessKey: key, runner });
+  const scratchRoot = join(root, 'environment-scratch');
+  const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
+  const server = createStudioServer({ store, accessKey: key, runner, libraryFiles, environmentScratchRoot: scratchRoot });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -190,4 +233,71 @@ test('an Unreal Shipping package links a verified build mission to revision revi
   const downloadable = await send('/releases/' + release.id + '/download', undefined, false);
   assert.equal(downloadable.status, 200);
   assert.ok(Buffer.from(await downloadable.arrayBuffer()).includes(Buffer.from('build/' + launcher)));
+
+  await t.test('the pinned Unreal project stages the fixed build and rejects a missing assembly receipt', async () => {
+    const weather = { ...environmentDefaults, storm: stormDefaults };
+    const path = base + '/content/environment';
+    const saved = await post(path, { title: 'Unreal harbor', timeline: JSON.stringify(weather) });
+    const timeline = new URL(saved, origin).searchParams.get('timeline');
+    const downloads = path + '/' + timeline + '/unreal';
+    const anonymous = await send(downloads, undefined, false);
+    assert.ok(anonymous.status === 401 || anonymous.headers.get('location') === '/studio/sign-in');
+    assert.equal((await send(downloads + '?version=6.0')).status, 400);
+    assert.match(await (await send(saved)).text(), /Download Unreal 5\.8\.4 project[\s\S]*Download Unreal 5\.9 Preview project/u);
+
+    async function extract(route, workspace) {
+      const response = await send(route);
+      assert.equal(response.status, 200, response.ok ? undefined : await response.text());
+      const archive = await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()), { strictFileNames: true });
+      try {
+        for await (const entry of archive.eachEntry()) {
+          assert.match(entry.fileName, /^[\w.-]+(?:\/[\w.-]+)*$/u);
+          assert.ok(!entry.fileName.split('/').includes('..'));
+          const target = join(workspace, entry.fileName);
+          const parts = [];
+          for await (const part of await archive.openReadStreamPromise(entry)) parts.push(part);
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, Buffer.concat(parts));
+        }
+      } finally { archive.close(); }
+    }
+
+    const stable = join(root, 'Unreal stable');
+    const workspace = join(root, 'Unreal environment');
+    await extract(downloads, stable);
+    assert.equal(JSON.parse(await readFile(join(stable, 'gamebrain-unreal.json'), 'utf8')).editorVersion, '5.8.4');
+    await extract(downloads + '?version=5.9.0', workspace);
+    const pinned = store.library.pinnedEnvironment(project, timeline);
+    const receipt = JSON.parse(await readFile(join(workspace, 'environment-unreal.json'), 'utf8'));
+    assert.equal(receipt.preview, true);
+    assert.equal(receipt.profileSha256, pinned.profile.sha256);
+    assert.equal(receipt.kitSha256, pinned.kit.sha256);
+    assert.deepEqual(JSON.parse(await readFile(join(workspace, 'Content', 'GameBrainData', 'environment.json'), 'utf8')), weather);
+    const thunder = await readFile(join(workspace, 'Build', 'GameBrain', 'Input', 'Thunder.wav'));
+    assert.equal(thunder.toString('ascii', 8, 12), 'WAVE');
+    assert.equal(thunder.readUInt32LE(40), thunder.length - 44);
+    const probe = await readFile(join(workspace, 'Build', 'GameBrain', 'Input', 'AxisProbe.glb'));
+    const gltf = await readGlbDocument(probe, probe.length);
+    assert.deepEqual(gltf.accessors[0].min, [10, 21, -40]);
+    assert.deepEqual(gltf.accessors[0].max, [12, 25, -34]);
+    assert.equal(gltf.accessors[gltf.meshes[0].primitives[0].attributes.TEXCOORD_0].count, 4);
+
+    await post(missions + '/scope', { workspace, mode: 'mission', agents: 'gamebrain-unreal-build', 'allow-build': 'yes' });
+    const marker = join(workspace, 'Config', 'GameBrainEnvironmentBuild.json');
+    await writeFile(marker, '{"schema":1,"recipe":"elsewhere"}');
+    assert.equal((await send(draft, {})).status, 409);
+    await writeFile(marker, '{"schema":1,"recipe":"gamebrain-environment"}');
+    const incomplete = await run(await post(draft));
+    assert.equal(incomplete.run_state, 'failed');
+    assert.match(incomplete.answer, /did not confirm.*pinned environment map/u);
+    assert.equal(importCalls, 1);
+    produceAssembly = true;
+    const completed = await run(await post(draft));
+    assert.equal(completed.run_state, 'completed', completed.answer);
+    assert.equal(importCalls, 2);
+    await assert.rejects(readFile(join(workspace, 'Content', 'GameBrain', 'PinnedEnvironment.umap')), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(scratchRoot), []);
+    const packaged = store.portableEngines.list(project).find(build => build.evidence.unrealDesktop.project === 'GameBrainEnvironment.uproject');
+    assert.equal(packaged.evidence.desktopLauncher.architecture, 'x64');
+  });
 });

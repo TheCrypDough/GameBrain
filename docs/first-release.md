@@ -320,6 +320,14 @@ The export targets the Built-in Render Pipeline. Its player implements buoy and 
 
 Verification covered the ZIP, C# weather and coastal calculations, and staged worker routing. Water, foliage and storm programs compiled with the Windows D3D11 compiler and the pinned Unity includes. Live Unity import, Editor tests, integrated shader playback and packaged gameplay require a licensed Unity 6.6 host. [Unity project and worker tests](../test/unity-desktop.test.mjs) · [Portable C# and shader tests](../test/unity-environment-model.test.mjs) · [Unity glTFast editor import](https://github.com/Unity-Technologies/com.unity.cloud.gltfast/blob/main/Packages/com.unity.cloud.gltfast/Documentation~/ImportEditor.md)
 
+### Unreal environment projects
+
+Open a saved environment in **Content Studio → Weather and water**. Download the **Unreal 5.8.4** or **Unreal 5.9 Preview** source project. Both include the pinned terrain and district models, woodland placements, timeline, coastal wave data when present, and source credits. Build the Editor target and run `py AssemblePinnedGameBrainEnvironment.py` from Unreal's Output Log. The script validates the imported model scale and placement, assembles the map as editable mesh actors, and reopens an existing map so saved edits survive.
+
+The Unreal runtime includes a movable water camera and flyover controls, sampled shoreline waves, wind-reactive foliage, rain, height fog, and spatial thunder. The geometry is a bounded area with static mesh terrain and districts. The approved desktop build worker compiles the Editor target, assembles the scene in a staged copy, and checks that it opens or saves before asking Unreal Automation Tool to cook the player. The ZIP includes the `GameBrain.Environment` field automation suite.
+
+GameBrain can verify source export and staged build routing without a native Unreal SDK. Live Editor import, interactive visuals, native Desktop packaging and playback need a Windows or Linux host with the matching Unreal installation and toolchain. [Epic 5.8.4 hotfix](https://forums.unrealengine.com/t/5-8-4-hotfix-released/2842775) · [Epic 5.9 Preview 2](https://forums.unrealengine.com/t/preview-2-unreal-engine-5-9-preview/2852840/41) · [Unreal build tests](../test/unreal-desktop.test.mjs)
+
 ### Three.js environment revisions
 
 Open a saved environment in **Content Studio → Weather and water**. Enter a browser revision label and choose **Build Three.js revision**. GameBrain checks the pinned profile and kit, then opens a private playable revision. The snapshot records the exact environment, terrain, district, and foliage files it used. Its JavaScript, models and credits travel with the export.

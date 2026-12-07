@@ -38,6 +38,7 @@ import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
+import { unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity } from './playable-film.mjs';
 import { canRenderCut } from './film-runner.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
@@ -3025,7 +3026,11 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
     ${draft && configured ? `<section class="panel"><h2>Saved environment</h2>
-      <a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>
+      <div class="row">
+        <a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>
+        <a class="quiet" href="${path}/${e(draft.id)}/unreal">Download Unreal ${unrealEnvironmentStable} project</a>
+        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>
+      </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
         <button class="action">Build Three.js revision</button>

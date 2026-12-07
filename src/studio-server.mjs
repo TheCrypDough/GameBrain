@@ -87,6 +87,7 @@ import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
+import { stageUnrealEnvironment, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
@@ -156,7 +157,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/runtime)?$`);
-const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity))?$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -2152,20 +2153,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '/content/environment';
           const configured = Boolean(libraryFiles && environmentScratchRoot);
           if (versionId) back += '?timeline=' + versionId;
-          if (engine === 'unity') {
-            if (method !== 'GET') throw new StudioError('Download the Unity project from its saved environment.', 405);
+          if (engine === 'unity' || engine === 'unreal') {
+            const name = engine === 'unity' ? 'Unity' : 'Unreal';
+            if (method !== 'GET') throw new StudioError(`Download the ${name} project from its saved environment.`, 405);
             if (!configured) throw new StudioError('Environment project downloads are unavailable on this host.', 409);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
-            return await stageUnityEnvironment({ selection, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
+            const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
+            const stage = engine === 'unity' ? stageUnityEnvironment : stageUnrealEnvironment;
+            return await stage({ selection, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
-                throw new StudioError('Sign in again before downloading the Unity project.', 401);
+                throw new StudioError(`Sign in again before downloading the ${name} project.`, 401);
               }
               const current = store.library.pinnedEnvironment(projectId, versionId);
               if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
-                throw new StudioError('The pinned environment changed while the Unity project was assembled.', 409);
+                throw new StudioError(`The pinned environment changed while the ${name} project was assembled.`, 409);
               }
               response.setHeader('Content-Type', 'application/zip');
-              response.setHeader('Content-Disposition', 'attachment; filename="environment-unity.zip"');
+              response.setHeader('Content-Disposition', `attachment; filename="environment-${engine}.zip"`);
               await pipeline(createReadStream(file), response);
             });
           }
