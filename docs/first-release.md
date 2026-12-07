@@ -355,7 +355,7 @@ At 390 CSS pixels, Chrome chose one approved file for an earlier publication aft
 
 A delivered placement can convene the Campaign Analyst, Marketing & Audience Lead, and writer for its channel in sequence. The mission preserves the previous copy, the evidence timestamp, and the attributed visits, opens, and destination clicks. The writer saves a regular private draft. The creator reviews the recommendation and approves the next message before preparing another placement. It links back to the earlier placement and uses a distinct campaign for the exact same publication.
 
-Phone-width Chrome drafted a social follow-up. A local text fixture verified both specialist handoffs and recorded the new copy. The checks cover keeping saved metrics stable as activity grows, rejecting a different publication of the same revision, counting the next placement separately, and queuing the team in Scoped YOLO. [Placement follow-up test](../test/marketing.test.mjs)
+Phone-width Chrome drafted a social follow-up. A local text fixture verified both specialist handoffs and recorded the new copy. The checks cover keeping saved metrics stable as activity grows, using the original publication's destinations after a republication changes them, counting the next placement separately, and queuing the team in Scoped YOLO. [Placement follow-up test](../test/marketing.test.mjs)
 
 #### Prelaunch announcements and project follows
 

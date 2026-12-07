@@ -1129,8 +1129,13 @@ test('turns a delivered placement into approved follow-up copy with a new link t
     assert.equal((await send(`/releases/${releaseId}/activity`, event, false)).status, 204);
   }
   publish('Newer release');
-  const republication = store.publish(project, revisionId);
+  const storefront = store.addRevision(project, { label: 'Steam edition', destination: 'store',
+    url: 'https://store.steampowered.com/app/123456/', notes: 'Later destination.' });
+  store.review(project, storefront, { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Store link confirmed.' });
+  const republication = store.publish(project, revisionId, { targetRevisionIds: [storefront] });
   assert.notEqual(republication, releaseId);
+  assert.deepEqual(store.releaseTargets(releaseId), []);
+  assert.equal(store.releaseTargets(republication)[0].platform, 'steam');
 
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
   let missionPath;
@@ -1169,7 +1174,8 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   }
   assert.equal(mission().complete, true);
   assert.deepEqual(packets.map(packet => packet.priorHandoff), [undefined, analysis, recommendation]);
-  assert.ok(packets.every(packet => packet.priorPlacement.visits === 1 && packet.releaseEvidence.id === revisionId));
+  assert.ok(packets.every(packet => packet.priorPlacement.visits === 1 && packet.releaseEvidence.id === revisionId &&
+    !packet.releaseEvidence.additionalDestinations));
   assert.doesNotMatch(JSON.stringify(packets), /Private publisher receipt|Private test|Newer release/u);
   const revised = store.marketing.details(project).assets.find(asset => asset.mission_id === missionId);
   assert.deepEqual([revised.title, revised.copy, revised.channel, revised.revision_id, revised.approved_at],
@@ -1196,6 +1202,10 @@ test('turns a delivered placement into approved follow-up copy with a new link t
     await page.goto(origin + `${launch}#placement-${nextId}`);
     assert.equal(await page.locator('#placement-' + nextId).getByRole('link', { name: 'Previous placement' }).getAttribute('href'), `#placement-${placementId}`);
   }
+  const currentWithoutSteam = store.publish(project, revisionId, { targetRevisionIds: [] });
+  assert.notEqual(currentWithoutSteam, republication);
+  const archivedSteam = store.marketing.launchSnapshot(project, revisionId, undefined, { publicationId: republication });
+  assert.equal(archivedSteam.revision.additionalDestinations.published[0].platform, 'steam');
   const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
   const ready = await post(followUp, { requestId: randomUUID(), scopeId: yolo });
   const current = store.missions.details(project, ready.split('/').at(-1));

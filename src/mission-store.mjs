@@ -1483,7 +1483,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return previous.id;
         }
         const followUp = launchPlan.followUpEvidence(projectId, placementId);
-        const snapshot = marketing.launchSnapshot(projectId, followUp.revisionId, undefined, { followUp: true });
+        const snapshot = marketing.launchSnapshot(projectId, followUp.revisionId, undefined, { publicationId: followUp.releaseId });
         const writer = launchTeam.find(member => member.channel === followUp.channel);
         const id = create(projectId, { title: `Placement follow-up · ${snapshot.revision.label}`,
           goal: 'Use the saved placement results to recommend one measurable change and draft the next message for the same release and channel.' });

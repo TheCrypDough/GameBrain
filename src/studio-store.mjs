@@ -479,9 +479,17 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return row && { id: row.id, targets: JSON.parse(row.targets), reviewKey: row.review_key };
   }
 
-  function launchDestinations(projectId, revisionId) {
+  function launchDestinations(projectId, revisionId, publicationId) {
     const names = targets => targets.map(({ platform, architecture, kind, label, channel }) =>
       ({ platform, kind, label, ...(architecture && { architecture }), ...(channel && { channel }) }));
+    if (publicationId) {
+      const saved = release(publicationId);
+      if (saved.project_id !== projectId || saved.revision_id !== revisionId) {
+        throw new StudioError('Choose a publication of this revision.', 404);
+      }
+      const published = names(releaseTargets(saved.id));
+      return published.length ? { published } : {};
+    }
     const current = db.prepare(`SELECT r.id FROM listing l JOIN release r ON r.id = l.release_id
       WHERE l.project_id = ? AND r.revision_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`)
       .get(projectId, revisionId);
