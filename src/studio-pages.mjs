@@ -65,7 +65,7 @@ import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } fr
 import { somaTools } from './soma-motion.mjs';
 import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner.mjs';
-import { terrainGridSizes } from './terrain-intake.mjs';
+import { terrainGridSizes, terrainLandforms } from './terrain-intake.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { environmentSourceLimit } from './environment-sampler.mjs';
 
@@ -2862,29 +2862,51 @@ export function earthCamerasPage(project, ready, cameras) {
     </section></div>`, 'studio');
 }
 
-export function terrainPage(project, ready, cameras, tiles, selected) {
+export function terrainPage(project, ready, cameras, tiles, selected, generated = false, recipe = null) {
   const base = projectPath(project.id);
   const path = base + '/content/terrain';
   const cameraOptions = Object.fromEntries(cameras.map(camera => [camera.id, camera.title]));
+  const cameraQuery = selected ? '&amp;camera=' + e(encodeURIComponent(selected)) : '';
+  const activeTab = 'aria-current="page"';
+  const cameraUnavailable = selected && !Object.hasOwn(cameraOptions, selected);
+  const coordinates = selected ? null : recipe?.anchor;
+  const grid = recipe?.grid;
+  const span = grid && grid.metersPerSample * (grid.columns - 1);
+  const generator = recipe?.source.generator;
+  const decimal = (value, fallback = '') => e(value === undefined ? fallback : value.toFixed(9).replace(/\.?0+$/u, ''));
   return layout('Geographic terrain', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-    <h1>Geographic terrain</h1><p>Build editable terrain from elevation data. Use the same origin for neighbouring tiles.</p>
+    <h1>Geographic terrain</h1><p>Build editable landscapes from real elevation or a terrain seed.</p>
     <div class="row"><a class="quiet" href="${base}/content/earth-camera">Google Earth cameras</a>
       <a class="quiet" href="https://apps.nationalmap.gov/downloader/" rel="noreferrer" target="_blank">USGS elevation data ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Build a terrain tile</h2>
+      <nav class="row" aria-label="Terrain source">
+        <a href="${path}?source=elevation${cameraQuery}" ${generated ? '' : activeTab}>Import elevation</a>
+        <a href="${path}?source=procedural${cameraQuery}" ${generated ? activeTab : ''}>Generate terrain</a>
+      </nav>
       ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
         ${input('title', 'Terrain title', 100)}
-        <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
-        <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>
+        ${generated ? '<input type="hidden" name="mode" value="procedural">' : `
+          <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
+          <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>`}
         <label>Earth Studio camera<select name="cameraVersion">
-          <option value="">Use coordinates below</option>${options(cameraOptions, selected)}</select></label>
-        ${selected && !Object.hasOwn(cameraOptions, selected) ? '<p class="error">Pin the camera scene and its tracking JSON to use this camera.</p>' : ''}
-        <div class="row"><label>Origin latitude<input type="number" name="latitude" step="any" min="-89.99" max="89.99"></label>
-          <label>Origin longitude<input type="number" name="longitude" step="any" min="-180" max="180"></label></div>
-        <p class="muted">Leave latitude and longitude blank to use the selected camera’s first-frame ground position.</p>
-        <div class="row"><label>West edge (m)<input name="west" type="number" step="0.001" value="-500" required></label>
-          <label>South edge (m)<input name="south" type="number" step="0.001" value="-500" required></label></div>
-        <div class="row"><label>Tile width (m)<input name="span" type="number" min="16" max="20000" step="0.001" value="1000" required></label>
-          <label>Grid size<select name="samples">${options(terrainGridSizes, '129')}</select></label></div>
+          <option value="">Use coordinates below</option>${options(cameraOptions, selected)}
+          ${cameraUnavailable ? `<option selected value="${e(selected)}">Saved camera unavailable</option>` : ''}</select></label>
+        ${cameraUnavailable ? '<p class="error">Pin the camera scene and its tracking JSON to use this camera.</p>' : ''}
+        <div class="row"><label>Origin latitude<input type="number" name="latitude" step="any" min="-89.99" max="89.99" value="${decimal(coordinates?.latitude)}"></label>
+          <label>Origin longitude<input type="number" name="longitude" step="any" min="-180" max="180" value="${decimal(coordinates?.longitude)}"></label></div>
+        <p class="muted">${generated ? 'Use a camera or coordinates to place the landscape. Leave both blank for a fictional landscape at 0°, 0°.'
+          : 'Leave latitude and longitude blank to use the selected camera’s first-frame ground position.'}</p>
+        <div class="row"><label>West edge (m)<input name="west" type="number" step="any" value="${decimal(grid?.westMeters, -500)}" required></label>
+          <label>South edge (m)<input name="south" type="number" step="any" value="${decimal(grid?.southMeters, -500)}" required></label></div>
+        <div class="row"><label>Tile width (m)<input name="span" type="number" min="16" max="20000" step="any" value="${decimal(span, 1000)}" required></label>
+          <label>Grid size<select name="samples">${options(terrainGridSizes, String(grid?.columns ?? 129))}</select></label></div>
+        ${generated ? `<div class="row"><label>Landform<select name="landform">${options(terrainLandforms, generator?.landform ?? 'coast')}</select></label>
+          <label>Terrain seed<input name="seed" type="number" value="${e(generator?.seed ?? 31415)}" min="0" max="4294967295" step="1" required></label></div>
+        <div class="row"><label>Landform scale (m)<input name="scale" type="number" value="${decimal(generator?.scaleMeters, 570)}" min="32" max="40000" step="any" required></label>
+          <label>Base elevation (m)<input name="elevationBase" type="number" value="${decimal(generator?.baseElevationMeters, 12)}" min="-1000" max="6000" step="any" required></label>
+          <label>Relief (m)<input name="relief" type="number" value="${decimal(generator?.reliefMeters, 80)}" min="1" max="3000" step="any" required></label></div>
+        <p class="muted">For adjoining tiles, keep the origin, scale, seed, landform, elevation, relief, and sample spacing the same. Change the west or south edge by a tile width.</p>
+        <label>Generated terrain usage rights<input name="rights" maxlength="400" value="${e(recipe?.source.rights ?? 'Original project geometry')}" required></label>` : `
         <div class="row"><label>Source vertical datum<input name="verticalDatum" placeholder="NAVD88" maxlength="100" required></label>
           <label>Vertical offset (m)<input name="verticalOffset" type="number" value="0" step="0.001" min="-1000" max="1000" required></label></div>
         <p class="muted">Studio adds the offset to source heights. Enter a measured correction when matching a different reference surface.</p>
@@ -2893,18 +2915,20 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
         <p class="muted">Use the same heightmap range for adjoining tiles. Leave both blank to use this tile’s elevation range.</p>
         ${input('credit', 'Elevation credit', 200)}
         ${input('rights', 'Elevation usage rights', 400)}
-        <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>
-        <button class="action">Build terrain and pin</button>
+        <label>Elevation source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>`}
+        <button class="action">${generated ? 'Generate terrain and pin' : 'Build terrain and pin'}</button>
       </form>` : '<p>Configure native Blender and Python with Rasterio on the Studio host.</p>'}
     </section><section><h2>Terrain tiles</h2>
       ${tiles.length ? `<ul class="index">${tiles.map(tile => `<li class="project-row" id="terrain-${e(tile.id)}">
         <div><h3><a href="${assetPath(tile.asset_id)}#version-${e(tile.id)}">${e(tile.title)}</a></h3>
-          <p class="muted">${e(tile.receipt.grid.rows)} × ${e(tile.receipt.grid.columns)} samples · ${e(tile.receipt.source.verticalDatum)}</p></div>
+          <p class="muted">${e(tile.receipt.grid.rows)} × ${e(tile.receipt.grid.columns)} samples · ${tile.receipt.source.generator ?
+            `${e(terrainLandforms[tile.receipt.source.generator.landform])} · Seed ${e(tile.receipt.source.generator.seed)}` : e(tile.receipt.source.verticalDatum)}</p></div>
         <div class="row">
           <a class="quiet" href="${assetPath(tile.asset_id)}/versions/${e(tile.id)}/download">Download Blender terrain</a>
           <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>
           <a href="${base}/content/city?terrain=${e(tile.id)}">Build city on this terrain</a>
           <a href="${base}/content/environment?terrain=${e(tile.id)}">Use terrain in a weather scene</a>
+          ${tile.receipt.source.kind === 'procedural' ? `<a href="${path}?source=procedural&amp;tile=${e(tile.id)}">Reuse terrain recipe</a>` : ''}
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
     </section></div>`, 'studio');

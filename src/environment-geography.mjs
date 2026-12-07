@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -7,6 +8,7 @@ import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { districtGeometry, insideBuilding } from './environment-district.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { generatedTerrainSource } from './terrain-intake.mjs';
 
 const terrainBytes = { 'terrain.glb': 40 * 1024 * 1024, 'heightmap.png': 2 * 1024 * 1024, 'terrain.json': 32 * 1024 };
 const cityBytes = { 'district.glb': 64 * 1024 * 1024, 'city.json': 2 * 1024 * 1024, 'footprints.geojson': 24 * 1024 * 1024 };
@@ -213,9 +215,13 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   let terrainSamples;
   try {
     await stageArchive(libraryFiles, kit, archivePath);
-    files = await readGeographicFiles(archivePath, terrainBytes, ['source.tif']);
+    const generated = terrain.receipt.source.kind === 'procedural';
+    files = generated
+      ? await readGeographicFiles(archivePath, { ...terrainBytes, [generatedTerrainSource]: 8 * 1024 })
+      : await readGeographicFiles(archivePath, terrainBytes, ['source.tif']);
     receipt = JSON.parse(files['terrain.json'].toString('utf8'));
-    if (!isDeepStrictEqual(receipt, terrain.receipt) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south'])) {
+    if (!isDeepStrictEqual(receipt, terrain.receipt) || !isDeepStrictEqual(receipt.axisOrderGlb, ['east', 'up', 'south']) ||
+        (generated && createHash('sha256').update(files[generatedTerrainSource]).digest('hex') !== receipt.source.sha256)) {
       throw new Error('The packaged geography does not match the pinned terrain.');
     }
     terrainSamples = terrainHeightmap(files['heightmap.png'], receipt);
@@ -253,7 +259,8 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings);
   const geography = { schema: 1, placement: chosen, terrain: {
     title: terrain.title, sceneAsset: terrain.asset_id, sceneVersion: terrain.id,
-    kitAsset: kit.asset_id, kitVersion: kit.id, kitSha256: kit.sha256
+    kitAsset: kit.asset_id, kitVersion: kit.id, kitSha256: kit.sha256,
+    ...(receipt.source.generator && { recipeSha256: receipt.source.sha256, generator: receipt.source.generator })
   }, ...(district && { city: district.city }),
   elevation: { min: receipt.heightmap.elevationMinimumMeters - up, max: receipt.heightmap.elevationMaximumMeters - up },
   launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,
@@ -263,6 +270,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   } }) };
   const models = district ? district.files : { 'terrain.glb': files['terrain.glb'] };
   return { geography, files: { ...models, 'terrain.json': files['terrain.json'],
+    ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },
   source: receipt.source, footprintSource: district?.source };
 }

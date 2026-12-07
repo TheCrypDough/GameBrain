@@ -518,7 +518,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return write(() => {
         project(projectId);
         const fields = { title: input.title, credit: input.credit, rights: input.rights, source: input.sourceUrl,
-          tool: `Rasterio · Blender ${receipt.blender}` };
+          tool: `${input.generator ? 'GameBrain terrain generator' : 'Rasterio'} · Blender ${receipt.blender}` };
         const data = JSON.stringify(receipt);
         const fingerprint = createHash('sha256').update(data).digest('hex');
         const previous = db.prepare(`${terrains} AND t.fingerprint = ?`).get(projectId, fingerprint);
