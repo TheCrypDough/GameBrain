@@ -82,3 +82,4 @@ video.addEventListener('ended', () => {
   decision.hidden = false;
   decisionTitle.focus();
 });
+start.disabled = false;

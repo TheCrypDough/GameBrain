@@ -171,7 +171,7 @@ function filmPlayback({ title, opening, scenes }, sceneMedia) {
 }
 
 export function filmPlayerBody(film, script) {
-  return `<button type="button" id="start-film" class="action">Start film</button>
+  return `<button type="button" id="start-film" class="action" disabled>Start film</button>
 <section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
 <p id="playback-status" role="status"></p></section>
 <section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2><div class="actions row"></div></section>

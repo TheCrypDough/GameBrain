@@ -303,6 +303,8 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   const marketingKit = await kit.json();
   assert.equal(marketingKit.destination.url, publicShare.destination.url);
   const media = '/play-assets/' + published.id + '/media/' + renders[0].preview.id + '.mp4';
+  const savedPlayer = await (await send('/play-assets/' + published.id + '/', undefined, { auth: false })).text();
+  assert.match(savedPlayer, /id="start-film"[^>]*\bdisabled>/u);
   assert.equal((await send(media, undefined, { auth: false, method: 'HEAD' })).headers.get('content-length'), String(renders[0].preview.size));
   const partial = await send(media, undefined, { auth: false, range: 'bytes=0-11' });
   assert.equal(partial.status, 206);
@@ -667,8 +669,15 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     await visitor.goto(origin + '/releases/' + correctedRelease.id + '/play');
     const film = visitor.frameLocator('iframe');
-    await film.getByRole('button', { name: 'Start film' }).tap();
-    await film.getByRole('button', { name: 'Restore the beacon' }).tap();
+    try {
+      await film.getByRole('button', { name: 'Start film' }).tap();
+      await film.getByRole('button', { name: 'Restore the beacon' }).tap({ timeout: 8000 });
+    } catch (error) {
+      const state = await film.locator('video').evaluate(media => ({ time: media.currentTime, duration: media.duration,
+        paused: media.paused, ended: media.ended, readyState: media.readyState, error: media.error?.code,
+        screenHidden: media.closest('section').hidden, status: document.querySelector('#playback-status').textContent }));
+      throw new Error(`Could not advance the public film: ${JSON.stringify(state)}`, { cause: error });
+    }
     await film.getByRole('heading', { name: 'The echo carries' }).waitFor();
     await visitor.close();
   });
