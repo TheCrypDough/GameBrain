@@ -222,6 +222,12 @@ The Studio form accepts MP4, JPEG and WAV downloads and pairs a Takeout metadata
 
 A 390-pixel Chrome session submitted a fixture MP4 with matching metadata, opened the pinned Library version and played it. Native FFmpeg decoded all three fixture formats and rendered an approved cut from the imported video and sound. Tests verified exact private downloads across a Studio reopen, rejected malformed or mismatched inputs, and checked cleanup of rejected files. A real account export and native Omarchy desktop acceptance remain open. [Flow import test](../test/google-flow.test.mjs)
 
+### Project Genie playthroughs
+
+Project Genie runs interactive Experiences in Google Labs and lets creators share the Experience and download a playthrough. GameBrain opens the official app and imports the creator's MP4 or WebM into private Library. It saves the optional HTTPS Experience link, credit, and usage rights alongside the exact bytes so editors can select the checked version for a cut. [Project Genie help](https://support.google.com/labs/answer/16875695)
+
+The connector rehearsal used fixture videos. Phone-width Chrome uploaded and played the pinned MP4, and native FFmpeg rendered the approved cut from the exact pinned Flow and Project Genie versions. Checks reject anonymous and cross-origin submissions, insecure links, and invalid media. The test verifies private download and reuse on an exact retry. A real account export, live Genie 4 session integration, and engine-ready scene export remain open. [Media intake verification](../test/google-flow.test.mjs) · [Genie 4 rollout](https://deepmind.google/blog/genie-4-a-new-generation-of-world-simulation/)
+
 ### Google Earth Studio camera import
 
 Content Studio converts Global ECEF tracking JSON into a `.blend` with a meter-based east, north, up scene at the first camera's ground position. It preserves the per-frame position, orientation and vertical field of view, the render frame count, the optional extra camera sample, and the exported track points. The Library pins the original JSON alongside the scene and records credit, rights, and the Blender version. Use the pinned scene in Blender shots or download it for compositing. Local ENU export qualification and a permitted attributed companion render remain open. [Earth Studio export options](https://earth.google.com/studio/docs/advanced-features/3d-camera-export/)

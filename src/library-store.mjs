@@ -86,6 +86,16 @@ export const earthCameraSchema = `
   PRAGMA user_version = 67;
 `;
 
+export const geniePlaythroughSchema = `
+  CREATE TABLE library_genie_playthrough (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    fingerprint TEXT NOT NULL,
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    PRIMARY KEY (project_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 68;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -106,6 +116,9 @@ const earthCameras = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS s
   FROM library_earth_camera c JOIN library_version v ON v.id = c.scene_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = c.source_version
   WHERE c.project_id = ?`;
+
+const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
+  JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -335,6 +348,24 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         pinVersion(projectId, tracking.versionId);
         db.prepare('INSERT INTO library_earth_camera VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(projectId, fingerprint, saved.versionId, tracking.versionId, receipt.frames, receipt.rate, receipt.points);
+        return saved;
+      });
+    },
+    geniePlaythroughs(projectId) {
+      return db.prepare(`${geniePlaythroughs} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    saveGeniePlaythrough(projectId, input, snapshot) {
+      return write(() => {
+        project(projectId);
+        const fields = { ...input, title: required(input.title, 'Playthrough title', 120),
+          label: 'Project Genie playthrough', tool: 'Google Project Genie' };
+        const fingerprint = createHash('sha256').update(JSON.stringify([
+          fields.title, ...provenance(fields), snapshot.filename, snapshot.sha256
+        ])).digest('hex');
+        const previous = db.prepare(`${geniePlaythroughs} AND g.fingerprint = ?`).get(projectId, fingerprint);
+        const saved = previous ? { assetId: previous.asset_id, versionId: previous.id } : saveVersion(null, fields, snapshot);
+        if (!previous) db.prepare('INSERT INTO library_genie_playthrough VALUES (?, ?, ?)').run(projectId, fingerprint, saved.versionId);
+        pinVersion(projectId, saved.versionId);
         return saved;
       });
     },

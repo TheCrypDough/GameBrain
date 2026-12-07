@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
-import { createFlowIntake } from '../src/google-flow.mjs';
+import { createFlowIntake, createGenieIntake } from '../src/google-media-intake.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -22,7 +22,7 @@ const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const chromiumPath = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-test('imports exact Google Flow media and Takeout metadata through Studio and uses pinned versions in a cut', { timeout: 60_000 }, async t => {
+test('imports Google Flow media and Project Genie playthroughs and uses exact pinned versions in a cut', { timeout: 70_000 }, async t => {
   const encoders = await run(executable, ['-encoders']).then(result => result.stdout).catch(error => {
     if (error.code !== 'ENOENT') throw error;
     return '';
@@ -40,9 +40,10 @@ test('imports exact Google Flow media and Takeout metadata through Studio and us
   const libraryFiles = createLibraryFiles({ storageDirectory: libraryDirectory });
   const reviewMedia = createReviewMedia({ storageDirectory: join(root, 'review') });
   const flow = createFlowIntake({ scratchRoot, ffmpeg: executable });
+  const genie = createGenieIntake({ scratchRoot, ffmpeg: executable });
   const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'render-work'), libraryFiles, reviewMedia, executable, probe });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: film });
-  const server = createStudioServer({ store, accessKey, runner, flow, libraryFiles, reviewMedia });
+  const server = createStudioServer({ store, accessKey, runner, flow, genie, libraryFiles, reviewMedia });
   let now = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => now });
   t.after(async () => {
@@ -157,13 +158,79 @@ test('imports exact Google Flow media and Takeout metadata through Studio and us
     reopened.close();
   }
 
+  const geniePath = base + '/content/project-genie';
+  const game = store.createProject({ ...projectFields, media: 'game' });
+  const experience = 'https://labs.google/fx/projectgenie?experience=gamebrain-fixture';
+  const genieForm = ({ source = experience, playthrough = video, name = 'Exploration.mp4' } = {}) => {
+    const upload = form({ title: 'Gold window exploration', bytes: playthrough, filename: name });
+    upload.set('source', source);
+    upload.set('credit', 'Example creator');
+    return upload;
+  };
+  assert.match(await (await send(`/studio/projects/${game}/game-design`)).text(), /Project Genie playthroughs/u);
+  assert.equal((await send(geniePath, genieForm(), { anonymous: true })).status, 401);
+  assert.equal((await send(geniePath, genieForm(), { from: 'https://external.example' })).status, 403);
+  assert.equal((await send(geniePath, genieForm({ source: 'http://labs.google/fx/projectgenie' }))).status, 400);
+  assert.equal((await send(geniePath, genieForm({ name: 'Audio.wav', playthrough: audio }))).status, 400);
+  assert.equal((await send(geniePath, genieForm({ playthrough: image }))).status, 400);
+  assert.equal(store.library.geniePlaythroughs(project).length, 0);
+  assert.equal((await readdir(libraryDirectory)).length, 4);
+  if (chromiumPath) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chromiumPath, chromiumSandbox: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await context.addCookies([{ name, value, url: origin }]);
+      const page = await context.newPage();
+      await page.goto(origin + base + '/content');
+      await page.getByRole('link', { name: 'Project Genie playthroughs' }).click();
+      await page.getByLabel('Playthrough title').fill('Gold window exploration');
+      await page.getByLabel('Playthrough video').setInputFiles({ name: 'Exploration.mp4', mimeType: 'video/mp4', buffer: video });
+      await page.getByLabel('Experience share link (optional)').fill(experience);
+      await page.getByLabel('Credit (optional)').fill('Example creator');
+      const [saved] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && response.url() === origin + geniePath),
+        page.getByRole('button', { name: 'Import and pin playthrough' }).click()
+      ]);
+      assert.equal(saved.status(), 303, saved.status() === 303 ? '' : await saved.text());
+      assert.equal(await page.getByRole('link', { name: 'Open Experience ↗' }).getAttribute('href'), experience);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.getByRole('link', { name: 'Gold window exploration' }).click();
+      await page.getByText('Google Project Genie', { exact: true }).waitFor();
+      assert.equal(await page.locator('video').evaluate(async player => { player.muted = true; await player.play(); return player.videoWidth; }), 160);
+    } finally { await browser.close(); }
+  } else {
+    await post(geniePath, genieForm());
+  }
+  const [playthrough] = store.library.geniePlaythroughs(project);
+  assert.deepEqual([playthrough.source, playthrough.sha256, playthrough.tool], [experience, hash(video), 'Google Project Genie']);
+  const genieDownload = `/studio/library/assets/${playthrough.asset_id}/versions/${playthrough.id}/download`;
+  assert.equal((await send(genieDownload, undefined, { anonymous: true })).status, 401);
+  assert.deepEqual(Buffer.from(await (await send(genieDownload)).arrayBuffer()), video);
+  assert.equal(await post(geniePath, genieForm()), geniePath + '#genie-' + playthrough.id);
+  assert.equal((await readdir(libraryDirectory)).length, 5);
+  assert.doesNotMatch(await (await send(geniePath.replace(project, other))).text(), /Gold window exploration/u);
+  assert.equal(store.library.flowImports(project).length, 3);
+  if (encoders.includes('libvpx-vp9')) {
+    const webm = join(root, 'Exploration.webm');
+    await make(['-f', 'lavfi', '-i', 'color=green:s=160x120:r=24:d=1', '-an', '-c:v', 'libvpx-vp9', '-threads', '1', webm]);
+    const webmBytes = await readFile(webm);
+    await post(geniePath, genieForm({ source: '', playthrough: webmBytes, name: 'Exploration.webm' }));
+    const [latest] = store.library.geniePlaythroughs(project);
+    assert.deepEqual([latest.preview, latest.sha256, latest.source], ['video/webm', hash(webmBytes), '']);
+  }
+
   store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
   const cut = await post(base + '/content/cuts', { title: 'Gold window cut', format: 'landscape' });
   await post(cut + '/clips', { versionId: shot.id, start: '0', end: '0.8' });
+  await post(cut + '/clips', { versionId: playthrough.id, start: '0', end: '0.7' });
   await post(cut + '/audio-cues', { versionId: tone.id, kind: 'effect', at: '0', start: '0', end: '0.65', level: '70',
     fadeIn: '0', fadeOut: '0' });
   const mission = await post(cut + '/render', {});
   const missionId = mission.split('/').at(-1);
+  const renderInput = JSON.parse(store.missions.details(project, missionId).tasks[0].input);
+  assert.deepEqual(renderInput.clips.map(clip => clip.version_id), [shot.id, playthrough.id]);
   await post(mission + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, missionId).reviewKey });
   assert.equal(await worker.tick(), true);
   await runner.stop();
@@ -172,6 +239,7 @@ test('imports exact Google Flow media and Takeout metadata through Studio and us
   const result = store.missions.details(project, missionId).tasks[0];
   assert.equal(result.run_state, 'completed', result.answer);
   const [render] = store.content.renders(project);
+  assert.equal(render.clipCount, 2);
   assert.deepEqual(render.audioCues.map(cue => [cue.version_id, cue.sha256]), [[tone.id, hash(audio)]]);
   assert.equal((await send(base + '/content/renders/' + render.id + '/preview')).status, 200);
   assert.deepEqual(await readdir(scratchRoot), []);

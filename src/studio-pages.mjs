@@ -1916,6 +1916,7 @@ export function gameDesignPage(project, { current, selected }, { editing, canPla
   return layout('Game Design Document', `
     <div class="hero"><a class="back" href="${projectPath(project.id)}#canvas">← Canvas</a>
       <h1>Game Design Document</h1><p>${e(project.title)}${selected ? ` · Version ${selected.version}${active ? ' · Current' : ''}` : ''}</p>
+      <a class="quiet" href="${projectPath(project.id)}/content/project-genie">Project Genie playthroughs</a>
       ${selected ? `<nav class="row" aria-label="Game design versions">
         ${selected.version > 1 ? `<a href="${path}/${selected.version - 1}">Previous version</a>` : ''}
         ${!active ? `<a href="${path}/${selected.version + 1}">Next version</a>` : ''}
@@ -2374,6 +2375,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
         <a class="quiet" href="${path}/content/flow">Google Flow media</a>
         <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
+        <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
@@ -2826,6 +2828,32 @@ export function earthCamerasPage(project, ready, cameras) {
         <div class="row"><a class="quiet" href="${assetPath(camera.asset_id)}/versions/${e(camera.id)}/download">Download Blender scene</a>
           <a href="${assetPath(camera.source_asset)}#version-${e(camera.source_version)}">Original tracking JSON</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No Earth Studio cameras imported yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function geniePlaythroughPage(project, ready, playthroughs) {
+  const base = projectPath(project.id);
+  const path = base + '/content/project-genie';
+  return layout('Project Genie playthroughs', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Project Genie playthroughs</h1>
+    <p>Keep playthrough footage and its Experience link with ${e(project.title)}.</p>
+    <a class="quiet" href="https://labs.google/fx/projectgenie" rel="noreferrer" target="_blank">Open Project Genie ↗</a></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Import a playthrough</h2>
+      ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
+        ${input('title', 'Playthrough title', 120)}
+        <label>Playthrough video<input type="file" name="media" accept=".mp4,.webm" required></label>
+        <p class="muted">Download the playthrough after exploring in Project Genie, then choose the MP4 or WebM up to 128 MiB.</p>
+        <label>Experience share link (optional)<input type="url" name="source" maxlength="2048"></label>
+        <label>Credit (optional)<input name="credit" maxlength="200"></label>
+        <label>Usage rights (optional)<input name="rights" maxlength="400"></label>
+        <button class="action">Import and pin playthrough</button>
+      </form>` : '<p>Install FFmpeg on the Studio host to import Project Genie playthroughs.</p>'}
+    </section><section><h2>Private playthroughs</h2>
+      ${playthroughs.length ? `<ul class="index">${playthroughs.map(item => `<li class="project-row" id="genie-${e(item.id)}">
+        <div><h3><a href="${assetPath(item.asset_id)}#version-${e(item.id)}">${e(item.title)}</a></h3><p class="muted">${e(item.filename)}</p></div>
+        ${item.source ? `<a class="quiet" href="${e(item.source)}" rel="noreferrer" target="_blank">Open Experience ↗</a>` : ''}
+      </li>`).join('')}</ul>` : '<p class="empty">No playthroughs imported yet.</p>'}
+      <p><a href="${base}/content">Open cuts in Content Studio</a></p>
     </section></div>`, 'studio');
 }
 
