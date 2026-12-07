@@ -73,7 +73,7 @@ import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
 import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createGoogleImageRunner } from './google-image-runner.mjs';
-import { createFlowIntake } from './google-flow.mjs';
+import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -83,7 +83,7 @@ import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { canRunAndroidStartup, createAndroidStartupRunner } from './android-startup.mjs';
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
-import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage,
+import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   canvasQuestionPage, canvasReplyPlanPage, releaseHistoryPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
@@ -135,6 +135,7 @@ const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?
 const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfield(?:/([a-f0-9]{64})/(preview|library))?$`);
 const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
+const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
@@ -451,7 +452,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, gameplay,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, genie, gameplay,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -1989,6 +1990,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#earth-' + saved.versionId);
           }
         }
+        const genieTarget = path.match(projectGenieRoute);
+        if (genieTarget) {
+          const [, projectId] = genieTarget;
+          const project = store.project(projectId);
+          back = path;
+          if (method === 'GET') return page(response, geniePlaythroughPage(project, Boolean(libraryFiles && await genie?.ready()),
+            store.library.geniePlaythroughs(projectId)));
+          if (method === 'POST') {
+            if (!genie || !libraryFiles) throw new StudioError('Project Genie playthrough imports are unavailable on this host.', 409);
+            const saved = await genie.receive(request, (input, media) => libraryFiles.retainFilePair(media, null,
+              snapshot => store.library.saveGeniePlaythrough(projectId, input, snapshot)));
+            return redirect(response, path + '#genie-' + saved.versionId);
+          }
+        }
         const storyboardTarget = path.match(storyboardRoute);
         if (storyboardTarget) {
           const [, projectId, boardId, section, shotId, operation, version, action] = storyboardTarget;
@@ -3508,6 +3523,7 @@ async function start() {
   const steamInstall = process.env.GAMEBRAIN_STEAMAPPS_DIR
     ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
   const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
+  const genie = createGenieIntake({ scratchRoot: join(directory, 'genie-work') });
   const earth = process.env.GAMEBRAIN_BLENDER ? createEarthIntake({ executable: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
   const gameplay = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createGameplayIntake({
@@ -3566,7 +3582,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
-    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, genie, gameplay,
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())
