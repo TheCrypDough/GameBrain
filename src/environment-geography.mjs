@@ -62,7 +62,8 @@ function terrainHeightmap(bytes, receipt) {
   const raw = inflateSync(bytes.subarray(41, 41 + length), { maxOutputLength: rows * stride });
   if (raw.length !== rows * stride) throw new Error('Incomplete terrain heights.');
   for (let row = 0; row < rows; row++) if (raw[row * stride] !== 0) throw new Error('Unexpected terrain heightmap filter.');
-  const value = (row, column) => minimumMeters + metersPerCode * raw.readUInt16BE(row * stride + 1 + column * 2);
+  const code = (row, column) => raw.readUInt16BE(row * stride + 1 + column * 2);
+  const value = (row, column) => minimumMeters + metersPerCode * code(row, column);
   const columnAt = east => Math.max(0, Math.min(columns - 1, (east - westMeters) / metersPerSample));
   const rowAt = north => Math.max(0, Math.min(rows - 1, (northMeters - north) / metersPerSample));
   function height(east, north) {
@@ -89,7 +90,7 @@ function terrainHeightmap(bytes, receipt) {
     }
     return highest;
   }
-  return { height, highestUnderHull, value };
+  return { height, highestUnderHull, code };
 }
 
 async function readGeographicFiles(path, limits, { excluded = [], staged = {} } = {}) {

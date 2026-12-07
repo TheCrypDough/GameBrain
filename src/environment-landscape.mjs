@@ -49,11 +49,12 @@ export async function composeLandscape(tiles) {
   function matchSeam(current, next, horizontal) {
     if (!next) return;
     const [near, far] = horizontal ? [current.edges.east, next.edges.west] : [current.edges.north, next.edges.south];
-    const a = current.tile.samples.value;
-    const b = next.tile.samples.value;
+    const a = current.tile.samples.code;
+    const b = next.tile.samples.code;
     const last = reference.columns - 1;
+    // A legacy tile can round to the adjoining code even when the actual mesh edge agrees.
     const heightsMatch = near.every((height, index) => Math.abs(height - far[index]) <= 0.005 &&
-      (horizontal ? a(index, last) === b(index, 0) : a(0, index) === b(last, index)));
+      Math.abs(horizontal ? a(index, last) - b(index, 0) : a(0, index) - b(last, index)) <= 1);
     if (!heightsMatch) throw new StudioError('Adjoining terrain elevations differ along a shared edge. Use tiles with matching edge elevations.', 409);
   }
   for (const cell of cells.values()) {

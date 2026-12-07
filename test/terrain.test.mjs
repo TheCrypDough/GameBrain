@@ -321,6 +321,26 @@ test('Studio pins geographic and generated terrain, preserves the Earth Studio c
     assert.deepEqual(new Set(await readdir(library)), retainedFiles);
   });
 
+  await t.test('an older GeoTIFF sampling edge meets a new region within one encoding step', { skip: !nativeDem }, async () => {
+    const settings = { samples: '513', heightMin: '-100', heightMax: '400' };
+    const existing = new URL(await post(terrainPath, demForm({ ...settings, title: 'Earlier west', west: '-950' })), origin);
+    const [legacy] = store.library.terrains(project);
+    assert.equal(existing.hash, '#terrain-' + legacy.id);
+    const location = new URL(await post(terrainPath, demForm({ ...settings, title: 'Region east', west: '50', tileRows: '2' })), origin);
+    const modern = store.library.pinnedTerrain(project, location.searchParams.get('region'));
+    const [legacyKit, modernKit] = await Promise.all([legacy, modern].map(async tile =>
+      readKit(Buffer.from(await (await download(tile.kit_asset, tile.kit_version)).arrayBuffer()))));
+    const left = heightmapValues(legacyKit.get('heightmap.png'), legacy.receipt);
+    const right = heightmapValues(modernKit.get('heightmap.png'), modern.receipt);
+    const difference = Math.abs(left(203, 512) - right(203, 0));
+    assert.ok(Math.abs(difference - 500 / 65535) < 1e-8, 'The Seattle fixture must straddle one encoded step at the seam.');
+    const composed = await post(content + '/environment', new URLSearchParams({ title: 'Legacy and regional Seattle seams',
+      terrainVersion: legacy.id, ['companion-' + modern.id]: 'yes', timeline: JSON.stringify(environmentDefaults),
+      launchEast: '50', launchNorth: '0', waterSpan: '96', waterUp: '200' }));
+    const selected = store.library.environment(project, new URL(composed, origin).searchParams.get('timeline'));
+    assert.equal(selected.geography.landscape.neighbors[0].sceneVersion, modern.id);
+  });
+
   const scene = join(root, 'verified.blend');
   await writeFile(scene, Buffer.from(await (await download(tile.asset_id, tile.id)).arrayBuffer()));
   const probe = 'import bpy,json\ns=bpy.context.scene\ns.frame_set(1)\nm=bpy.data.objects["Harbor terrain"].data\n' +
@@ -471,7 +491,7 @@ func verify():
       await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
       await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
-      await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
+      await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       for (const version of selected) assert.equal(await page.locator(`[data-landscape-tile="${version}"]`).isChecked(), true);
     } else await post(environmentPath, weatherForm({

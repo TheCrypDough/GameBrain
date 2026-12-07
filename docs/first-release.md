@@ -284,7 +284,7 @@ The native Windows rehearsal used the pinned Seattle USGS elevation and an Earth
 
 ### Weather across adjoining terrain tiles
 
-In **Weather and water → Extend the landscape**, select up to 15 pinned companions for the primary terrain. The tile list shows the southwest coordinates of each tile. Use a filled rectangle that shares the Earth origin, tile width, grid spacing, and heightmap range. GameBrain checks the 16-bit elevation samples along shared edges and verifies that the actual mesh edge heights agree within 5 mm. The water patch can span those edges, and the launch check considers all tiles supporting the buoy. A city district can still supply the primary terrain and its building collision.
+In **Weather and water → Extend the landscape**, select up to 15 pinned companions for the primary terrain. The tile list shows the southwest coordinates of each tile. Use a filled rectangle that shares the Earth origin, tile width, grid spacing, and heightmap range. GameBrain checks the 16-bit elevation samples along shared edges and verifies that the mesh edge heights agree within 5 mm. One encoded step of rounding difference is accepted when the meshes meet that tolerance. The water patch can span those edges, and the launch check considers all tiles supporting the buoy. A city district can still supply the primary terrain and its building collision.
 
 The Godot kit preserves the exact meshes, per-tile source receipts, and any generated recipes. Studio stages the models one at a time and streams them into the ZIP. The kit follows the Library’s 512 MiB file limit. The Library shows each component’s credit and usage terms, or points to the complete record when the text exceeds its display fields.
 

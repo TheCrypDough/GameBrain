@@ -95,14 +95,18 @@ def coordinate_grid(settings):
     return np.meshgrid(east, north)
 
 
-def read_elevation(raster, settings):
+def read_elevation(raster, settings, region=False):
     samples, inverse, crs, source = raster
     anchor = settings["anchor"]
     radius = anchor["radius"]
     projection = CRS.from_proj4(
         f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
     )
-    east, north = coordinate_grid(settings)
+    if region:
+        east, north = coordinate_grid(settings)
+    else:
+        west, south, span, size = (settings[field] for field in ("west", "south", "span", "samples"))
+        east, north = np.meshgrid(np.linspace(west, west + span, size), np.linspace(south + span, south, size))
     ground_east, ground_north = east.ravel(), north.ravel()
     # Projected horizontal distance expands with radial height. Find the ground
     # coordinates that land on the requested regular grid at the sampled height.
@@ -120,9 +124,12 @@ def read_elevation(raster, settings):
                 # The first estimate may be clamped. The final samples must all have real data.
                 interpolate(samples, columns, rows)
                 return np.sqrt(radial * radial - east * east - north * north) - radius, source
-            # Freeze a sample at its own convergence point, including at shared tile edges.
-            ground_east = np.where(stable, ground_east, next_east)
-            ground_north = np.where(stable, ground_north, next_north)
+            if region:
+                # Freeze a sample at its own convergence point, including at shared tile edges.
+                ground_east = np.where(stable, ground_east, next_east)
+                ground_north = np.where(stable, ground_north, next_north)
+            else:
+                ground_east, ground_north = next_east, next_north
     raise ValueError("The elevation surface could not be aligned to the regular tile grid.")
 
 
@@ -203,7 +210,7 @@ def build_region(entries):
         source_path, work_dir = Path(entry["source"]), Path(entry["directory"])
         settings = entry["settings"]
         if imported:
-            heights, source = read_elevation(raster, settings)
+            heights, source = read_elevation(raster, settings, region=len(entries) > 1)
         else:
             heights, source = generate_elevation(json.loads(source_path.read_text(encoding="utf-8")))
         if derive_range:
