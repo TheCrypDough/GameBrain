@@ -112,6 +112,9 @@ const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS miss
 const completedSomaMotion = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = ? AND j.status = 'completed'
     AND json_extract(j.result, '$.blend') IS NOT NULL AND json_extract(j.result, '$.bvh') IS NOT NULL`;
+const completedNedo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'nedo' AND j.status = 'completed'
+    AND json_extract(j.result, '$.blend') IS NOT NULL AND json_extract(j.result, '$.cache') IS NOT NULL`;
 const completedTripo = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'tripo' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
@@ -289,6 +292,14 @@ export function createContentStore(db, write, project, storyboards, library) {
     generatedSomaMotion(projectId, provider, id) {
       const row = db.prepare(`${completedSomaMotion} AND j.id = ?`).get(projectId, provider, id);
       if (!row) throw new StudioError('This generated motion is unavailable in this project.', 404);
+      return renderRecord(row);
+    },
+    nedoSimulations(projectId) {
+      return db.prepare(`${completedNedo} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    nedoSimulation(projectId, id) {
+      const row = db.prepare(`${completedNedo} AND j.id = ?`).get(projectId, id);
+      if (!row) throw new StudioError('This NeDO simulation is unavailable in this project.', 404);
       return renderRecord(row);
     },
     tripoModels(projectId) {
