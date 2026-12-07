@@ -2044,7 +2044,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const configured = Boolean(libraryFiles && nedo);
           if (method === 'GET') return page(response, nedoPage(project, configured, store.library.nedoRuns(projectId)));
           if (method === 'POST') {
-            if (!configured) throw new StudioError('Configure native Blender with Alembic on the Studio host.', 409);
+            if (!configured) throw new StudioError('Configure Blender 4.4 or later with Alembic on the Studio host.', 409);
             const saved = await nedo.receive(request, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
               (blend, bundle) => store.library.saveNedo(projectId, input, blend, bundle, receipt)));
             return redirect(response, path + '#nedo-' + saved.versionId);

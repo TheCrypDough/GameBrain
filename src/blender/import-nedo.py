@@ -9,7 +9,6 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from bpy_extras.anim_utils import action_get_channelbag_for_slot
 from numpy.lib import format as npy
 
 
@@ -122,6 +121,8 @@ def coordinates(samples):
 
 
 def bake_mesh(collection, name, samples, triangles, frame_positions):
+    from bpy_extras.anim_utils import action_get_channelbag_for_slot
+
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(coordinates(samples[0]), [], triangles.tolist())
     mesh.update()
@@ -148,6 +149,8 @@ def bake_mesh(collection, name, samples, triangles, frame_positions):
 
 
 def build(rollout, metrics_path, scene_path, alembic, receipt_path):
+    if bpy.app.version < (4, 4, 0):
+        raise ValueError("NeDO imports require Blender 4.4 or later with Alembic.")
     data = archive_arrays(rollout)
     source = json.loads(str(data["metadata_json"].item()))
     if not isinstance(source, dict):

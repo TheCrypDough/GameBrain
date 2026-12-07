@@ -2913,7 +2913,7 @@ export function nedoPage(project, configured, runs) {
     <h1>Cloth and deformation</h1><p>Use a finished NeDO simulation in a film or game project.</p>
     <div class="row"><a class="quiet" href="https://github.com/zhojyu/nedo#inference" rel="noreferrer" target="_blank">NeDO inference guide ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Import a simulation</h2>
-      ${!configured ? '<p>Configure native Blender with Alembic on the Studio host.</p>'
+      ${!configured ? '<p>Configure Blender 4.4 or later with Alembic on the Studio host.</p>'
         : `<form method="post" enctype="multipart/form-data" action="${path}">
           ${input('title', 'Deformation title', 100)}
           <label>NeDO rollout<input type="file" name="rollout" accept=".npz" required></label>
