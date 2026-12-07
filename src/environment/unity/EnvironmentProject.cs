@@ -1,4 +1,5 @@
 using System;
+using GameBrain.FittingKit.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.Build.Reporting;
@@ -69,6 +70,14 @@ namespace GameBrain.EnvironmentKit.Editor
             runtime.stormShader = storm;
             runtime.effectsShader = Shader.Find("Sprites/Default");
             runtime.hullMaterial = MaterialAsset("Buoy", Shader.Find("Standard"), new Color(.88f, .34f, .15f), false);
+            if (layout.fittedOperator)
+            {
+                var operatorFrame = new GameObject("Fitted Buoy Operator").transform;
+                operatorFrame.SetParent(root.transform, false);
+                runtime.fittedOperator = FittingArt.Assemble(operatorFrame, Require<TextAsset>(Inputs + "fitting-unity.json"),
+                    Require<TextAsset>(Inputs + "body-motion.bytes"), Require<TextAsset>(Inputs + "fitting-build.json"),
+                    Require<GameObject>(Inputs + "garment.glb"), mounted: true);
+            }
             var camera = new GameObject("Environment Camera", typeof(Camera), typeof(AudioListener));
             camera.tag = "MainCamera";
             camera.transform.SetParent(root.transform);

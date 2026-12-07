@@ -12,6 +12,7 @@ namespace GameBrain.FittingKit
         [Serializable] public struct Branch { public int left, right; public int[] faces; }
         [Serializable] public struct Body { public int frames, vertices, fps; public int[] triangles; }
         [Serializable] public struct Fabric { public float density, absorption, wetGain; }
+        [Serializable] public sealed class Mount { public float scale, centreHeight; public float[] origin, deck; }
 
         public int schema;
         public float[] positions, area;
@@ -21,6 +22,31 @@ namespace GameBrain.FittingKit
         public Branch[] tree;
         public Body body;
         public Fabric fabric;
+        public Mount mount;
+        public bool IsMounted => mount?.origin != null && mount.origin.Length != 0;
+    }
+
+    public struct GarmentMountMotion
+    {
+        private Vector3 previousPoint;
+        private int samples;
+        public Vector3 Velocity { get; private set; }
+        public Vector3 Acceleration { get; private set; }
+
+        public void Sample(Vector3 worldPoint, float delta)
+        {
+            if (delta <= 0) return;
+            Vector3 velocity = samples != 0 ? (worldPoint - previousPoint) / delta : Vector3.Zero;
+            if (samples >= 2)
+            {
+                Vector3 change = (velocity - Velocity) / delta;
+                if (change.LengthSquared() > 24 * 24) change = Vector3.Normalize(change) * 24;
+                Acceleration = Vector3.Lerp(Acceleration, change, 1 - MathF.Exp(-12 * delta));
+            }
+            samples = Math.Min(samples + 1, 2);
+            previousPoint = worldPoint;
+            Velocity = velocity;
+        }
     }
 
     public sealed class FittingModel
@@ -33,6 +59,7 @@ namespace GameBrain.FittingKit
         private readonly int[] movable;
         private readonly float[] inverseMass, lambda;
         private readonly bool[] contact;
+        private readonly float worldScale;
         private double carry;
 
         public Vector3[] Points { get; }
@@ -46,7 +73,10 @@ namespace GameBrain.FittingKit
             this.data = data;
             if (data.schema != 1 || data.positions.Length % 3 != 0 || data.area.Length != data.positions.Length / 3)
                 throw new ArgumentException("The prepared fitting geometry is incomplete.");
-            body = new MovingBody(data, motion);
+            worldScale = data.IsMounted ? data.mount.scale : 1;
+            if (data.IsMounted && (!(worldScale >= .15f && worldScale <= 1) || data.mount.origin.Length != 3 || data.mount.deck?.Length != 6))
+                throw new ArgumentException("The saved fitting mount is incomplete.");
+            body = new MovingBody(data, motion, worldScale);
             int count = data.area.Length;
             rest = new Vector3[count];
             Points = new Vector3[count];
@@ -105,15 +135,15 @@ namespace GameBrain.FittingKit
             foreach (int i in movable)
             {
                 Vector3 normal = Unit(normals[i]);
-                Vector3 flow = Limit(wind - velocity[i], 31);
+                Vector3 flow = Limit(wind - velocity[i] * worldScale, 31);
                 float incidence = Vector3.Dot(normal, flow);
                 force[i] = Limit(normal * (.44f * incidence * MathF.Abs(incidence) / density) + flow * (.077f * flow.Length() / density), 36);
-                inverseMass[i] = 1 / (data.area[i] * density);
+                inverseMass[i] = 1 / (data.area[i] * worldScale * worldScale * density);
                 previous[i] = Points[i];
             }
             foreach (int i in movable)
             {
-                velocity[i] = velocity[i] * loss + (force[i] + gravity) * dt;
+                velocity[i] = velocity[i] * loss + (force[i] + gravity) * (dt / worldScale);
                 Points[i] += velocity[i] * dt;
             }
             Array.Clear(contact, 0, contact.Length);
@@ -139,7 +169,7 @@ namespace GameBrain.FittingKit
             foreach (int i in movable)
             {
                 if (contact[i]) Contacts++;
-                velocity[i] = Limit((Points[i] - previous[i]) * ((contact[i] ? .76f : 1) / dt), 12);
+                velocity[i] = Limit((Points[i] - previous[i]) * ((contact[i] ? .76f : 1) / dt), 12 / worldScale);
             }
         }
 
@@ -172,6 +202,8 @@ namespace GameBrain.FittingKit
             private readonly float[] samples;
             private readonly Bounds[] bounds;
             private readonly double duration;
+            private readonly float contactRange, thickness;
+            private readonly Bounds? deck;
             private double clock, lastTime = -1;
             private float nearestDistance;
             private Vector3 nearest, nearestNormal;
@@ -179,7 +211,7 @@ namespace GameBrain.FittingKit
             public Vector3[] Points { get; }
             public bool Moving = true;
 
-            public MovingBody(FittingData data, byte[] bytes)
+            public MovingBody(FittingData data, byte[] bytes, float scale)
             {
                 this.data = data;
                 if (data.body.fps != 30 || data.body.frames < 2 || data.tree.Length == 0 || bytes.Length != data.body.frames * data.body.vertices * 12)
@@ -187,6 +219,9 @@ namespace GameBrain.FittingKit
                 Points = new Vector3[data.body.vertices];
                 duration = (data.body.frames - 1) / 30.0;
                 bounds = new Bounds[data.tree.Length];
+                contactRange = .15f / scale;
+                thickness = .004f / scale;
+                if (data.IsMounted) deck = new Bounds(Triple(data.mount.deck, 0), Triple(data.mount.deck, 3));
                 samples = new float[bytes.Length / 4];
                 for (int i = 0; i < samples.Length; i++)
                     samples[i] = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(i * 4, 4)));
@@ -247,12 +282,21 @@ namespace GameBrain.FittingKit
 
             public bool Project(ref Vector3 point)
             {
-                nearestDistance = .15f * .15f;
+                nearestDistance = contactRange * contactRange;
                 nearestNormal = Vector3.Zero;
                 Search(0, point, bounds[0].Distance(point));
-                float penetration = .004f - Vector3.Dot(point - nearest, nearestNormal);
-                if (nearestNormal == Vector3.Zero || penetration <= 0) return false;
-                point += nearestNormal * penetration;
+                float penetration = thickness - Vector3.Dot(point - nearest, nearestNormal);
+                bool contact = nearestNormal != Vector3.Zero && penetration > 0;
+                if (contact) point += nearestNormal * penetration;
+                if (!deck.HasValue) return contact;
+                var box = deck.Value;
+                var low = point - box.Min;
+                var high = box.Max - point;
+                var depth = Vector3.Min(low, high);
+                if (depth.X < 0 || depth.Y < 0 || depth.Z < 0) return contact;
+                if (depth.Y <= depth.X && depth.Y <= depth.Z) point.Y = low.Y < high.Y ? box.Min.Y - thickness : box.Max.Y + thickness;
+                else if (depth.X <= depth.Z) point.X = low.X < high.X ? box.Min.X - thickness : box.Max.X + thickness;
+                else point.Z = low.Z < high.Z ? box.Min.Z - thickness : box.Max.Z + thickness;
                 return true;
             }
 

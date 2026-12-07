@@ -31,7 +31,7 @@ namespace GameBrain.EnvironmentKit
         public double east, north, up, waterWidth, waterLength, west, south, right, top, highest;
         public int coastalSamples;
         public double coastalSpan;
-        public bool mapped, storm;
+        public bool mapped, storm, fittedOperator;
         public TileData[] tiles;
         public PlantData[] plants;
     }
@@ -167,6 +167,19 @@ namespace GameBrain.EnvironmentKit
                 state.WindDriftNorth += elapsed * Lerp(start.windNorth, end.windNorth, midpoint);
             }
             return state;
+        }
+
+        public static (double East, double North) LocalWind(int seed, WeatherState state, double east, double north)
+        {
+            double x = east - state.WindDriftEast, y = north - state.WindDriftNorth;
+            double phase = seed % 997 / 997.0 * Tau;
+            double front = Tau * (.85 * x + .53 * y) / 43 + phase;
+            double eddy = Tau * (-.39 * x + .92 * y) / 16 - phase;
+            double surge = .5 + .35 * Math.Sin(front) + .15 * Math.Sin(eddy);
+            double baseEast = state.BaseWindEast, baseNorth = state.BaseWindNorth;
+            double scale = state.Gust / Math.Max(Math.Sqrt(baseEast * baseEast + baseNorth * baseNorth), 1.5);
+            double sideways = .24 * scale * surge * Math.Sin(eddy);
+            return (baseEast * (1 + surge * scale) - baseNorth * sideways, baseNorth * (1 + surge * scale) + baseEast * sideways);
         }
 
         public static Wave[] Waves(int seed, double originEast, double originNorth)

@@ -119,6 +119,7 @@ async function start() {
   const cloth = mounted ?? (clothModel && wearableCloth(boat, clothModel));
   const clothName = mounted ? 'Garment' : 'Cape';
   const mount = fitted?.[0]?.mount;
+  const windOrigin = geography?.placement ?? { east: 0, north: 0 };
   scene.add(boat);
   const flight = new THREE.Vector3();
   const velocity = new THREE.Vector2();
@@ -294,7 +295,7 @@ async function start() {
       boat.rotation.z = THREE.MathUtils.clamp((conditions.waveAt(x + 0.44, -z) - conditions.waveAt(x - 0.44, -z)) * 0.74, -0.42, 0.42);
     }
     if (cloth && delta > 0) {
-      const wind = sampleWind(profile, state, boat.position.x, -boat.position.z);
+      const wind = sampleWind(profile, state, windOrigin.east + boat.position.x, windOrigin.north - boat.position.z);
       toLocal.copy(boat.quaternion).invert();
       clothWind.set(wind.east, 0, -wind.north);
       clothGravity.set(0, -9.81, 0);

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -11,7 +10,6 @@ namespace GameBrain.FittingKit.Editor
     {
         private const string Root = "Assets/GameBrain/";
         private const string Inputs = Root + "FittingData/";
-        private const string Generated = Root + "FittedMeshes";
         private const string ScenePath = Root + "LiveGarment.unity";
 
         [MenuItem("GameBrain/Assemble or Open Live Garment")]
@@ -47,16 +45,9 @@ namespace GameBrain.FittingKit.Editor
             var shader = Shader.Find("Standard");
             if (shader == null || UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
                 throw new InvalidOperationException("This fitting project uses Unity's Built-in Render Pipeline.");
-            var model = JsonUtility.FromJson<FittingData>(fitting.text);
-            _ = new FittingModel(model, motion.bytes);
-            if (!AssetDatabase.IsValidFolder(Generated)) AssetDatabase.CreateFolder(Root.TrimEnd('/'), "FittedMeshes");
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var root = new GameObject("Live Garment Fitting");
-            var runtime = root.AddComponent<LiveGarment>();
-            var garment = (GameObject)PrefabUtility.InstantiatePrefab(imported, root.transform);
-            LiveGarment.CheckPlacement(garment.transform, root.transform, model);
-            PrepareFittedMeshes(garment);
             var eye = new GameObject("Fitting Camera", typeof(Camera));
             eye.transform.SetParent(root.transform, false);
             var camera = eye.GetComponent<Camera>();
@@ -73,74 +64,10 @@ namespace GameBrain.FittingKit.Editor
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.6f, .66f, .72f);
 
-            var body = new GameObject("Sampled Body Proxy", typeof(MeshFilter), typeof(MeshRenderer));
-            body.transform.SetParent(root.transform, false);
-            const string materialPath = Generated + "/Proxy.mat";
-            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
-            if (material == null)
-            {
-                material = new Material(shader) { color = new Color(.47f, .58f, .65f) };
-                AssetDatabase.CreateAsset(material, materialPath);
-            }
-            body.GetComponent<MeshRenderer>().sharedMaterial = material;
-            runtime.Configure(fitting, motion, receipt, garment.transform, camera, body.GetComponent<MeshFilter>());
+            FittingArt.Assemble(root.transform, fitting, motion, receipt, imported, camera);
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new InvalidOperationException("Could not save the editable fitting scene.");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
-        }
-
-        private static void PrepareFittedMeshes(GameObject garment)
-        {
-            var fitted = new Dictionary<Mesh, Mesh>();
-            foreach (var filter in garment.GetComponentsInChildren<MeshFilter>(true))
-            {
-                var source = filter.sharedMesh;
-                if (source == null) continue;
-                if (!fitted.TryGetValue(source, out var mesh))
-                {
-                    var copy = CopyReadableSurface(source);
-                    string path = $"{Generated}/Garment-{fitted.Count:D2}.asset";
-                    mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-                    if (mesh == null)
-                    {
-                        mesh = copy;
-                        AssetDatabase.CreateAsset(mesh, path);
-                    }
-                    else
-                    {
-                        EditorUtility.CopySerialized(copy, mesh);
-                        UnityEngine.Object.DestroyImmediate(copy);
-                    }
-                    fitted.Add(source, mesh);
-                }
-                filter.sharedMesh = mesh;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(filter);
-            }
-            if (fitted.Count == 0) throw new InvalidOperationException("glTFast could not import any fitting surfaces.");
-        }
-
-        private static Mesh CopyReadableSurface(Mesh original)
-        {
-            // The imported mesh may discard CPU data in a player. Persist a readable copy during assembly.
-            var copy = new Mesh { name = original.name, indexFormat = original.indexFormat, vertices = original.vertices };
-            if (original.normals.Length > 0) copy.normals = original.normals;
-            if (original.tangents.Length > 0) copy.tangents = original.tangents;
-            if (original.colors.Length > 0) copy.colors = original.colors;
-            var texture = new List<Vector2>();
-            for (int channel = 0; channel < 8; channel++)
-            {
-                original.GetUVs(channel, texture);
-                if (texture.Count > 0) copy.SetUVs(channel, texture);
-            }
-            copy.subMeshCount = original.subMeshCount;
-            for (int index = 0; index < original.subMeshCount; index++)
-            {
-                if (original.GetTopology(index) != MeshTopology.Triangles)
-                    throw new InvalidOperationException("The garment must use triangle surfaces.");
-                copy.SetIndices(original.GetIndices(index), MeshTopology.Triangles, index, false);
-            }
-            copy.bounds = original.bounds;
-            return copy;
         }
 
         private static T Require<T>(string path) where T : UnityEngine.Object
