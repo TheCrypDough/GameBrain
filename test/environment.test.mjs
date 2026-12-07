@@ -361,7 +361,9 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     for (const response of newer) assert.equal(response.status, 303);
   }
   assert.equal(store.library.environments(project).some(draft => draft.id === saved.id), false);
-  assert.match(await (await send(path + '?timeline=' + saved.id)).text(), /value="Lantern harbor"/u);
+  const earlier = await (await send(path + '?timeline=' + saved.id)).text();
+  assert.match(earlier, /value="Lantern harbor"/u);
+  assert.ok(earlier.includes(path + '/' + saved.id + '/unity'));
 
   await t.test('native Godot runs the exact downloaded scene and matches the portable sampler', {
     skip: !godot && 'Set an absolute Godot executable path.'
