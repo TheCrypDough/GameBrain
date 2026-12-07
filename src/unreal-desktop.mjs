@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -31,6 +32,14 @@ async function smallUnrealRecord(path) {
   }
 }
 
+async function readRecipe(workspace, recipe) {
+  const marker = await smallUnrealRecord(join(workspace, recipe.marker)).catch(() => null);
+  const base = { schema: 1, recipe: 'gamebrain-' + recipe.kind.replaceAll(' ', '-') };
+  const hash = marker?.fittingSha256;
+  if (typeof hash === 'string' && /^[a-f0-9]{64}$/u.test(hash) && recipe.kind === 'environment') base.fittingSha256 = hash;
+  return isDeepStrictEqual(marker, base) ? marker : null;
+}
+
 async function stagedAssembly(workspace, version, windows) {
   const present = await Promise.all(assemblyRecipes.map(recipe => lstat(join(workspace, recipe.marker)).then(() => recipe, error => {
     if (error.code === 'ENOENT') return null;
@@ -40,8 +49,8 @@ async function stagedAssembly(workspace, version, windows) {
   if (!selected.length) return { commands: [], flags: {} };
   if (selected.length > 1) throw new StudioError('Use one GameBrain desktop build recipe per Unreal workspace.', 409);
   const recipe = selected[0];
-  const marker = await smallUnrealRecord(join(workspace, recipe.marker)).catch(() => null);
-  if (!isDeepStrictEqual(marker, { schema: 1, recipe: 'gamebrain-' + recipe.kind.replaceAll(' ', '-') }) ||
+  const marker = await readRecipe(workspace, recipe);
+  if (!marker ||
       version.descriptor !== recipe.project || ![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
     throw new StudioError(`Use the supported GameBrain Unreal ${recipe.kind} build recipe.`, 409);
   }
@@ -63,8 +72,11 @@ async function stagedAssembly(workspace, version, windows) {
 }
 
 async function checkUnrealAssembly(project, recipe) {
+  const marker = await readRecipe(project, recipe);
+  if (!marker) throw new Error(`The staged Unreal ${recipe.kind} build recipe is missing or invalid.`);
   const receipt = await smallUnrealRecord(join(project, recipe.receipt)).catch(() => null);
-  if (!isDeepStrictEqual(receipt, { schema: 1, map: recipe.map })) {
+  const expected = { schema: 1, map: recipe.map, ...(marker.fittingSha256 && { fittingSha256: marker.fittingSha256 }) };
+  if (!isDeepStrictEqual(receipt, expected)) {
     throw new Error(`Unreal did not confirm that the pinned ${recipe.kind} map was saved or reopened.`);
   }
   const { handle, info } = await regularFile(join(project, recipe.mapFile)).catch(() => {
@@ -72,6 +84,15 @@ async function checkUnrealAssembly(project, recipe) {
   });
   await handle.close();
   if (info.size === 0) throw new Error(`Unreal produced an empty pinned ${recipe.kind} map.`);
+  if (marker.fittingSha256) {
+    const { handle, info } = await regularFile(join(project, 'Content/GameBrainData/Fitting.bin'));
+    try {
+      if (info.size <= 0 || info.size > 4 * 1024 * 1024 ||
+          createHash('sha256').update(await handle.readFile()).digest('hex') !== marker.fittingSha256) {
+        throw new Error('The assembled Unreal environment does not retain the pinned fitting model.');
+      }
+    } finally { await handle.close(); }
+  }
 }
 
 export async function checkUnrealDesktopAssembly(project, approved) {

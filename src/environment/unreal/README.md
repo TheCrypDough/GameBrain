@@ -10,6 +10,8 @@ py AssemblePinnedGameBrainEnvironment.py
 
 The script opens or creates **GameBrain/PinnedEnvironment**. Play the level to steer the water camera with **WASD**. Press **F** to switch to flyover, use **E/Q** to climb or descend, and use the arrow keys to look. **R** restarts the timeline. Saved edits to the level are preserved when you run assembly again.
 
+If the environment includes a fitted operator, **WASD** steers the buoy from a trailing view and **C** toggles a close inspection view. The garment follows the sampled body and contacts the deck as the buoy moves through local wind and rain. The archive carries the exact authored garment, motion and credits alongside the Unreal binding inputs. Assembly checks the saved operator after reopening the map.
+
 For a desktop package, point the Studio project scope at this extracted folder and allow Build for the Unreal desktop build worker. The approved build compiles the Editor target, assembles or reopens the map in the staged copy, then cooks and packages the player. The original workspace stays available for editing. `GameBrain.Environment` is the included Editor automation suite.
 
 The native visuals use a sampled procedural water surface, local wind over foliage, travelling rain, height fog, and distance-delayed thunder when enabled. The world ships as a bounded area with static terrain and district meshes. `Content/GameBrainData` retains credits and the authored weather and geographic records.

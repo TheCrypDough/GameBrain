@@ -1,4 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { StudioError } from './studio-fields.mjs';
 
 const components = {
   5120: [1, 'readInt8', 127], 5121: [1, 'readUInt8', 255], 5122: [2, 'readInt16LE', 32767],
@@ -120,15 +121,22 @@ export function unrealGarmentSource(document, original, prepared) {
   appended: Buffer.concat(appended) };
 }
 
+export function unrealGarmentFiles(document, garment, positions) {
+  try {
+    const render = unrealGarmentSource(document, garment, positions);
+    return { 'GarmentSurface.json': Buffer.from(JSON.stringify(render.document, null, 2) + '\n'), 'GarmentSurface.bin': render.appended };
+  } catch (error) { throw new StudioError(error.message, 409); }
+}
+
 export function unrealFittingBytes(model, tree) {
-  const { positions, triangles, body, area, links, anchors, fabric } = model;
+  const { positions, triangles, body, area, links, anchors, fabric, mount } = model;
   const words = 12 + positions.length * 4 + (triangles.length + body.triangles.length) * 3 + links.length * 4 + anchors.length * 10
-    + tree.reduce((count, branch) => count + 1 + (branch.faces?.length ?? 2), 0);
+    + tree.reduce((count, branch) => count + 1 + (branch.faces?.length ?? 2), 0) + (mount ? 11 : 0);
   const bytes = Buffer.alloc(words * 4);
   let offset = 0;
   const integer = value => { bytes.writeUInt32LE(value, offset); offset += 4; };
   const number = value => { bytes.writeFloatLE(value, offset); offset += 4; };
-  [0x31464247, positions.length, triangles.length, body.triangles.length, links.length, anchors.length, tree.length, body.vertices,
+  [mount ? 0x32464247 : 0x31464247, positions.length, triangles.length, body.triangles.length, links.length, anchors.length, tree.length, body.vertices,
     body.frames].forEach(integer);
   [fabric.density, fabric.absorption, fabric.wetGain].forEach(number);
   for (const point of positions) point.forEach(number);
@@ -145,5 +153,6 @@ export function unrealFittingBytes(model, tree) {
     integer(branch.faces?.length ?? 0);
     (branch.faces ?? [branch.left, branch.right]).forEach(integer);
   }
+  if (mount) [mount.scale, mount.centreHeight, ...mount.origin, ...mount.deck.flat()].forEach(number);
   return bytes;
 }

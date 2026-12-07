@@ -1,10 +1,12 @@
 """Assemble the pinned scene in the Unreal Editor, including during staged desktop builds."""
 
 from itertools import permutations
+import hashlib
 import json
 import math
 from pathlib import Path
 import struct
+from runpy import run_path
 
 
 MAP = "/Game/GameBrain/PinnedEnvironment"
@@ -85,17 +87,41 @@ def assemble(unreal):
     if not stage_class:
         raise RuntimeError("Build the GameBrainEnvironmentEditor target before assembling the environment.")
 
+    layout = json.loads((data / "scene.json").read_text(encoding="utf-8"))
+    marker = json.loads((project / "Config" / "GameBrainEnvironmentBuild.json").read_text(encoding="utf-8"))
+    fitting_hash = marker.get("fittingSha256")
+    if bool(layout.get("fittedOperator")) != bool(fitting_hash):
+        raise RuntimeError("The build recipe does not match the saved environment fitting.")
+    if fitting_hash:
+        with (data / "Fitting.bin").open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(65536), b""):
+                digest.update(chunk)
+            if digest.hexdigest() != fitting_hash:
+                raise RuntimeError("The Unreal garment model differs from the saved fitting.")
+
+    def reopen():
+        if not level.load_map(MAP):
+            raise RuntimeError("Unreal could not reopen the assembled environment map.")
+        stage = next((actor for actor in actors.get_all_level_actors() if actor.get_class() == stage_class), None)
+        if not stage:
+            raise RuntimeError("The existing environment does not open with its GameBrain stage.")
+        if fitting_hash and not stage.has_fitted_operator():
+            raise RuntimeError("The saved environment is missing its prepared fitted buoy operator.")
+
     def finish():
         receipt = project / "Saved" / "GameBrain" / "EnvironmentAssembly.json"
         receipt.parent.mkdir(parents=True, exist_ok=True)
         pending = receipt.with_suffix(".tmp")
-        pending.write_text(json.dumps({"schema": 1, "map": MAP}), encoding="utf-8")
+        result = {"schema": 1, "map": MAP}
+        if fitting_hash:
+            result["fittingSha256"] = fitting_hash
+        pending.write_text(json.dumps(result), encoding="utf-8")
         pending.replace(receipt)
         unreal.log("GameBrain environment map ready.")
 
     if (content / "GameBrain" / "PinnedEnvironment.umap").is_file():
-        if not level.load_map(MAP) or not any(actor.get_class() == stage_class for actor in actors.get_all_level_actors()):
-            raise RuntimeError("The existing environment does not open with its GameBrain stage.")
+        reopen()
         finish()
         return
 
@@ -152,7 +178,6 @@ def assemble(unreal):
             raise RuntimeError(f"Could not save {name}.")
         return entry
 
-    layout = json.loads((data / "scene.json").read_text(encoding="utf-8"))
     world = level.new_blank_map(False)
     if not world:
         raise RuntimeError("Unreal was unable to create the environment map.")
@@ -172,6 +197,21 @@ def assemble(unreal):
     cube = unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
     if not all((cylinder, cone, cube)):
         raise RuntimeError("The Unreal engine basic meshes are unavailable.")
+    if fitting_hash:
+        fitting_folder = BASE + "/FittingCalibration"
+        fitting_class = unreal.load_class(None, "/Script/GameBrainEnvironment.GameBrainFittingStage")
+        if not fitting_class:
+            raise RuntimeError("Build GameBrainEnvironmentEditor before assembling the fitted operator.")
+        operator = actors.spawn_actor_from_class(fitting_class, unreal.Vector())
+        if not operator:
+            raise RuntimeError("Unreal could not create the buoy operator.")
+        operator.set_actor_label("Fitted Buoy Operator")
+        operator.set_editor_property("preview_controls", False)
+        helper = run_path(str(Path(__file__).with_name("PrepareGameBrainFitting.py")))
+        probe = helper["import_single_mesh"](unreal, tools, source / "AxisProbe.glb", fitting_folder)
+        helper["prepare_fitting"](unreal, operator, probe, source, project / "Saved" / "GameBrain", BASE + "/GarmentAssets")
+        stage.set_fitted_operator(operator, cube, material("Buoy", (.88, .34, .15)))
+        assets.delete_directory(fitting_folder)
     stage.set_plant_assets(cylinder, cone, material("Bark", (.16, .086, .048)), material("Woodland", (.084, .235, .102)))
     for plant in layout["plants"]:
         stage.add_plant(plant["kind"], plant["east"], plant["north"], plant["up"], plant["height"], plant["yaw"])
@@ -217,6 +257,10 @@ def assemble(unreal):
             bank.static_mesh_component.set_material(0, sand)
     if not level.save_map(world, MAP):
         raise RuntimeError("Unreal could not save the assembled environment map.")
+    if fitting_hash:
+        if not level.new_blank_map(False):
+            raise RuntimeError("Unreal could not leave the generated environment before verifying it.")
+        reopen()
     finish()
 
 

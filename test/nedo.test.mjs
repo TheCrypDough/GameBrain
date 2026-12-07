@@ -46,7 +46,7 @@ const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
 const realVite = process.env.GAMEBRAIN_TEST_NEDO_VITE === '1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-async function verifyUnrealSolver(directory, project) {
+async function verifyUnrealSolver(directory, project, module = 'GameBrainFitting') {
   await mkdir(directory);
   const source = join(directory, 'fit.cpp');
   const output = join(directory, process.platform === 'win32' ? 'fit.exe' : 'fit');
@@ -91,13 +91,39 @@ int main(int argc, char** argv) {
   storm.advance(1.0 / 30, {17, 0, 3}, {0, -9.81, 0}, 62);
   double pause = (anchor - storm.points[pin]).length();
   storm.reset();
+  double heave = 0, deckClearance = 0;
+  if (storm.data.mount.enabled) {
+    MountMotion tracker;
+    tracker.sample({}, 1.0 / 60);
+    tracker.sample({}, 1.0 / 60);
+    tracker.sample({0, .0067, 0}, 1.0 / 60);
+    Solver riding, still;
+    if (!riding.setup(storm.data) || !still.setup(storm.data)) return 6;
+    const Vector gravity{0, -9.81, 0};
+    riding.advance(1.0 / 60, tracker.velocity * -1, gravity - tracker.acceleration, 0);
+    still.advance(1.0 / 60, {}, gravity, 0);
+    const auto& mount = storm.data.mount;
+    for (std::size_t i = 0; i < riding.points.size(); ++i)
+      heave = std::max(heave, (still.points[i].y - riding.points[i].y) * mount.scale);
+    auto unlinked = storm.data;
+    unlinked.links.clear();
+    Solver deck;
+    if (!deck.setup(std::move(unlinked))) return 7;
+    std::size_t hem = 0;
+    while (std::any_of(storm.data.anchors.begin(), storm.data.anchors.end(), [&](const Anchor& a) { return a.point == hem; })) ++hem;
+    deck.points[hem] = (mount.deckLow + mount.deckHigh) * .5;
+    deck.points[hem].y = mount.deckHigh.y - .02 / mount.scale;
+    deck.advance(Solver::Step, {}, gravity, 0);
+    deckClearance = (deck.points[hem].y - mount.deckHigh.y) * mount.scale;
+  }
   input.push_back(0);
   if (readModel(input, body, model)) return 4;
   std::cout << std::setprecision(15) << storm.data.anchors.size() << ' ' << anchor.x - first.x << ' ' << travel << ' '
-    << contacts << ' ' << wetness << ' ' << windDoesNotMovePin << ' ' << pause << ' ' << (storm.points[pin] - first).length() << '\\n';
+    << contacts << ' ' << wetness << ' ' << windDoesNotMovePin << ' ' << pause << ' ' << (storm.points[pin] - first).length()
+    << ' ' << heave << ' ' << deckClearance << '\\n';
 }
 `);
-  const headers = join(project, 'Source/GameBrainFitting');
+  const headers = join(project, 'Source', module);
   const flags = basename(cxx).toLowerCase() === 'cl.exe'
     ? ['/nologo', '/std:c++20', '/EHsc', '/W4', '/WX', '/I' + headers, source, '/Fe:' + output]
     : ['-std=c++20', '-Wall', '-Wextra', '-Werror', '-pedantic', '-I', headers, source, '-o', output];
@@ -1395,7 +1421,7 @@ if sys.argv[-1] == "live":
     await run(fixturePython, ['-B', '-c', `import pathlib, runpy, sys
 script, src, destination = map(pathlib.Path, sys.argv[1:])
 runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / "GarmentSurface.json", src / "GarmentSurface.bin", destination)
-`, join(unrealProject, 'Content/Python/AssemblePinnedGameBrainFitting.py'), input, rendered], { cwd: root, timeout: 15_000 });
+`, join(unrealProject, 'Content/Python/PrepareGameBrainFitting.py'), input, rendered], { cwd: root, timeout: 15_000 });
     const generated = await readFile(rendered);
     assert.deepEqual(await readGlbDocument(generated, generated.length), unrealSource);
   }
@@ -1585,7 +1611,77 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
         assert.ok(result.heave > .0001 && Math.abs(result.deckClearance - .004) < 1e-5, JSON.stringify(result));
         t.diagnostic(`Mounted Unity C# fitting · ${(result.deckClearance * 1000).toFixed(1)} mm deck clearance`);
       }
-      assert.equal((await send(`${environmentPath}/${environmentVersion}/unreal`)).status, 409);
+      if (owner) await owner.getByRole('link', { name: 'Download Unreal 5.9 Preview project' }).waitFor();
+      for (const [version, query] of [['5.8.4', ''], ['5.9.0', '?version=5.9.0']]) {
+        const unrealDownload = await send(`${environmentPath}/${environmentVersion}/unreal${query}`);
+        assert.equal(unrealDownload.status, 200);
+        const files = await loadZip(Buffer.from(await unrealDownload.arrayBuffer()));
+        const data = 'Content/GameBrainData/';
+        const input = 'Build/GameBrain/Input/';
+        const model = files.get(data + 'Fitting.bin');
+        assert.equal(model.readUInt32LE(0), 0x32464247);
+        assert.equal(JSON.parse(files.get('gamebrain-unreal.json')).editorVersion, version);
+        assert.deepEqual(files.get(input + 'Garment.glb'), environmentFiles.get('garment.glb'));
+        assert.deepEqual(files.get(input + 'FittingReceipt.json'), environmentFiles.get('fitting-build.json'));
+        assert.deepEqual(files.get(data + 'BodyMotion.bin'), environmentFiles.get('body-motion.bin'));
+        assert.deepEqual(files.get(data + 'fitting.json'), environmentFiles.get('fitting.json'));
+        assert.equal(JSON.parse(files.get(data + 'scene.json')).fittedOperator, true);
+        const fittingSha256 = sha256(model);
+        assert.equal(JSON.parse(files.get('environment-unreal.json')).fittingSha256, fittingSha256);
+        const unrealEnvironment = join(root, 'mounted-unreal-' + version);
+        for (const [filename, bytes] of files) {
+          const path = join(unrealEnvironment, filename);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, bytes);
+        }
+        const editor = join(root, 'unreal-engine-' + version, 'Binaries/Host/UnrealEditor');
+        const plan = await unrealDesktopPlan(unrealEnvironment, 'linux', editor);
+        assert.ok(plan.unrealDesktop.environmentKit);
+        assert.match(plan.commands.build[1].args.at(-1), /AssemblePinnedGameBrainEnvironment/u);
+        const map = join(unrealEnvironment, 'Content/GameBrain/PinnedEnvironment.umap');
+        const proof = join(unrealEnvironment, 'Saved/GameBrain/EnvironmentAssembly.json');
+        await mkdir(dirname(map), { recursive: true });
+        await mkdir(dirname(proof), { recursive: true });
+        const receipt = { schema: 1, map: '/Game/GameBrain/PinnedEnvironment' };
+        await writeFile(map, 'Environment map fixture');
+        await writeFile(proof, JSON.stringify(receipt));
+        await assert.rejects(checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop), /pinned environment map/u);
+        if (fixturePython && version === '5.9.0') {
+          const script = join(unrealEnvironment, 'Content/Python/AssemblePinnedGameBrainEnvironment.py');
+          const { stdout } = await run(fixturePython, ['-B', '-c', `import runpy, sys
+from types import SimpleNamespace as Stub
+path, script = sys.argv[1:]
+stage = Stub(get_class=lambda: 1, has_fitted_operator=lambda: False)
+actors = Stub(get_all_level_actors=lambda: [stage])
+unreal = Stub(Paths=Stub(project_dir=lambda: path, convert_relative_path_to_full=str),
+    EditorLoadingAndSavingUtils=Stub(load_map=lambda path: True), EditorActorSubsystem=0, EditorAssetSubsystem=0,
+    get_editor_subsystem=lambda kind: actors, AssetToolsHelpers=Stub(get_asset_tools=lambda: None),
+    MaterialEditingLibrary=None, load_class=lambda outer, path: 1, log=print)
+assemble = runpy.run_path(script)['assemble']
+try:
+    assemble(unreal)
+except RuntimeError as error:
+    assert 'missing its prepared fitted buoy operator' in str(error), error
+else:
+    raise AssertionError('An incomplete fitted environment was admitted.')
+stage.has_fitted_operator = lambda: True
+assemble(unreal)
+`, unrealEnvironment, script], { cwd: root, timeout: 15_000 });
+          assert.match(stdout, /environment map ready/u);
+        } else await writeFile(proof, JSON.stringify({ ...receipt, fittingSha256 }));
+        await checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop);
+        const modelPath = join(unrealEnvironment, data + 'Fitting.bin');
+        await writeFile(modelPath, Buffer.from('Modified fitting model'));
+        await assert.rejects(checkUnrealDesktopAssembly(unrealEnvironment, plan.unrealDesktop), /retain the pinned fitting/u);
+        await writeFile(modelPath, model);
+        if (cxx && version === '5.9.0') {
+          const [pins, , travel, , wetness, , , , heave, clearance] = await verifyUnrealSolver(
+            join(root, 'mounted-unreal-probe'), unrealEnvironment, 'GameBrainEnvironment');
+          assert.equal(pins, 24);
+          assert.ok(travel > .01 && wetness > 0 && heave > .0001 && Math.abs(clearance - .004) < 1e-5, `${travel} ${wetness} ${heave} ${clearance}`);
+          t.diagnostic(`Mounted Unreal C++ fitting · ${(clearance * 1000).toFixed(1)} mm deck clearance`);
+        }
+      }
       const playable = await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Mounted cloth review' });
       const revision = playable.slice(0, -'/play'.length);
       if (owner) {
@@ -1648,6 +1744,7 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
   assert.equal((await send(environmentPath, { ...environmentInput, title: 'Build after removing the source' })).status, 409);
   assert.ok(environmentVersion);
   assert.equal((await send(`${environmentPath}/${environmentVersion}/unity`)).status, 200);
+  assert.equal((await send(`${environmentPath}/${environmentVersion}/unreal?version=5.9.0`)).status, 200);
   assert.match(await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Build from the saved fitting snapshot' }), /\/play$/u);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);

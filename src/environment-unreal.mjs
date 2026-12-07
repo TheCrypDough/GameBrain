@@ -5,6 +5,8 @@ import { environmentLayout } from './environment-layout.mjs';
 import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { readGlbDocument } from './glb-model.mjs';
+import { unrealFittingBytes, unrealGarmentFiles } from './unreal-garment-source.mjs';
 
 export const unrealEnvironmentStable = '5.8.4';
 export const unrealEnvironmentPreview = '5.9.0';
@@ -88,6 +90,9 @@ function thunderClip(seed) {
 const moduleSource = 'Source/GameBrainEnvironment/';
 const templates = {
   [unrealAssemblyScript]: 'AssembleEnvironment.py',
+  'Content/Python/PrepareGameBrainFitting.py': 'fitting/PrepareFitting.py',
+  ...Object.fromEntries(['FittingModel.h', 'GameBrainFittingStage.h', 'GameBrainFittingStage.cpp']
+    .map(name => [moduleSource + name, 'fitting/' + name])),
   ...Object.fromEntries([
     'Config/DefaultEngine.ini', 'Config/DefaultGame.ini', 'README.md',
     'Source/GameBrainEnvironment.Target.cs', 'Source/GameBrainEnvironmentEditor.Target.cs',
@@ -102,10 +107,25 @@ export async function stageUnrealEnvironment({ selection, libraryFiles, scratchR
   }
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
     const { seed, storm } = selection.timeline.profile;
+    const filenames = { 'garment.glb': inputs + 'Garment.glb', 'body-motion.bin': data + 'BodyMotion.bin' };
     const project = Object.fromEntries(Object.keys(files).map(name => [
-      (name.endsWith('.glb') ? inputs : data) + name, join(directory, name)
+      filenames[name] ?? (name.endsWith('.glb') ? inputs : data) + name, join(directory, name)
     ]));
-    project[data + 'scene.json'] = json(await environmentLayout(selection, directory));
+    const layout = await environmentLayout(selection, directory);
+    let fittingReceipt = {};
+    if (selection.timeline.profile.garment) {
+      const garment = await readFile(join(directory, 'garment.glb'));
+      const document = await readGlbDocument(garment, garment.length);
+      const fitting = JSON.parse(await readFile(join(directory, 'fitting.json'), 'utf8'));
+      const render = unrealGarmentFiles(document, garment, fitting.positions);
+      for (const [name, contents] of Object.entries(render)) project[inputs + name] = contents;
+      project[inputs + 'FittingReceipt.json'] = join(directory, 'fitting-build.json');
+      const model = unrealFittingBytes(fitting, fitting.tree);
+      project[data + 'Fitting.bin'] = model;
+      fittingReceipt = { fittingSha256: createHash('sha256').update(model).digest('hex') };
+      layout.fittedOperator = true;
+    }
+    project[data + 'scene.json'] = json(layout);
     project[inputs + 'AxisProbe.glb'] = axisProbe();
     if (storm?.thunder) project[inputs + 'Thunder.wav'] = thunderClip(seed);
     project[unrealEnvironmentProject] = json({
@@ -116,13 +136,13 @@ export async function stageUnrealEnvironment({ selection, libraryFiles, scratchR
     project['gamebrain-unreal.json'] = json({
       project: unrealEnvironmentProject, editorVersion: version, editorTarget: 'GameBrainEnvironmentEditor', testSuite: 'GameBrain.Environment'
     });
-    project[unrealEnvironmentMarker] = json({ schema: 1, recipe: 'gamebrain-environment' });
+    project[unrealEnvironmentMarker] = json({ schema: 1, recipe: 'gamebrain-environment', ...fittingReceipt });
     await Promise.all(Object.entries(templates).map(async ([path, file]) => { project[path] = await readFile(new URL(file, source)); }));
     const provenance = environmentProvenance(selection, 'unreal', version, files);
     const convertedSha256 = createHash('sha256').update(project[data + 'scene.json']).digest('hex');
     const target = join(scratch, 'environment-unreal.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
-      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, preview: version === unrealEnvironmentPreview });
+      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, ...fittingReceipt, preview: version === unrealEnvironmentPreview });
     return await use(target);
   });
 }
