@@ -2107,6 +2107,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!libraryFiles) throw new StudioError('Deformation storage is unavailable on this host.', 409);
             if (reuse === 'live') {
               if (!webBuilds || !environmentScratchRoot) throw new StudioError('Browser builds are unavailable on this host.', 409);
+              const label = required((await formData(request)).label, 'Revision label', 80);
               const source = store.library.nedoLiveSource(projectId, sceneVersion);
               const revision = await stageLiveFitting({ source, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
@@ -2116,7 +2117,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if (current.kit.id !== source.kit.id || current.kit.sha256 !== source.kit.sha256) {
                   throw new StudioError('The pinned fitting changed while the browser build was assembled.', 409);
                 }
-                return store.addRevision(projectId, { label: source.run.title.slice(0, 65) + ' · live fitting', destination: 'browser',
+                return store.addRevision(projectId, { label, destination: 'browser',
                   notes: 'Live cloth on the sampled body proxy from the pinned NeDO fitting.' }, null, null, build);
               });
               return redirect(response, `${base}/revisions/${revision}/play`);

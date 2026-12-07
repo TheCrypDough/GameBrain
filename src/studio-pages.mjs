@@ -3231,7 +3231,9 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
             : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
               `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}
           ${liveBuilds && run.sources_pinned && liveFittingInputs(run.receipt.generation) ?
-            `<form method="post" action="${path}/${e(run.id)}/live"><button class="quiet">Build live fitting</button></form>` : ''}</div></li>`;
+            `<form method="post" action="${path}/${e(run.id)}/live">
+              <label>Revision label<input name="label" maxlength="80" value="${e(run.title.slice(0, 65))} · live fitting" required></label>
+              <button class="quiet">Build live fitting</button></form>` : ''}</div></li>`;
       }).join('')}</ul>` : '<p class="empty">No deformation caches imported yet.</p>'}
     </section></div></div>`, 'studio');
 }

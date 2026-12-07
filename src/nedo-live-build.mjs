@@ -30,7 +30,8 @@ export async function stageLiveFitting({ source, libraryFiles, webBuilds, scratc
     });
     garment = files.get('recipe/garment.glb');
     const model = await readGlbDocument(garment, garment.length);
-    if (model.extensionsRequired?.some(extension => /(?:compression|compress|basisu|instancing)/iu.test(extension))) {
+    const extensions = [...(model.extensionsUsed ?? []), ...(model.extensionsRequired ?? [])];
+    if (extensions.some(extension => /(?:compression|compress|basisu|instancing)/iu.test(extension))) {
       throw new Error('Export the garment with standard geometry and embedded PNG or JPEG textures.');
     }
     fitting = await liveFittingData(files.get('recipe/sequence/garment.npz'), files.get('recipe/sequence/body.npz'), source.generation.preparation);

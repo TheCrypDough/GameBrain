@@ -10,10 +10,12 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { Vector3 } from 'three';
 import yauzl from 'yauzl';
+import { ZipFile } from 'yazl';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
+import { stageLiveFitting } from '../src/nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from '../src/nedo-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -1097,8 +1099,36 @@ if sys.argv[-1] == "live":
   assert.ok(store.library.nedoRuns(project)[0].runtime_pinned);
   const fitPage = path + '/' + pinned.id + '/live';
   assert.match(await (await send(path)).text(), /Build live fitting/u);
-  assert.equal((await send(fitPage.replace(project, other), {})).status, 404);
-  const screening = await post(fitPage, {});
+  await t.test('live fitting rejects even optional compression when the browser lacks a decoder', async () => {
+    const source = store.library.nedoLiveSource(project, pinned.id);
+    const original = kit.get('recipe/garment.glb');
+    const optionalCompression = { ...await readGlbDocument(original, original.length), extensionsUsed: ['KHR_draco_mesh_compression'] };
+    const json = Buffer.from(JSON.stringify(optionalCompression));
+    const data = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 32)]);
+    const bin = original.subarray(20 + original.readUInt32LE(12));
+    const header = Buffer.from(original.subarray(0, 20));
+    header.writeUInt32LE(header.length + data.length + bin.length, 8);
+    header.writeUInt32LE(data.length, 12);
+    const incompatible = Buffer.concat([header, data, bin]);
+    const repacked = new ZipFile();
+    for (const { path: filename } of source.files) {
+      const name = 'recipe/' + filename;
+      repacked.addBuffer(filename === 'garment.glb' ? incompatible : kit.get(name), name);
+    }
+    repacked.end();
+    const archiveParts = [];
+    for await (const chunk of repacked.outputStream) archiveParts.push(chunk);
+    const archive = Buffer.concat(archiveParts);
+    const testKit = { id: randomUUID(), sha256: sha256(archive), size: archive.length };
+    await writeFile(join(root, 'library', testKit.id), archive);
+    const inputFiles = source.files.map(file => file.path === 'garment.glb'
+      ? { ...file, sha256: sha256(incompatible), size: incompatible.length } : file);
+    await assert.rejects(stageLiveFitting({ source: { ...source, files: inputFiles, kit: testKit }, libraryFiles, webBuilds, scratchRoot },
+      () => assert.fail('the browser build would require an unstaged decoder')), /standard geometry/u);
+  });
+  const firstFitting = { label: 'Live fitting review' };
+  assert.equal((await send(fitPage.replace(project, other), firstFitting)).status, 404);
+  const screening = await post(fitPage, firstFitting);
   const revisionPath = screening.slice(0, -'/play'.length);
   const revision = revisionPath.split('/').at(-1);
   const { build } = store.revisionWebBuild(project, revision);
@@ -1142,7 +1172,13 @@ if sys.argv[-1] == "live":
     await owner.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
     const errors = [];
     owner.on('pageerror', error => errors.push(error.message));
-    await owner.goto(origin + screening);
+    await owner.goto(origin + path);
+    assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth), 390);
+    const form = owner.locator('form[action$="/live"]');
+    await form.getByLabel('Revision label').fill('Second fitting review');
+    await form.getByRole('button', { name: 'Build live fitting' }).click();
+    await owner.waitForURL(/\/revisions\/[0-9a-f-]+\/play$/u);
+    assert.notEqual(new URL(owner.url()).pathname, screening);
     const fitting = owner.frameLocator('iframe');
     await fitting.getByRole('status').filter({ hasText: '24 attachments' }).waitFor();
     const canvas = fitting.locator('canvas');
@@ -1155,13 +1191,25 @@ if sys.argv[-1] == "live":
     await fitting.getByText('62 mm/h').waitFor();
     assert.deepEqual(errors, []);
     await owner.close();
-  }
+  } else assert.notEqual(screening, await post(fitPage, { label: 'Second fitting review' }));
   await post(revisionPath + '/review', { decision: 'accepted', reviewer: 'QA', evidence: 'Verified textured cloth, live wind and moving attachments.' });
   await post(revisionPath + '/publish', {});
   const [release] = store.catalog();
   assert.deepEqual(Buffer.from(await (await send(`/play-assets/${release.id}/garment.glb`)).arrayBuffer()), browserFiles.get('garment.glb'));
+  if (browser) {
+    const viewer = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await viewer.goto(origin + `/releases/${release.id}/play`);
+    const fitting = viewer.frameLocator('iframe');
+    await fitting.getByRole('status').filter({ hasText: '24 attachments' }).waitFor();
+    await Promise.all([
+      viewer.waitForResponse(result => new URL(result.url()).pathname === `/releases/${release.id}/experience` && result.status() === 204
+        && new URLSearchParams(result.request().postData()).get('phase') === 'start'),
+      fitting.getByRole('button', { name: 'Body motion' }).click()
+    ]);
+    await viewer.close();
+  }
   store.library.unpin(project, pinned.kit_version);
-  assert.equal((await send(fitPage, {})).status, 409);
+  assert.equal((await send(fitPage, { label: 'Fitting with missing source' })).status, 409);
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);
