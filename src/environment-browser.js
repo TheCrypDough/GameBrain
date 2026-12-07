@@ -8,11 +8,19 @@ const canvas = root.querySelector('canvas');
 const context = canvas.getContext('2d');
 const output = root.querySelector('[data-conditions]');
 const status = root.querySelector('[data-preview-status]');
+const editor = document.querySelector('[data-keyframe-editor]');
+const form = editor.closest('form');
+const keyframes = editor.querySelector('[data-keyframes]');
+const inputs = [...editor.querySelectorAll('[data-keyframe-field]')];
+const editorStatus = editor.querySelector('[data-keyframe-status]');
+const add = editor.querySelector('[data-add-keyframe]');
+const remove = editor.querySelector('[data-remove-keyframe]');
 let profile;
 let waves;
 let frame = 0;
 let started = null;
 let position = 0;
+let selected = 0;
 
 function sky(wet) {
   return `rgb(${Math.round(164 - wet * 69)}, ${Math.round(199 - wet * 75)}, ${Math.round(203 - wet * 69)})`;
@@ -124,14 +132,75 @@ function loadTimeline() {
     play.disabled = false;
     scrub.disabled = false;
     status.textContent = '';
+    editor.disabled = false;
+    selected = Math.min(selected, profile.keyframes.length - 1);
+    displayKeyframes();
     draw(Math.min(Number(scrub.max), position));
   } catch (error) {
     profile = undefined;
     play.disabled = true;
     scrub.disabled = true;
+    editor.disabled = true;
     status.textContent = error.message;
   }
 }
+
+function displayKeyframes() {
+  const keys = profile.keyframes;
+  keyframes.replaceChildren(...keys.map((key, index) => new Option(`${key.at} s`, index)));
+  keyframes.value = selected;
+  for (const input of inputs) {
+    input.value = keys[selected][input.dataset.keyframeField];
+    input.readOnly = selected === 0 && input.dataset.keyframeField === 'at';
+  }
+  add.disabled = keys.length >= 48;
+  remove.disabled = selected === 0 || keys.length <= 2;
+}
+
+function updateKeyframes(keys, selectedIndex) {
+  try {
+    const source = JSON.stringify({ ...profile, keyframes: keys }, null, 2);
+    parseEnvironment(source);
+    timeline.value = source;
+    selected = selectedIndex;
+    editorStatus.textContent = '';
+    loadTimeline();
+    draw(keys[selected].at);
+  } catch (error) {
+    editorStatus.textContent = error.message;
+  }
+}
+
+function editKeyframe(input) {
+  const keys = profile.keyframes.map(key => ({ ...key }));
+  keys[selected][input.dataset.keyframeField] = input.valueAsNumber;
+  updateKeyframes(keys, selected);
+}
+
+editor.addEventListener('change', event => {
+  if (event.target === keyframes) {
+    pause();
+    selected = Number(keyframes.value);
+    editorStatus.textContent = '';
+    displayKeyframes();
+    draw(profile.keyframes[selected].at);
+  } else if (event.target.dataset.keyframeField) {
+    editKeyframe(event.target);
+  }
+});
+add.addEventListener('click', () => {
+  const keys = [...profile.keyframes];
+  const previous = keys[selected];
+  const next = keys[selected + 1];
+  const at = next ? (previous.at + next.at) / 2 : Math.min(900, previous.at + 5);
+  const rounded = Math.round(at * 1000) / 1000;
+  keys.splice(selected + 1, 0, { ...previous, at: rounded });
+  updateKeyframes(keys, selected + 1);
+});
+remove.addEventListener('click', () => {
+  const keys = profile.keyframes.filter((_, index) => index !== selected);
+  updateKeyframes(keys, selected - 1);
+});
 
 play.addEventListener('click', () => {
   if (frame) return pause();
@@ -143,6 +212,18 @@ scrub.addEventListener('input', () => {
   pause();
   draw(Number(scrub.value));
 });
-timeline.addEventListener('change', loadTimeline);
+timeline.addEventListener('change', () => {
+  editorStatus.textContent = '';
+  loadTimeline();
+});
+form.addEventListener('submit', event => {
+  const focused = document.activeElement;
+  if (profile && inputs.includes(focused) && focused.valueAsNumber !== profile.keyframes[selected][focused.dataset.keyframeField]) {
+    editKeyframe(focused);
+  }
+  if (status.textContent || editorStatus.textContent) event.preventDefault();
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+editor.hidden = false;
+document.querySelector('[data-environment-json]').open = false;
 loadTimeline();

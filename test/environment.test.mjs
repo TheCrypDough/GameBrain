@@ -112,14 +112,20 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page.setDefaultTimeout(10_000);
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + content);
     await page.getByRole('link', { name: 'Weather and water' }).click();
     await page.getByLabel('Environment title').fill(title);
-    await page.getByLabel('Timeline JSON').fill(JSON.stringify(profile));
+    await page.getByLabel('Keyframe', { exact: true }).selectOption('1');
+    await page.getByLabel('Wave height (m)', { exact: true }).fill('1.63');
     const scrubber = page.getByRole('slider', { name: 'Timeline position in seconds' });
     await scrubber.focus();
+    await page.getByRole('button', { name: 'Add keyframe', exact: true }).click();
+    assert.equal(await page.getByLabel('Time (s)', { exact: true }).inputValue(), '25');
+    await page.getByRole('button', { name: 'Remove keyframe', exact: true }).click();
+    await scrubber.fill('0');
     assert.match(await page.locator('[data-conditions]').textContent(), /Rain 0\.0/u);
     const first = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
     await scrubber.fill('15');
@@ -129,6 +135,7 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
     await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
     selection = new URL(page.url()).searchParams.get('timeline');
+    await page.getByText('Timeline JSON', { exact: true }).filter({ visible: true }).click();
     assert.deepEqual(JSON.parse(await page.getByLabel('Timeline JSON').inputValue()), profile);
   } else {
     const response = await send(path, body());
@@ -225,7 +232,8 @@ func run() -> void:
 `;
     await writeFile(join(packageRoot, 'render-probe.gd'), captureTest);
     const { stdout, stderr } = await promisify(execFile)(godot,
-      ['--path', packageRoot, '--resolution', '640x384', '--script', 'res://render-probe.gd'], { timeout: 30_000, windowsHide: true });
+      ['--path', packageRoot, '--audio-driver', 'Dummy', '--resolution', '640x384', '--script', 'res://render-probe.gd'],
+      { timeout: 30_000, windowsHide: true });
     assert.match(stdout, /GameBrain environment stage ready/u);
     assert.doesNotMatch(stdout + stderr, /shader compilation failed|shader error|script error|^ERROR:/imu);
     const result = /^RENDER_CHECK (\d+) (\d+) (\d+)$/mu.exec(stdout);

@@ -2925,7 +2925,23 @@ export function environmentPage(project, configured, drafts, draft) {
       <section class="panel"><h2>Environment timeline</h2>
         <form method="post" action="${path}">
           <label>Environment title<input name="title" maxlength="100" value="${e(draft?.title ?? 'Breakwater storm')}" required></label>
-          <label>Timeline JSON<textarea name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea></label>
+          <fieldset class="environment-keyframes" data-keyframe-editor hidden>
+            <legend>Weather keyframes</legend>
+            <label>Keyframe<select data-keyframes aria-label="Keyframe"></select></label>
+            <div class="environment-fields">
+              ${[['at', 'Time (s)'], ['windEast', 'Wind east (m/s)'], ['windNorth', 'Wind north (m/s)'], ['gust', 'Gust (m/s)'],
+                ['rain', 'Rain (mm/h)'], ['visibility', 'Visibility (m)'], ['waveHeight', 'Wave height (m)'],
+                ['currentEast', 'Current east (m/s)'], ['currentNorth', 'Current north (m/s)']].map(([field, label]) =>
+              `<label>${label}<input type="number" step="any" data-keyframe-field="${field}"></label>`).join('')}
+            </div>
+            <div class="row"><button class="quiet" type="button" data-add-keyframe>Add keyframe</button>
+              <button class="quiet" type="button" data-remove-keyframe>Remove keyframe</button></div>
+            <p role="status" class="error" data-keyframe-status></p>
+          </fieldset>
+          <details open data-environment-json><summary>Timeline JSON</summary>
+            <label class="sr-only" for="environment-json">Timeline JSON</label>
+            <textarea id="environment-json" name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea>
+          </details>
           <details><summary>Field units</summary>
             <p>Use seconds for <code>at</code>, metres per second for wind, gust and current, millimetres per hour for rain, and metres for visibility, water level and wave height. East and north are positive. Wave height is the baseline peak-to-trough height before wind chop.</p>
           </details>
