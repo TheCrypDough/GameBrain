@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -10,6 +11,10 @@ from pathlib import Path
 import bpy
 import numpy as np
 from numpy.lib import format as npy
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nedo_surface import transfer_surface
 
 
 FIELDS = {
@@ -148,7 +153,7 @@ def bake_mesh(collection, name, samples, triangles, frame_positions):
     return obj
 
 
-def build(rollout, metrics_path, scene_path, alembic, receipt_path):
+def build(rollout, metrics_path, scene_path, alembic, receipt_path, garment=None):
     if bpy.app.version < (4, 4, 0):
         raise ValueError("NeDO imports require Blender 4.4 or later with Alembic.")
     data = archive_arrays(rollout)
@@ -194,12 +199,34 @@ def build(rollout, metrics_path, scene_path, alembic, receipt_path):
     if face_components is not None:
         layer = obj.data.attributes.new("nedo_face_component", "INT", "FACE")
         layer.data.foreach_set("value", face_components.astype(np.int32))
+    surface = None
+    if garment is not None:
+        surface = {"sha256": digest(garment), **transfer_surface(obj.data, garment)}
+        obj.select_set(True)
     if bodies.shape[1]:
         bake_mesh(collection, "Collider", bodies, body_faces, frame_positions)
     bpy.context.view_layer.objects.active = obj
     scene.frame_set(1)
-    result = bpy.ops.wm.alembic_export(filepath=str(alembic), selected=True, start=1, end=scene.frame_end,
-                                      flatten=True, as_background_job=False, global_scale=1.0)
+    original_names = [(material, material.name) for material in obj.data.materials] if surface else []
+    try:
+        if surface:
+            # Alembic normalizes names. Use distinct aliases so two authored names cannot collapse to one set.
+            surface["faceSets"] = []
+            for index, (material, name) in enumerate(original_names, 1):
+                suffix = re.sub(r"[^a-zA-Z0-9_]", "_", name)[:40]
+                alias = f"cloth_{index:04d}_{suffix}"
+                serial = 0
+                while bpy.data.materials.get(alias) is not None:
+                    serial += 1
+                    alias = f"cloth_{index:04d}_{serial}_{suffix}"
+                material.name = alias
+                surface["faceSets"].append(material.name)
+        result = bpy.ops.wm.alembic_export(filepath=str(alembic), selected=True, start=1, end=scene.frame_end,
+                                          flatten=True, as_background_job=False, global_scale=1.0,
+                                          uvs=True, face_sets=surface is not None, vcolors=surface is not None)
+    finally:
+        for material, name in original_names:
+            material.name = name
     if "FINISHED" not in result or not alembic.is_file() or not alembic.stat().st_size:
         raise ValueError("Blender did not export the Alembic deformation cache.")
     scene.frame_set(1)
@@ -212,6 +239,7 @@ def build(rollout, metrics_path, scene_path, alembic, receipt_path):
         "colliderVertices": bodies.shape[1], "colliderTriangles": len(body_faces), "finalStep": total,
         "measurements": metrics,
         "rolloutSha256": digest(rollout), "metricsSha256": digest(metrics_path),
+        **({"surface": surface} if surface is not None else {}),
     }, allow_nan=False), encoding="utf-8")
     print("GameBrain Blender version: " + bpy.app.version_string)
 

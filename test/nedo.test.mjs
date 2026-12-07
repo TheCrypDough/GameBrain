@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { readGlbDocument } from '../src/glb-model.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
 import { createNedoRunner, nedoSpecialist } from '../src/nedo-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -44,11 +45,11 @@ async function loadZip(bytes) {
 const generate = `import json, numpy as np, sys
 from pathlib import Path
 root = Path(sys.argv[-1])
-rest = np.asarray([(0,1,0),(1,1,0),(0,1,1),(0,2,0),(1,2,0),(0,2,1)],dtype=np.float32)
+rest = np.asarray([(0,1,0),(1,1,0),(0,1,1),(1,1,1)],dtype=np.float32)
 cloth = np.stack([rest, rest + [0,.3,0], rest + [0,.6,0]]).astype('float32')
 body = cloth[:, :3] - [0, .8, 0]
-fields = dict(positions=cloth, body_positions=body, faces=np.array([[0,2,1],[3,5,4]]), body_faces=np.array([[0,2,1]]),
-              component_id=np.array([0,0,0,1,1,1]), face_component_id=np.array([8,9]), saved_steps=np.array([0,10,15]),
+fields = dict(positions=cloth, body_positions=body, faces=np.array([[0,2,1],[1,2,3]]), body_faces=np.array([[0,2,1]]),
+              component_id=np.array([0,0,0,0]), face_component_id=np.array([8,9]), saved_steps=np.array([0,10,15]),
               times=np.array([0,1/30,.05]), dt=1/30)
 result = dict(status="complete", failure=None, steps=15, total_steps=15, weights="/private/owner/checkpoint")
 np.savez(root/"rollout.npz", **fields, metadata_json=json.dumps(result))
@@ -60,6 +61,60 @@ bad_probe = dict(step=10,time=1/30,edge_max=1.08,edge_p99=1.02,body_max_depth_mm
 last_probe = dict(step=15,time=.05,edge_max=1.07,edge_p99=1.03,body_max_depth_mm=0.2,vt_dropped_last_query=0)
 (root/"metrics.jsonl").write_text(json.dumps(bad_probe)+"\\n"+json.dumps(last_probe)+"\\n")
 `;
+
+const authorSurface = `import bpy, numpy as np, sys
+from pathlib import Path
+source, target, wrong = sys.argv[-3:]
+with np.load(source, allow_pickle=False) as data:
+    positions = data["positions"][0] if "positions" in data else data["cloth_positions"]
+    faces = data["faces"] if "faces" in data else data["triangles"]
+    faces = [tuple(int(v) for v in f) for f in faces]
+coords = [(x,-z,y) for x,y,z in positions]
+mesh = bpy.data.meshes.new("Authored cloth")
+order = [f[1:] + f[:1] for f in reversed(faces)]
+if wrong == "yes":
+    order[0] = tuple(reversed(order[0]))
+mesh.from_pydata(coords, [], order)
+obj = bpy.data.objects.new("Wardrobe", mesh)
+bpy.context.collection.objects.link(obj)
+image = bpy.data.images.new("Woven swatch", width=2, height=2, alpha=True)
+image.pixels = [0.1, 0.3, 0.8, 1, 0.7, 0.2, 0.1, 1, 0.7, 0.2, 0.1, 1, 0.1, 0.3, 0.8, 1]
+image.pack()
+for name in ("Lining", "Outer weave"):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    if name == "Outer weave":
+        texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        mat.node_tree.links.new(texture.outputs["Color"], mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+    else:
+        dye = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+        dye.layer_name = "Dye"
+        mat.node_tree.links.new(dye.outputs["Color"], mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+    mesh.materials.append(mat)
+mesh.uv_layers.new(name="Pattern")
+mesh.color_attributes.new(name="Dye", type="FLOAT_COLOR", domain="CORNER")
+mesh.color_attributes.active_color = mesh.color_attributes["Dye"]
+uv = mesh.uv_layers["Pattern"]
+colors = mesh.color_attributes["Dye"]
+for poly, original in zip(mesh.polygons, reversed(range(len(faces)))):
+    poly.material_index = original % 2
+    for loop in poly.loop_indices:
+        rank = sorted(faces[original]).index(mesh.loops[loop].vertex_index)
+        uv.uv[loop].vector = (0.12 + (original % 2) * 0.51 + rank * 0.06, 0.19 + rank * 0.26)
+        colors.data[loop].color = (0.1 + (original % 2) * 0.4, 0.2 + rank * 0.2, 0.75, 1)
+bpy.ops.object.select_all(action="DESELECT")
+obj.select_set(True)
+bpy.context.view_layer.objects.active = obj
+assert "FINISHED" in bpy.ops.export_scene.gltf(filepath=str(Path(target)), export_format="GLB",
+    use_selection=True, export_animations=False, export_vertex_color="ACTIVE")
+`;
+
+async function surfaceFixture(source, target, wrong = false) {
+  await run(blender, ['--background', '--factory-startup', '--python-exit-code', '1',
+    '--python-expr', authorSurface, '--', source, target, wrong ? 'yes' : 'no'], { timeout: 30_000 });
+  return readFile(target);
+}
 
 async function verifyBake(root, imported, fixture) {
   const probe = `import bpy, math, numpy as np, sys
@@ -82,10 +137,41 @@ def equal_vertices(actual, expected):
     return len(actual) == len(expected) and all(
         math.isclose(a,b,abs_tol=.00002) for x,y in zip(actual,expected) for a,b in zip(x,y))
 with np.load(sys.argv[-2], allow_pickle=False) as source:
+    faces = {tuple(sorted(int(x) for x in f)): i for i,f in enumerate(source["faces"])}
     for actual, index in ((initial,0),(final,-1)):
         expected = [(x,-z,y) for x,y,z in source["positions"][index]]
         assert equal_vertices(actual, expected), index
-${fixture ? `assert [v.value for v in cloth.data.attributes['nedo_component'].data] == [0,0,0,1,1,1]
+${imported.surface ? `cache_materials = dict(zip(${JSON.stringify(imported.surface.materials)}, ${JSON.stringify(imported.surface.faceSets)}))
+def verify_surface(mesh, cached=False):
+    names = cache_materials if cached else {name: name for name in cache_materials}
+    assert set(mat.name for mat in mesh.materials) == set(names.values()), [mat.name for mat in mesh.materials]
+    assert len(mesh.uv_layers) == 1
+    uv = mesh.uv_layers.active.uv
+    assert len(mesh.color_attributes) == 1
+    colors = mesh.color_attributes[0]
+    for poly in mesh.polygons:
+        verts = tuple(sorted(poly.vertices))
+        index = faces[verts]
+        assert mesh.materials[poly.material_index].name == names["Outer weave" if index % 2 else "Lining"]
+        for corner in poly.loop_indices:
+            rank = verts.index(mesh.loops[corner].vertex_index)
+            expected = (0.12 + (index % 2) * 0.51 + rank * 0.06, 0.19 + rank * 0.26)
+            assert all(math.isclose(a,b,abs_tol=1e-6) for a,b in zip(uv[corner].vector,expected)), (index, rank, tuple(uv[corner].vector))
+            color = colors.data[corner if colors.domain == "CORNER" else mesh.loops[corner].vertex_index].color
+            rgba = (0.1 + (index % 2) * 0.4, 0.2 + rank * 0.2, 0.75, 1)
+            assert all(math.isclose(a,b,abs_tol=0.008) for a,b in zip(color,rgba)), (index, rank, tuple(color))
+
+verify_surface(cloth.data)
+mat = bpy.data.materials["Outer weave"]
+image = next(node.image for node in mat.node_tree.nodes if node.type == "TEX_IMAGE")
+assert image.packed_file and image.packed_file.size > 0
+assert tuple(image.size) == (2, 2)
+vertex_color = next(node for node in bpy.data.materials["Lining"].node_tree.nodes if node.type in {"VERTEX_COLOR", "ATTRIBUTE"})
+color_name = vertex_color.attribute_name if vertex_color.type == "ATTRIBUTE" else vertex_color.layer_name
+assert (color_name in cloth.data.color_attributes or
+        (not color_name and cloth.data.color_attributes.active_color)), (color_name, list(cloth.data.color_attributes.keys()))
+` : ''}
+${fixture ? `assert [v.value for v in cloth.data.attributes['nedo_component'].data] == [0,0,0,0]
 assert [v.value for v in cloth.data.attributes['nedo_face_component'].data] == [8,9]
 assert math.isclose(initial[0][2],1,abs_tol=1e-6) and math.isclose(final[0][2],1.6,abs_tol=1e-6), (initial[0],final[0])
 assert math.isclose(coordinates(scene,cloth,3)[0][2],1.3,abs_tol=1e-6)
@@ -105,6 +191,7 @@ ${fixture ? `assert math.isclose(coordinates(scene,cloth,3.5)[0][2],1.45,abs_tol
 for expected, frame in ((initial,1),(final,end)):
     actual = coordinates(scene, cloth, frame)
     assert equal_vertices(actual, expected), frame
+    ${imported.surface ? 'verify_surface(cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()).data, cached=True)' : ''}
 print("GameBrain Alembic vertex verification passed")`;
   const { stdout } = await run(blender, ['--background', '--disable-autoexec', join(root, 'deformation.blend'),
     '--python-exit-code', '1', '--python-expr', probe, '--', join(root, 'verified-rollout.npz'), join(root, 'deformation.abc')], { timeout: 30_000 });
@@ -132,6 +219,7 @@ async function checkImport(t, { providerRun = false } = {}) {
   const [rollout, metrics] = await Promise.all([
     readFile(providerRun ? realRollout : join(root, 'rollout.npz')), readFile(providerRun ? realMetrics : join(root, 'metrics.jsonl'))
   ]);
+  const surface = providerRun ? undefined : await surfaceFixture(join(root, 'rollout.npz'), join(root, 'garment.glb'));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -145,11 +233,12 @@ async function checkImport(t, { providerRun = false } = {}) {
   const project = store.createProject({ title: 'Physics stage', media: 'film', creator: 'Studio', description: 'Cloth cache playback' });
   const content = `/studio/projects/${project}/content`;
   const path = content + '/deformation';
-  function form(source = rollout, log = metrics) {
+  function form(source = rollout, log = metrics, garment = surface) {
     const body = new FormData();
     for (const [key, value] of Object.entries(fields)) body.set(key, value);
     body.set('rollout', new Blob([source]), 'rollout.npz');
     body.set('metrics', new Blob([log]), 'metrics.jsonl');
+    if (garment) body.set('surface', new Blob([garment]), 'garment.glb');
     return body;
   }
   if (!providerRun) {
@@ -159,6 +248,13 @@ async function checkImport(t, { providerRun = false } = {}) {
       assert.equal((await send(path, form(await readFile(join(root, filename))))).status, 422, filename);
     }
     assert.equal((await send(path, form(rollout, Buffer.from(metrics.toString().split('\n')[0])))).status, 422);
+    const outsideModel = await send(path, form(rollout, metrics, Buffer.from('unusable GLB')));
+    assert.equal(outsideModel.status, 422);
+    assert.match(await outsideModel.text(), /self-contained, static garment/u);
+    const wrongSurface = await surfaceFixture(join(root, 'rollout.npz'), join(root, 'wrong.glb'), true);
+    const mismatch = await send(path, form(rollout, metrics, wrongSurface));
+    assert.equal(mismatch.status, 422);
+    assert.match(await mismatch.text(), /oriented triangle topology/u);
     assert.deepEqual(store.library.nedoRuns(project), []);
   }
   let anchor;
@@ -175,6 +271,7 @@ async function checkImport(t, { providerRun = false } = {}) {
     await page.getByLabel('Usage rights').fill(fields.rights);
     await page.getByLabel('NeDO rollout').setInputFiles({ name: 'rollout.npz', mimeType: 'application/octet-stream', buffer: rollout });
     await page.getByLabel('Solver measurements').setInputFiles({ name: 'metrics.jsonl', mimeType: 'application/x-ndjson', buffer: metrics });
+    await page.getByLabel('Textured garment GLB').setInputFiles({ name: 'garment.glb', mimeType: 'model/gltf-binary', buffer: surface });
     await page.getByRole('button', { name: 'Import and pin in Library' }).click();
     await page.getByRole('link', { name: 'Download Alembic kit' }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -189,6 +286,16 @@ async function checkImport(t, { providerRun = false } = {}) {
   assert.equal(anchor, '#nedo-' + imported.id);
   assert.equal(receipt.rolloutSha256, sha256(rollout));
   assert.equal(receipt.metricsSha256, sha256(metrics));
+  if (surface) {
+    const model = await readGlbDocument(surface, surface.length);
+    const positions = model.meshes.flatMap(mesh => mesh.primitives.map(primitive => model.accessors[primitive.attributes.POSITION]));
+    assert.ok(positions.reduce((total, accessor) => total + accessor.count, 0) > receipt.vertices);
+    assert.equal(receipt.surface.sha256, sha256(surface));
+    assert.equal(receipt.surface.archivePath, 'garment.glb');
+    assert.deepEqual([...receipt.surface.materials].sort(), ['Lining', 'Outer weave']);
+    assert.equal(receipt.surface.packedImages, 1);
+    assert.equal(receipt.surface.colorLayers.length, 1);
+  }
   assert.equal(store.library.version(imported.asset_id, imported.id).rights, fields.rights);
   if (providerRun) {
     t.diagnostic(JSON.stringify(receipt));
@@ -208,7 +315,8 @@ async function checkImport(t, { providerRun = false } = {}) {
   }
   assert.equal((await get(imported.kit_asset, imported.kit_version, { anonymous: true })).status, 401);
   const kit = await loadZip(Buffer.from(await (await get(imported.kit_asset, imported.kit_version)).arrayBuffer()));
-  assert.deepEqual([...kit.keys()].sort(), ['deformation.abc', 'deformation.json', 'metrics.jsonl', 'rollout.npz']);
+  assert.deepEqual([...kit.keys()].sort(), ['deformation.abc', 'deformation.json', ...(surface ? ['garment.glb'] : []), 'metrics.jsonl', 'rollout.npz']);
+  if (surface) assert.deepEqual(kit.get('garment.glb'), surface);
   assert.deepEqual(kit.get('rollout.npz'), rollout);
   assert.deepEqual(kit.get('metrics.jsonl'), metrics);
   assert.deepEqual(JSON.parse(kit.get('deformation.json')), receipt);
@@ -358,6 +466,7 @@ def run_rollout(plan, weights, output):
 `);
     }
   }
+  const garment = await surfaceFixture(live ? join(sequence, 'garment.npz') : join(root, 'rollout.npz'), join(recipe, 'garment.glb'));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -434,6 +543,9 @@ def run_rollout(plan, weights, output):
   const kit = await loadZip(Buffer.from(await (await send(generated + '/cache')).arrayBuffer()));
   const receipt = JSON.parse(kit.get('deformation.json'));
   assert.deepEqual(receipt.generation, { missionDelivery: result.id, ...savedSource });
+  assert.equal(receipt.surface.sha256, sha256(garment));
+  assert.equal(receipt.surface.archivePath, 'recipe/garment.glb');
+  assert.deepEqual(kit.get('recipe/garment.glb'), garment);
   for (const file of savedSource.files) assert.equal(sha256(kit.get('recipe/' + file.path)), file.sha256);
   assert.equal(sha256(kit.get('rollout.npz')), receipt.rolloutSha256);
   if (page) {
@@ -473,6 +585,13 @@ def run_rollout(plan, weights, output):
     assert.equal(refused.run_state, 'failed');
     assert.match(refused.answer, /solver changed after review/u);
     assert.equal(submissions, 1);
+    const garmentChanged = await post(path + '/generate', draftFields());
+    const garmentPath = join(recipe, 'garment.glb');
+    const refusedGarment = await executeMission(garmentChanged, () => writeFile(garmentPath, Buffer.concat([garment, Buffer.from('changed')])));
+    assert.equal(refusedGarment.run_state, 'failed');
+    assert.match(refusedGarment.answer, /recipe.*changed after review/u);
+    assert.equal(submissions, 1);
+    await writeFile(garmentPath, garment);
   }
   if (live || fixturePython) {
     await writeFile(planPath, plan.replace('config.yaml', '../config.yaml'));

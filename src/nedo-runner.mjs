@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
-import { nedoFields } from './nedo-intake.mjs';
+import { nedoFields, nedoSurfaceLimit } from './nedo-intake.mjs';
 import { regularFile } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -103,11 +103,12 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
         names.add(path.toLowerCase());
         if (entry.isDirectory()) await walk([...parts, entry.name]);
         else {
-          if (!entry.isFile() || !/\.(?:yaml|yml|npz)$/iu.test(entry.name)) {
-            throw new StudioError('A NeDO recipe may contain regular YAML and NPZ files only.', 409);
+          if (!entry.isFile() || (path !== 'garment.glb' && !/\.(?:yaml|yml|npz)$/iu.test(entry.name))) {
+            throw new StudioError('Use regular YAML and NPZ files and an optional root garment.glb in the recipe.', 409);
           }
           const target = stage ? join(stage, ...parts, entry.name) : undefined;
-          const snapshot = await checkedFile(join(folder, entry.name), remaining, target);
+          const budget = path === 'garment.glb' ? Math.min(remaining, nedoSurfaceLimit) : remaining;
+          const snapshot = await checkedFile(join(folder, entry.name), budget, target);
           remaining -= snapshot.size;
           files.push({ path, ...snapshot });
         }
@@ -159,7 +160,10 @@ export function createNedoRunner({ jobs, libraryFiles, intake, python, sourceRoo
       }
       const generation = { missionDelivery: job.id, ...source };
       const recipeFiles = Object.fromEntries(source.files.map(({ path }) => ['recipe/' + path, join(recipe, path)]));
-      const [scene, kit, receipt] = await intake.bakeFiles(scratch, join(output, 'rollout.npz'), join(output, 'metrics.jsonl'), generation, recipeFiles);
+      const surface = recipeFiles['recipe/garment.glb'] &&
+        { path: recipeFiles['recipe/garment.glb'], archivePath: 'recipe/garment.glb' };
+      const [scene, kit, receipt] = await intake.bakeFiles(scratch, join(output, 'rollout.npz'), join(output, 'metrics.jsonl'),
+        { generation, sourceFiles: recipeFiles, surface });
       const data = await libraryFiles.retainFilePair(scene, kit, (blend, cache) => ({
         versionId: blend.id, input: nedoFields(input), blend, cache, receipt
       }));
