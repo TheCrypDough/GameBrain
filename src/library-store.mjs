@@ -135,9 +135,12 @@ const earthCameras = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS s
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
 
-const somaMotions = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, s.tool AS motion_tool,
+const somaMotionRows = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, s.tool AS motion_tool,
   m.frames, m.joints, m.frame_time FROM library_soma_motion m JOIN library_version v ON v.id = m.scene_version
-  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = m.source_version WHERE m.project_id = ?`;
+  JOIN library_asset a ON a.id = v.asset_id JOIN library_version s ON s.id = m.source_version`;
+const somaMotions = `${somaMotionRows} WHERE m.project_id = ?`;
+const pinnedSomaMotions = `${somaMotionRows} WHERE EXISTS (SELECT 1 FROM project_library_version p
+  WHERE p.project_id = ? AND p.version_id = m.scene_version)`;
 
 function optional(value, label, max) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -234,6 +237,10 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           json_extract(j.input, '$.blenderModel.source.version_id') AS blender_source_version,
           json_extract(j.input, '$.blenderModel.source.title') AS blender_source_title,
           json_extract(j.input, '$.blenderModel.source.label') AS blender_source_label,
+          json_extract(j.input, '$.blenderModel.motion.source.asset_id') AS blender_motion_asset,
+          json_extract(j.input, '$.blenderModel.motion.source.version_id') AS blender_motion_version,
+          json_extract(j.input, '$.blenderModel.motion.source.title') AS blender_motion_title,
+          json_extract(j.input, '$.blenderModel.motion.source.rights') AS blender_motion_rights,
           gameplay.revision_id AS gameplay_revision_id, gameplay_source.project_id AS gameplay_project_id,
           gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
           art_source.project_id AS art_project_id,
@@ -393,6 +400,16 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     somaMotions(projectId) {
       return db.prepare(`${somaMotions} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedSomaMotions(projectId) {
+      return db.prepare(`${pinnedSomaMotions} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedSomaMotion(projectId, id) {
+      const motion = db.prepare(`${pinnedSomaMotions} AND v.id = ?`).get(projectId, id ?? '');
+      if (!motion) throw new StudioError('Choose an imported SOMA motion version pinned to this project.', 409);
+      return { version_id: motion.id, asset_id: motion.asset_id, title: motion.title, label: motion.label,
+        filename: motion.filename, size: motion.size, sha256: motion.sha256, credit: motion.credit, rights: motion.rights,
+        provider: motion.motion_tool, frames: motion.frames, frameTime: motion.frame_time };
     },
     saveSomaMotion(projectId, input, scene, source, receipt) {
       return write(() => {

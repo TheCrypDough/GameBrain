@@ -956,6 +956,8 @@ function assetVersion(asset, version, projects, pins) {
         sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
+    ${version.blender_motion_asset ? `<p>Pinned motion source <a href="${assetPath(version.blender_motion_asset)}#version-${e(version.blender_motion_version)}">${e(version.blender_motion_title)}</a></p>
+      ${version.blender_motion_rights ? `<p>Motion usage rights · ${e(version.blender_motion_rights)}</p>` : ''}` : ''}
     ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
       · ${version.gameplay_duration.toFixed(2)} s</p>` : ''}
     <dl class="asset-metadata">
@@ -2685,7 +2687,7 @@ function blenderSourceLink(source) {
   return `<a href="${assetPath(source.asset_id)}#version-${e(source.version_id)}">${e(source.title)} · ${e(source.label)}</a>`;
 }
 
-export function blenderModelsPage(project, sources, models, scope) {
+export function blenderModelsPage(project, sources, models, scope, motions = []) {
   const base = projectPath(project.id);
   const path = `${base}/content/models`;
   const enabled = scope?.agents.includes(blenderModelSpecialist.id) && scope.actions.includes('build');
@@ -2701,6 +2703,18 @@ export function blenderModelsPage(project, sources, models, scope) {
           ${input('collection', 'Collection name', 128)}
           <div class="scope-actions"><label><input type="checkbox" value="yes" name="animations" checked> Export supported animation</label></div>
           <p class="muted">Pack external assets and include the model’s parents and armatures in the collection.</p>
+          ${motions.length ? `<details><summary>Retarget a SOMA motion</summary><div class="panel">
+            <label for="retarget-motion-version">Pinned motion</label><select id="retarget-motion-version" name="motionVersionId">
+              <option value="">Choose a motion</option>${options(Object.fromEntries(motions.map(motion =>
+                [motion.id, `${motion.title} · ${motion.motion_tool}`])))}</select>
+            <label>Target armature<input name="targetArmature" maxlength="128"></label>
+            <label>Bone map<textarea name="boneMap" maxlength="16000" rows="4" placeholder="Hips = Pelvis"></textarea></label>
+            <p class="muted">Enter one source and target bone pair per line. Use a skinned armature without constraints or drivers, and map target bones that inherit parent rotation.</p>
+            <label>Source travel bone<input name="sourceRoot" maxlength="128" placeholder="Hips"></label>
+            <label>Target root bone<input name="targetRoot" maxlength="128"></label>
+            <label>Root travel scale<input type="number" name="travelScale" min="0" max="4" step="0.001" placeholder="1"></label>
+            <p class="muted">Use 1 to keep root travel in meters on a parentless target bone. Set 0 and leave both travel bones blank to export in place.</p>
+          </div></details>` : `<p><a href="${base}/content/motion">Import a SOMA motion for retargeting</a></p>`}
           <button class="action">Draft Blender model export</button></form>`
           : '<p><a href="/studio/library">Pin a packed .blend version from Library</a>.</p>'}
     </section><section class="panel"><h2>Finished exports</h2>
@@ -2709,7 +2723,8 @@ export function blenderModelsPage(project, sources, models, scope) {
         <p>${formatBytes.format(model.blender.meshes)} ${model.blender.meshes === 1 ? 'mesh' : 'meshes'} ·
           ${formatBytes.format(model.blender.triangles)} ${model.blender.triangles === 1 ? 'triangle' : 'triangles'} ·
           ${formatBytes.format(model.blender.animations)} ${model.blender.animations === 1 ? 'animation' : 'animations'}</p>
-        <p>Blender source ${blenderSourceLink(model.source)}</p></div>
+        <p>Blender source ${blenderSourceLink(model.source)}</p>
+        ${model.motion ? `<p>Motion source ${blenderSourceLink(model.motion)} · ${e(model.blender.motion.name)}</p>` : ''}</div>
         <div class="row"><a class="quiet" href="${path}/${e(model.id)}/download">Download GLB</a>
           <a class="quiet" href="${base}/missions/${e(model.mission_id)}">Build mission</a>
           <form method="post" action="${path}/${e(model.id)}/library"><button class="quiet">Pin model to Library</button></form></div></li>`).join('')}</ul>`
@@ -4266,6 +4281,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>${blenderSourceLink(edit.blenderModel.source)}</p>
       <p>Source SHA-256 <code class="preview-hash">${e(edit.blenderModel.source.sha256)}</code></p>
       <p>${e(edit.blenderModel.scene || 'Saved active scene')} · ${e(edit.blenderModel.collection)} · ${edit.blenderModel.animations ? 'Include animation' : 'Static export'}</p>
+      ${edit.blenderModel.motion ? `<h5>Reviewed motion</h5><p>${blenderSourceLink(edit.blenderModel.motion.source)} · ${e(edit.blenderModel.motion.source.provider)}</p>
+        <p>Motion SHA-256 <code class="preview-hash">${e(edit.blenderModel.motion.source.sha256)}</code></p>
+        <p>Target armature ${e(edit.blenderModel.motion.armature)}</p>
+        <p>${edit.blenderModel.motion.travel ? `${e(edit.blenderModel.motion.travel.sourceRoot)} → ${e(edit.blenderModel.motion.travel.targetRoot)} · ${e(edit.blenderModel.motion.travel.scale)}× root travel` : 'In-place animation'}</p>
+        <details><summary>Bone map</summary><ul>${edit.blenderModel.motion.mapping.map(([source, target]) => `<li>${e(source)} → ${e(target)}</li>`).join('')}</ul></details>` : ''}
       <a href="${projectPath(mission.project_id)}/content/models">Open Blender models</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
