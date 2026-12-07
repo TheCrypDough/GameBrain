@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createCityIntake } from '../src/city-intake.mjs';
+import { buildFoliage, foliageGround } from '../src/environment-foliage.mjs';
 import { environmentPlacement } from '../src/environment-geography.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
@@ -112,6 +113,43 @@ test('depth-aware waves are an explicit setting tied to pinned terrain', () => {
   assert.equal(environmentPlacement({ ...trialPlacement, coastalWaves: 'yes' }).coastalWaves, true);
   assert.throws(() => environmentPlacement({ coastalWaves: 'yes' }), /pinned geographic terrain/u);
   assert.throws(() => environmentPlacement({ ...trialPlacement, coastalWaves: 'unknown' }), /Coastal waves/u);
+});
+
+test('woodland placement is repeatable across tile boundaries and clears water and buildings', () => {
+  assert.equal(environmentPlacement({ ...trialPlacement, woodland: 'yes' }).woodland, true);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, woodland: 'true' }), /terrain controls/u);
+  assert.throws(() => environmentPlacement({ woodland: 'yes' }), /Choose a pinned geographic terrain/u);
+  const tile = (west, model) => ({
+    tile: { receipt: { grid: { westMeters: west, eastMeters: west + 480, southMeters: -241, northMeters: 239 } },
+      samples: { height: (east, north) => north < -50 ? -8 : 15 + east / 20,
+        ground: east => east >= 290 && east < 460 ? foliageGround(1, 0, 1, 0, 0.75, 0.01)
+          : foliageGround(1, 1, 1, 1, 0.75, 0.01) } }, model
+  });
+  const west = tile(-311, 'terrain.glb');
+  const east = tile(169, 'terrain-2.glb');
+  const box = { west: -20, east: 40, south: 0, north: 170 };
+  const building = { ...box, footprint: [{ ...box, axes: [] }] };
+  const populated = buildFoliage([west, east], 0, 73, [building]);
+  const repeated = buildFoliage([west, east], 0, 73, [building]);
+  assert.deepEqual(repeated, populated);
+  const { groups } = JSON.parse(populated.bytes);
+  assert.ok(populated.record.count > 600);
+  assert.deepEqual(JSON.parse(buildFoliage([east], 0, 73, [building]).bytes).groups[0], groups[1]);
+  assert.notEqual(buildFoliage([west, east], 0, 74, [building]).record.sha256, populated.record.sha256);
+  assert.equal(foliageGround(1, 0, 1, 0, 0.75, 0.01).grade, 4 / 3);
+  assert.ok(foliageGround(1, 0, 0, 0, 0.75, 0.01).uncertainty > 0.24);
+  assert.deepEqual(new Set(groups.flatMap(group => group.plants.map(plant => plant[0]))), new Set([0, 1, 2]));
+  const coordinates = new Set();
+  for (const [index, group] of groups.entries()) {
+    for (const [, x, y, up] of group.plants) {
+      assert.ok(index === 0 ? x >= -311 && x < 169 : x >= 169 && x < 649);
+      assert.ok(y >= -50 && up > 0);
+      assert.ok(x < 290 || x >= 460);
+      assert.ok(x < box.west || x > box.east || y < box.south || y > box.north);
+      coordinates.add([x, y].join(','));
+    }
+  }
+  assert.equal(coordinates.size, populated.record.count);
 });
 
 test('a landscape keeps one primary terrain and a canonical set of distinct companion tiles', () => {

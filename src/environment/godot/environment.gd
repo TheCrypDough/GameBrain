@@ -388,6 +388,8 @@ func update_environment(delta: float) -> void:
 	water_material.set_shader_parameter("wind_chop", conditions.wind_chop)
 	water_material.set_shader_parameter("water_drift", conditions.drift)
 	water_material.set_shader_parameter("rainfall", rain)
+	if terrain and terrain.foliage:
+		terrain.foliage.update_wind(conditions, sampler.wind_origin_east, sampler.wind_origin_north, int(sampler.profile.seed))
 	animate_reeds(conditions, delta)
 	animate_rain(wind, wet)
 	var scene_title := str(geography.get("city", {}).get("title", geography.get("terrain", {}).get("title", "Breakwater")))

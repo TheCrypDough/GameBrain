@@ -25,6 +25,7 @@ const nativeDem = process.env.GAMEBRAIN_TEST_TERRAIN_DEM;
 const liveUsgs = process.env.GAMEBRAIN_TEST_USGS_LIVE === '1';
 const godot = process.env.GAMEBRAIN_TEST_GODOT_MODEL;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const render = process.env.GAMEBRAIN_TEST_ENVIRONMENT_RENDER === '1';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const latitude = 47.62;
 const longitude = -122.345;
@@ -771,15 +772,17 @@ func verify() -> void:
         await page.getByLabel('Environment title').fill(title);
         await page.getByLabel('Launch east (m)').fill(weatherFields.launchEast);
         await page.getByLabel('Launch north (m)').fill(weatherFields.launchNorth);
+        await page.getByLabel('Generate wind-reactive woodland').check();
         await page.getByRole('button', { name: 'Save environment and build kit' }).click();
         await page.getByText('16 terrain tiles', { exact: false }).first().waitFor();
+        assert.equal(await page.getByLabel('Generate wind-reactive woodland').isChecked(), true);
         assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       } else {
         regionUrl = new URL(await post(route, generatorForm({ title, tileColumns: '4', tileRows: '4' })), origin);
         const [terrainVersion, ...companions] = regionUrl.searchParams.getAll('region');
         const all = Object.fromEntries(companions.map(id => ['companion-' + id, 'yes']));
-        await post(environmentPath, weatherForm({ ...all, terrainVersion, title }));
+        await post(environmentPath, weatherForm({ ...all, terrainVersion, woodland: 'yes', title }));
       }
       const builtIds = regionUrl.searchParams.getAll('region');
       assert.equal(builtIds.length, 16);
@@ -795,6 +798,33 @@ func verify() -> void:
 
       const bundle = await readKit(Buffer.from(await (await download(regional.kit_asset, regional.kit_version)).arrayBuffer()));
       const receipt = JSON.parse(bundle.get('environment-kit.json'));
+      const forest = JSON.parse(bundle.get('foliage.json'));
+      assert.equal(receipt.runtimeSha256['foliage.json'], hash(bundle.get('foliage.json')));
+      assert.equal(regional.geography.foliage.sha256, receipt.runtimeSha256['foliage.json']);
+      assert.equal(forest.groups.length, 16);
+      assert.equal(regional.geography.foliage.count, forest.groups.reduce((total, group) => total + group.plants.length, 0));
+      assert.ok(regional.geography.foliage.count > 3000, 'Expected a landscape-scale planting.');
+      await t.test('Blender opens the same woodland as editable objects', async () => {
+        const script = join(root, 'import-foliage.py');
+        const source = join(root, 'foliage.json');
+        const target = join(root, 'woodland.blend');
+        assert.equal(receipt.runtimeSha256['import-foliage.py'], hash(bundle.get('import-foliage.py')));
+        await Promise.all([writeFile(script, bundle.get('import-foliage.py')), writeFile(source, bundle.get('foliage.json'))]);
+        await run(blender, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', source, target],
+          { cwd: root, timeout: 40_000, windowsHide: true });
+        const inspect = 'import bpy, json; forest = bpy.data.collections["GameBrain Woodland"]; '
+          + 'plants = list(forest.all_objects); first = next(tile.objects[0] for tile in forest.children if tile.objects); '
+          + 'print("BLENDER_WOODLAND " + json.dumps([len(forest.children),len(plants),len({p.data for p in plants}),'
+          + 'list(first.location),first.scale.x,first.rotation_euler.z]))';
+        const { stdout } = await run(blender, ['--background', target, '--python-exit-code', '1', '--python-expr', inspect],
+          { cwd: root, timeout: 20_000, windowsHide: true });
+        const [tiles, plants, meshes, position, size, yaw] = JSON.parse(/^BLENDER_WOODLAND (.+)$/mu.exec(stdout)[1]);
+        const [, x, y, z, height, spin] = forest.groups.find(group => group.plants.length).plants[0];
+        assert.deepEqual([tiles, plants, meshes], [16, regional.geography.foliage.count, 3]);
+        for (const [actual, expected] of [[position[0], x], [position[1], y], [position[2], z], [size, height], [yaw, spin]]) {
+          assert.ok(Math.abs(actual - expected) < 0.0002, `Blender imported ${actual}, expected ${expected}`);
+        }
+      });
       for (const tile of region.neighbors) assert.equal(receipt.runtimeSha256[tile.model], hash(bundle.get(tile.model)));
       const far = region.neighbors.find(tile => tile.grid.westMeters === region.bounds.westMeters &&
         tile.grid.northMeters === region.bounds.northMeters);
@@ -821,6 +851,15 @@ func key(code: Key, down: bool) -> void:
     event.pressed = down
     Input.parse_input_event(event)
     Input.flush_buffered_events()
+func resident_crowns(terrain: Node3D) -> int:
+    var count := 0
+    for canopy in terrain.find_children("Woodland", "Node3D", true, false):
+        if canopy.get_parent().is_queued_for_deletion():
+            continue
+        for batch in canopy.get_children():
+            if batch.name.ends_with("crowns"):
+                count += batch.multimesh.instance_count
+    return count
 func verify() -> void:
     var stage = load("res://environment.tscn").instantiate()
     root.add_child(stage)
@@ -829,6 +868,8 @@ func verify() -> void:
     await physics_frame
     await physics_frame
     var initial: int = terrain.terrain_count
+    var initial_crowns := resident_crowns(terrain)
+    var peak_crowns := initial_crowns
     var peak := initial
     var intermediate := false
     key(KEY_F, true)
@@ -838,6 +879,7 @@ func verify() -> void:
     for frame in range(565):
         await physics_frame
         peak = maxi(peak, terrain.terrain_count)
+        peak_crowns = maxi(peak_crowns, resident_crowns(terrain))
         if is_finite(terrain.ground_at(1.0, -900.0)):
             intermediate = true
         if stage.view_camera.position.z < -3100.0 and is_finite(terrain.ground_at(1.0, -3100.0)):
@@ -853,17 +895,90 @@ func verify() -> void:
         await physics_frame
         if terrain.terrain_count == initial:
             break
-    print("REGION_CHECK " + JSON.stringify([initial, peak, intermediate, reached, retired, shore, terrain.terrain_count]))
+    print("REGION_CHECK " + JSON.stringify([initial, peak, intermediate, reached, retired, shore, terrain.terrain_count,
+        initial_crowns, peak_crowns, resident_crowns(terrain)]))
     quit()
 `);
       const result = await run(godot, ['--headless', '--main-pack', pack, '--script', script],
         { cwd: isolated, timeout: 45_000, windowsHide: true });
       assert.doesNotMatch(result.stdout + '\n' + result.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
-      const [initial, peak, intermediate, reached, retired, shore, returned] = JSON.parse(/^REGION_CHECK (.+)$/mu.exec(result.stdout)[1]);
+      const [initial, peak, intermediate, reached, retired, shore, returned,
+        initialCrowns, peakCrowns, finalCrowns] = JSON.parse(/^REGION_CHECK (.+)$/mu.exec(result.stdout)[1]);
       assert.deepEqual({ initial, intermediate, reached, retired, shore, returned },
         { initial: 2, intermediate: true, reached: true, retired: true, shore: true, returned: 2 });
       assert.ok(peak > initial && peak < 16, `Expected selective residency, saw ${peak} live terrain colliders.`);
-      t.diagnostic(`4 × 4 kit · 4,096 m per side · reached the final row with at most ${peak} of 16 ground colliders resident.`);
+      assert.ok(initialCrowns > 0 && peakCrowns > initialCrowns && peakCrowns < regional.geography.foliage.count);
+      assert.equal(finalCrowns, initialCrowns);
+      t.diagnostic(`4 × 4 kit · ${regional.geography.foliage.count} plants · ${initialCrowns} → ${peakCrowns} → ${finalCrowns} live crowns.`);
+
+      await t.test('the packed canopy shader bends crowns while leaving trunks rooted', {
+        skip: !render && 'Run native Godot with a rendering display to qualify the canopy shader.'
+      }, async () => {
+        const probe = join(isolated, 'canopy-probe.gd');
+        await writeFile(probe, `extends SceneTree
+
+const Woodland = preload("res://foliage.gd")
+
+func _initialize() -> void:
+    verify.call_deferred()
+
+func measure(image: Image, top: int, bottom: int) -> float:
+    var points := 0
+    var sum := 0.0
+    for y in range(top, bottom):
+        for x in range(image.get_width()):
+            if image.get_pixel(x, y).v > 0.14:
+                points += 1
+                sum += x
+    return sum / points if points else -1.0
+
+func verify() -> void:
+    var forest := Woodland.new()
+    forest.build_species()
+    forest.groups["probe"] = [[0, 0, 0, 0, 10, 0]]
+    var view := SubViewport.new()
+    view.world_3d = World3D.new()
+    view.size = Vector2i(212, 212)
+    view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    root.add_child(view)
+    var tile := Node3D.new()
+    view.add_child(tile)
+    forest.mount("probe", tile)
+    var atmosphere := WorldEnvironment.new()
+    atmosphere.environment = Environment.new()
+    atmosphere.environment.background_mode = Environment.BG_COLOR
+    atmosphere.environment.background_color = Color.BLACK
+    atmosphere.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    atmosphere.environment.ambient_light_color = Color.WHITE
+    atmosphere.environment.ambient_light_energy = 0.8
+    tile.add_child(atmosphere)
+    var camera := Camera3D.new()
+    camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+    camera.size = 12.0
+    tile.add_child(camera)
+    camera.position = Vector3(0, 5, 16)
+    camera.make_current()
+    var weather := {"base_wind": Vector2.ZERO, "wind_drift": Vector2.ZERO, "gust_strength": 0.0}
+    forest.update_wind(weather, 0, 0, 42)
+    await RenderingServer.frame_post_draw
+    var calm := view.get_texture().get_image()
+    weather.base_wind = Vector2(36, 0)
+    forest.update_wind(weather, 0, 0, 42)
+    await RenderingServer.frame_post_draw
+    var storm := view.get_texture().get_image()
+    print("CANOPY_CHECK " + JSON.stringify([measure(calm, 60, 105), measure(storm, 60, 105),
+        measure(calm, 172, 192), measure(storm, 172, 192)]))
+    quit()
+`);
+        const output = await run(godot, ['--main-pack', pack, '--audio-driver', 'Dummy', '--resolution', '212x212',
+          '--script', probe], { cwd: isolated, timeout: 30_000, windowsHide: true });
+        assert.doesNotMatch(output.stdout + '\n' + output.stderr, /^(?:SCRIPT ERROR|SHADER ERROR|ERROR):/mu);
+        const [calmCrown, stormCrown, calmRoot, stormRoot] = JSON.parse(/^CANOPY_CHECK (.+)$/mu.exec(output.stdout)[1]);
+        assert.ok(calmCrown > 0 && calmRoot > 0 && stormCrown > 0 && stormRoot > 0);
+        assert.ok(stormCrown - calmCrown > 11, `The crown moved ${stormCrown - calmCrown} pixels.`);
+        assert.ok(Math.abs(stormRoot - calmRoot) < 1, `The root moved ${stormRoot - calmRoot} pixels.`);
+        t.diagnostic(`Packed GPU render · crown moved ${(stormCrown - calmCrown).toFixed(1)} px · root moved ${(stormRoot - calmRoot).toFixed(2)} px.`);
+      });
     });
   });
   await t.test('one Earth Studio camera download fills a four-tile USGS region and rejects a mismatched provider raster', async () => {

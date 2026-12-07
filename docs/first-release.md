@@ -300,6 +300,18 @@ Gusts travel with the authored wind and vary by location. Adjoining terrain shar
 
 Phone-width Chrome scrubbed the storm, saved and reopened the edited timeline, and downloaded the exact paired files. Native Godot 4.7.2 ran the ZIP, matched the portable sampler at six timestamps, registered rain and fog changes, and verified reed displacement. The buoy settled about 0.10 m above the local wave and moved 0.258 m east during the calm hold. The demonstration uses a bounded water surface, authored waves and a basic buoyancy model. [Environment workflow tests](../test/environment.test.mjs)
 
+### Wind-reactive woodland
+
+In **Content Studio → Weather and water**, select pinned terrain and enable **Generate wind-reactive woodland**. The terrain can be a generated landscape, an elevation import, or the terrain under a city district. The timeline seed controls the distribution of evergreens, broadleaf trees and shrubs. Placement uses shared east, north and Up metres, avoids steep terrain and keeps crowns clear of saved building footprints. The authored still-water level sets the planting cutoff.
+
+Use **F** in Godot to fly over the landscape and **WASD** to move. Trees and shrubs load and unload with their terrain tile. The crown shader follows the travelling gust field and keeps the base of each trunk planted. The shoreline reeds also respond to buoy contact. Woodland is procedural, including when the underlying elevation comes from real-world mapping.
+
+The downloaded kit contains `foliage.json` with the species, position, height and yaw of every plant. To add those placements to an existing Blender terrain scene, run the command below from the extracted kit directory. Blender saves an editable copy grouped by tile and shares three meshes across the objects. Use Blender's export tools to carry that static layout to another engine. Native canopy motion is currently qualified in Godot. [Godot shader reference](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html) · [GameBrain terrain workflow tests](../test/terrain.test.mjs)
+
+```sh
+blender --background terrain.blend --python-exit-code 1 --python import-foliage.py -- foliage.json wooded.blend
+```
+
 ### Depth-aware coastal waves
 
 In **Content Studio → Weather and water**, select pinned terrain and enable **Depth-aware coastal waves**. The export samples the saved seabed across the water patch at the authored still-water elevation plus the timeline’s water-level offset. The resulting field travels with the terrain in the Godot pack. The Studio timeline preview shows the offshore wave settings.
