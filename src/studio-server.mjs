@@ -2115,8 +2115,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!scope?.agents.includes(nedoSpecialist.id) || !scope.actions.includes('build')) {
               throw new StudioError('Allow Build for the Cloth and Deformation Specialist in this project’s mission scope.', 409);
             }
-            const input = await nedoRunner.draft(projectId, await formData(request));
-            return redirect(response, `${base}/missions/${store.missions.draftNedoSimulation(projectId, input)}`);
+            const fields = await formData(request);
+            if (fields.scopeId !== scope.id) throw new StudioError('Review the current mission scope before submitting a NeDO simulation.', 409);
+            const input = await nedoRunner.draft(projectId, fields);
+            return redirect(response, `${base}/missions/${store.missions.draftNedoSimulation(projectId, input, fields)}`);
           }
           if (operation) throw new StudioError('Method not allowed.', 405);
           if (method === 'GET') {

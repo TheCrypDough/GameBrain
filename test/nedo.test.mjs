@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -381,8 +381,9 @@ def run_rollout(plan, weights, output):
   for (const id of [project, other]) store.missions.saveScope(id, {
     workspace: root, mode: 'mission', agentIds: [nedoSpecialist.id], actions: ['build']
   });
-  assert.equal((await send(path.replace(project, other) + '/generate', fields)).status, 409);
-  assert.equal((await send(path + '/generate', { ...fields, recipe: '../../skirt-fitting' })).status, 409);
+  const draftFields = (id = project) => ({ ...fields, scopeId: store.missions.scope(id).id, requestId: randomUUID() });
+  assert.equal((await send(path.replace(project, other) + '/generate', draftFields(other))).status, 409);
+  assert.equal((await send(path + '/generate', { ...draftFields(), recipe: '../../skirt-fitting' })).status, 409);
   let mission;
   let page;
   if (!live && chrome) {
@@ -400,7 +401,7 @@ def run_rollout(plan, weights, output):
     await page.getByRole('heading', { name: 'Reviewed NeDO recipe' }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     mission = new URL(page.url()).pathname;
-  } else mission = await post(path + '/generate', fields);
+  } else mission = await post(path + '/generate', draftFields());
   const details = url => store.missions.details(project, url.split('/').at(-1));
   assert.equal(details(mission).state, 'draft');
   assert.equal(await worker.tick(), false);
@@ -457,13 +458,13 @@ def run_rollout(plan, weights, output):
     t.diagnostic(`CUDA skirt fitting · ${receipt.vertices} vertices · ${receipt.sourceFrames} samples · ${JSON.stringify(receipt.measurements)}`);
   }
 
-  const stale = await post(path + '/generate', fields);
+  const stale = await post(path + '/generate', draftFields());
   const failed = await executeMission(stale, () => writeFile(planPath, plan + '\n# changed after review\n'));
   assert.equal(failed.run_state, 'failed');
   assert.match(failed.answer, /changed after review/u);
   assert.equal(submissions, 1);
   if (!live) {
-    const solverChanged = await post(path + '/generate', fields);
+    const solverChanged = await post(path + '/generate', draftFields());
     const newModule = join(sourceRoot, 'nedo', 'updated.py');
     const refused = await executeMission(solverChanged, async () => {
       await mkdir(join(sourceRoot, 'nedo'));
@@ -475,11 +476,29 @@ def run_rollout(plan, weights, output):
   }
   if (live || fixturePython) {
     await writeFile(planPath, plan.replace('config.yaml', '../config.yaml'));
-    const escaped = await post(path + '/generate', fields);
+    const escaped = await post(path + '/generate', draftFields());
     const invalid = await executeMission(escaped);
     assert.equal(invalid.run_state, 'failed');
     assert.match(invalid.answer, /must exist inside the recipe/u);
     assert.equal(submissions, 2);
+  }
+  if (!live) {
+    await writeFile(planPath, plan);
+    const oldFields = draftFields();
+    store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [nedoSpecialist.id], actions: ['build'] });
+    assert.equal((await send(path + '/generate', oldFields)).status, 409);
+    const submitted = draftFields();
+    const automatic = await post(path + '/generate', submitted);
+    assert.equal(await post(path + '/generate', submitted), automatic);
+    assert.equal((await send(path + '/generate', { ...submitted, title: 'Changed submission' })).status, 409);
+    assert.equal(details(automatic).state, 'ready');
+    const before = submissions;
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    clock += 180_000;
+    assert.equal(await worker.tick(), true);
+    assert.equal(details(automatic).tasks[0].run_state, 'completed');
+    assert.equal(submissions, before + 1);
   }
   assert.equal(store.library.nedoRuns(project).length, 1);
   assert.deepEqual(await readdir(scratchRoot), []);

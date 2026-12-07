@@ -2894,17 +2894,28 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftNedoSimulation(projectId, simulation) {
+    draftNedoSimulation(projectId, simulation, { scopeId, requestId }) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen Cloth and deformation before submitting a simulation.', 409);
       return write(() => {
         const current = scope(projectId);
-        if (!current?.agents.includes(nedoSpecialist.id) || !current.actions.includes('build')) {
-          throw new StudioError('Allow Build for the Cloth and Deformation Specialist in this project’s mission scope.', 409);
+        if (current?.id !== scopeId || !current?.agents.includes(nedoSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Review the current mission scope before submitting a NeDO simulation.', 409);
+        }
+        const signature = createHash('sha256').update(JSON.stringify([scopeId, simulation])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.nedoRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.agent_id = ? AND json_extract(t.input, '$.nedoRequest.id') = ?`
+        ).get(projectId, nedoSpecialist.id, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen Cloth and deformation before changing the submitted simulation.', 409);
+          return existing.id;
         }
         const draft = create(projectId, { title: `Run NeDO · ${simulation.title}`,
           goal: 'Run the reviewed NeDO recipe locally and bake its verified deformation into Blender and Alembic.' });
         insertTask(draft, 1, { specialist: nedoSpecialist.name, agentId: nedoSpecialist.id, action: 'build',
           instructions: 'Run the reviewed recipe and validate the rollout and solver measurements.' },
-        { workspace: current.workspace, nedoSimulation: { ...simulation, projectId } });
+        { workspace: current.workspace, nedoSimulation: { ...simulation, projectId }, nedoRequest: { id: requestId, signature } });
+        if (current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },

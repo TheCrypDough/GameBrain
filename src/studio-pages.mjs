@@ -3115,12 +3115,13 @@ export function nedoPage(project, configured, runs, { recipes, scope, simulation
         : !recipes.length ? '<p>Add a NeDO recipe for this project on the Studio host.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Cloth and Deformation Specialist</a>.</p>`
         : `<form method="post" action="${path}/generate">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
           ${input('title', 'Simulation title', 100)}
           <label>NeDO recipe<select name="recipe" required><option value="">Choose a project recipe</option>
             ${options(Object.fromEntries(recipes.map(recipe => [recipe, recipe])))}</select></label>
           ${input('credit', 'Simulation source credit', 200)}
           ${input('rights', 'Simulation usage rights', 400)}
-          <button class="action">Draft NeDO simulation</button></form>`}
+          <button class="action">${scope.mode === 'yolo' ? 'Start NeDO simulation' : 'Draft NeDO simulation'}</button></form>`}
     </section><section class="panel"><h2>Import a simulation</h2>
       ${!configured ? '<p>Configure Blender 4.4 or later with Alembic on the Studio host.</p>'
         : `<form method="post" enctype="multipart/form-data" action="${path}">
