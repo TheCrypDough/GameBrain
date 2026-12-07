@@ -84,12 +84,12 @@ test('terrain settings distinguish the camera anchor from a manual origin and ke
 });
 
 const generatedFields = { mode: 'procedural', title: 'Storm coast', latitude: String(latitude), longitude: String(longitude),
-  west: '-1024.125', south: '-511.875', span: '1024', samples: '65', landform: 'coast', seed: '31415',
+  west: '-1024.125', south: '-511.875', span: '1024', samples: '65', landform: 'coast', seed: '31416',
   scale: '570', elevationBase: '12', relief: '80', rights: 'Project-owned geometry' };
 
 test('procedural terrain settings retain the seed and a shared height range', () => {
   const parsed = terrainSettings(generatedFields);
-  assert.deepEqual(parsed.generator, { algorithm: 'gamebrain-terrain-v1', landform: 'coast', seed: 31415,
+  assert.deepEqual(parsed.generator, { algorithm: 'gamebrain-terrain-v1', landform: 'coast', seed: 31416,
     scaleMeters: 570, baseElevationMeters: 12, reliefMeters: 80 });
   assert.deepEqual(parsed.heightEncoding, { min: -68, max: 92 });
   assert.deepEqual(terrainSettings({ ...generatedFields, latitude: '', longitude: '' }).anchor,
@@ -334,12 +334,15 @@ func verify():
       await page.getByLabel('South edge (m)').fill(fields.south);
       await page.getByLabel('Tile width (m)').fill(fields.span);
       await page.getByLabel('Grid size').selectOption(fields.samples);
+      await page.getByLabel('Terrain seed').fill(fields.seed);
       await page.getByLabel('Generated terrain usage rights').fill(fields.rights);
       await page.getByRole('button', { name: 'Generate terrain and pin' }).click();
       await page.getByRole('heading', { name: fields.title, exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     } else await post(route, generatorForm());
     const [coast] = store.library.terrains(project);
+    const unrelatedProject = terrainPath.replace(project, other) + '?source=procedural&tile=' + coast.id;
+    assert.equal((await send(unrelatedProject)).status, 409);
     assert.equal(coast.receipt.source.kind, 'procedural');
     assert.equal(coast.receipt.camera.sceneVersion, camera.id);
     assert.equal(coast.receipt.camera.sourceSha256, hash(trackingBytes()));
@@ -351,11 +354,28 @@ func verify():
     assert.equal(hash(recipe), coast.receipt.source.sha256);
     assert.deepEqual(JSON.parse(recipe).generator, coast.receipt.source.generator);
     const coastHeight = heightmapValues(coastKit.get('heightmap.png'), coast.receipt);
-    assert.ok(coastHeight(0, 32) - coastHeight(64, 32) > 70);
-    for (const [offset, edge] of [[{ west: '-0.125', title: 'East of coast' }, 'east'],
-      [{ south: '512.125', title: 'North of coast' }, 'north']]) {
-      await post(route, generatorForm(offset));
+    assert.ok(coastHeight(0, 32) > 20 && coastHeight(64, 32) < -20, 'The coast must have high ground and submerged terrain.');
+    cameraForm.set('title', 'Alternate harbor camera');
+    await post(content + '/earth-camera', cameraForm);
+    const [alternate] = store.library.pinnedEarthCameras(project);
+    assert.notEqual(alternate.id, camera.id);
+    const eastTile = { west: '-0.125', title: 'East of coast', cameraVersion: '',
+      latitude: String(latitude), longitude: String(longitude) };
+    const northTile = { south: '512.125', title: 'North of coast', cameraVersion: alternate.id };
+    for (const [offset, edge] of [[eastTile, 'east'], [northTile, 'north']]) {
+      const location = await post(route, generatorForm(offset));
+      const reopened = new URL(location, origin);
       const [next] = store.library.terrains(project);
+      assert.equal(reopened.searchParams.get('tile'), next.id);
+      assert.equal(next.receipt.camera?.sceneVersion ?? '', offset.cameraVersion);
+      if (page) {
+        await page.goto(reopened.href);
+        assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), offset.cameraVersion);
+        assert.equal(await page.getByLabel('Origin latitude').inputValue(), offset.latitude ?? '');
+        assert.equal(await page.getByLabel('Origin longitude').inputValue(), offset.longitude ?? '');
+        assert.equal(await page.getByLabel('Terrain seed').inputValue(), fields.seed);
+        assert.equal(await page.getByLabel('West edge (m)').inputValue(), offset.west ?? fields.west);
+      }
       const nextKit = await readKit(Buffer.from(await (await download(next.kit_asset, next.kit_version)).arrayBuffer()));
       const nextHeight = heightmapValues(nextKit.get('heightmap.png'), next.receipt);
       for (let index = 0; index < 65; index++) {
@@ -392,6 +412,13 @@ func verify():
       assert.equal(proof.geography.recipeSha256, hash(recipe));
       t.diagnostic(`Generated coast · 130 matching edge samples · Godot pack retained recipe ${hash(recipe)}.`);
     }
+    store.library.unpin(project, alternate.source_version);
+    if (page) {
+      await page.reload();
+      assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), alternate.id);
+      await page.getByText('Saved camera unavailable').waitFor({ state: 'attached' });
+    }
+    assert.equal((await send(route, generatorForm(northTile))).status, 409);
   });
   store.library.unpin(project, camera.source_version);
   assert.equal((await send(terrainPath, demForm())).status, 409);

@@ -2022,15 +2022,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           back = path;
           const ready = Boolean(libraryFiles && await terrain?.ready());
-          const generated = url.searchParams.get('source') === 'procedural';
-          const camera = url.searchParams.get('camera');
-          if (method === 'GET') return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
-            store.library.terrains(projectId), camera, generated));
+          if (method === 'GET') {
+            const generated = url.searchParams.get('source') === 'procedural';
+            const tile = generated && url.searchParams.get('tile');
+            const recipe = tile ? store.library.pinnedTerrain(projectId, tile).receipt : null;
+            if (recipe && recipe.source.kind !== 'procedural') throw new StudioError('Select a generated terrain recipe.');
+            const camera = recipe ? recipe.camera?.sceneVersion : url.searchParams.get('camera');
+            return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
+              store.library.terrains(projectId), camera, generated, recipe));
+          }
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Rasterio on the Studio host.', 409);
             const saved = await terrain.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
-              (blend, bundle) => store.library.saveTerrain(projectId, input, blend, bundle, receipt)));
-            const query = generated ? '?source=procedural' + (camera ? '&camera=' + encodeURIComponent(camera) : '') : '';
+              (blend, bundle) => ({ ...store.library.saveTerrain(projectId, input, blend, bundle, receipt),
+                procedural: Boolean(input.generator) })));
+            const query = saved.procedural ? '?source=procedural&tile=' + saved.versionId : '';
             return redirect(response, path + query + '#terrain-' + saved.versionId);
           }
         }
