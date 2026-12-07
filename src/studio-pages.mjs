@@ -3079,6 +3079,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               <label>Launch east (m)<input name="launchEast" type="number" step="any" value="${e(location(placement?.east))}"></label>
               <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
             </div>
+            ${choices.length ? `<label><input type="checkbox" name="coastalWaves" value="yes"${placement?.coastalWaves ? ' checked' : ''}> Depth-aware coastal waves</label>
+              <p class="muted">The export uses seabed depth to shorten waves and limit their height in shallow water. The timeline preview shows the offshore wave settings.</p>` : ''}
             <p class="muted">Use the terrain’s shared east, north and Up coordinates. Leave both launch coordinates empty to find a point with enough water. The timeline’s waterLevel adds an offset to still water.</p>
           </fieldset>
           <details><summary>Field units</summary>

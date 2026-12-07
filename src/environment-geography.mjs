@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { buildCoastalWaveField } from './coastal-wave-field.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
@@ -31,7 +32,8 @@ export function environmentPlacement(fields) {
   const selected = Object.entries(fields).filter(([name, value]) => name.startsWith(companionFieldPrefix) && value === 'yes')
     .map(([name]) => name.slice(companionFieldPrefix.length));
   const adjacentTerrain = [...legacy, ...selected].sort();
-  if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length) return null;
+  if (fields.coastalWaves !== undefined && fields.coastalWaves !== 'yes') throw new StudioError('Coastal waves must be enabled with the terrain controls.');
+  if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length && !fields.coastalWaves) return null;
   if (!terrainVersions.test(fields.terrainVersion)) throw new StudioError('Choose a pinned geographic terrain tile.');
   if (fields.cityVersion && !terrainVersions.test(fields.cityVersion)) throw new StudioError('Choose a pinned city district.');
   if (adjacentTerrain.length >= maxLandscapeTiles) throw new StudioError(`A landscape can include up to ${maxLandscapeTiles} terrain tiles.`);
@@ -42,6 +44,7 @@ export function environmentPlacement(fields) {
   const automatic = !fields.launchEast?.trim() && !fields.launchNorth?.trim();
   return { terrainVersion: fields.terrainVersion, ...(fields.cityVersion && { cityVersion: fields.cityVersion }),
     ...(adjacentTerrain.length && { adjacentTerrain }),
+    ...(fields.coastalWaves && { coastalWaves: true }),
     east: automatic ? null : metres(fields.launchEast, 'Launch east', -50_000, 50_000),
     north: automatic ? null : metres(fields.launchNorth, 'Launch north', -50_000, 50_000),
     up: metres(fields.waterUp, 'Still-water elevation', -15_000, 12_000),
@@ -326,6 +329,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     throw new StudioError('A city structure overlaps this launch point. Choose an open launch point or leave both coordinates empty.', 409);
   }
   const chosen = { ...placement, east, north };
+  const coastal = placement.coastalWaves && buildCoastalWaveField(profile, chosen, height);
   const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings);
   const extras = {};
   const neighbors = tiles.slice(1).map((tile, index) => {
@@ -340,6 +344,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
       ...(recipe && { recipe }), attribution: attribution(tile.receipt.source) };
   });
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), ...(district && { city: district.city }),
+    ...(coastal && { coastalWaves: coastal.record }),
     ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors } }),
     elevation: { min: Math.min(...tiles.map(tile => tile.receipt.heightmap.elevationMinimumMeters)) - up,
       max: Math.max(...tiles.map(tile => tile.receipt.heightmap.elevationMaximumMeters)) - up },
@@ -350,6 +355,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const notices = terrainNotices(tiles.map(tile => tile.receipt.source));
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
+    ...(coastal && { [coastal.record.file]: coastal.bytes }),
     ...(notices && { [terrainCreditsFile]: notices }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },
   source: receipt.source, footprintSource: district?.source };

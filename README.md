@@ -212,6 +212,8 @@ From a completed terrain region, choose **Build city across this region** to use
 
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
+Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)
+
 From a pinned geographic tile, choose **Use terrain in a weather scene**. Set the still-water height in the tile’s local Up frame and the width of the water patch. Enter launch coordinates or leave both blank to find a submerged launch. The Godot project includes the exact terrain mesh, terrain collision and shoreline foliage. [Geographic weather workflow](docs/first-release.md#weather-on-geographic-terrain)
 
 Open **Extend the landscape** in Weather and water to select up to 15 companion tiles. Use a filled rectangle of tiles with the same origin, spacing, and elevation encoding. GameBrain checks the shared edges and carries each mesh and source receipt into the Godot project. The water patch can span a tile boundary. [Multi-tile workflow](docs/first-release.md#weather-across-adjoining-terrain-tiles)

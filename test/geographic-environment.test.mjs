@@ -11,7 +11,7 @@ import yauzl from 'yauzl';
 import { createCityIntake } from '../src/city-intake.mjs';
 import { environmentPlacement } from '../src/environment-geography.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
-import { environmentWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
+import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -106,6 +106,12 @@ test('coastal placement validates a selected tile and distinguishes explicit and
   assert.throws(() => environmentPlacement({ cityVersion: trialPlacement.terrainVersion }), /pinned geographic terrain/u);
   assert.throws(() => environmentPlacement({ ...trialPlacement, cityVersion: 'other' }), /pinned city district/u);
   assert.equal(environmentPlacement({ ...trialPlacement, launchEast: '-40.67', launchNorth: '53' }).east, -40.67);
+});
+
+test('depth-aware waves are an explicit setting tied to pinned terrain', () => {
+  assert.equal(environmentPlacement({ ...trialPlacement, coastalWaves: 'yes' }).coastalWaves, true);
+  assert.throws(() => environmentPlacement({ coastalWaves: 'yes' }), /pinned geographic terrain/u);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, coastalWaves: 'unknown' }), /Coastal waves/u);
 });
 
 test('a landscape keeps one primary terrain and a canonical set of distinct companion tiles', () => {
@@ -282,6 +288,32 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   assert.deepEqual(packaged.samples, proof.samples);
   assert.equal(packaged.geography.launchGroundUp, proof.geography.launchGroundUp);
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
+
+  await t.test('depth-aware waves follow the verified Seattle shoreline', { skip: !realRaster }, async () => {
+    const location = new URL(await post(path, form({ title: 'Depth-aware Seattle storm', coastalWaves: 'yes',
+      launchEast: String(east), launchNorth: String(north) })), origin);
+    const build = store.library.environment(project, location.searchParams.get('timeline'));
+    const downloaded = await send(`/studio/library/assets/${build.kit_asset}/versions/${build.kit_version}/download`);
+    assert.equal(downloaded.status, 200);
+    const bundle = await readKit(Buffer.from(await downloaded.arrayBuffer()));
+    const coast = loadCoastalWaves(bundle.get(build.geography.coastalWaves.file), build.geography.coastalWaves);
+    const depths = [];
+    for (let row = -48; row <= 48; row += 3) {
+      for (let column = -48; column <= 48; column += 3) depths.push(sampleCoastalWaves(coast, column, row)[0]);
+    }
+    assert.ok(Math.min(...depths) < 0 && Math.max(...depths) > 0.7);
+    assert.deepEqual(bundle.get('terrain.glb'), source.get('terrain.glb'));
+    const directory = join(root, 'seattle-nearshore');
+    await mkdir(directory);
+    for (const [name, bytes] of bundle) await writeFile(join(directory, name), bytes);
+    const executed = await runGodotSmoke({ directory, entry: 'smoke.gd', executable: godot });
+    const output = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(executed.output)[1]);
+    for (const sample of output.samples) {
+      const expected = sampleWater(profile, waves, sampleEnvironment(profile, sample[0]), -1.5, 2, coast);
+      assert.ok(Math.abs(sample[8] - expected) < 0.0005);
+    }
+    t.diagnostic(`Seattle water patch · depths ${Math.min(...depths).toFixed(2)} to ${Math.max(...depths).toFixed(2)} m at the authored water level`);
+  });
 
   await t.test('the pinned district rides the same weather timeline with isolated terrain and building collision', { skip: !city }, async () => {
     const districtGrid = { west: '-700', south: '-700', span: '1400', heightMin: '-500', heightMax: '1000' };

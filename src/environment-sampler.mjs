@@ -90,13 +90,41 @@ export function sampleEnvironment(profile, seconds) {
     currentEast: at('currentEast'), currentNorth: at('currentNorth'), driftEast, driftNorth };
 }
 
-export function sampleWater(profile, waves, state, east, north) {
+export function loadCoastalWaves(bytes, record) {
+  const { schema, samples, span } = record;
+  if (schema !== 1 || !Number.isInteger(samples) || samples < 2 || samples > 129 || !Number.isFinite(span) || span < 24 || span > 512 ||
+      bytes.byteLength !== samples * samples * 32) throw new Error('Invalid coastal wave field.');
+  return { data: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), samples, span };
+}
+
+export function sampleCoastalWaves({ data, samples, span }, east, north) {
+  const x = between(east / span + 0.5, 0, 1) * (samples - 1);
+  const y = between(north / span + 0.5, 0, 1) * (samples - 1);
+  const left = Math.floor(x), bottom = Math.floor(y);
+  const right = Math.min(left + 1, samples - 1), top = Math.min(bottom + 1, samples - 1);
+  function channel(component, planeOffset = 0) {
+    const at = (column, row) => data.getFloat32(planeOffset + ((row * samples + column) * 4 + component) * 4, true);
+    return interpolate(interpolate(at(left, bottom), at(right, bottom), x - left),
+      interpolate(at(left, top), at(right, top), x - left), y - bottom);
+  }
+  const gainOffset = samples * samples * 16;
+  return [channel(0), channel(1), channel(2), channel(3), channel(0, gainOffset), channel(1, gainOffset), channel(2, gainOffset)];
+}
+
+export function sampleWater(profile, waves, state, east, north, coast) {
   let elevation = profile.waterLevel;
+  let amplitudeTotal = 0;
+  const bed = coast && sampleCoastalWaves(coast, east, north);
   for (const [index, wave] of waves.entries()) {
     const phase = wave.waveNumber * (wave.east * (east - state.driftEast) + wave.north * (north - state.driftNorth))
-      - state.time * wave.radiansPerSecond + wave.phase;
-    const amplitude = (state.waveHeight * wave.share + (index === 2 ? state.windChop : 0)) / 2;
+      - state.time * wave.radiansPerSecond + wave.phase + (bed?.[index + 1] ?? 0);
+    const amplitude = (state.waveHeight * wave.share + (index === 2 ? state.windChop : 0)) * (bed?.[index + 4] ?? 1) / 2;
+    amplitudeTotal += amplitude;
     elevation += amplitude * Math.sin(phase);
+  }
+  // Limit peak-to-trough height to 0.78 times local depth. A dry sample has zero displacement.
+  if (bed && amplitudeTotal > 0) {
+    return profile.waterLevel + (elevation - profile.waterLevel) * Math.min(1, Math.max(0, bed[0]) * 0.39 / amplitudeTotal);
   }
   return elevation;
 }

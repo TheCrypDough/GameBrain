@@ -8,6 +8,9 @@ const BANDS: Array[Vector4] = [
 
 var profile: Dictionary
 var waves: Array[Dictionary] = []
+var coastal_phase: Image
+var coastal_gain: Image
+var coastal_span := 0.0
 
 func _init(source: Dictionary, origin_east: float = 0.0, origin_north: float = 0.0) -> void:
 	profile = source
@@ -57,13 +60,50 @@ func sample(seconds: float) -> Dictionary:
 		"wave_height": wave_height, "wind_chop": wave_height * 0.17 * minf((speed + gust) / 25.0, 1.0)
 	}
 
+func load_coastal_waves(record: Dictionary) -> bool:
+	const PATH := "res://coastal-waves.bin"
+	var side := int(record.get("samples", 0))
+	var span := float(record.get("span", 0.0))
+	if int(record.get("schema", 0)) != 1 or str(record.get("file", "")) != "coastal-waves.bin" \
+			or side < 2 or side > 129 or span < 24.0 or span > 512.0:
+		return false
+	var bytes := FileAccess.get_file_as_bytes(PATH)
+	var split := side * side * 16
+	if bytes.size() != split * 2 or FileAccess.get_sha256(PATH) != record.get("sha256", ""):
+		return false
+	coastal_phase = Image.create_from_data(side, side, false, Image.FORMAT_RGBAF, bytes.slice(0, split))
+	coastal_gain = Image.create_from_data(side, side, false, Image.FORMAT_RGBAF, bytes.slice(split))
+	coastal_span = span
+	return true
+
+func field_sample(raster: Image, point: Vector2) -> Color:
+	var last := raster.get_width() - 1
+	var at := (point / coastal_span + Vector2(0.5, 0.5)).clamp(Vector2.ZERO, Vector2.ONE) * float(last)
+	var left := floori(at.x)
+	var bottom := floori(at.y)
+	var right := mini(left + 1, last)
+	var top := mini(bottom + 1, last)
+	var low := raster.get_pixel(left, bottom).lerp(raster.get_pixel(right, bottom), at.x - left)
+	var high := raster.get_pixel(left, top).lerp(raster.get_pixel(right, top), at.x - left)
+	return low.lerp(high, at.y - bottom)
+
 func water(state: Dictionary, east_north: Vector2) -> float:
 	var elevation := float(profile.waterLevel)
+	var amplitude_total := 0.0
+	var offsets := Color(0.0, 0.0, 0.0, 0.0)
+	var shoaling := Color(1.0, 1.0, 1.0, 1.0)
+	if coastal_phase:
+		offsets = field_sample(coastal_phase, east_north)
+		shoaling = field_sample(coastal_gain, east_north)
 	for i in range(waves.size()):
 		var wave := waves[i]
 		var direction: Vector2 = wave.direction
 		var position: Vector2 = east_north - state.drift
-		var phase: float = float(wave.wave_number) * direction.dot(position) - float(state.time) * float(wave.speed) + float(wave.phase)
-		var amplitude := (float(state.wave_height) * float(wave.share) + (float(state.wind_chop) if i == 2 else 0.0)) * 0.5
+		var phase: float = float(wave.wave_number) * direction.dot(position) - float(state.time) * float(wave.speed) + float(wave.phase) + offsets[i + 1]
+		var amplitude: float = (float(state.wave_height) * float(wave.share) + (float(state.wind_chop) if i == 2 else 0.0)) * shoaling[i] * 0.5
+		amplitude_total += amplitude
 		elevation += amplitude * sin(phase)
+	if coastal_phase and amplitude_total > 0.0:
+		var limit_factor := minf(1.0, maxf(0.0, offsets.r) * 0.39 / amplitude_total)
+		return float(profile.waterLevel) + (elevation - float(profile.waterLevel)) * limit_factor
 	return elevation
