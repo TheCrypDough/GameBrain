@@ -33,6 +33,12 @@ func run() -> void:
 		placement_proof = {"launchGroundUp": ground, "reeds": stage.reeds.size(),
 			"terrainColliders": stage.terrain.terrain_count, "buildingColliders": stage.terrain.building_count,
 			"buoyCollisionMask": stage.float_body.collision_mask}
+		var recipe_sha: String = stage.geography.terrain.get("recipeSha256", "")
+		if not recipe_sha.is_empty():
+			if FileAccess.get_sha256("res://terrain-recipe.json") != recipe_sha:
+				fail("The generated terrain recipe is missing or differs from the saved geography.")
+				return
+			placement_proof["recipeSha256"] = recipe_sha
 	var sample_output := []
 	var end: float = stage.sampler.profile.keyframes.back().at
 	for timestamp in [0.0, end * 0.145, end * 0.3, end * 0.7, end, end + 9.0]:

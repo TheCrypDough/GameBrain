@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -41,17 +42,14 @@ function trackingBytes() {
 }
 
 async function readKit(bytes) {
-  const archive = await promisify(yauzl.fromBuffer)(bytes, { lazyEntries: true });
+  const archive = await yauzl.fromBufferPromise(bytes, { strictFileNames: true });
   const files = new Map();
   try {
-    while (true) {
-      const next = Promise.race([once(archive, 'entry'), once(archive, 'end').then(() => [])]);
-      archive.readEntry();
-      const [entry] = await next;
-      if (!entry) return files;
+    for await (const entry of archive.eachEntry()) {
       const stream = await promisify(archive.openReadStream.bind(archive))(entry);
       files.set(entry.fileName, await readFileFromStream(stream));
     }
+    return files;
   } finally { archive.close(); }
 }
 
@@ -83,6 +81,21 @@ test('terrain settings distinguish the camera anchor from a manual origin and ke
   assert.throws(() => terrainSettings({ ...template, west: '49001' }), /tile edges/u);
   assert.throws(() => terrainSettings({ ...template, sourceUrl: 'http://example.test' }), /HTTPS/u);
   assert.throws(() => terrainSettings({ ...template, heightMin: '100', heightMax: '50' }), /must exceed/u);
+});
+
+const generatedFields = { mode: 'procedural', title: 'Storm coast', latitude: String(latitude), longitude: String(longitude),
+  west: '-1024.125', south: '-511.875', span: '1024', samples: '65', landform: 'coast', seed: '31415',
+  scale: '570', elevationBase: '12', relief: '80', rights: 'Project-owned geometry' };
+
+test('procedural terrain settings retain the seed and a shared height range', () => {
+  const parsed = terrainSettings(generatedFields);
+  assert.deepEqual(parsed.generator, { algorithm: 'gamebrain-terrain-v1', landform: 'coast', seed: 31415,
+    scaleMeters: 570, baseElevationMeters: 12, reliefMeters: 80 });
+  assert.deepEqual(parsed.heightEncoding, { min: -68, max: 92 });
+  assert.deepEqual(terrainSettings({ ...generatedFields, latitude: '', longitude: '' }).anchor,
+    { latitude: 0, longitude: 0, radius });
+  assert.throws(() => terrainSettings({ ...generatedFields, seed: '1.5' }), /whole number/u);
+  assert.throws(() => terrainSettings({ ...generatedFields, landform: 'unknown' }), /landform/u);
 });
 
 test('aligns elevated terrain in the Earth frame and retains one-metre differences in scaled integer data', {
@@ -127,8 +140,8 @@ test('aligns elevated terrain in the Earth frame and retains one-metre differenc
   assert.ok(Math.abs(Math.hypot(radius + edgeHeight(16, 32), 50_000) - radius - 1000) < 0.002);
 });
 
-test('Studio pins real geographic terrain, preserves the Earth Studio camera, and matches the neighbouring tile', {
-  timeout: 120_000, skip: (!blender || !python) && 'Set the native Blender and Rasterio Python test interpreters.'
+test('Studio pins geographic and generated terrain, preserves the Earth Studio camera, and matches neighbouring tiles', {
+  timeout: 180_000, skip: (!blender || !python) && 'Set the native Blender and Rasterio Python test interpreters.'
 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-terrain-test-'));
   const library = join(root, 'library');
@@ -138,8 +151,9 @@ test('Studio pins real geographic terrain, preserves the Earth Studio camera, an
   const earth = createEarthIntake({ executable: blender, scratchRoot });
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
   const key = 'terrain-studio-verification-access';
-  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles });
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles, environmentScratchRoot: scratchRoot });
   let browser;
+  let page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -206,7 +220,7 @@ test('Studio pins real geographic terrain, preserves the Earth Studio camera, an
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + content + '/earth-camera');
@@ -299,6 +313,86 @@ func verify():
     assert.ok(Math.abs(actual - height(32, 32)) < 0.05, `Godot collision height mismatch: ${actual}`);
     t.diagnostic(`Godot raycast hit the imported terrain at ${actual.toFixed(3)} m.`);
   }
+
+  await t.test('a seeded coast keeps its exact recipe, two seams, and working exported Godot weather', async () => {
+    const fields = { ...generatedFields, cameraVersion: camera.id, latitude: '', longitude: '' };
+    const route = terrainPath + '?source=procedural&camera=' + camera.id;
+    function generatorForm(overrides = {}) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ ...fields, ...overrides })) form.set(key, value);
+      return form;
+    }
+    const mixed = generatorForm();
+    mixed.set('elevation', new Blob([source]), 'mixed.tif');
+    assert.equal((await send(route, mixed)).status, 400);
+    if (page) {
+      await page.goto(origin + terrainPath + '?camera=' + camera.id);
+      await page.getByRole('link', { name: 'Generate terrain' }).click();
+      assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), camera.id);
+      await page.getByLabel('Terrain title').fill(fields.title);
+      await page.getByLabel('West edge (m)').fill(fields.west);
+      await page.getByLabel('South edge (m)').fill(fields.south);
+      await page.getByLabel('Tile width (m)').fill(fields.span);
+      await page.getByLabel('Grid size').selectOption(fields.samples);
+      await page.getByLabel('Generated terrain usage rights').fill(fields.rights);
+      await page.getByRole('button', { name: 'Generate terrain and pin' }).click();
+      await page.getByRole('heading', { name: fields.title, exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    } else await post(route, generatorForm());
+    const [coast] = store.library.terrains(project);
+    assert.equal(coast.receipt.source.kind, 'procedural');
+    assert.equal(coast.receipt.camera.sceneVersion, camera.id);
+    assert.equal(coast.receipt.camera.sourceSha256, hash(trackingBytes()));
+    assert.deepEqual(coast.receipt.anchor, { latitude, longitude, radius });
+    assert.equal(new URL(await post(route, generatorForm()), origin).hash, '#terrain-' + coast.id);
+    const coastKit = await readKit(Buffer.from(await (await download(coast.kit_asset, coast.kit_version)).arrayBuffer()));
+    assert.deepEqual([...coastKit.keys()].sort(), ['heightmap.png', 'terrain-recipe.json', 'terrain.glb', 'terrain.json']);
+    const recipe = coastKit.get('terrain-recipe.json');
+    assert.equal(hash(recipe), coast.receipt.source.sha256);
+    assert.deepEqual(JSON.parse(recipe).generator, coast.receipt.source.generator);
+    const coastHeight = heightmapValues(coastKit.get('heightmap.png'), coast.receipt);
+    assert.ok(coastHeight(0, 32) - coastHeight(64, 32) > 70);
+    for (const [offset, edge] of [[{ west: '-0.125', title: 'East of coast' }, 'east'],
+      [{ south: '512.125', title: 'North of coast' }, 'north']]) {
+      await post(route, generatorForm(offset));
+      const [next] = store.library.terrains(project);
+      const nextKit = await readKit(Buffer.from(await (await download(next.kit_asset, next.kit_version)).arrayBuffer()));
+      const nextHeight = heightmapValues(nextKit.get('heightmap.png'), next.receipt);
+      for (let index = 0; index < 65; index++) {
+        if (edge === 'east') assert.equal(coastHeight(index, 64), nextHeight(index, 0));
+        else assert.equal(coastHeight(0, index), nextHeight(64, index));
+      }
+    }
+
+    const environmentPath = content + '/environment';
+    await post(environmentPath, new URLSearchParams({ title: 'Storm on the generated coast',
+      timeline: JSON.stringify(environmentDefaults), terrainVersion: coast.id, waterUp: '0', waterSpan: '96' }));
+    const [weather] = store.library.environments(project);
+    const weatherKit = await readKit(Buffer.from(await (await download(weather.kit_asset, weather.kit_version)).arrayBuffer()));
+    const geography = JSON.parse(weatherKit.get('geography.json'));
+    assert.equal(geography.terrain.sceneVersion, coast.id);
+    assert.equal(geography.terrain.recipeSha256, hash(recipe));
+    assert.deepEqual(weatherKit.get('terrain-recipe.json'), recipe);
+    assert.deepEqual(weatherKit.get('terrain.glb'), coastKit.get('terrain.glb'));
+    if (godot) {
+      const engine = join(root, 'generated-weather');
+      const pack = join(root, 'generated-weather.pck');
+      const empty = join(root, 'pack-only');
+      await Promise.all([mkdir(engine), mkdir(empty)]);
+      await Promise.all([...weatherKit].map(([name, bytes]) => writeFile(join(engine, name), bytes)));
+      await run(godot, ['--headless', '--path', engine, '--editor', '--import', '--quit'], { timeout: 45_000 });
+      const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
+      const exported = await run(godot, ['--headless', '--path', engine, '--export-pack', preset, pack], { timeout: 35_000 });
+      assert.doesNotMatch(exported.stdout + '\n' + exported.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      const played = await run(godot, ['--headless', '--main-pack', pack, '--script', join(engine, 'smoke.gd')],
+        { cwd: empty, timeout: 30_000, windowsHide: true });
+      assert.doesNotMatch(played.stdout + '\n' + played.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+      const proof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(played.stdout)[1]);
+      assert.equal(proof.geography.terrainColliders, 1);
+      assert.equal(proof.geography.recipeSha256, hash(recipe));
+      t.diagnostic(`Generated coast · 130 matching edge samples · Godot pack retained recipe ${hash(recipe)}.`);
+    }
+  });
   store.library.unpin(project, camera.source_version);
   assert.equal((await send(terrainPath, demForm())).status, 409);
   assert.deepEqual(await readdir(scratchRoot), []);

@@ -17,11 +17,14 @@ const raster = fileURLToPath(new URL('./terrain-raster.py', import.meta.url));
 const sceneScript = fileURLToPath(new URL('./blender/import-terrain.py', import.meta.url));
 const runFile = promisify(execFile);
 const demByteLimit = 64 * 1024 * 1024;
-const keys = new Set(['elevation', 'title', 'cameraVersion', 'latitude', 'longitude', 'west', 'south', 'span', 'samples',
-  'verticalDatum', 'verticalOffset', 'heightMin', 'heightMax', 'credit', 'rights', 'sourceUrl']);
+const commonKeys = ['title', 'cameraVersion', 'latitude', 'longitude', 'west', 'south', 'span', 'samples', 'rights'];
+const rasterKeys = new Set([...commonKeys, 'elevation', 'verticalDatum', 'verticalOffset', 'heightMin', 'heightMax', 'credit', 'sourceUrl']);
+const generatedKeys = new Set([...commonKeys, 'mode', 'landform', 'seed', 'scale', 'elevationBase', 'relief']);
 export const terrainGridSizes = { 33: '33 × 33', 65: '65 × 65', 129: '129 × 129', 257: '257 × 257', 513: '513 × 513' };
 export const terrainLimits = { offset: 50_000, minSpan: 16, maxSpan: 20_000 };
-const invalidForm = () => new StudioError('Choose one georeferenced elevation GeoTIFF and enter its terrain settings.');
+export const terrainLandforms = { coast: 'Coast', hills: 'Rolling hills', mountains: 'Mountain ridges' };
+export const generatedTerrainSource = 'terrain-recipe.json';
+const invalidForm = () => new StudioError('Submit either a terrain recipe or one georeferenced elevation GeoTIFF.');
 
 function number(value, label, low, high) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -42,17 +45,35 @@ function sourceUrl(value) {
 }
 
 export function terrainSettings(fields) {
+  if (fields.mode !== undefined && fields.mode !== 'procedural') throw invalidForm();
   const { offset, minSpan, maxSpan } = terrainLimits;
   const cameraVersion = fields.cameraVersion || '';
   if (cameraVersion && (fields.latitude?.trim() || fields.longitude?.trim())) {
     throw new StudioError('Choose the camera origin or enter a latitude and longitude.');
   }
-  const anchor = cameraVersion ? null : { latitude: number(fields.latitude, 'Latitude', -89.99, 89.99),
-    longitude: number(fields.longitude, 'Longitude', -180, 180), radius: earthRadius };
+  const defaultOrigin = fields.mode === 'procedural' && !fields.latitude?.trim() && !fields.longitude?.trim();
+  const anchor = cameraVersion ? null : { latitude: defaultOrigin ? 0 : number(fields.latitude, 'Latitude', -89.99, 89.99),
+    longitude: defaultOrigin ? 0 : number(fields.longitude, 'Longitude', -180, 180), radius: earthRadius };
   const west = number(fields.west, 'West edge', -offset, offset);
   const south = number(fields.south, 'South edge', -offset, offset);
   const span = number(fields.span, 'Tile width', minSpan, maxSpan);
   if (west + span > offset || south + span > offset) throw new StudioError('Keep all tile edges within 50 km of the origin.');
+  const tile = { title: required(fields.title, 'Terrain title', 100), anchor, cameraVersion, west, south, span,
+    samples: Number(choice(fields.samples, terrainGridSizes, 'grid size')) };
+  if (fields.mode === 'procedural') {
+    const seed = fields.seed?.trim();
+    if (!/^\d{1,10}$/u.test(seed ?? '') || Number(seed) > 0xffffffff) {
+      throw new StudioError('Terrain seed must be a whole number from 0 to 4294967295.');
+    }
+    const generator = { algorithm: 'gamebrain-terrain-v1', landform: choice(fields.landform, terrainLandforms, 'landform'),
+      seed: Number(seed), scaleMeters: number(fields.scale, 'Landform scale', 32, 40_000),
+      baseElevationMeters: number(fields.elevationBase, 'Base elevation', -1000, 6000),
+      reliefMeters: number(fields.relief, 'Relief', 1, 3000) };
+    const { baseElevationMeters: base, reliefMeters: relief } = generator;
+    return { ...tile, generator, heightEncoding: { min: base - relief, max: base + relief },
+      verticalDatum: 'Local up', verticalOffset: 0, credit: 'GameBrain terrain generator',
+      rights: required(fields.rights, 'Generated terrain usage rights', 400), sourceUrl: '', sourceName: generatedTerrainSource };
+  }
   let heightEncoding = null;
   if (fields.heightMin?.trim() || fields.heightMax?.trim()) {
     const min = number(fields.heightMin, 'Minimum heightmap elevation', -15_000, 12_000);
@@ -60,8 +81,7 @@ export function terrainSettings(fields) {
     if (max <= min) throw new StudioError('The maximum heightmap elevation must exceed the minimum.');
     heightEncoding = { min, max };
   }
-  return { title: required(fields.title, 'Terrain title', 100), anchor, cameraVersion, west, south, span,
-    samples: Number(choice(fields.samples, terrainGridSizes, 'grid size')), heightEncoding,
+  return { ...tile, heightEncoding,
     verticalDatum: required(fields.verticalDatum, 'Source vertical datum', 100),
     verticalOffset: number(fields.verticalOffset, 'Vertical offset', -1000, 1000),
     credit: required(fields.credit, 'Elevation credit', 200), rights: required(fields.rights, 'Elevation usage rights', 400),
@@ -95,23 +115,27 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
   }
 
   async function convert(settings, bytes, projectId, scratch) {
-    const source = join(scratch, 'source.tif');
+    const sourceFilename = settings.generator ? generatedTerrainSource : 'source.tif';
+    const source = join(scratch, sourceFilename);
     const config = join(scratch, 'settings.json');
     const blend = join(scratch, 'terrain.blend');
     const model = join(scratch, 'terrain.glb');
     const heightmap = join(scratch, 'heightmap.png');
     const zip = join(scratch, 'terrain-kit.zip');
     const camera = settings.cameraVersion ? await cameraSettings(projectId, settings.cameraVersion, scratch) : null;
-    const { anchor, ...rest } = settings;
-    await Promise.all([writeFile(source, bytes, { mode: 0o600 }), writeFile(config, JSON.stringify({
-      ...rest, anchor: camera?.anchor ?? anchor, camera: camera?.camera ?? null
-    }), { mode: 0o600 })]);
+    const resolved = { ...settings, anchor: camera?.anchor ?? settings.anchor, camera: camera?.camera ?? null };
+    if (settings.generator) {
+      const { generator, anchor, west, south, span, samples, heightEncoding } = resolved;
+      bytes = Buffer.from(JSON.stringify({ schema: 1, generator, anchor, west, south, span, samples, heightEncoding }, null, 2) + '\n');
+    }
+    await Promise.all([writeFile(source, bytes, { mode: 0o600 }), writeFile(config, JSON.stringify(resolved), { mode: 0o600 })]);
     try {
       await run([source, config, scratch], scratch, 90_000);
     } catch (error) {
       const message = /^GameBrain Terrain: ([^\r\n]{1,270})$/mu.exec(error.stderr ?? '')?.[1];
       if (error.code === 'ENOENT') throw new StudioError('Configure Python with Rasterio on the Studio host.', 409);
-      throw new StudioError(message ?? 'The elevation GeoTIFF could not be projected into the selected tile.', 422);
+      throw new StudioError(message ?? (settings.generator ? 'The terrain recipe could not be built.'
+        : 'The elevation GeoTIFF could not be projected into the selected tile.'), 422);
     }
     const receipt = JSON.parse(await readFile(join(scratch, 'terrain.json'), 'utf8'));
     const png = await readFile(heightmap);
@@ -131,7 +155,7 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host.', 409);
       throw new StudioError('Blender did not produce the expected terrain mesh and scene.', 422);
     }
-    await packageLibraryKit(zip, { 'source.tif': source, 'terrain.glb': model, 'heightmap.png': heightmap }, 'terrain.json', receipt);
+    await packageLibraryKit(zip, { [sourceFilename]: source, 'terrain.glb': model, 'heightmap.png': heightmap }, 'terrain.json', receipt);
     return { scene: { path: blend, filename: 'terrain.blend' }, kit: { path: zip, filename: 'terrain-kit.zip' }, receipt };
   }
 
@@ -151,16 +175,22 @@ export function createTerrainIntake({ scratchRoot, python, blender, libraryFiles
       try {
         const form = await readMultipartForm(request, { fileLimit: demByteLimit, wrongForm: invalidForm().message,
           tooLarge: 'Elevation GeoTIFFs can be up to 64 MiB per tile.', unreadable: invalidForm().message });
+        const generated = form.get('mode') === 'procedural';
+        const keys = generated ? generatedKeys : rasterKeys;
         for (const [key, value] of form) {
           if (!keys.has(key) || form.getAll(key).length !== 1 || (key !== 'elevation' && typeof value !== 'string')) throw invalidForm();
         }
-        const file = form.get('elevation');
-        if (!(file instanceof File) || !/\.tiff?$/iu.test(file.name) || file.name.startsWith('.') || file.name.length > 180 ||
-            /[\\/:<>"|?*\u0000-\u001f\u007f]/u.test(file.name) || file.size < 16) throw invalidForm();
-        if (file.size > demByteLimit) throw new StudioError('Elevation GeoTIFFs can be up to 64 MiB per tile.', 413);
-        const bytes = Buffer.from(await file.arrayBuffer());
-        if (!tiff(bytes)) throw invalidForm();
-        const settings = { ...terrainSettings(Object.fromEntries(form)), sourceName: file.name };
+        const settings = terrainSettings(Object.fromEntries(form));
+        let bytes;
+        if (!generated) {
+          const file = form.get('elevation');
+          if (!(file instanceof File) || !/\.tiff?$/iu.test(file.name) || file.name.startsWith('.') || file.name.length > 180 ||
+              /[\\/:<>"|?*\u0000-\u001f\u007f]/u.test(file.name) || file.size < 16) throw invalidForm();
+          if (file.size > demByteLimit) throw new StudioError('Elevation GeoTIFFs can be up to 64 MiB per tile.', 413);
+          bytes = Buffer.from(await file.arrayBuffer());
+          if (!tiff(bytes)) throw invalidForm();
+          settings.sourceName = file.name;
+        }
         await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
         scratch = await mkdtemp(join(scratchRoot, 'terrain-'));
         const { scene, kit, receipt } = await convert(settings, bytes, projectId, scratch);

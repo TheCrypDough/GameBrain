@@ -2022,13 +2022,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           back = path;
           const ready = Boolean(libraryFiles && await terrain?.ready());
+          const generated = url.searchParams.get('source') === 'procedural';
+          const camera = url.searchParams.get('camera');
           if (method === 'GET') return page(response, terrainPage(project, ready, store.library.pinnedEarthCameras(projectId),
-            store.library.terrains(projectId), url.searchParams.get('camera')));
+            store.library.terrains(projectId), camera, generated));
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Rasterio on the Studio host.', 409);
             const saved = await terrain.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
               (blend, bundle) => store.library.saveTerrain(projectId, input, blend, bundle, receipt)));
-            return redirect(response, path + '#terrain-' + saved.versionId);
+            const query = generated ? '?source=procedural' + (camera ? '&camera=' + encodeURIComponent(camera) : '') : '';
+            return redirect(response, path + query + '#terrain-' + saved.versionId);
           }
         }
         const cityTarget = path.match(cityRoute);

@@ -1,10 +1,11 @@
-"""Resample an independent elevation GeoTIFF into an Earth Studio local tile."""
+"""Build an elevation grid in the Earth Studio local frame."""
 
 import hashlib
 import json
 import struct
 import sys
 import zlib
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -104,6 +105,58 @@ def read_elevation(path, projection, east, north, radius, offset):
             raise ValueError("The elevation surface could not be aligned to the regular tile grid.")
 
 
+def lattice(x, y, seed):
+    # Hash signed lattice coordinates, keeping all arithmetic in unsigned 32-bit space.
+    value = x.astype(np.uint32) * np.uint32(374761393) ^ y.astype(np.uint32) * np.uint32(668265263) ^ np.uint32(seed)
+    value = (value ^ (value >> 13)) * np.uint32(1274126177)
+    value ^= value >> 16
+    return value.astype(np.float64) / 2147483647.5 - 1
+
+
+def value_noise(east, north, seed):
+    x, y = np.floor(east).astype(np.int64), np.floor(north).astype(np.int64)
+    u, v = east - x, north - y
+    u = u**3 * (u * (u * 6 - 15) + 10)
+    v = v**3 * (v * (v * 6 - 15) + 10)
+    south = (1 - u) * lattice(x, y, seed) + u * lattice(x + 1, y, seed)
+    north = (1 - u) * lattice(x, y + 1, seed) + u * lattice(x + 1, y + 1, seed)
+    return (1 - v) * south + v * north
+
+
+def generate_elevation(recipe):
+    options = recipe["generator"]
+    if recipe["schema"] != 1 or options["algorithm"] != "gamebrain-terrain-v1":
+        raise ValueError("This terrain recipe version is unsupported.")
+    size = recipe["samples"]
+    step = Decimal(str(recipe["span"])) / (size - 1)
+
+    def coordinates(edge, indices):
+        # Construct the same world coordinate for a point shared by different tiles.
+        origin = Decimal(str(recipe[edge]))
+        return np.array([float(origin + index * step) for index in indices])
+
+    east, north = np.meshgrid(coordinates("west", range(size)), coordinates("south", range(size - 1, -1, -1)))
+    x, y = east / options["scaleMeters"], north / options["scaleMeters"]
+    seed = options["seed"]
+    broad = value_noise(x, y, seed)
+    fine = value_noise(2 * x, 2 * y, seed ^ 0x9E3779B9)
+    detail = value_noise(4 * x, 4 * y, seed ^ 0x85EBCA6B)
+    rolling = 0.67 * broad + 0.23 * fine + 0.10 * detail
+    shape = options["landform"]
+    if shape == "coast":
+        shore = np.clip(y * 1.5 + broad * 0.9, -1, 1)
+        surface = 0.74 * shore + 0.26 * rolling
+    elif shape == "mountains":
+        ridges = 2 * (1 - np.abs(broad + 0.24 * fine).clip(0, 1)) ** 2 - 1
+        surface = 0.84 * ridges + 0.16 * detail
+    elif shape == "hills":
+        surface = rolling
+    else:
+        raise ValueError("This landform is unsupported.")
+    heights = options["baseElevationMeters"] + options["reliefMeters"] * np.clip(surface, -1, 1)
+    return heights, {"kind": "procedural", "generator": options}
+
+
 def build(input_path, settings_path, work_dir):
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     anchor = settings["anchor"]
@@ -111,13 +164,18 @@ def build(input_path, settings_path, work_dir):
     west, south, span, size = (settings[field] for field in ("west", "south", "span", "samples"))
     north = south + span
     step = span / (size - 1)
-    # Use the spherical orthographic axes already used by the Earth Studio importer.
-    projection = CRS.from_proj4(
-        f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
-    )
-    east, northing = np.meshgrid(np.linspace(west, west + span, size), np.linspace(north, south, size))
-    heights, source = read_elevation(input_path, projection, east.ravel(), northing.ravel(), radius, settings["verticalOffset"])
-    heights = heights.reshape((size, size))
+    if input_path.suffix == ".json":
+        heights, source = generate_elevation(json.loads(input_path.read_text(encoding="utf-8")))
+    else:
+        # Use the spherical orthographic axes already used by the Earth Studio importer.
+        projection = CRS.from_proj4(
+            f"+proj=ortho +lat_0={anchor['latitude']} +lon_0={anchor['longitude']} +R={radius} +units=m +no_defs"
+        )
+        east, northing = np.meshgrid(np.linspace(west, west + span, size), np.linspace(north, south, size))
+        heights, source = read_elevation(
+            input_path, projection, east.ravel(), northing.ravel(), radius, settings["verticalOffset"]
+        )
+        heights = heights.reshape((size, size))
     tiles = {
         "axisOrder": ["east", "north", "up"],
         "metersPerSample": step,
