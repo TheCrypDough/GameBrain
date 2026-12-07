@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageThreeFiles } from './environment-three.mjs';
+import { unityEnvironmentVersion, unityGltfVersion } from './environment-unity.mjs';
 import { readGlbDocument } from './glb-model.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { liveFittingData } from './nedo-live-data.mjs';
@@ -10,6 +11,8 @@ import { StudioError } from './studio-fields.mjs';
 
 const player = new URL('./environment/three/', import.meta.url);
 const godot = new URL('./environment/godot/', import.meta.url);
+const unity = new URL('./environment/unity/fitting/', import.meta.url);
+const json = value => Buffer.from(JSON.stringify(value) + '\n');
 
 async function readLiveFitting(source, libraryFiles) {
   const byPath = new Map(source.files.map(file => ['recipe/' + file.path, file]));
@@ -96,21 +99,56 @@ function contactTree(faces, motion) {
   return nodes;
 }
 
-export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, use) {
-  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
+async function packFitting(scratchRoot, engine, files, receiptPath, receipt, use) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
-  const folder = await mkdtemp(join(scratchRoot, 'godot-fitting-'));
+  const folder = await mkdtemp(join(scratchRoot, engine + '-fitting-'));
   try {
-    const templates = ['project.godot', 'export_presets.cfg', 'gamebrain-godot.json', 'fitting.tscn', 'fitting-view.gd',
-      'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
-    const entries = await Promise.all(templates.map(async file => [file, await readFile(new URL('fitting/' + file, godot))]));
-    for (const file of ['live-cloth.gd', 'live-cloth.gdshader']) entries.push([file, await readFile(new URL(file, godot))]);
-    const archive = join(folder, 'godot-garment-fitting.zip');
-    await packageLibraryKit(archive, { ...Object.fromEntries(entries), 'garment.glb': garment, 'body-motion.bin': binary,
-      'fitting.json': Buffer.from(JSON.stringify({ ...fitting, tree: contactTree(fitting.body.triangles, binary) }) + '\n') },
-    'fitting-build.json', fittingReceipt(source, 'godot', '4.7.2'));
+    const archive = join(folder, engine + '-garment-fitting.zip');
+    await packageLibraryKit(archive, files, receiptPath, receipt);
     return await use(archive);
   } finally {
     await rm(folder, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   }
+}
+
+export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, use) {
+  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
+  const templates = ['project.godot', 'export_presets.cfg', 'gamebrain-godot.json', 'fitting.tscn', 'fitting-view.gd',
+    'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
+  const entries = await Promise.all(templates.map(async file => [file, await readFile(new URL('fitting/' + file, godot))]));
+  for (const file of ['live-cloth.gd', 'live-cloth.gdshader']) entries.push([file, await readFile(new URL(file, godot))]);
+  return packFitting(scratchRoot, 'godot', { ...Object.fromEntries(entries), 'garment.glb': garment, 'body-motion.bin': binary,
+    'fitting.json': json({ ...fitting, tree: contactTree(fitting.body.triangles, binary) }) }, 'fitting-build.json',
+  fittingReceipt(source, 'godot', '4.7.2'), use);
+}
+
+export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, use) {
+  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
+  const root = 'Assets/GameBrain/';
+  const data = root + 'FittingData/';
+  const assembly = 'GameBrain.FittingKit';
+  const templates = { [root + 'Runtime/FittingModel.cs']: 'FittingModel.cs', [root + 'Runtime/LiveGarment.cs']: 'LiveGarment.cs',
+    [root + 'Editor/FittingProject.cs']: 'FittingProject.cs', [root + 'Tests/FittingChecks.cs']: 'FittingChecks.cs', 'README.md': 'README.md' };
+  const files = Object.fromEntries(await Promise.all(Object.entries(templates).map(async ([path, file]) =>
+    [path, await readFile(new URL(file, unity))])));
+  const model = { ...fitting, positions: fitting.positions.flat(), triangles: fitting.triangles.flat(),
+    links: fitting.links.map(([a, b, length, compliance]) => ({ a, b, length, compliance })),
+    tree: contactTree(fitting.body.triangles, binary), body: { ...fitting.body, triangles: fitting.body.triangles.flat() } };
+  files[data + 'garment.glb'] = garment;
+  files[data + 'body-motion.bytes'] = binary;
+  files[data + 'fitting.json'] = json(model);
+  files['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${unityEnvironmentVersion}\n`);
+  files['ProjectSettings/GameBrainFittingBuild.json'] = json({ schema: 1, recipe: 'gamebrain-garment-fitting' });
+  files['Packages/manifest.json'] = json({ dependencies: {
+    'com.unity.cloud.gltfast': unityGltfVersion, 'com.unity.test-framework': '1.4.6', 'com.unity.modules.imageconversion': '1.0.0',
+    'com.unity.modules.imgui': '1.0.0', 'com.unity.modules.jsonserialize': '1.0.0', 'com.unity.modules.unitywebrequesttexture': '1.0.0'
+  } });
+  files['gamebrain-unity.json'] = json({ testSuite: assembly + '.Tests.FittingChecks', testPlatform: 'EditMode' });
+  files[root + 'Runtime/' + assembly + '.asmdef'] = json({ name: assembly });
+  files[root + 'Tests/' + assembly + '.Tests.asmdef'] = json({ name: assembly + '.Tests', references: [assembly],
+    includePlatforms: ['Editor'], optionalUnityReferences: ['TestAssemblies'] });
+  return packFitting(scratchRoot, 'unity', files, data + 'fitting-build.json', {
+    ...fittingReceipt(source, 'unity', unityEnvironmentVersion), gltfVersion: unityGltfVersion,
+    convertedSha256: createHash('sha256').update(files[data + 'fitting.json']).digest('hex')
+  }, use);
 }

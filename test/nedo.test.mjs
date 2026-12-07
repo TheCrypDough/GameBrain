@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -22,6 +22,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { unityDesktopPlan } from '../src/unity-desktop.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { movingBodyFitting } from '../src/environment/three/garment-fitting.mjs';
 
@@ -36,9 +37,63 @@ const realSource = process.env.GAMEBRAIN_TEST_NEDO_SOURCE;
 const realWeights = process.env.GAMEBRAIN_TEST_NEDO_WEIGHTS;
 const fixturePython = process.env.GAMEBRAIN_TEST_NEDO_FIXTURE_PYTHON;
 const godot = process.env.GAMEBRAIN_TEST_NEDO_GODOT;
+const dotnet = process.env.GAMEBRAIN_TEST_DOTNET;
 const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
 const realVite = process.env.GAMEBRAIN_TEST_NEDO_VITE === '1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+async function verifyUnitySolver(directory, project, motion, model) {
+  const solver = join(directory, 'model');
+  await mkdir(solver, { recursive: true });
+  const file = 'FittingModel.cs';
+  await copyFile(join(project, 'Assets/GameBrain/Runtime', file), join(solver, file));
+  await Promise.all([
+    writeFile(join(directory, 'NuGet.Config'), '<configuration><packageSources><clear/>' +
+      '<add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>'),
+    writeFile(join(solver, 'Model.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>' +
+      '<TargetFramework>netstandard2.1</TargetFramework><LangVersion>9</LangVersion></PropertyGroup></Project>'),
+    writeFile(join(directory, 'Run.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>' +
+      '<TargetFramework>net10.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems>' +
+      '</PropertyGroup><ItemGroup><Compile Include="Probe.cs"/><ProjectReference Include="model/Model.csproj"/></ItemGroup></Project>'),
+    writeFile(join(directory, 'Probe.cs'), `using System;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text.Json;
+using GameBrain.FittingKit;
+
+var input = JsonSerializer.Deserialize<FittingData>(File.ReadAllText(args[0]), new JsonSerializerOptions { IncludeFields = true });
+var motion = File.ReadAllBytes(args[1]);
+var dry = new FittingModel(input, motion);
+var storm = new FittingModel(input, motion);
+int pin = input.anchors[0].point;
+var initial = dry.Points[pin];
+var gravity = new Vector3(0, -9.81f, 0);
+var wind = new Vector3(17, 0, 3);
+int contacts = 0;
+for (int i = 0; i < 36; i++) {
+    dry.Advance(FittingModel.Step, Vector3.Zero, gravity, 0);
+    storm.Advance(FittingModel.Step, wind, gravity, 62);
+    contacts += storm.Contacts;
+}
+float travel = storm.Points.Zip(dry.Points, Vector3.Distance).Max();
+var anchor = storm.Points[pin];
+float anchorDifference = Vector3.Distance(anchor, dry.Points[pin]);
+float wetness = storm.Wetness;
+storm.BodyMoving = false;
+storm.Advance(1.0 / 30, wind, gravity, 62);
+float pausedDifference = Vector3.Distance(anchor, storm.Points[pin]);
+storm.Reset();
+Console.WriteLine("UNITY_FITTING " + JsonSerializer.Serialize(new { pins = input.anchors.Length, travel, wetness, contacts,
+    movement = anchor.X - initial.X, anchorDifference, pausedDifference, resetDifference = Vector3.Distance(initial, storm.Points[pin]) }));
+`)
+  ]);
+  const { stdout } = await run(dotnet, ['run', '--project', join(directory, 'Run.csproj'), '--', model, motion], {
+    cwd: directory, timeout: 50_000, windowsHide: true, env: { ...process.env, DOTNET_CLI_HOME: directory,
+      NUGET_PACKAGES: join(directory, 'packages'), DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }
+  });
+  return JSON.parse(/^UNITY_FITTING (.+)$/mu.exec(stdout)?.[1] ?? 'null');
+}
 
 async function loadZip(bytes) {
   const archive = await promisify(yauzl.fromBuffer)(bytes, { lazyEntries: true });
@@ -1100,8 +1155,10 @@ if sys.argv[-1] == "live":
   assert.ok(store.library.nedoRuns(project)[0].runtime_pinned);
   const fitPage = path + '/' + pinned.id + '/live';
   const godotFit = path + '/' + pinned.id + '/godot';
+  const unityFit = path + '/' + pinned.id + '/unity';
   assert.match(await (await send(path)).text(), /Build live fitting/u);
   assert.match(await (await send(path)).text(), /Download Godot fitting project/u);
+  assert.match(await (await send(path)).text(), /Download Unity fitting project/u);
   const anonymous = await fetch(origin + godotFit, { redirect: 'manual' });
   assert.equal(anonymous.status, 303);
   assert.match(anonymous.headers.get('location'), /^\/studio\/sign-in/u);
@@ -1111,6 +1168,28 @@ if sys.argv[-1] == "live":
   const nativeFiles = await loadZip(Buffer.from(await nativeDownload.arrayBuffer()));
   assert.deepEqual(nativeFiles.get('garment.glb'), kit.get('recipe/garment.glb'));
   assert.equal(JSON.parse(nativeFiles.get('fitting-build.json')).kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
+  assert.equal((await fetch(origin + unityFit, { redirect: 'manual' })).status, 303);
+  assert.equal((await send(unityFit.replace(project, other))).status, 404);
+  const unityDownload = await send(unityFit);
+  assert.equal(unityDownload.status, 200);
+  const unityFiles = await loadZip(Buffer.from(await unityDownload.arrayBuffer()));
+  const unityData = 'Assets/GameBrain/FittingData/';
+  const unityProof = JSON.parse(unityFiles.get(unityData + 'fitting-build.json'));
+  assert.deepEqual(unityFiles.get(unityData + 'garment.glb'), kit.get('recipe/garment.glb'));
+  assert.equal(unityProof.kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
+  assert.equal(unityProof.convertedSha256, sha256(unityFiles.get(unityData + 'fitting.json')));
+  const unityProject = join(root, 'unity-live-fitting');
+  for (const [filename, file] of unityFiles) {
+    const target = join(unityProject, filename);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, file);
+  }
+  for (const platform of ['windows', 'linux']) {
+    const plan = await unityDesktopPlan(unityProject, platform);
+    assert.equal(plan.version, unityProof.version);
+    assert.ok(plan.commands.build[0].args.includes('GameBrain.FittingKit.Editor.FittingProject.BuildDesktop'));
+    assert.ok(plan.commands.build[0].args.includes(platform === 'windows' ? '{output}/Game.exe' : '{output}/Game.x86_64'));
+  }
   await t.test('live fitting rejects even optional compression when the browser lacks a decoder', async () => {
     const source = store.library.nedoLiveSource(project, pinned.id);
     const original = kit.get('recipe/garment.glb');
@@ -1156,9 +1235,14 @@ if sys.argv[-1] == "live":
   assert.equal(fittingModel.body.frames, 10);
   assert.equal(fittingModel.positions.length, 288);
   assert.deepEqual(nativeFiles.get('body-motion.bin'), browserFiles.get('body-motion.bin'));
+  assert.deepEqual(unityFiles.get(unityData + 'body-motion.bytes'), browserFiles.get('body-motion.bin'));
   const { tree, ...sharedModel } = JSON.parse(nativeFiles.get('fitting.json'));
   assert.deepEqual(sharedModel, fittingModel);
   assert.deepEqual(tree.flatMap(node => node.faces ?? []).sort((a, b) => a - b), fittingModel.body.triangles.map((_, i) => i));
+  const unityModel = JSON.parse(unityFiles.get(unityData + 'fitting.json'));
+  assert.deepEqual(unityModel.positions, fittingModel.positions.flat());
+  assert.deepEqual(unityModel.body.triangles, fittingModel.body.triangles.flat());
+  assert.deepEqual(unityModel.tree, tree);
   const rawMotion = browserFiles.get('body-motion.bin');
   const motion = new Float32Array(rawMotion.buffer.slice(rawMotion.byteOffset, rawMotion.byteOffset + rawMotion.byteLength));
   const dry = movingBodyFitting(fittingModel, motion), storm = movingBodyFitting(fittingModel, motion);
@@ -1183,6 +1267,17 @@ if sys.argv[-1] == "live":
   assert.ok(storm.simulation.points[anchor].distanceTo(lastPose) < 1e-7);
   storm.simulation.reset();
   assert.ok(storm.simulation.points[anchor].distanceTo(before) < 1e-7);
+  if (dotnet) {
+    const runtime = await verifyUnitySolver(join(root, 'unity-solver'), unityProject, join(unityProject, unityData, 'body-motion.bytes'),
+      join(unityProject, unityData, 'fitting.json'));
+    assert.ok(runtime);
+    assert.equal(runtime.pins, 24);
+    assert.ok(Math.abs(runtime.movement - .027) < 1e-5);
+    assert.ok(Math.abs(runtime.travel - windTravel) < .008, JSON.stringify({ runtime, windTravel }));
+    assert.ok(runtime.contacts > 0 && runtime.wetness > .15);
+    assert.ok(runtime.anchorDifference < 1e-7 && runtime.pausedDifference < 1e-7 && runtime.resetDifference < 1e-7);
+    t.diagnostic(`Unity C# fitting · ${runtime.pins} moving attachments · ${(runtime.travel * 100).toFixed(1)} cm wind response`);
+  }
   if (godot) {
     const project = join(root, 'native-live-fitting');
     await mkdir(project);
@@ -1256,6 +1351,7 @@ if sys.argv[-1] == "live":
   store.library.unpin(project, pinned.kit_version);
   assert.equal((await send(fitPage, { label: 'Fitting with missing source' })).status, 409);
   assert.equal((await send(godotFit)).status, 409);
+  assert.equal((await send(unityFit)).status, 409);
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);
