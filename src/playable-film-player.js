@@ -20,6 +20,7 @@ function reportExperience(phase) {
 
 function playScene(id) {
   if (id === film.opening && current && !current.choices.length) watchedPath = true;
+  else if (current) watchedPath = watchedPath && mediaMostlyPlayed(video);
   const scene = scenes.get(id);
   current = scene;
   start.hidden = true;
@@ -67,14 +68,13 @@ video.addEventListener('playing', () => {
 video.addEventListener('error', () => { status.textContent = 'This scene could not be played. Reload the page to try again.'; });
 video.addEventListener('ended', () => {
   if (!current || video.error) return;
-  watchedPath = watchedPath && mediaMostlyPlayed(video);
   status.textContent = '';
   actions.replaceChildren();
   decisionTitle.textContent = current.choices.length ? 'Choose what happens next' : 'The end';
   for (const { label, next } of current.choices) addChoice(label, next);
   if (!current.choices.length) {
     addChoice('Start over', film.opening);
-    if (watchedPath && !reportedCompletion) {
+    if (watchedPath && mediaMostlyPlayed(video) && !reportedCompletion) {
       reportedCompletion = true;
       reportExperience('complete');
     }

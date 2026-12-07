@@ -1038,6 +1038,8 @@ test('plans a channel handoff before launch and attributes activity to the exact
   try {
     const saved = migrated.launchPlan.handoff(project, id);
     assert.deepEqual([saved.release_id, saved.campaign_id, saved.receipt, saved.press_versions], [releaseId, campaignId, receipt, null]);
+    const traffic = migrated.audience.campaignTotals(project).find(item => item.id === campaignId);
+    assert.deepEqual([traffic.visits, traffic.clicks, traffic.starts, traffic.completions], [1, 1, 0, 0]);
   } finally { migrated.close(); }
 
   store.marketing.retireCopy(project, copy);

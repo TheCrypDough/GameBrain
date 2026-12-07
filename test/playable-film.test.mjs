@@ -324,9 +324,21 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     const report = phase => visitor.waitForResponse(response => new URL(response.url()).pathname === `${release}/experience` &&
       response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
     const film = visitor.frameLocator('iframe');
+    const video = film.locator('video');
+    await video.evaluate(media => {
+      media.addEventListener('playing', () => { media.currentTime = media.duration - 0.1; }, { once: true });
+    });
     await Promise.all([report('start'), film.getByRole('button', { name: 'Start film', exact: true }).click()]);
     await film.getByRole('button', { name: 'Restore the beacon' }).waitFor();
     assert.deepEqual([activity().starts, activity().completions], [1, 0]);
+    assert.equal(await video.evaluate(media => Array.from({ length: media.played.length }, (_, index) =>
+      media.played.end(index) - media.played.start(index)).reduce((sum, seconds) => sum + seconds, 0) < media.duration / 2), true);
+    await video.evaluate(async media => {
+      const ended = new Promise(resolve => media.addEventListener('ended', resolve, { once: true }));
+      media.currentTime = 0;
+      await media.play();
+      await ended;
+    });
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[0].caption);
     await Promise.all([report('complete'), film.getByRole('button', { name: 'Restore the beacon' }).click()]);
     await film.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
