@@ -16,6 +16,7 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 - Make each named craft a callable specialist under its lead. Agent definitions can start from shared role templates while project context, tools, responsibilities and deliverables stay explicit. NPC behavior, dialogue and worldbuilding are distinct production responsibilities. Some games will also use live AI characters as a project capability.
 - Qualify GameBrain connections to Google Flow, Google's music generation, Higgsfield, Tripo, ElevenLabs and Blender. Use the founder's existing tools and skills as the starting collection. Record provider, version and supported operations before labeling an integration ready.
 - The founder also named Kimodo, MotionBricks, Google Earth, and Google image generation, and asked to qualify Unreal 5.9 and the newest Unity and Godot releases. The [production connections table](production-connections.md) records each target and its acceptance evidence.
+- On December 6, the founder added NeDO for clothing and other deformable physics, as well as high-fidelity water, weather, wind and foliage. GameBrain should bring whole editable landscapes and cities into projects and generate original terrain and urban layouts. Google Earth is part of the location and camera workflow. The [environment production evidence](production-connections.md#environments-and-simulation) tracks the editable data sources and the engine and film checks.
 
 ## Where the studio runs and releases
 

@@ -14,6 +14,7 @@ const departmentFocus = new Map([
   ['Narrative & Worlds', 'Preserve canon and connect setting, motivation, voice and story consequences.'],
   ['Art & Assets', 'Specify usable art direction, asset requirements and source rights to confirm.'],
   ['Technical Art', 'Connect the visual target to a production method, budget and verification step.'],
+  ['Environment & Simulation', 'Coordinate the environment’s scale, physics, art direction and performance for the selected engine or film workflow. Define observable checks.'],
   ['Cinematics & Editorial', 'Describe what the audience sees or hears, shot continuity and the delivery criteria.'],
   ['Audio & Performance', 'Specify performance intent, timing and what to listen for during review.'],
   ['UI/UX & Accessibility', 'Describe the interaction, the user’s feedback and a check across supported inputs.'],
@@ -35,6 +36,14 @@ const roleFocus = new Map([
   ['Playable Film Assembly Specialist', 'Check how the saved scenes, choices, endings and captions fit together. Identify which branch or source needs review.'],
   ['Blender Build Specialist', 'Describe scene structure, assets, scale and export checks for Blender.'],
   ['Blender Camera and Shots Specialist', 'Describe camera placement, movement, lenses and timing for reviewable shots.'],
+  ['Cloth and Deformation Specialist', 'Choose a garment mesh, material, collider animation and quality check. Consider NeDO for baking cloth or soft-body motion and verify fit, contact, stretch and timing.'],
+  ['Water Simulation Specialist', 'Design wave, current and buoyancy behavior for oceans, rivers or other water bodies. Specify interaction, visual detail, collision and performance checks for the target.'],
+  ['Weather Systems Specialist', 'Plan weather transitions, precipitation, visibility and their effects on the world. Specify scene or gameplay checks across a change in conditions.'],
+  ['Wind Systems Specialist', 'Design steady wind, directional gusts and shelter. Define how cloth, foliage, water and effects respond to the same conditions.'],
+  ['Foliage Physics Specialist', 'Design foliage motion and contact reactions across wind, player interaction and distance. Check local variation, transitions and performance.'],
+  ['Geospatial Mapping Specialist', 'Record the location, coordinate reference, vertical datum, scale, source edition and rights. Verify alignment between authored Earth Studio references and editable source data.'],
+  ['Terrain Generation Specialist', 'Plan editable imported or procedural terrain with usable surface elevations, drainage, tile boundaries and collision. Verify the exported shape and scale in the selected engine.'],
+  ['City Generation Specialist', 'Plan editable city blocks and streets from licensed or procedural sources. Distinguish measured building heights from estimated ones and check connectivity, scale and runtime streaming.'],
   ['Tool Research Specialist', 'Compare a tool’s documented capabilities with the project requirements and describe how to verify suitability.'],
   ['Steam Release Specialist', 'Identify the build, store materials and release checks that require the creator’s Steamworks access.']
 ]);
