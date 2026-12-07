@@ -146,7 +146,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -600,7 +600,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.launchRequest') IS NOT NULL").get(missionId)) {
-      throw new StudioError('Start a new launch campaign to change its revision, brief or specialist assignments.', 409);
+      throw new StudioError('Start a new marketing mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start another announcement review to change its evidence or specialist sequence.', 409);
@@ -1464,6 +1464,45 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(assignment, input);
           insertTask(id, 1, assignment, input);
         }
+        return id;
+      });
+    },
+    draftPlacementFollowUp(projectId, placementId, { scopeId, requestId }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the launch plan before preparing a follow-up.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Review the current project scope and allow Plan for local specialists.', 409);
+        }
+        const signature = JSON.stringify(['placement', placementId, scopeId]);
+        const previous = db.prepare(`SELECT m.id, json_extract(t.input, '$.launchRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.launchRequest.id') = ?`).get(projectId, requestId);
+        if (previous) {
+          if (previous.signature !== signature) throw new StudioError('Reopen the launch plan before preparing a different follow-up.', 409);
+          return previous.id;
+        }
+        const followUp = launchPlan.followUpEvidence(projectId, placementId);
+        const snapshot = marketing.launchSnapshot(projectId, followUp.revisionId, undefined, { publicationId: followUp.releaseId });
+        const writer = launchTeam.find(member => member.channel === followUp.channel);
+        const id = create(projectId, { title: `Placement follow-up · ${snapshot.revision.label}`,
+          goal: 'Use the saved placement results to recommend one measurable change and draft the next message for the same release and channel.' });
+        const assignments = [
+          ['Campaign Analyst', 'Explain the recorded visits, release opens and destination clicks. Identify one plausible audience question and the additional evidence needed to answer it.'],
+          ['Marketing & Audience Lead', 'Use the analyst’s handoff to propose one specific message change. State what to hold steady, which metric to check, the observation period and how to decide what to do next.'],
+          [writer.role, `${writer.instructions} Apply the lead’s single change to the previously shared copy while keeping the same release and channel.`]
+        ];
+        for (const [index, [name, instructions]] of assignments.entries()) {
+          const role = specialistNamed(name);
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = specialistWork(projectId, undefined, role, current);
+          input.specialistWork.launch = { campaign: snapshot.campaign, revision: snapshot.revision, followUp,
+            ...(index === assignments.length - 1 && { channel: followUp.channel }) };
+          if (index === 0) input.launchRequest = { id: requestId, signature };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
     },
@@ -3327,7 +3366,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
       }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
-      const launchWriter = Boolean(input?.specialistWork?.launch?.channel);
+      const launch = input?.specialistWork?.launch;
+      const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
@@ -3338,7 +3378,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
           AND (NOT ? OR t.position = 1)
         ORDER BY t.position DESC LIMIT ?
-      `).all(claim.mission_id, claim.position, launchWriter ? 1 : 0, priorLimit);
+      `).all(claim.mission_id, claim.position, useLaunchLead ? 1 : 0, priorLimit);
       if (input?.leadReview?.roundtable && input.leadReview.assignments && !input.roundtableRecipes) {
         const nominees = prior.toReversed().filter(report => departmentNominees(report.department).some(role => role.id === report.nominee));
         input.leadReview.assignments = nominatedAssignments(input.leadReview.assignments, nominees.map(report => report.nominee));

@@ -479,9 +479,17 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return row && { id: row.id, targets: JSON.parse(row.targets), reviewKey: row.review_key };
   }
 
-  function launchDestinations(projectId, revisionId) {
+  function launchDestinations(projectId, revisionId, publicationId) {
     const names = targets => targets.map(({ platform, architecture, kind, label, channel }) =>
       ({ platform, kind, label, ...(architecture && { architecture }), ...(channel && { channel }) }));
+    if (publicationId) {
+      const saved = release(publicationId);
+      if (saved.project_id !== projectId || saved.revision_id !== revisionId) {
+        throw new StudioError('Choose a publication of this revision.', 404);
+      }
+      const published = names(releaseTargets(saved.id));
+      return published.length ? { published } : {};
+    }
     const current = db.prepare(`SELECT r.id FROM listing l JOIN release r ON r.id = l.release_id
       WHERE l.project_id = ? AND r.revision_id = ? AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`)
       .get(projectId, revisionId);
@@ -590,9 +598,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations);
+  const audience = createAudienceStore(db, write, project, release);
+  const launchPlan = createLaunchPlanStore(db, write, project, release,
+    (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
   const announcements = createProjectAnnouncementStore(db, write, project, library);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan);
   const content = createContentStore(db, write, project, storyboards);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
@@ -779,9 +790,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseDownloads: id => releaseTargets(id).filter(item => item.kind === 'download'),
     releaseParent,
     creators,
-    audience: createAudienceStore(db, write, project, release),
-    launchPlan: createLaunchPlanStore(db, write, project, release,
-      (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId))),
+    audience,
+    launchPlan,
     announcements,
     steamInstalls: createSteamInstallStore(db, write, project),
     community: createCommunityStore(db, write, release),

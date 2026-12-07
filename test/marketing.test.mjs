@@ -1053,3 +1053,161 @@ test('plans a channel handoff before launch and attributes activity to the exact
   assert.equal((await send(`${entry}/${withdrawn}/copy`)).status, 409);
   assert.equal((await send(publicPath, undefined, false)).status, 404);
 });
+
+test('turns a delivered placement into approved follow-up copy with a new link to the original release', { timeout: 45_000 }, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-placement-follow-up-')));
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const packets = [];
+  const analysis = 'The clicks show interest in opening the game. Test clarity before expanding the promotion.';
+  const recommendation = 'Change the hook to one concrete action. Compare destination clicks over the next seven days.';
+  const copy = { title: 'Can you restore the beacon?', copy: 'Time three pulses to bring the beacon back. Play Signal Room.' };
+  let at = Date.now();
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, clock: () => at, backend: {
+    provider: 'ollama', model: 'placement-follow-up-fixture', async installedDigest() { return 'a'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      packets.push(packet);
+      const content = packet.channel ? JSON.stringify(copy) : packet.priorHandoff ? recommendation : analysis;
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText });
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  const accessKey = 'gamebrain-placement-follow-up-fixture';
+  const server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await runner.stop();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let cookie;
+  function send(path, fields, auth = true) {
+    return fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: auth ? cookie : '', Connection: 'close' } });
+  }
+  async function post(path, fields) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key: accessKey }, false)).headers.get('set-cookie').split(';')[0];
+  const project = store.createProject({ title: 'Signal Room', media: 'game', creator: 'Fixture Studio', description: 'Restore a signal.' });
+  const other = store.createProject({ title: 'Other game', media: 'game', creator: 'Other', description: 'Unrelated work.' });
+  const base = `/studio/projects/${project}/marketing`;
+  const launch = base + '/launch';
+  function publish(label) {
+    const revisionId = store.addRevision(project, { label, destination: 'external', url: origin + '/', notes: 'Private test.' });
+    store.review(project, revisionId, { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The destination works.' });
+    return [revisionId, store.publish(project, revisionId)];
+  }
+  const [revisionId, releaseId] = publish('Opening signal');
+  const sentCopy = { title: 'The signal is live', copy: 'Play Signal Room.' };
+  const original = store.marketing.addCopy(project, { revisionId, channel: 'social', ...sentCopy });
+  store.marketing.approveCopy(project, original, '1');
+  const placementId = randomUUID();
+  const fields = { assetId: original, requestId: placementId, destination: 'Studio social', day: '2027-01-15' };
+  await post(launch, fields);
+  const first = `${launch}/${placementId}`;
+  const followUp = first + '/follow-up';
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const request = { requestId: randomUUID(), scopeId: store.missions.saveScope(project, scope) };
+  assert.equal((await send(followUp, request, false)).status, 401);
+  assert.equal((await send(followUp, request)).status, 409);
+  await post(first + '/prepare', { releaseId });
+  const initialCampaign = store.launchPlan.handoff(project, placementId).campaign_id;
+  await post(first + '/deliver', { receipt: 'Private publisher receipt GB-118' });
+  const otherScope = store.missions.saveScope(other, scope);
+  assert.equal((await send(`/studio/projects/${other}/marketing/launch/${placementId}/follow-up`, { ...request, scopeId: otherScope })).status, 404);
+  assert.equal((await send(followUp, { ...request, scopeId: otherScope })).status, 409);
+  const visit = { browser: randomUUID(), campaign: initialCampaign };
+  for (const event of [{ ...visit, kind: 'visit' }, { ...visit, kind: 'open', destination: 'primary' }]) {
+    assert.equal((await send(`/releases/${releaseId}/activity`, event, false)).status, 204);
+  }
+  publish('Newer release');
+  const storefront = store.addRevision(project, { label: 'Steam edition', destination: 'store',
+    url: 'https://store.steampowered.com/app/123456/', notes: 'Later destination.' });
+  store.review(project, storefront, { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Store link confirmed.' });
+  const republication = store.publish(project, revisionId, { targetRevisionIds: [storefront] });
+  assert.notEqual(republication, releaseId);
+  assert.deepEqual(store.releaseTargets(releaseId), []);
+  assert.equal(store.releaseTargets(republication)[0].platform, 'steam');
+
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  let missionPath;
+  let page;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + `${launch}#placement-${placementId}`);
+    const card = page.locator('#placement-' + placementId);
+    request.requestId = await card.locator('form[action$="/follow-up"] input[name="requestId"]').inputValue();
+    await card.getByRole('button', { name: 'Draft follow-up copy' }).click();
+    await page.waitForURL('**/missions/*');
+    await page.getByRole('heading', { name: 'Saved placement results' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    missionPath = new URL(page.url()).pathname;
+  } else missionPath = await post(followUp, request);
+  const missionId = missionPath.split('/').at(-1);
+  const mission = () => store.missions.details(project, missionId);
+  assert.deepEqual(mission().tasks.map(task => task.specialist), ['Campaign Analyst', 'Marketing & Audience Lead', 'Social Media Specialist']);
+  assert.equal(await worker.tick(), false);
+  assert.equal((await send(`${missionPath}/tasks/${mission().tasks[0].id}/remove`, {})).status, 409);
+  const snapshot = mission().launch.followUp;
+  assert.deepEqual([snapshot.releaseId, snapshot.visits, snapshot.opens, snapshot.clicks], [releaseId, 1, 1, 1]);
+  assert.deepEqual(snapshot.sentCopy, sentCopy);
+  assert.equal((await send(`/releases/${releaseId}/activity`, { ...visit, browser: randomUUID(), kind: 'visit' }, false)).status, 204);
+  assert.equal(await post(followUp, request), missionPath);
+  assert.deepEqual(mission().launch.followUp, snapshot);
+  await post(missionPath + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+  for (let index = 0; index < 6; index++) {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    at += 4000;
+  }
+  assert.equal(mission().complete, true);
+  assert.deepEqual(packets.map(packet => packet.priorHandoff), [undefined, analysis, recommendation]);
+  assert.ok(packets.every(packet => packet.priorPlacement.visits === 1 && packet.releaseEvidence.id === revisionId &&
+    !packet.releaseEvidence.additionalDestinations));
+  assert.doesNotMatch(JSON.stringify(packets), /Private publisher receipt|Private test|Newer release/u);
+  const revised = store.marketing.details(project).assets.find(asset => asset.mission_id === missionId);
+  assert.deepEqual([revised.title, revised.copy, revised.channel, revised.revision_id, revised.approved_at],
+    [copy.title, copy.copy, 'social', revisionId, null]);
+  const nextId = randomUUID();
+  const nextFields = { ...fields, requestId: nextId, assetId: revised.id, day: '2027-01-23' };
+  assert.equal((await send(launch, nextFields)).status, 404);
+  await post(`${base}/assets/${revised.id}/approve`, { version: '1' });
+  await post(launch, nextFields);
+  const next = `${launch}/${nextId}`;
+  assert.equal((await send(next + '/prepare', { releaseId: republication })).status, 409);
+  await post(next + '/prepare', { releaseId });
+  const followUpCampaign = store.launchPlan.handoff(project, nextId).campaign_id;
+  assert.notEqual(followUpCampaign, initialCampaign);
+  assert.equal(await (await send(next + '/copy')).text(), `${copy.title}\n\n${copy.copy}\n\n${origin}/releases/${releaseId}?campaign=${followUpCampaign}\n`);
+  await post(next + '/deliver', { receipt: 'Follow-up sent' });
+  const secondVisit = { browser: randomUUID(), campaign: followUpCampaign };
+  for (const event of [{ ...secondVisit, kind: 'visit' }, { ...secondVisit, kind: 'open', destination: 'primary' }]) {
+    assert.equal((await send(`/releases/${releaseId}/activity`, event, false)).status, 204);
+  }
+  const campaigns = new Map(store.audience.campaignTotals(project).map(row => [row.id, [row.visits, row.clicks]]));
+  assert.deepEqual([campaigns.get(initialCampaign), campaigns.get(followUpCampaign)], [[2, 1], [1, 1]]);
+  if (page) {
+    await page.goto(origin + `${launch}#placement-${nextId}`);
+    assert.equal(await page.locator('#placement-' + nextId).getByRole('link', { name: 'Previous placement' }).getAttribute('href'), `#placement-${placementId}`);
+  }
+  const currentWithoutSteam = store.publish(project, revisionId, { targetRevisionIds: [] });
+  assert.notEqual(currentWithoutSteam, republication);
+  const archivedSteam = store.marketing.launchSnapshot(project, revisionId, undefined, { publicationId: republication });
+  assert.equal(archivedSteam.revision.additionalDestinations.published[0].platform, 'steam');
+  const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const ready = await post(followUp, { requestId: randomUUID(), scopeId: yolo });
+  const current = store.missions.details(project, ready.split('/').at(-1));
+  assert.deepEqual([current.state, current.launch.followUp.visits], ['ready', 2]);
+});

@@ -231,11 +231,13 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         'Deliver marketing drafts grounded in the project. Prepare the copy for creator review.'
       ].join('\n\n') };
     },
-    launchSnapshot(projectId, revisionId, version) {
+    launchSnapshot(projectId, revisionId, version, { publicationId } = {}) {
       const { title, creator, media, description } = project(projectId);
       const campaign = brief(projectId);
-      if (!campaign) throw new StudioError('Save the campaign brief before convening the launch team.', 409);
-      checkVersion(campaign.version, version, 'campaign brief');
+      if (!publicationId) {
+        if (!campaign) throw new StudioError('Save the campaign brief before convening the launch team.', 409);
+        checkVersion(campaign.version, version, 'campaign brief');
+      }
       const saved = revision(projectId, revisionId);
       const { decision, captions, playable, available } = db.prepare(`
         SELECT (SELECT decision FROM review WHERE revision_id = v.id) AS decision,
@@ -245,7 +247,7 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         FROM revision v WHERE v.id = ?
       `).get(revisionId);
       const native = saved.build_evidence && JSON.parse(saved.build_evidence);
-      const destinations = launchDestinations(projectId, revisionId);
+      const destinations = launchDestinations(projectId, revisionId, publicationId);
       const browserChecks = browserQa.list(projectId, revisionId).slice(0, 3).map(({ profile, outcome, passed, total }) =>
         ({ profile, outcome, passed, total }));
       const openingTeasers = playable ? db.prepare(`

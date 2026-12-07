@@ -155,7 +155,7 @@ const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid}))?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
-const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel))?$`);
+const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel|follow-up))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
 const digest = value => createHash('sha256').update(value).digest();
@@ -2091,7 +2091,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !id) {
             const details = plan.details(projectId);
             const campaigns = details.placements.some(item => item.campaign_id) ? store.audience.campaignTotals(projectId) : [];
-            return page(response, launchPlanPage(details, origin, url.searchParams.get('copy'), new Map(campaigns.map(row => [row.id, row]))));
+            return page(response, launchPlanPage(details, origin, url.searchParams.get('copy'), new Map(campaigns.map(row => [row.id, row])),
+              store.missions.scope(projectId)));
           }
           if (method === 'GET' && action === 'copy') {
             const item = plan.handoff(projectId, id);
@@ -2107,6 +2108,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method !== 'POST' || ['copy', 'press'].includes(action)) throw new StudioError('Method not allowed.', 405);
           const fields = await formData(request);
           if (!id) return redirect(response, `${base}#placement-${plan.add(projectId, fields)}`);
+          if (action === 'follow-up') {
+            const agents = await runner.listAgents?.().catch(() => []);
+            if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent.id === specialistConsultant.id)) {
+              throw new StudioError('A placement follow-up needs an available local text model.', 409);
+            }
+            const missionId = store.missions.draftPlacementFollowUp(projectId, id, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
+          }
           if (action === 'prepare') {
             const versionIds = Object.keys(fields).filter(key => key.startsWith('press-') && fields[key] === 'yes').map(key => key.slice(6));
             plan.prepare(projectId, id, { releaseId: fields.releaseId, versionIds });
