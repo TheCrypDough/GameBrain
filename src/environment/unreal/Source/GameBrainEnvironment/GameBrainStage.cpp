@@ -1,8 +1,10 @@
 #include "GameBrainStage.h"
+#include "GameBrainFittingStage.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -86,10 +88,13 @@ void AGameBrainEnvironmentHUD::DrawHUD()
     {
         const FString Controls = Stage->bFlying
             ? TEXT("WASD move  •  arrows look  •  E/Q climb/descend  •  F water view  •  R restart")
-            : TEXT("WASD steer  •  arrows look  •  F fly  •  R restart");
-        DrawRect(FLinearColor(.012, .028, .04, .82), 14, 14, 500, 65);
+            : Stage->FittingStatus.IsEmpty() ? TEXT("WASD steer  •  arrows look  •  F fly  •  R restart")
+            : TEXT("WASD steer  •  left/right turn  •  F fly  •  R restart");
+        DrawRect(FLinearColor(.012, .028, .04, .82), 14, 14, 500, Stage->FittingStatus.IsEmpty() ? 65 : 87);
         DrawText(Stage->Conditions, FLinearColor::White, 24, 24, GEngine->GetSmallFont());
         DrawText(Controls, FLinearColor(.78, .9, 1), 24, 46, GEngine->GetSmallFont());
+        if (!Stage->FittingStatus.IsEmpty())
+            DrawText(Stage->FittingStatus, FLinearColor(.78, .9, 1), 24, 68, GEngine->GetSmallFont());
         if (!Stage->SourceCredit.IsEmpty())
             DrawText(Stage->SourceCredit, FLinearColor::White, 22, Canvas->ClipY - 52, GEngine->GetSmallFont());
         break;
@@ -109,6 +114,11 @@ AGameBrainStage::AGameBrainStage()
     RainMesh->SetupAttachment(GetRootComponent());
     RainMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     RainMesh->SetCastShadow(false);
+
+    Buoy = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Fitted operator deck"));
+    Buoy->SetupAttachment(GetRootComponent());
+    Buoy->SetMobility(EComponentMobility::Movable);
+    Buoy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     Trunks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Trunks"));
     Trunks->SetupAttachment(GetRootComponent());
@@ -152,6 +162,22 @@ void AGameBrainStage::AddPlant(int32 Kind, double EastValue, double NorthValue, 
     Crowns->AddInstance(FTransform(Rotation, At, FVector(Radius, Radius, CrownHeight)));
 }
 
+void AGameBrainStage::SetFittedOperator(AGameBrainFittingStage* Operator, UStaticMesh* Hull, UMaterialInterface* Material)
+{
+    Modify();
+    Buoy->Modify();
+    FittedOperator = Operator;
+    Buoy->SetStaticMesh(Hull);
+    Buoy->SetMaterial(0, Material);
+    Buoy->SetRelativeLocation(FVector(0, 0, 5.75));
+    Buoy->SetRelativeScale3D(FVector(1.8, 1.3, .595));
+}
+
+bool AGameBrainStage::HasFittedOperator() const
+{
+    return IsValid(FittedOperator) && FittedOperator->HasPreparedMount() && Buoy->GetStaticMesh();
+}
+
 bool AGameBrainStage::LoadTimeline()
 {
     const auto Data = ReadObject(TEXT("environment.json"));
@@ -186,7 +212,10 @@ bool AGameBrainStage::LoadTimeline()
     South = Number(*Layout, TEXT("south"), -Length / 2);
     North = Number(*Layout, TEXT("top"), Length / 2);
     Highest = Number(*Layout, TEXT("highest"));
-    Waves = GameBrainWeather::waves(Profile.seed, Number(*Layout, TEXT("east")), Number(*Layout, TEXT("north")));
+    OriginEast = Number(*Layout, TEXT("east"));
+    OriginNorth = Number(*Layout, TEXT("north"));
+    Waves = GameBrainWeather::waves(Profile.seed, OriginEast, OriginNorth);
+    Layout->TryGetBoolField(TEXT("fittedOperator"), bExpectsFitting);
     Coast.samples = static_cast<int32>(FMath::Clamp(Number(*Layout, TEXT("coastalSamples")), 0.0, 129.0));
     Coast.span = Number(*Layout, TEXT("coastalSpan"));
     if (Coast.samples)
@@ -227,6 +256,15 @@ void AGameBrainStage::BeginPlay()
     }
     CreateWater();
     CreateRain();
+    if (bExpectsFitting)
+    {
+        VesselPosition = WorldPoint(0, 0, Profile.waterLevel + .13);
+        if (IsValid(FittedOperator) && !FittedOperator->SourceCredit.IsEmpty())
+        {
+            if (!SourceCredit.IsEmpty()) SourceCredit += TEXT("\n");
+            SourceCredit += FittedOperator->SourceCredit;
+        }
+    }
     for (int32 I = 0; I < Crowns->GetInstanceCount(); ++I)
     {
         FTransform Pose;
@@ -303,7 +341,7 @@ void AGameBrainStage::UpdateRain(const State& Weather, const FVector& Eye)
     const int32 Visible = FMath::Clamp(FMath::RoundToInt(Weather.rain * 7), 0, DropCount);
     RainMesh->SetVisibility(Visible > 0);
     if (!Visible) return;
-    const auto Wind = GameBrainWeather::wind(Profile, Weather, Eye.Y / Cm, Eye.X / Cm);
+    const auto Wind = GameBrainWeather::wind(Profile, Weather, OriginEast + Eye.Y / Cm, OriginNorth + Eye.X / Cm);
     for (int32 I = 0; I < DropCount; ++I)
     {
         const int32 Index = I * 3;
@@ -341,7 +379,7 @@ void AGameBrainStage::UpdatePlants(const State& Weather, const FVector& Eye)
                 const FVector At = Rest.GetLocation();
                 const double Fade = 1 - FMath::Clamp((FVector::Dist2D(At, Eye) / Cm - 34) / 17, 0.0, 1.0);
                 if (Fade <= 0) continue;
-                const auto Wind = GameBrainWeather::wind(Profile, Weather, At.Y / Cm, At.X / Cm);
+                const auto Wind = GameBrainWeather::wind(Profile, Weather, OriginEast + At.Y / Cm, OriginNorth + At.X / Cm);
                 FTransform Pose = Rest;
                 const double Spring = Fade * (1 + .17 * FMath::Sin(Seconds * 4 + I * 1.71));
                 const double NorthTilt = FMath::Clamp(Wind.north * Spring * .43, -24.0, 24.0);
@@ -369,13 +407,16 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
     const double Forward = Button(Controller, EKeys::W) - Button(Controller, EKeys::S);
     const double Side = Button(Controller, EKeys::D) - Button(Controller, EKeys::A);
     const double Speed = bFlying ? 2900 : 380;
-    const FVector Original = Reset ? FVector::ZeroVector : Explorer.GetActorLocation();
+    FVector Original = Reset ? FVector::ZeroVector : bExpectsFitting && !bFlying ? VesselPosition : Explorer.GetActorLocation();
     FVector Pos = Original;
     Pos += Step * Speed * (Basis.GetUnitAxis(EAxis::X) * Forward + Basis.GetUnitAxis(EAxis::Y) * Side).GetClampedToMaxSize(1);
     if (Controller.WasInputKeyJustPressed(EKeys::F))
     {
         bFlying = !bFlying;
+        bInspectFitting = false;
         if (bFlying) Pos.Z = FMath::Max(Pos.Z + 2300, (Highest + 12) * Cm);
+        else if (bExpectsFitting) Pos = Original = VesselPosition;
+        Explorer.View->SetRelativeRotation(FRotator(-15, 0, 0));
     }
     if (bFlying)
     {
@@ -401,9 +442,61 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
                 else { Pos.Y = 0; Pos.X = 0; Bed = GameBrainWeather::nearshore(Coast, 0, 0); }
             }
         }
+        if (bExpectsFitting)
+        {
+            PoseVessel(Pos, Weather, Step);
+            if (Controller.WasInputKeyJustPressed(EKeys::C) && FittedOperator && FittedOperator->IsMounted())
+                bInspectFitting = !bInspectFitting;
+            const double Height = FittedOperator && FittedOperator->IsMounted() ? FittedOperator->WearHeight() : 1;
+            const FVector Focus = VesselPosition + FVector(0, 0, Height * Cm);
+            const FVector Offset = bInspectFitting ? FVector(-302, 192, 142) : FVector(-2160, 1380, 1120);
+            const FVector Eye = VesselPosition + Rotation.RotateVector(Offset);
+            Explorer.View->SetRelativeRotation(FRotator::ZeroRotator);
+            Explorer.SetActorLocationAndRotation(Eye, (Focus - Eye).Rotation());
+            return;
+        }
         Pos.Z = Cm * (2.1 + GameBrainWeather::water(Profile, Waves, Weather, Pos.Y / Cm, Pos.X / Cm, Coast.valid() ? &Bed : nullptr));
     }
+    if (bExpectsFitting) PoseVessel(VesselPosition, Weather, Step);
     Explorer.SetActorLocationAndRotation(Pos, FRotator(0, Heading, 0));
+}
+
+double AGameBrainStage::WaterAt(const State& Weather, FVector Point) const
+{
+    const double EastAt = Point.Y / Cm, NorthAt = Point.X / Cm;
+    if (!Coast.valid()) return GameBrainWeather::water(Profile, Waves, Weather, EastAt, NorthAt);
+    const auto Bed = GameBrainWeather::nearshore(Coast, EastAt, NorthAt);
+    return GameBrainWeather::water(Profile, Waves, Weather, EastAt, NorthAt, &Bed);
+}
+
+void AGameBrainStage::PoseVessel(FVector WaterPosition, const State& Weather, double Step)
+{
+    const double Yaw = bFlying ? VesselRotation.Yaw : Heading;
+    const FRotator Rotation(0, Yaw, 0);
+    const FVector Bow = Rotation.RotateVector(FVector(55, 0, 0));
+    const FVector Side = Rotation.RotateVector(FVector(0, 44, 0));
+    const double Pitch = (WaterAt(Weather, WaterPosition + Bow) - WaterAt(Weather, WaterPosition - Bow)) * 34;
+    const double Roll = (WaterAt(Weather, WaterPosition - Side) - WaterAt(Weather, WaterPosition + Side)) * 43;
+    WaterPosition.Z = Cm * (WaterAt(Weather, WaterPosition) + .13);
+    VesselPosition = WaterPosition;
+    VesselRotation = FRotator(FMath::Clamp(Pitch, -24., 24.), Yaw, FMath::Clamp(Roll, -24., 24.));
+    const FTransform Pose(VesselRotation, VesselPosition);
+    Buoy->SetWorldLocationAndRotation(Pose.TransformPosition(FVector(0, 0, 5.75)), VesselRotation);
+    if (!IsValid(FittedOperator) || !FittedOperator->IsMounted())
+    {
+        FittingStatus = TEXT("The fitted garment could not be opened. See the Unreal log.");
+        return;
+    }
+    FittedOperator->PlaceOnVessel(Pose);
+    const FVector Point = Pose.TransformPosition(FVector(0, 0, FittedOperator->WearHeight() * Cm)) / Cm;
+    WearMotion.sample({Point.X, Point.Y, Point.Z}, Step);
+    const auto Wind = GameBrainWeather::wind(Profile, Weather, OriginEast + VesselPosition.Y / Cm, OriginNorth + VesselPosition.X / Cm);
+    const auto& Velocity = WearMotion.velocity;
+    const auto& Acceleration = WearMotion.acceleration;
+    FittedOperator->AdvanceFitting(Step, FVector(Wind.north - Velocity.x, Wind.east - Velocity.y, -Velocity.z),
+        FVector(-Acceleration.x, -Acceleration.y, -9.81 - Acceleration.z), Weather.rain);
+    FittingStatus = FString::Printf(TEXT("Garment wetness %.0f%%%s"), FittedOperator->Wetness() * 100,
+        bFlying ? TEXT("") : bInspectFitting ? TEXT("  ·  C wide view") : TEXT("  ·  C inspect"));
 }
 
 void AGameBrainStage::UpdateStorm(const State& Weather, const FVector& Eye)
@@ -446,6 +539,9 @@ void AGameBrainStage::Tick(float DeltaSeconds)
         StrikeSlot = -1;
         Heading = 0;
         bFlying = false;
+        bInspectFitting = false;
+        WearMotion = {};
+        if (FittedOperator) FittedOperator->ResetFitting();
         ThunderQueue.Reset();
         Explorer->View->SetRelativeRotation(FRotator(-15, 0, 0));
     }

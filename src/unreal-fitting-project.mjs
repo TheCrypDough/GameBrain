@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { axisProbe, unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { StudioError } from './studio-fields.mjs';
-import { unrealFittingBytes, unrealGarmentSource } from './unreal-garment-source.mjs';
+import { unrealFittingBytes, unrealGarmentFiles } from './unreal-garment-source.mjs';
 
 export const unrealFittingProject = 'GameBrainFitting.uproject';
 export const unrealFittingMarker = 'Config/GameBrainFittingBuild.json';
@@ -21,12 +21,11 @@ export async function unrealFittingFiles({ version, fitting, tree, document, gar
   if (![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version)) {
     throw new StudioError(`Choose Unreal Engine ${unrealEnvironmentStable} or the 5.9 Preview project.`, 400);
   }
-  let render;
-  try { render = unrealGarmentSource(document, garment, fitting.positions); }
-  catch (error) { throw new StudioError(error.message, 409); }
+  const render = unrealGarmentFiles(document, garment, fitting.positions);
   const model = unrealFittingBytes(fitting, tree);
   const template = { [unrealFittingScript]: 'AssembleFitting.py', 'README.md': 'README.md',
-    ...Object.fromEntries(['FittingModel.h', 'GameBrainFittingStage.h', 'GameBrainFittingStage.cpp'].map(file => [modulePath + file, file])) };
+    'Content/Python/PrepareGameBrainFitting.py': 'PrepareFitting.py',
+    ...Object.fromEntries(['FittingModel.h', 'GameBrainFittingStage.h', 'GameBrainFittingStage.cpp', 'GameBrainFitting.cpp'].map(file => [modulePath + file, file])) };
   const files = Object.fromEntries(await Promise.all(Object.entries(template).map(async ([path, file]) =>
     [path, await readFile(new URL(file, source))])));
   const base = new URL('./environment/unreal/Source/', import.meta.url);
@@ -34,8 +33,7 @@ export async function unrealFittingFiles({ version, fitting, tree, document, gar
   for (const file of buildFiles) files['Source/' + file.replaceAll('GameBrainEnvironment', 'GameBrainFitting')] = Buffer.from(
     (await readFile(new URL(file, base), 'utf8')).replaceAll('GameBrainEnvironment', 'GameBrainFitting'));
   files[input + 'Garment.glb'] = garment;
-  files[input + 'GarmentSurface.json'] = json(render.document);
-  files[input + 'GarmentSurface.bin'] = render.appended;
+  for (const [name, contents] of Object.entries(render)) files[input + name] = contents;
   files[input + 'AxisProbe.glb'] = axisProbe();
   files[input + 'FittingReceipt.json'] = json(receipt);
   files[data + 'Fitting.bin'] = model;

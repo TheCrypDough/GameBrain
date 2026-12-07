@@ -74,6 +74,34 @@ struct Link { std::uint32_t a, b; double length, compliance; };
 struct Anchor { std::uint32_t point; Triangle face; Vector weight, offset; };
 struct Branch { std::uint32_t left, right; std::vector<std::uint32_t> faces; };
 struct Fabric { double density, absorption, wetGain; };
+struct Mount
+{
+    double scale = 1, centreHeight = 0;
+    Vector origin, deckLow, deckHigh;
+    bool enabled = false;
+};
+
+struct MountMotion
+{
+    Vector velocity, acceleration;
+    void sample(Vector point, double delta)
+    {
+        if (delta <= 0) return;
+        const Vector previousVelocity = velocity;
+        velocity = samples ? (point - lastPoint) * (1 / delta) : Vector{};
+        if (samples >= 2)
+        {
+            const Vector change = ((velocity - previousVelocity) * (1 / delta)).limit(24);
+            acceleration += (change - acceleration) * (1 - std::exp(-12 * delta));
+        }
+        samples = std::min(samples + 1, 2);
+        lastPoint = point;
+    }
+private:
+    Vector lastPoint;
+    int samples = 0;
+};
+
 struct Model
 {
     std::vector<Vector> rest, motion;
@@ -83,6 +111,7 @@ struct Model
     std::vector<Anchor> anchors;
     std::vector<Branch> tree;
     Fabric fabric{};
+    Mount mount{};
     std::uint32_t bodyVertices = 0, frames = 0;
 };
 
@@ -121,7 +150,8 @@ inline bool readModel(std::span<const std::uint8_t> data, std::span<const std::u
 {
     model = {};
     Reader read(data);
-    if (read.integer() != 0x31464247) return false;
+    const auto signature = read.integer();
+    if (signature != 0x31464247 && signature != 0x32464247) return false;
     const auto points = read.integer(), cloth = read.integer(), body = read.integer(), links = read.integer();
     const auto anchors = read.integer(), nodes = read.integer();
     model.bodyVertices = read.integer();
@@ -179,6 +209,13 @@ inline bool readModel(std::span<const std::uint8_t> data, std::span<const std::u
                 seen[face] = true;
             }
         }
+    }
+    if (signature == 0x32464247)
+    {
+        model.mount = {read.number(), read.number(), read.vector(), read.vector(), read.vector(), true};
+        const auto& mount = model.mount;
+        if (mount.scale < .15 - 1e-7 || mount.scale > 1 || mount.centreHeight <= 0 || mount.centreHeight > 3 ||
+            mount.deckLow.x >= mount.deckHigh.x || mount.deckLow.y >= mount.deckHigh.y || mount.deckLow.z >= mount.deckHigh.z) return false;
     }
     if (!read.complete() || std::find(seen.begin(), seen.end(), false) != seen.end() ||
         std::find(parents.begin() + 1, parents.end(), 0u) != parents.end()) return false;
@@ -321,7 +358,7 @@ private:
         }
     }
 
-    struct Nearest { Vector point, normal; double distance = .15 * .15; };
+    struct Nearest { Vector point, normal; double distance; };
 
     static Vector segment(Vector p, Vector a, Vector b)
     {
@@ -363,11 +400,20 @@ private:
 
     bool project(Vector& point) const
     {
-        Nearest nearest{};
+        const double scale = data.mount.scale, thickness = .004 / scale;
+        Nearest nearest{{}, {}, (.15 / scale) * (.15 / scale)};
         search(0, point, bounds[0].distance(point), nearest);
-        const double depth = .004 - (point - nearest.point).dot(nearest.normal);
-        if (nearest.normal.squared() < .5 || depth <= 0) return false;
-        point += nearest.normal * depth;
+        const double depth = thickness - (point - nearest.point).dot(nearest.normal);
+        const bool contactBody = nearest.normal.squared() >= .5 && depth > 0;
+        if (contactBody) point += nearest.normal * depth;
+        if (!data.mount.enabled) return contactBody;
+        const auto& deck = data.mount;
+        const Vector low = point - deck.deckLow, high = deck.deckHigh - point;
+        const Vector margin{std::min(low.x, high.x), std::min(low.y, high.y), std::min(low.z, high.z)};
+        if (margin.x < 0 || margin.y < 0 || margin.z < 0) return contactBody;
+        if (margin.y <= margin.x && margin.y <= margin.z) point.y = low.y < high.y ? deck.deckLow.y - thickness : deck.deckHigh.y + thickness;
+        else if (margin.x <= margin.z) point.x = low.x < high.x ? deck.deckLow.x - thickness : deck.deckHigh.x + thickness;
+        else point.z = low.z < high.z ? deck.deckLow.z - thickness : deck.deckHigh.z + thickness;
         return true;
     }
 
@@ -377,19 +423,20 @@ private:
         wetness += (target - wetness) * (1 - std::exp(-(target > wetness ? data.fabric.absorption : .12) * Step));
         const double density = data.fabric.density * (1 + wetness * data.fabric.wetGain);
         const double loss = std::exp(-(1.9 + wetness * .75) * Step);
+        const double scale = data.mount.scale;
         pose(Step);
         normals(points, data.triangles, direction);
         for (auto i : movable)
         {
-            const Vector face = direction[i].unit(), flow = (wind - velocity[i]).limit(31);
+            const Vector face = direction[i].unit(), flow = (wind - velocity[i] * scale).limit(31);
             const double incidence = face.dot(flow);
             force[i] = (face * (.44 * incidence * std::abs(incidence) / density) + flow * (.077 * flow.length() / density)).limit(36);
-            mass[i] = 1 / (data.area[i] * density);
+            mass[i] = 1 / (data.area[i] * scale * scale * density);
             previous[i] = points[i];
         }
         for (auto i : movable)
         {
-            velocity[i] = velocity[i] * loss + (force[i] + gravity) * Step;
+            velocity[i] = velocity[i] * loss + (force[i] + gravity) * (Step / scale);
             points[i] += velocity[i] * Step;
         }
         std::fill(lambda.begin(), lambda.end(), 0);
@@ -416,7 +463,7 @@ private:
         for (auto i : movable)
         {
             if (contact[i]) ++contacts;
-            velocity[i] = ((points[i] - previous[i]) * ((contact[i] ? .76 : 1) / Step)).limit(12);
+            velocity[i] = ((points[i] - previous[i]) * ((contact[i] ? .76 : 1) / Step)).limit(12 / scale);
         }
     }
 };

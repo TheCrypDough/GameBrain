@@ -11,13 +11,10 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
-#include "Modules/ModuleManager.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #include "StaticMeshResources.h"
 #endif
-
-IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, GameBrainFitting, "GameBrainFitting");
 
 namespace
 {
@@ -35,7 +32,15 @@ bool LoadModel(GameBrainFitting::Model& Model, FString* Fingerprint = nullptr)
     if (!FFileHelper::LoadFileToArray(Fitting, *FittingPath) || !FFileHelper::LoadFileToArray(Motion, *MotionPath) ||
         !GameBrainFitting::readModel({Fitting.GetData(), static_cast<std::size_t>(Fitting.Num())},
             {Motion.GetData(), static_cast<std::size_t>(Motion.Num())}, Model)) return false;
-    if (Fingerprint) *Fingerprint = FMD5::HashBytes(Fitting.GetData(), static_cast<uint64>(Fitting.Num()));
+    if (Fingerprint)
+    {
+        *Fingerprint = FMD5::HashBytes(Fitting.GetData(), static_cast<uint64>(Fitting.Num()));
+        if (Model.mount.enabled)
+        {
+            *Fingerprint += TEXT(":");
+            *Fingerprint += FMD5::HashBytes(Motion.GetData(), static_cast<uint64>(Motion.Num()));
+        }
+    }
     return true;
 }
 
@@ -179,6 +184,21 @@ bool AGameBrainFittingStage::HasPreparedGarment() const
     GameBrainFitting::Model Model;
     FString Fingerprint;
     return !Sections.IsEmpty() && LoadModel(Model, &Fingerprint) && Fingerprint == PreparedModelFingerprint;
+}
+
+bool AGameBrainFittingStage::HasPreparedMount() const
+{
+    GameBrainFitting::Model Model;
+    FString Fingerprint;
+    return !bPreviewControls && !Sections.IsEmpty() && LoadModel(Model, &Fingerprint) &&
+        Model.mount.enabled && Fingerprint == PreparedModelFingerprint;
+}
+
+void AGameBrainFittingStage::PlaceOnVessel(const FTransform& Vessel)
+{
+    const auto& Mount = Solver.data.mount;
+    if (!IsMounted()) return;
+    SetActorTransform(FTransform(Vessel.GetRotation(), Vessel.TransformPositionNoScale(ToUnreal(Mount.origin)), FVector(Mount.scale)));
 }
 
 void AGameBrainFittingStage::BeginPlay()

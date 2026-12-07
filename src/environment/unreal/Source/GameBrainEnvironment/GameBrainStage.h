@@ -7,6 +7,7 @@
 #include "GameFramework/Pawn.h"
 #include "ProceduralMeshComponent.h"
 #include "EnvironmentModel.h"
+#include "FittingModel.h"
 #include "GameBrainStage.generated.h"
 
 class UCameraComponent;
@@ -18,7 +19,9 @@ class UProceduralMeshComponent;
 class USoundAttenuation;
 class USoundBase;
 class UStaticMesh;
+class UStaticMeshComponent;
 class APlayerController;
+class AGameBrainFittingStage;
 
 UCLASS()
 class AGameBrainExplorer : public APawn
@@ -62,6 +65,12 @@ public:
     UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
     void AddPlant(int32 Kind, double East, double North, double HeightAtGround, double Height, double Yaw);
 
+    UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
+    void SetFittedOperator(AGameBrainFittingStage* Operator, UStaticMesh* Hull, UMaterialInterface* Material);
+
+    UFUNCTION(BlueprintCallable, Category="GameBrain")
+    bool HasFittedOperator() const;
+
     UPROPERTY(EditAnywhere, Category="GameBrain")
     TObjectPtr<UMaterialInterface> WaterMaterial;
 
@@ -74,7 +83,10 @@ public:
     UPROPERTY(EditAnywhere, Category="GameBrain")
     FString SourceCredit;
 
-    FString Conditions;
+    UPROPERTY(EditAnywhere, Category="GameBrain")
+    TObjectPtr<AGameBrainFittingStage> FittedOperator;
+
+    FString Conditions, FittingStatus;
     bool bFlying = false;
 
 private:
@@ -83,6 +95,9 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UProceduralMeshComponent> RainMesh;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UStaticMeshComponent> Buoy;
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UInstancedStaticMeshComponent> Trunks;
@@ -114,6 +129,11 @@ private:
     int32 Rows = 0, Columns = 0;
     double Width = 0, Length = 0, Highest = 0, Seconds = 0, NextSurface = 0, Heading = 0;
     double West = 0, East = 0, South = 0, North = 0;
+    double OriginEast = 0, OriginNorth = 0;
+    FVector VesselPosition = FVector::ZeroVector;
+    FRotator VesselRotation = FRotator::ZeroRotator;
+    GameBrainFitting::MountMotion WearMotion;
+    bool bExpectsFitting = false, bInspectFitting = false;
     struct ThunderArrival
     {
         FVector Position;
@@ -125,6 +145,8 @@ private:
     void CreateWater();
     void CreateRain();
     void MoveExplorer(AGameBrainExplorer& Explorer, APlayerController& Controller, const GameBrainWeather::State& Weather, double Step, bool Reset);
+    void PoseVessel(FVector WaterPosition, const GameBrainWeather::State& Weather, double Step);
+    double WaterAt(const GameBrainWeather::State& Weather, FVector Point) const;
     void UpdateWater(const GameBrainWeather::State& Weather);
     void UpdateRain(const GameBrainWeather::State& Weather, const FVector& Eye);
     void UpdatePlants(const GameBrainWeather::State& Weather, const FVector& Eye);

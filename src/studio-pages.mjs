@@ -3033,9 +3033,9 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     ${draft && configured ? `<section class="panel"><h2>Saved environment</h2>
       <div class="row"><a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>${fittedOperator
         ? `<a class="quiet" href="${assetPath(draft.kit_asset)}/versions/${e(draft.kit_version)}/download">Download Godot fitting environment</a>`
-        : `
+        : ''}
         <a class="quiet" href="${path}/${e(draft.id)}/unreal">Download Unreal ${unrealEnvironmentStable} project</a>
-        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>`}
+        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>
       </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>

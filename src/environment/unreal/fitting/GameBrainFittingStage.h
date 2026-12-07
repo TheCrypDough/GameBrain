@@ -59,10 +59,18 @@ public:
     bool HasPreparedGarment() const;
 
     UFUNCTION(BlueprintCallable, Category="GameBrain|Cloth")
+    bool HasPreparedMount() const;
+
+    UFUNCTION(BlueprintCallable, Category="GameBrain|Cloth")
     void AdvanceFitting(float Seconds, FVector WindMetersPerSecond, FVector GravityMetersPerSecondSquared, float RainMillimetersPerHour);
 
     UFUNCTION(BlueprintCallable, Category="GameBrain|Cloth")
     void ResetFitting();
+
+    bool IsMounted() const { return bReady && Solver.data.mount.enabled; }
+    double WearHeight() const { return Solver.data.mount.centreHeight; }
+    double Wetness() const { return Solver.wetness; }
+    void PlaceOnVessel(const FTransform& Vessel);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="GameBrain|Cloth")
     bool bPreviewControls = true;
