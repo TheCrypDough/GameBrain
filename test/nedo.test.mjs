@@ -14,6 +14,7 @@ import { ZipFile } from 'yazl';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
+import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
 import { stageLiveFitting } from '../src/nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from '../src/nedo-runner.mjs';
@@ -1098,7 +1099,18 @@ if sys.argv[-1] == "live":
   await post(path + '/' + pinned.id + '/runtime', {});
   assert.ok(store.library.nedoRuns(project)[0].runtime_pinned);
   const fitPage = path + '/' + pinned.id + '/live';
+  const godotFit = path + '/' + pinned.id + '/godot';
   assert.match(await (await send(path)).text(), /Build live fitting/u);
+  assert.match(await (await send(path)).text(), /Download Godot fitting project/u);
+  const anonymous = await fetch(origin + godotFit, { redirect: 'manual' });
+  assert.equal(anonymous.status, 303);
+  assert.match(anonymous.headers.get('location'), /^\/studio\/sign-in/u);
+  assert.equal((await send(godotFit.replace(project, other))).status, 404);
+  const nativeDownload = await send(godotFit);
+  assert.equal(nativeDownload.status, 200);
+  const nativeFiles = await loadZip(Buffer.from(await nativeDownload.arrayBuffer()));
+  assert.deepEqual(nativeFiles.get('garment.glb'), kit.get('recipe/garment.glb'));
+  assert.equal(JSON.parse(nativeFiles.get('fitting-build.json')).kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
   await t.test('live fitting rejects even optional compression when the browser lacks a decoder', async () => {
     const source = store.library.nedoLiveSource(project, pinned.id);
     const original = kit.get('recipe/garment.glb');
@@ -1143,6 +1155,10 @@ if sys.argv[-1] == "live":
   assert.equal(fittingModel.anchors.length, 24);
   assert.equal(fittingModel.body.frames, 10);
   assert.equal(fittingModel.positions.length, 288);
+  assert.deepEqual(nativeFiles.get('body-motion.bin'), browserFiles.get('body-motion.bin'));
+  const { tree, ...sharedModel } = JSON.parse(nativeFiles.get('fitting.json'));
+  assert.deepEqual(sharedModel, fittingModel);
+  assert.deepEqual(tree.flatMap(node => node.faces ?? []).sort((a, b) => a - b), fittingModel.body.triangles.map((_, i) => i));
   const rawMotion = browserFiles.get('body-motion.bin');
   const motion = new Float32Array(rawMotion.buffer.slice(rawMotion.byteOffset, rawMotion.byteOffset + rawMotion.byteLength));
   const dry = movingBodyFitting(fittingModel, motion), storm = movingBodyFitting(fittingModel, motion);
@@ -1167,6 +1183,35 @@ if sys.argv[-1] == "live":
   assert.ok(storm.simulation.points[anchor].distanceTo(lastPose) < 1e-7);
   storm.simulation.reset();
   assert.ok(storm.simulation.points[anchor].distanceTo(before) < 1e-7);
+  if (godot) {
+    const project = join(root, 'native-live-fitting');
+    await mkdir(project);
+    await Promise.all([...nativeFiles].map(([filename, file]) => writeFile(join(project, filename), file)));
+    const runGodot = async args => {
+      const output = await run(godot, ['--headless', '--path', project, ...args], { cwd: project, timeout: 40_000 });
+      assert.doesNotMatch(output.stderr, /(?:SCRIPT ERROR|Parse Error|ERROR:)/u);
+      return output.stdout;
+    };
+    const { output } = await runGodotSmoke({ directory: project, entry: 'smoke.gd', executable: godot });
+    const native = JSON.parse(/^GameBrain fitting result: (.+)$/mu.exec(output)?.[1] ?? 'null');
+    assert.ok(native, output);
+    assert.equal(native.pins, 24);
+    assert.ok(Math.abs(native.anchor[0] - .027) < 1e-5);
+    assert.equal(native.surfaces, 2);
+    assert.equal(native.textured, 1);
+    assert.equal(native.colored, 2);
+    assert.ok(native.contacts > 0);
+    assert.ok(Math.abs(native.travel - windTravel) < .008, JSON.stringify({ native, windTravel }));
+    const isolated = join(root, 'packed-fitting');
+    await mkdir(isolated);
+    const pack = join(isolated, 'fitting.pck');
+    await runGodot(['--editor', '--import']);
+    await runGodot(['--export-pack', process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
+    const packaged = await run(godot, ['--headless', '--main-pack', pack, '--quit-after', '5'], { cwd: isolated, timeout: 20_000, windowsHide: true });
+    assert.doesNotMatch(packaged.stderr, /(?:SCRIPT ERROR|ERROR:)/u);
+    assert.match(packaged.stdout, /GameBrain live garment ready/u);
+    t.diagnostic(`Godot live fitting · ${native.pins} moving attachments · ${(native.travel * 100).toFixed(1)} cm wind response`);
+  }
   if (browser) {
     const owner = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await owner.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
@@ -1210,6 +1255,7 @@ if sys.argv[-1] == "live":
   }
   store.library.unpin(project, pinned.kit_version);
   assert.equal((await send(fitPage, { label: 'Fitting with missing source' })).status, 409);
+  assert.equal((await send(godotFit)).status, 409);
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);

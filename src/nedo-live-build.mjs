@@ -1,18 +1,19 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageThreeFiles } from './environment-three.mjs';
 import { readGlbDocument } from './glb-model.mjs';
+import { packageLibraryKit } from './library-kit.mjs';
 import { liveFittingData } from './nedo-live-data.mjs';
 import { withNedoKit } from './nedo-runtime-pin.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 const player = new URL('./environment/three/', import.meta.url);
+const godot = new URL('./environment/godot/', import.meta.url);
 
-export async function stageLiveFitting({ source, libraryFiles, webBuilds, scratchRoot }, save) {
+async function readLiveFitting(source, libraryFiles) {
   const byPath = new Map(source.files.map(file => ['recipe/' + file.path, file]));
   const files = new Map();
-  let fitting, garment;
   try {
     await withNedoKit(libraryFiles, source.kit, async archive => {
       for await (const entry of archive.eachEntry()) {
@@ -28,35 +29,87 @@ export async function stageLiveFitting({ source, libraryFiles, webBuilds, scratc
       }
       if (files.size !== byPath.size) throw new Error('Kit entries are missing.');
     });
-    garment = files.get('recipe/garment.glb');
+    const garment = files.get('recipe/garment.glb');
     const model = await readGlbDocument(garment, garment.length);
     const extensions = [...(model.extensionsUsed ?? []), ...(model.extensionsRequired ?? [])];
     if (extensions.some(extension => /(?:compression|compress|basisu|instancing)/iu.test(extension))) {
       throw new Error('Export the garment with standard geometry and embedded PNG or JPEG textures.');
     }
-    fitting = await liveFittingData(files.get('recipe/sequence/garment.npz'), files.get('recipe/sequence/body.npz'), source.generation.preparation);
+    const { binary, model: fitting } = await liveFittingData(files.get('recipe/sequence/garment.npz'), files.get('recipe/sequence/body.npz'),
+      source.generation.preparation);
+    return { garment, binary, fitting };
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The saved fitting needs a verified garment, attached cloth geometry and sampled body motion. ' + error.message, 409);
   }
+}
 
+function fittingReceipt(source, engine, version) {
+  const credits = ['garment', 'collider'].map(role => {
+    const { title, credit, rights } = source.generation.assets[role];
+    return { role, title, credit, rights };
+  });
+  return { engine, version, source: 'live-garment', sceneVersion: source.run.id, kitVersion: source.kit.id, kitSha256: source.kit.sha256,
+    preparedFiles: source.files, title: source.run.title, credits };
+}
+
+export async function stageLiveFitting({ source, libraryFiles, webBuilds, scratchRoot }, save) {
+  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const folder = await mkdtemp(join(scratchRoot, 'live-fitting-'));
   try {
     const version = await stageThreeFiles(folder, ['fitting.html', 'fitting.css', 'fitting-player.mjs', 'garment-fitting.mjs', 'live-cloth.mjs']
       .map(file => [new URL(file, player), file === 'fitting.html' ? 'index.html' : file]));
-    const provenance = { engine: 'three', version, source: 'live-garment', sceneVersion: source.run.id,
-      kitVersion: source.kit.id, kitSha256: source.kit.sha256, preparedFiles: source.files };
-    const credits = ['garment', 'collider'].map(role => {
-      const { title, credit, rights } = source.generation.assets[role];
-      return { role, title, credit, rights };
-    });
+    const receipt = fittingReceipt(source, 'three', version);
+    const { title, credits, ...provenance } = receipt;
     await Promise.all([
-      writeFile(join(folder, 'garment.glb'), garment), writeFile(join(folder, 'body-motion.bin'), fitting.binary),
-      writeFile(join(folder, 'fitting.json'), JSON.stringify(fitting.model) + '\n'),
-      writeFile(join(folder, 'fitting-build.json'), JSON.stringify({ ...provenance, title: source.run.title, credits }) + '\n')
+      writeFile(join(folder, 'garment.glb'), garment), writeFile(join(folder, 'body-motion.bin'), binary),
+      writeFile(join(folder, 'fitting.json'), JSON.stringify(fitting) + '\n'),
+      writeFile(join(folder, 'fitting-build.json'), JSON.stringify({ ...provenance, title, credits }) + '\n')
     ]);
     return await webBuilds.snapshot(folder, build => save({ ...build, provenance }));
+  } finally {
+    await rm(folder, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
+  }
+}
+
+function contactTree(faces, motion) {
+  const centres = faces.map(face => [0, 1, 2].map(axis => face.reduce((sum, point) => sum + motion.readFloatLE((point * 3 + axis) * 4), 0) / 3));
+  const nodes = [];
+  function split(faces) {
+    const index = nodes.length;
+    nodes.push(null);
+    if (faces.length <= 8) nodes[index] = { faces };
+    else {
+      const spread = [0, 1, 2].map(axis => {
+        const values = faces.map(face => centres[face][axis]);
+        return Math.max(...values) - Math.min(...values);
+      });
+      const axis = spread.indexOf(Math.max(...spread));
+      faces.sort((left, right) => centres[left][axis] - centres[right][axis]);
+      const middle = faces.length >>> 1;
+      nodes[index] = { left: split(faces.slice(0, middle)), right: split(faces.slice(middle)) };
+    }
+    return index;
+  }
+  split(faces.map((_, index) => index));
+  return nodes;
+}
+
+export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, use) {
+  const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
+  await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+  const folder = await mkdtemp(join(scratchRoot, 'godot-fitting-'));
+  try {
+    const templates = ['project.godot', 'export_presets.cfg', 'gamebrain-godot.json', 'fitting.tscn', 'fitting-view.gd',
+      'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
+    const entries = await Promise.all(templates.map(async file => [file, await readFile(new URL('fitting/' + file, godot))]));
+    for (const file of ['live-cloth.gd', 'live-cloth.gdshader']) entries.push([file, await readFile(new URL(file, godot))]);
+    const archive = join(folder, 'godot-garment-fitting.zip');
+    await packageLibraryKit(archive, { ...Object.fromEntries(entries), 'garment.glb': garment, 'body-motion.bin': binary,
+      'fitting.json': Buffer.from(JSON.stringify({ ...fitting, tree: contactTree(fitting.body.triangles, binary) }) + '\n') },
+    'fitting-build.json', fittingReceipt(source, 'godot', '4.7.2'));
+    return await use(archive);
   } finally {
     await rm(folder, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   }

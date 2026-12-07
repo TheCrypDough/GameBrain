@@ -14,6 +14,10 @@ var lambda := PackedFloat64Array()
 var contact := PackedByteArray()
 var links: Array
 var area: Array
+var triangles: Array
+var movable := PackedInt32Array()
+var normals := PackedVector3Array()
+var fitting: RefCounted
 var columns: int
 var fabric: Dictionary
 var collider: Dictionary
@@ -23,25 +27,31 @@ var contacts := 0
 var surface: ArrayMesh
 var cloth_material: ShaderMaterial
 
-func setup(model: Dictionary, draw: bool = true) -> bool:
-	if model.get("schema") != 1 or model.positions.size() != int(model.rows) * int(model.columns):
+func setup(model: Dictionary, draw: bool = true, fitted_body: RefCounted = null) -> bool:
+	if model.get("schema") != 1 or (not fitted_body and model.positions.size() != int(model.rows) * int(model.columns)):
 		return false
-	columns = int(model.columns)
+	fitting = fitted_body
+	columns = int(model.get("columns", 0))
 	fabric = model.fabric
-	collider = model.collider
+	collider = model.get("collider", {})
 	links = model.links
 	area = model.area
+	triangles = model.triangles if fitting else []
 	for point in model.positions:
 		rest.append(Vector3(point[0], point[1], point[2]))
+	for i in range(rest.size()):
+		if (fitting and not fitting.pins.has(i)) or (not fitting and i >= columns):
+			movable.append(i)
 	points = rest.duplicate()
 	previous.resize(rest.size())
 	velocity.resize(rest.size())
 	force.resize(rest.size())
+	normals.resize(rest.size())
 	inverse_mass.resize(rest.size())
 	lambda.resize(links.size())
 	contact.resize(rest.size())
 	reset()
-	if draw:
+	if draw and not fitting:
 		setup_view(model)
 	return true
 
@@ -52,12 +62,20 @@ func reset(rain: float = 0.0) -> void:
 	points = rest.duplicate()
 	velocity.fill(Vector3.ZERO)
 	contact.fill(0)
-	for i in range(columns, points.size()):
+	if fitting:
+		fitting.pose(0.0, points, true)
+	for i in movable:
 		project_contact(i)
 	paint()
 
 func project_contact(index: int) -> void:
 	var point := points[index]
+	if fitting:
+		var corrected: Vector3 = fitting.contact_point(point)
+		if corrected != point:
+			points[index] = corrected
+			contact[index] = 1
+		return
 	var deck: float = collider.deck
 	var side := float(collider.halfWidth) - absf(point.x)
 	var end := float(collider.halfLength) - absf(point.z)
@@ -97,44 +115,59 @@ func substep(wind: Vector3, gravity: Vector3, rain: float) -> void:
 	wetness += (target - wetness) * (1.0 - exp(-absorption * STEP))
 	var density: float = fabric.density * (1.0 + fabric.wetGain * wetness)
 	var loss := exp(-(1.9 + wetness * 0.75) * STEP)
-	for i in range(columns, points.size()):
-		var col := i % columns
-		var across := points[i if col == columns - 1 else i + 1] - points[i if col == 0 else i - 1]
-		var along := points[mini(i + columns, points.size() - columns + col)] - points[i - columns]
-		var face := across.cross(along).normalized()
+	if fitting:
+		fitting.pose(STEP, points, false)
+		normals.fill(Vector3.ZERO)
+		for triangle in triangles:
+			var a := int(triangle[0])
+			var b := int(triangle[1])
+			var c := int(triangle[2])
+			var normal := (points[b] - points[a]).cross(points[c] - points[a])
+			for vertex in [a, b, c]:
+				normals[vertex] += normal
+	for i in movable:
+		var face: Vector3
+		if fitting:
+			face = normals[i].normalized()
+		else:
+			var col := i % columns
+			var across := points[i if col == columns - 1 else i + 1] - points[i if col == 0 else i - 1]
+			var along := points[mini(i + columns, points.size() - columns + col)] - points[i - columns]
+			face = across.cross(along).normalized()
 		var flow := (wind - velocity[i]).limit_length(31.0)
 		var incidence := face.dot(flow)
 		force[i] = (face * (0.44 * incidence * absf(incidence) / density) + flow * (0.077 * flow.length() / density)).limit_length(36.0)
 		inverse_mass[i] = 1.0 / (float(area[i]) * density)
 		previous[i] = points[i]
-	for i in range(columns, points.size()):
+	for i in movable:
 		velocity[i] = velocity[i] * loss + force[i] * STEP + gravity * STEP
 		points[i] += velocity[i] * STEP
 	contact.fill(0)
 	lambda.fill(0.0)
-	for _pass in range(PASSES):
+	for pass_index in range(PASSES):
 		for i in range(links.size()):
 			var constraint: Array = links[i]
 			var a := int(constraint[0])
 			var b := int(constraint[1])
 			var edge := points[a] - points[b]
 			var distance := edge.length()
-			if distance < 1e-7:
+			if distance < 1e-7 or (inverse_mass[a] == 0.0 and inverse_mass[b] == 0.0):
 				continue
 			var alpha := float(constraint[3]) / (STEP * STEP)
 			var correction := (float(constraint[2]) - distance - alpha * lambda[i]) / (inverse_mass[a] + inverse_mass[b] + alpha)
 			lambda[i] += correction
 			points[a] += edge * (inverse_mass[a] * correction / distance)
 			points[b] -= edge * (inverse_mass[b] * correction / distance)
-		for i in range(columns, points.size()):
-			project_contact(i)
+		if not fitting or pass_index == 0 or pass_index == PASSES - 1:
+			for i in movable:
+				project_contact(i)
 	contacts = 0
-	for i in range(columns, points.size()):
+	for i in movable:
 		contacts += contact[i]
 		var friction := 0.76 if contact[i] else 1.0
 		velocity[i] = ((points[i] - previous[i]) * (friction / STEP)).limit_length(12.0)
 
-func advance(delta: float, wind: Vector3, gravity: Vector3, rain: float) -> void:
+func advance(delta: float, wind: Vector3, gravity: Vector3, rain: float) -> bool:
 	carry += clampf(delta, 0.0, 0.075)
 	var stepped := false
 	while carry + 1e-9 >= STEP:
@@ -143,6 +176,7 @@ func advance(delta: float, wind: Vector3, gravity: Vector3, rain: float) -> void
 		stepped = true
 	if stepped:
 		paint()
+	return stepped
 
 func paint() -> void:
 	if surface:
