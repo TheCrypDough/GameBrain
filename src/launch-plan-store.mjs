@@ -29,8 +29,11 @@ export const launchPlacementLimits = { destination: 60, receipt: 600 };
 const placementId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const availableRelease = `l.project_id IS NOT NULL AND r.withdrawn_at IS NULL AND ${activeHold('r.revision_id')} IS NULL`;
 const placementQuery = `SELECT p.*, a.title, a.copy, a.channel, a.revision_id, a.retired_at, v.label AS revision,
+  json_extract(t.input, '$.specialistWork.launch.followUp.placementId') AS previous_placement_id,
+  json_extract(t.input, '$.specialistWork.launch.followUp.releaseId') AS follow_up_release_id,
   c.release_id, COALESCE(${availableRelease} AND r.id IS NOT NULL, 0) AS release_available
   FROM launch_placement p JOIN marketing_asset a ON a.id = p.asset_id JOIN revision v ON v.id = a.revision_id
+  LEFT JOIN mission_task t ON t.id = a.source_task_id
   LEFT JOIN release_campaign c ON c.id = p.campaign_id LEFT JOIN release r ON r.id = c.release_id
   LEFT JOIN listing l ON l.project_id = r.project_id WHERE a.project_id = ?`;
 
@@ -42,7 +45,7 @@ function targetDay(value) {
   return value;
 }
 
-export function createLaunchPlanStore(db, write, project, release, pressVersions) {
+export function createLaunchPlanStore(db, write, project, release, pressVersions, audience) {
   function placement(projectId, id) {
     const row = db.prepare(`${placementQuery} AND p.id = ?`).get(projectId, id);
     if (!row) throw new StudioError('Launch placement not found in this project.', 404);
@@ -68,6 +71,17 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
   }
 
   return {
+    followUpEvidence(projectId, id) {
+      const row = placement(projectId, id);
+      if (!row.delivered_at || !row.release_available) {
+        throw new StudioError('Choose a delivered placement with a release that is still available.', 409);
+      }
+      const link = audience.projectReport(projectId).links.find(item => item.id === row.campaign_id);
+      return { placementId: id, releaseId: row.release_id, revisionId: row.revision_id, channel: row.channel,
+        sentCopy: { title: row.title, copy: row.copy }, deliveredAt: row.delivered_at, capturedAt: new Date().toISOString(),
+        visits: link.visits, opens: link.opens, clicks: link.clicks,
+        destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })) };
+    },
     details(projectId) {
       const placements = db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,
         p.target_day, p.rowid DESC`).all(projectId);
@@ -138,6 +152,9 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
         const selected = release(releaseId ?? '');
         if (selected.project_id !== projectId || selected.revision_id !== row.revision_id) {
           throw new StudioError('Choose a published release of the same revision as the approved copy.', 404);
+        }
+        if (row.follow_up_release_id && row.follow_up_release_id !== selected.id) {
+          throw new StudioError('Choose the original publication for this follow-up.', 409);
         }
         if (row.campaign_id) {
           if (row.release_id !== selected.id) throw new StudioError('This placement is already linked to its original release.', 409);

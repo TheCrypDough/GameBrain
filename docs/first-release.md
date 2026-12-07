@@ -351,6 +351,12 @@ An approved copy draft can anchor a planned placement before its revision is pub
 
 At 390 CSS pixels, Chrome chose one approved file for an earlier publication after a newer revision became public. The ZIP preserved the exact file, copy, and campaign URL across restart and later approvals. A fresh visitor's destination click appeared on the placement and in the analysis draft. The regression also checks that schema 63 delivery records survive migration and that retiring the selected asset closes the ZIP download. The playable-film test carries an approved FFmpeg teaser into a placement for the exact published film. [Launch placement test](../test/marketing.test.mjs) · [Playable-film test](../test/playable-film.test.mjs)
 
+#### Placement follow-ups
+
+A delivered placement can convene the Campaign Analyst, Marketing & Audience Lead, and writer for its channel in sequence. The mission preserves the previous copy, the evidence timestamp, and the attributed visits, opens, and destination clicks. The writer saves a regular private draft. The creator reviews the recommendation and approves the next message before preparing another placement. It links back to the earlier placement and uses a distinct campaign for the exact same publication.
+
+Phone-width Chrome drafted a social follow-up. A local text fixture verified both specialist handoffs and recorded the new copy. The checks cover keeping saved metrics stable as activity grows, rejecting a different publication of the same revision, counting the next placement separately, and queuing the team in Scoped YOLO. [Placement follow-up test](../test/marketing.test.mjs)
+
 #### Prelaunch announcements and project follows
 
 An owner can publish a pitch and an optional pinned trailer before a playable build or film is ready. Studio saves the draft separately and checks the exact Library video before publication. Discover and creator profiles show the approved announcement under Coming soon. When the first release goes live, the announcement link leads visitors to that release, and project followers see the current release in their Following feed.

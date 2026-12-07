@@ -188,6 +188,10 @@ A named link to a public prelaunch announcement. Studio records the first tagged
 
 A private mission based on saved counts for one announcement campaign or a pair of campaigns. The Campaign Analyst explains the evidence and hands it to the Marketing & Audience Lead to propose a measurable next experiment.
 
+### Placement follow-up
+
+A private mission that uses one delivered placement's previous copy and saved audience activity. The Campaign Analyst and Marketing & Audience Lead hand a measurable change to the writer for that channel. The resulting copy can anchor a new placement with a separate tracking link for the same publication.
+
 ### Creator profile
 
 A public identity that connects a creator's work and links.

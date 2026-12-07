@@ -3171,11 +3171,12 @@ function releaseActivityCounts(visits, clicks) {
     ${formatBytes.format(clicks)} destination ${clicks === 1 ? 'click' : 'clicks'}`;
 }
 
-function launchPlacement(item, releases, base, origin, activity) {
+function launchPlacement(item, releases, base, origin, activity, scope) {
   const path = `${base}/launch/${e(item.id)}`;
   const available = item.release_available && !item.retired_at && !item.cancelled_at;
   const closed = item.delivered_at || item.cancelled_at;
-  const choices = item.campaign_id || item.retired_at ? [] : releases.filter(release => release.revision_id === item.revision_id);
+  const choices = item.campaign_id || item.retired_at ? [] : releases.filter(release => release.revision_id === item.revision_id &&
+    (!item.follow_up_release_id || release.id === item.follow_up_release_id));
   let status = 'Awaiting publication';
   if (item.cancelled_at) status = 'Cancelled';
   else if (item.delivered_at) status = 'Delivery recorded';
@@ -3187,6 +3188,7 @@ function launchPlacement(item, releases, base, origin, activity) {
   return `<article class="revision panel" id="placement-${e(item.id)}">
     <header><h3>${e(item.destination)}</h3><span class="type">${status}</span></header>
     <p>Target date <time datetime="${e(item.target_day)}">${e(item.target_day)}</time> · ${e(item.revision)} · ${e(marketingChannels[item.channel])}</p>
+    ${item.previous_placement_id ? `<p><a href="#placement-${e(item.previous_placement_id)}">Previous placement</a></p>` : ''}
     <details><summary>Review ${e(item.title)}</summary><p class="prose">${e(item.copy)}</p>
       <p><a href="${base}#asset-${e(item.asset_id)}">Open approved copy</a></p></details>
     ${!closed && choices.length ? `<form method="post" action="${path}/prepare">
@@ -3207,6 +3209,10 @@ function launchPlacement(item, releases, base, origin, activity) {
       <a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
     ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
       <p class="prose">${e(item.receipt)}</p>
+      ${item.release_available && canConsultSpecialists(scope) ? `<form method="post" action="${path}/follow-up">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <button class="action">${scope.mode === 'yolo' ? 'Run follow-up team' : 'Draft follow-up copy'}</button></form>` : ''}
       <form method="post" action="${base}/audience/analysis">
         <input type="hidden" name="releaseId" value="${e(item.release_id)}">
         <input type="hidden" name="campaignId" value="${e(item.campaign_id)}">
@@ -3226,7 +3232,7 @@ function launchPlacement(item, releases, base, origin, activity) {
     </article>`;
 }
 
-export function launchPlanPage({ project, placements, approvedCopy, releases }, origin, copyId, activityByCampaign) {
+export function launchPlanPage({ project, placements, approvedCopy, releases }, origin, copyId, activityByCampaign, scope) {
   const base = `${projectPath(project.id)}/marketing`;
   return layout(`${project.title} launch plan`, `
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Launch plan</h1>
@@ -3242,7 +3248,7 @@ export function launchPlanPage({ project, placements, approvedCopy, releases }, 
         <button class="action">Add placement</button></form>`
         : `<p><a href="${base}#release-copy">Approve release copy</a> to plan a placement.</p>`}</section>
     <section class="feedback"><h2>Placements</h2>
-      ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin, activityByCampaign.get(item.campaign_id))).join('')
+      ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin, activityByCampaign.get(item.campaign_id), scope)).join('')
         : '<p>No placements planned yet.</p>'}</section>`, 'studio');
 }
 
@@ -4130,7 +4136,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4281,11 +4287,22 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
-      ${mission.launch ? `<details><summary>Launch brief and revision</summary>
+      ${mission.launch?.followUp ? `<section aria-labelledby="saved-placement-evidence"><h2 id="saved-placement-evidence">Saved placement results</h2>
+        <p><a href="${projectPath(project.id)}/marketing/launch#placement-${e(mission.launch.followUp.placementId)}">Previous placement</a>
+          · ${e(marketingChannels[mission.launch.followUp.channel])}
+          · ${releaseActivityCounts(mission.launch.followUp.visits, mission.launch.followUp.clicks)}
+          · ${formatBytes.format(mission.launch.followUp.opens)} release ${mission.launch.followUp.opens === 1 ? 'open' : 'opens'}</p>
+        <p>Captured <time datetime="${e(mission.launch.followUp.capturedAt)}">${e(mission.launch.followUp.capturedAt)}</time></p>
+        ${mission.launch.followUp.destinations.length ? `<ul class="index">${mission.launch.followUp.destinations.map(({ label, clicks }) =>
+          `<li>${e(label)} · ${formatBytes.format(clicks)} ${clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul>` : ''}
+        <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>
+          <p class="prose">${e(mission.launch.followUp.sentCopy.copy)}</p></details>
+      </section>` : ''}
+      ${mission.launch ? `<details><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
         <p><a href="${projectPath(project.id)}#revision-${e(mission.launch.revision.id)}">${e(mission.launch.revision.label)}</a>
-          · ${e(mission.launch.revision.review)} · Campaign brief v${e(mission.launch.campaign.version)}</p>
-        <dl><dt>Audience</dt><dd>${e(mission.launch.campaign.audience)}</dd>
-          <dt>Positioning</dt><dd>${e(mission.launch.campaign.positioning)}</dd><dt>Goal</dt><dd>${e(mission.launch.campaign.goal)}</dd></dl>
+          · ${e(mission.launch.revision.review)}${mission.launch.campaign ? ` · Campaign brief v${e(mission.launch.campaign.version)}` : ''}</p>
+        ${mission.launch.campaign ? `<dl><dt>Audience</dt><dd>${e(mission.launch.campaign.audience)}</dd>
+          <dt>Positioning</dt><dd>${e(mission.launch.campaign.positioning)}</dd><dt>Goal</dt><dd>${e(mission.launch.campaign.goal)}</dd></dl>` : ''}
         ${mission.launch.revision.openingTeasers?.length ? `<p>Approved opening-scene teasers</p>
           <ul>${mission.launch.revision.openingTeasers.map(teaser =>
             `<li>${e(teaserFormats[teaser.format])} · ${e(teaser.durationSeconds.toFixed(2))} seconds</li>`).join('')}</ul>` : ''}
