@@ -30,7 +30,9 @@ func run() -> void:
 		if not is_finite(ground) or ground >= stage.water_level:
 			fail("The mapped buoy has no submerged terrain below its launch.")
 			return
-		placement_proof = {"launchGroundUp": ground, "reeds": stage.reeds.size()}
+		placement_proof = {"launchGroundUp": ground, "reeds": stage.reeds.size(),
+			"terrainColliders": stage.terrain.terrain_count, "buildingColliders": stage.terrain.building_count,
+			"buoyCollisionMask": stage.float_body.collision_mask}
 	var sample_output := []
 	var end: float = stage.sampler.profile.keyframes.back().at
 	for timestamp in [0.0, end * 0.145, end * 0.3, end * 0.7, end, end + 9.0]:

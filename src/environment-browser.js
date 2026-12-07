@@ -16,7 +16,9 @@ const editorStatus = editor.querySelector('[data-keyframe-status]');
 const add = editor.querySelector('[data-add-keyframe]');
 const remove = editor.querySelector('[data-remove-keyframe]');
 const terrain = document.querySelector('[name=terrainVersion]');
+const city = document.querySelector('[name=cityVersion]');
 const extent = document.querySelector('[data-terrain-extent]');
+const citySelection = document.querySelector('[data-city-selection]');
 let profile;
 let waves;
 let frame = 0;
@@ -236,7 +238,19 @@ form.addEventListener('submit', event => {
   if (status.textContent || editorStatus.textContent) event.preventDefault();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-terrain.addEventListener('change', showTerrainExtent);
+terrain.addEventListener('change', () => {
+  if (city?.value && city.selectedOptions[0].dataset.terrainVersion !== terrain.value) {
+    city.value = '';
+    citySelection.textContent = 'Choose a district built on the selected terrain.';
+  }
+  showTerrainExtent();
+});
+city?.addEventListener('change', () => {
+  const source = city.selectedOptions[0]?.dataset.terrainVersion;
+  if (source) terrain.value = source;
+  citySelection.textContent = '';
+  showTerrainExtent();
+});
 showTerrainExtent();
 editor.hidden = false;
 document.querySelector('[data-environment-json]').open = false;

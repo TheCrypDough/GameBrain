@@ -199,10 +199,19 @@ const pinnedTerrains = `${terrainRows}
   JOIN project_library_version scene_pin ON scene_pin.version_id = v.id
   JOIN project_library_version kit_pin ON kit_pin.project_id = scene_pin.project_id AND kit_pin.version_id = k.id
   WHERE scene_pin.project_id = ?`;
-const cities = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, c.receipt
+const cityRows = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, c.receipt,
+    c.terrain_version, ta.title AS terrain_title, t.receipt AS terrain_receipt
   FROM library_city c JOIN library_version v ON v.id = c.scene_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = c.kit_version
-  WHERE c.project_id = ?`;
+  JOIN library_terrain t ON t.scene_version = c.terrain_version
+  JOIN library_version tv ON tv.id = t.scene_version JOIN library_asset ta ON ta.id = tv.asset_id`;
+const cities = `${cityRows} WHERE c.project_id = ?`;
+const pinnedCities = `${cityRows}
+  JOIN project_library_version cp ON cp.version_id = c.scene_version
+  JOIN project_library_version ck ON ck.version_id = c.kit_version AND ck.project_id = cp.project_id
+  JOIN project_library_version tp ON tp.version_id = c.terrain_version AND tp.project_id = cp.project_id
+  JOIN project_library_version tk ON tk.version_id = t.kit_version AND tk.project_id = cp.project_id
+  WHERE cp.project_id = ?`;
 
 const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, n.receipt
   FROM library_nedo n JOIN library_version v ON v.id = n.scene_version
@@ -534,6 +543,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return db.prepare(`${cities} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
         .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
     },
+    pinnedCities(projectId) {
+      return db.prepare(`${pinnedCities} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize);
+    },
+    pinnedCity(projectId, id) {
+      const row = db.prepare(`${pinnedCities} AND v.id = ?`).get(projectId, id);
+      if (!row) throw new StudioError('Pin the city scene, city kit, and both source terrain files to this project.', 409);
+      return { ...row, receipt: JSON.parse(row.receipt) };
+    },
     saveCity(projectId, input, scene, kit, receipt) {
       return write(() => {
         project(projectId);
@@ -601,6 +618,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           if (!source || source.kit_version !== terrain.kitVersion || version(source.kit_asset, source.kit_version).sha256 !== terrain.kitSha256) {
             throw new StudioError('The source terrain scene and kit must still be pinned when the environment is saved.', 409);
           }
+          if (geography.city) {
+            const city = geography.city;
+            const row = db.prepare(`${pinnedCities} AND v.id = ?`).get(projectId, city.sceneVersion);
+            if (!row || row.terrain_version !== terrain.sceneVersion || row.kit_version !== city.kitVersion ||
+                version(row.kit_asset, row.kit_version).sha256 !== city.kitSha256) {
+              throw new StudioError('The exact city and source terrain must still be pinned when the environment is saved.', 409);
+            }
+          }
         }
         const fingerprint = createHash('sha256').update(JSON.stringify([input.title, receipt])).digest('hex');
         const previous = db.prepare(`${environments} AND e.fingerprint = ?`).get(projectId, fingerprint);
@@ -610,8 +635,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           return { assetId: previous.asset_id, versionId: previous.id };
         }
         const saved = saveVersion(null, { title: input.title, tool: 'GameBrain', label: 'Environment timeline' }, profile);
+        const notes = geography?.city ? { source: { credit: receipt.footprintCredit, rights: receipt.footprintRights },
+          terrain: { source: { credit: receipt.elevationCredit, rights: receipt.elevationRights } } } : null;
         const packaged = saveVersion(null, { title: input.title + ' Godot kit', tool: 'GameBrain', label: 'Playable environment project',
-          credit: receipt.elevationCredit, rights: receipt.elevationRights }, kit);
+          credit: notes ? cityComponentNotes(notes, 'credit', false, 200) : receipt.elevationCredit,
+          rights: notes ? cityComponentNotes(notes, 'rights', false, 400) : receipt.elevationRights }, kit);
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, packaged.versionId);
         db.prepare('INSERT INTO library_environment VALUES (?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
+import { createCityIntake } from '../src/city-intake.mjs';
 import { environmentPlacement } from '../src/environment-geography.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { environmentWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
@@ -22,6 +23,8 @@ const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
 const realRaster = process.env.GAMEBRAIN_TEST_TERRAIN_DEM;
+const cityPython = process.env.GAMEBRAIN_TEST_CITY_PYTHON;
+const nativeBuildings = process.env.GAMEBRAIN_TEST_CITY_FOOTPRINTS;
 const godot = process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -56,11 +59,52 @@ function tracking() {
   return Buffer.from(JSON.stringify({ width: 1280, height: 720, frameRate: 30, numFrames: 2, cameraFrames }));
 }
 
+function courtyardFootprint() {
+  const ring = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
+  return Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [
+    { type: 'Feature', id: 'coastal-courtyard', properties: { height: 24 }, geometry: { type: 'Polygon', coordinates: [
+      ring(longitude - 0.0005, latitude - 0.00035, longitude + 0.0005, latitude + 0.00035),
+      ring(longitude - 0.00013, latitude - 0.00011, longitude + 0.00013, latitude + 0.00011)
+    ] } },
+    { type: 'Feature', id: 'raised-block', properties: { num_floors: 4, min_height: 5 }, geometry: { type: 'Polygon', coordinates: [
+      ring(longitude + 0.0007, latitude - 0.0002, longitude + 0.00086, latitude + 0.00012)
+    ] } }
+  ] }));
+}
+
+async function playPack(root, kitRoot, label, script = join(kitRoot, 'smoke.gd')) {
+  const pack = join(root, label + '.pck');
+  const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
+  const { stdout: exportLog, stderr: exportErrors } = await run(godot, ['--headless', '--path', kitRoot,
+    '--export-pack', preset, pack], { timeout: 35_000, windowsHide: true });
+  assert.doesNotMatch(exportLog + '\n' + exportErrors, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const isolated = join(root, label + '-playback');
+  await mkdir(isolated);
+  const { stdout: packLog, stderr: packErrors } = await run(godot,
+    ['--headless', '--main-pack', pack, '--script', script],
+    { cwd: isolated, timeout: 30_000, windowsHide: true });
+  assert.doesNotMatch(packLog + '\n' + packErrors, /^(?:SCRIPT ERROR|ERROR):/mu);
+  if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_RENDER === '1') {
+    const profile = join(isolated, 'godot-render-profile');
+    await mkdir(profile);
+    const { stdout, stderr } = await run(godot, ['--main-pack', pack, '--audio-driver', 'Dummy',
+      '--resolution', '640x384', '--quit-after', '12'], {
+      cwd: isolated, env: { ...process.env, APPDATA: profile, XDG_DATA_HOME: profile }, timeout: 30_000, windowsHide: true
+    });
+    assert.match(stdout, /OpenGL API/iu);
+    assert.match(stdout, /GameBrain environment stage ready\./u);
+    assert.doesNotMatch(stdout + '\n' + stderr, /shader compilation failed|shader error|script error|^ERROR:/imu);
+  }
+  return { pack, isolated, packLog };
+}
+
 test('coastal placement validates a selected tile and distinguishes explicit and automatic launch coordinates', () => {
   assert.equal(environmentPlacement({}), null);
   assert.deepEqual(environmentPlacement(trialPlacement), { terrainVersion: trialPlacement.terrainVersion, east: null, north: null, up: 2, span: 96 });
   assert.throws(() => environmentPlacement({ ...trialPlacement, launchEast: '33' }), /Launch north/u);
   assert.throws(() => environmentPlacement({ ...trialPlacement, waterSpan: '600' }), /Water patch width/u);
+  assert.throws(() => environmentPlacement({ cityVersion: trialPlacement.terrainVersion }), /pinned geographic terrain/u);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, cityVersion: 'other' }), /pinned city district/u);
   assert.equal(environmentPlacement({ ...trialPlacement, launchEast: '-40.67', launchNorth: '53' }).east, -40.67);
 });
 
@@ -75,8 +119,11 @@ test('Studio locates a coastal launch on the exact pinned Earth-aligned tile and
   const key = 'geographic-environment-trial';
   const earth = createEarthIntake({ executable: blender, scratchRoot: scratch });
   const terrain = createTerrainIntake({ python, blender, scratchRoot: scratch, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
-  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles, environmentScratchRoot: scratch });
+  const city = cityPython && createCityIntake({ python: cityPython, blender, scratchRoot: scratch, libraryFiles,
+    loadTerrain: store.library.pinnedTerrain });
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, city, libraryFiles, environmentScratchRoot: scratch });
   let browser;
+  let page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -118,17 +165,20 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
   cameraForm.set('tracking', new Blob([tracking()]), 'coastal-track.json');
   await post(content + '/earth-camera', cameraForm);
   const [camera] = store.library.pinnedEarthCameras(project);
-  const demForm = new FormData();
   const fields = { title: 'Coastal survey', cameraVersion: camera.id, west: '-500', south: '-500', span: '1000', samples: '65',
     verticalDatum: 'NAVD88', verticalOffset: '0', credit: realRaster ? 'USGS 3DEP' : 'Authored coastal fixture', rights: 'Public domain' };
-  for (const [field, value] of Object.entries(fields)) demForm.set(field, value);
-  demForm.set('elevation', new Blob([raster]), realRaster ? 'seattle-3dep.tif' : 'shore.tif');
-  await post(content + '/terrain', demForm);
+  function demForm(overrides = {}) {
+    const body = new FormData();
+    for (const [field, value] of Object.entries({ ...fields, ...overrides })) body.set(field, value);
+    body.set('elevation', new Blob([raster]), realRaster ? 'seattle-3dep.tif' : 'shore.tif');
+    return body;
+  }
+  await post(content + '/terrain', demForm());
   const [tile] = store.library.pinnedTerrains(project);
   const path = content + '/environment';
   const title = 'Rehearse a coastal storm';
   const profile = structuredClone(environmentDefaults);
-  const form = overrides => new URLSearchParams({ ...trialPlacement, ...overrides, title, terrainVersion: tile.id, timeline: JSON.stringify(profile) });
+  const form = overrides => new URLSearchParams({ ...trialPlacement, title, terrainVersion: tile.id, timeline: JSON.stringify(profile), ...overrides });
   assert.equal((await send(path.replace(project, other), form())).status, 409);
   store.library.pin(other, tile.asset_id, tile.id);
   assert.equal((await send(path.replace(project, other), form())).status, 409);
@@ -150,7 +200,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(12_000);
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
@@ -209,26 +259,137 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=500,height=400,count=1,dtype="f
     const predicted = sampleWater(profile, waves, sampleEnvironment(profile, sample[0]), -1.5, 2);
     assert.ok(Math.abs(sample[8] - predicted) < 1e-4, `wave at ${sample[0]} s`);
   }
-  const pack = join(root, 'coastal-stage.pck');
-  const preset = process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop';
-  const { stdout: exportLog, stderr: exportErrors } = await run(godot, ['--headless', '--path', kitRoot,
-    '--export-pack', preset, pack], { timeout: 35_000, windowsHide: true });
-  assert.doesNotMatch(exportLog + '\n' + exportErrors, /^(?:SCRIPT ERROR|ERROR):/mu);
-  const isolated = join(root, 'pack-playback');
-  await mkdir(isolated);
-  const { stdout: packLog, stderr: packErrors } = await run(godot,
-    ['--headless', '--main-pack', pack, '--script', join(kitRoot, 'smoke.gd')],
-    { cwd: isolated, timeout: 30_000, windowsHide: true });
-  assert.doesNotMatch(packLog + '\n' + packErrors, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const { packLog } = await playPack(root, kitRoot, 'coastal-stage');
   const packaged = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(packLog)[1]);
   assert.deepEqual(packaged.samples, proof.samples);
   assert.equal(packaged.geography.launchGroundUp, proof.geography.launchGroundUp);
-  if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_RENDER === '1') {
-    const { stdout, stderr } = await run(godot, ['--main-pack', pack, '--audio-driver', 'Dummy',
-      '--resolution', '640x384', '--quit-after', '12'], { cwd: isolated, timeout: 30_000, windowsHide: true });
-    assert.match(stdout, /OpenGL API/iu);
-    assert.match(stdout, /GameBrain environment stage ready\./u);
-    assert.doesNotMatch(stdout + '\n' + stderr, /shader compilation failed|shader error|script error|^ERROR:/imu);
-  }
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
+
+  await t.test('the pinned district rides the same weather timeline with isolated terrain and building collision', { skip: !city }, async () => {
+    await post(content + '/terrain', demForm({ title: 'District survey', west: '-700', south: '-700', span: '1400' }));
+    const [cityTile] = store.library.pinnedTerrains(project);
+    const useRealCity = Boolean(realRaster && nativeBuildings);
+    const footprints = useRealCity ? await readFile(nativeBuildings) : courtyardFootprint();
+    const cityForm = new FormData();
+    const buildingCredit = useRealCity ? '© OpenStreetMap contributors, Overture Maps Foundation' : 'Authored district fixture';
+    const buildingRights = useRealCity ? 'ODbL 1.0' : 'Public domain';
+    const districtTitle = useRealCity ? 'Seattle district' : 'Coastal courtyard';
+    for (const [name, value] of Object.entries({ title: districtTitle, terrainVersion: cityTile.id, credit: buildingCredit,
+      rights: buildingRights, floorHeight: '3', fallbackHeight: '9', sourceRelease: useRealCity ? '2026-11-18.0' : '' })) cityForm.set(name, value);
+    cityForm.set('footprints', new Blob([footprints]), 'coastal-district.geojson');
+    await post(content + '/city', cityForm);
+    const [district] = store.library.cities(project);
+    const count = useRealCity ? 79 : 2;
+    assert.equal(district.receipt.summary.placed, count);
+    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district' };
+    const mismatched = await send(path, form({ ...districtFields, terrainVersion: tile.id }));
+    assert.equal(mismatched.status, 409);
+    assert.match(await mismatched.text(), /original terrain/u);
+    store.library.unpin(project, district.kit_version);
+    assert.equal((await send(path, form(districtFields))).status, 409);
+    store.library.pin(project, district.kit_asset, district.kit_version);
+    if (!useRealCity && !realRaster) {
+      const blocked = await send(path, form({ ...districtFields, launchEast: '-22', launchNorth: '0' }));
+      assert.equal(blocked.status, 409);
+      assert.match(await blocked.text(), /structure overlaps/u);
+      const courtyard = await post(path, form({ ...districtFields, title: 'Courtyard launch', launchEast: '0', launchNorth: '0' }));
+      const courtyardVersion = new URL(courtyard, origin).searchParams.get('timeline');
+      assert.equal(store.library.environment(project, courtyardVersion).geography.placement.east, 0);
+    }
+    let cityLocation;
+    if (page) {
+      await page.goto(origin + content + '/city');
+      await page.getByRole('link', { name: 'Use district in a weather scene' }).click();
+      assert.equal(await page.getByLabel('City district', { exact: true }).inputValue(), district.id);
+      assert.equal(await page.getByLabel('Source terrain tile').inputValue(), cityTile.id);
+      await page.getByLabel('Environment title').fill(districtFields.title);
+      await page.getByLabel('Still-water elevation (m Up)').fill('2');
+      await page.getByRole('button', { name: 'Save environment and build kit' }).click();
+      await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
+      cityLocation = new URL(page.url()).searchParams.get('timeline');
+    } else {
+      cityLocation = new URL(await post(path, form(districtFields)), origin).searchParams.get('timeline');
+    }
+    const [environment] = store.library.environments(project);
+    assert.equal(environment.id, cityLocation);
+    assert.equal(environment.geography.city.sceneVersion, district.id);
+    assert.equal(environment.geography.city.buildings, count);
+    assert.equal(environment.geography.terrain.sceneVersion, cityTile.id);
+    assert.equal(environment.geography.attribution.footprints.credit, buildingCredit);
+    assert.match(store.library.version(environment.kit_asset, environment.kit_version).rights, new RegExp(buildingRights.replace('.', '\\.')));
+    assert.equal((await post(path, form(districtFields))).split('=')[1], environment.id);
+
+    async function bundle(assetId, versionId) {
+      const response = await send(`/studio/library/assets/${assetId}/versions/${versionId}/download`);
+      assert.equal(response.status, 200);
+      return readKit(Buffer.from(await response.arrayBuffer()));
+    }
+    const combined = await bundle(environment.kit_asset, environment.kit_version);
+    const cityKit = await bundle(district.kit_asset, district.kit_version);
+    assert.equal(combined.has('terrain.glb'), false);
+    assert.deepEqual(combined.get('district.glb'), cityKit.get('district.glb'));
+    assert.deepEqual(combined.get('footprints.geojson'), footprints);
+    assert.deepEqual(combined.get('city.json'), cityKit.get('city.json'));
+    const manifest = JSON.parse(combined.get('environment-kit.json'));
+    assert.equal(manifest.footprintRights, buildingRights);
+    assert.equal(manifest.runtimeSha256['district.glb'], hash(cityKit.get('district.glb')));
+    const stage = join(root, 'district-godot');
+    await mkdir(stage);
+    for (const [name, bytes] of combined) await writeFile(join(stage, name), bytes);
+    const cityResult = await runGodotSmoke({ directory: stage, entry: 'smoke.gd', executable: godot });
+    const cityProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(cityResult.output)[1]);
+    assert.equal(cityProof.geography.terrainColliders, 1);
+    assert.equal(cityProof.geography.buildingColliders, count);
+    assert.equal(cityProof.geography.buoyCollisionMask & 4, 4);
+    const districtPack = await playPack(root, stage, 'district-stage');
+    const packedProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(districtPack.packLog)[1]);
+    assert.deepEqual(packedProof.geography, cityProof.geography);
+    if (!useRealCity) {
+      const probe = join(root, 'verify-courtyard.gd');
+      await writeFile(probe, `extends SceneTree
+const Stage = preload("res://environment.tscn")
+
+func _initialize() -> void:
+	check.call_deferred()
+
+func check() -> void:
+	var scene = Stage.instantiate()
+	root.add_child(scene)
+	scene.holding = true
+	await physics_frame
+	await physics_frame
+	var east: float = scene.geography.placement.east
+	var north: float = scene.geography.placement.north
+	var terrain_y: float = scene.terrain.ground_at(-22.0 - east, north)
+	var roof_y: float = scene.terrain.roof_at(-22.0 - east, north)
+	var court_y: float = scene.terrain.roof_at(-east, north)
+	if not is_finite(terrain_y) or roof_y < terrain_y + 20.0 or is_finite(court_y):
+		printerr("District roof, terrain and courtyard collision did not stay separate.")
+		quit(1)
+		return
+	scene.float_body.contact_monitor = true
+	scene.float_body.max_contacts_reported = 8
+	scene.float_body.global_position = Vector3(-41.0 - east, scene.water_level + 0.12, north)
+	scene.float_body.linear_velocity = Vector3(9.0, 0.0, 0.0)
+	var hit_wall := false
+	for frame in range(60):
+		await physics_frame
+		for collider in scene.float_body.get_colliding_bodies():
+			if collider.collision_layer & 4:
+				hit_wall = true
+		if hit_wall:
+			break
+	if not hit_wall:
+		printerr("The buoy passed through the building wall.")
+		quit(1)
+		return
+	print("DISTRICT_COURTYARD_AND_CONTACT_OK")
+	quit()
+`);
+      const probeResult = await run(godot, ['--headless', '--main-pack', districtPack.pack, '--script', probe],
+        { cwd: districtPack.isolated, timeout: 30_000, windowsHide: true });
+      assert.match(probeResult.stdout, /DISTRICT_COURTYARD_AND_CONTACT_OK/u);
+    }
+    t.diagnostic(`${useRealCity ? 'Overture Seattle' : 'Authored courtyard'} · ${count} building colliders and one terrain collider in the exported pack`);
+  });
 });
