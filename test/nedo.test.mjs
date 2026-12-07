@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
+import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
 import { createNedoIntake } from '../src/nedo-intake.mjs';
@@ -16,8 +18,10 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
+const runShell = promisify(exec);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
 const realRollout = process.env.GAMEBRAIN_TEST_NEDO_ROLLOUT;
 const realMetrics = process.env.GAMEBRAIN_TEST_NEDO_METRICS;
@@ -28,6 +32,7 @@ const realWeights = process.env.GAMEBRAIN_TEST_NEDO_WEIGHTS;
 const fixturePython = process.env.GAMEBRAIN_TEST_NEDO_FIXTURE_PYTHON;
 const godot = process.env.GAMEBRAIN_TEST_NEDO_GODOT;
 const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
+const realVite = process.env.GAMEBRAIN_TEST_NEDO_VITE === '1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function loadZip(bytes) {
@@ -150,7 +155,7 @@ with np.load(sys.argv[-2], allow_pickle=False) as source:
     for actual, index in ((initial,0),(final,-1)):
         expected = [(x,-z,y) for x,y,z in source["positions"][index]]
         assert equal_vertices(actual, expected), index
-${(godot || three) && imported.runtime?.status === 'ready' ? `    import json
+${(godot || three || realVite) && imported.runtime?.status === 'ready' ? `    import json
     times = source["times"]
     positions = source["positions"]
     mid = float((times[-2]+times[-1])*0.5)
@@ -263,19 +268,98 @@ async function verifyBrowserAnimation(t, root, kit) {
   } finally { await browser.close(); }
 }
 
+async function shipBrowserFixture({ root, store, runner, project, animation, send, page }) {
+  const workspace = await realpath(join(root, 'browser-workspace'));
+  const fixture = new URL('../fixtures/three/weather-signal/', import.meta.url);
+  const probe = (await readFile(new URL('./fixtures/nedo-runtime-browser.html', import.meta.url), 'utf8')).split('<script type="module">')[1]
+    .split('</script>')[0].replace("'/deformation.glb'", "new URL('./gamebrain-assets/models/deformation.glb', document.baseURI).href")
+    .replace("'/runtime-poses.json'", "'./runtime-poses.json'");
+  await mkdir(join(workspace, 'public'));
+  await Promise.all([
+    copyFile(new URL('package.json', fixture), join(workspace, 'package.json')),
+    copyFile(new URL('package-lock.json', fixture), join(workspace, 'package-lock.json')),
+    copyFile(join(root, 'runtime-poses.json'), join(workspace, 'public/runtime-poses.json')),
+    writeFile(join(workspace, 'index.html'), `<!doctype html><title>Wardrobe playtest</title>
+      <button id="play">Play cloth</button><p role="status">Ready.</p><script type="module" src="./play.mjs"></script>`),
+    writeFile(join(workspace, 'play.mjs'), probe + `
+      document.querySelector('#play').onclick = async () => {
+        const status = document.querySelector('[role=status]');
+        try {
+          const result = await window.verifyDeformation();
+          status.textContent = result.surfaces === 2 ? 'Cloth playback passed.' : 'Missing material surfaces.';
+        } catch (error) { status.textContent = error.message; }
+      };`)
+  ]);
+  await runShell('npm ci --ignore-scripts --no-audit --no-fund', { cwd: workspace, timeout: 120_000, windowsHide: true });
+  const base = `/studio/projects/${project}`;
+  async function post(url, fields = {}) {
+    const response = await send(url, new URLSearchParams(fields));
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const mission = await post(base + '/missions/browser-assets', { 'asset-0': animation.version_id, 'path-0': 'models/deformation.glb' });
+  const missionId = mission.split('/').at(-1);
+  const details = () => store.missions.details(project, missionId);
+  const approved = JSON.parse(details().tasks[0].input).browserAssets.assets[0];
+  assert.equal(approved.sha256, animation.sha256);
+  let now = Date.now();
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => now });
+  assert.equal(await worker.tick(), false);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  assert.equal(await worker.tick(), true);
+  await runner.stop();
+  now += 180_000;
+  assert.equal(await worker.tick(), true);
+  assert.equal(details().tasks[0].run_state, 'completed', details().tasks[0].answer);
+  const [build] = store.browserBuildJobs.list(project);
+  const revisionRoute = base + '/revisions';
+  await post(revisionRoute, { label: 'Animated wardrobe QA', destination: 'browser', browserBuildId: build.id, notes: 'Cloth playback.' });
+  const [revision] = store.projectDetails(project).revisions;
+  assert.equal(revision.browserBuild.libraryAssets[0].sha256, animation.sha256);
+  const revisionPath = revisionRoute + '/' + revision.id;
+  assert.equal((await send(revisionPath + '/publish', new URLSearchParams())).status, 409);
+  const player = await send(revisionPath + '/play');
+  const privateAssetPath = /src="(\/screen-assets\/[^"/]+\/)/u.exec(await player.text())?.[1];
+  assert.ok(privateAssetPath);
+  const assetPath = 'gamebrain-assets/models/deformation.glb';
+  const asset = await send(privateAssetPath + assetPath);
+  assert.equal(asset.status, 200);
+  assert.equal(sha256(Buffer.from(await asset.arrayBuffer())), animation.sha256);
+  await page.goto(new URL(revisionPath + '/play', page.url()).href);
+  const frame = page.frameLocator('iframe');
+  await frame.getByRole('button', { name: 'Play cloth' }).click();
+  await frame.getByText('Cloth playback passed.', { exact: true }).waitFor();
+  await post(revisionPath + '/review', { reviewer: 'Studio QA', decision: 'accepted', evidence: 'Played the staged cloth animation.' });
+  await post(revisionPath + '/publish');
+  const listing = store.projectDetails(project).listing;
+  const publicPlayer = await send(`/releases/${listing.release_id}/play`, undefined, { anonymous: true });
+  const publicPath = /src="(\/play-assets\/[^"/]+\/)/u.exec(await publicPlayer.text())?.[1];
+  assert.ok(publicPath);
+  const publicAsset = await send(publicPath + assetPath, undefined, { anonymous: true });
+  assert.equal(publicAsset.status, 200);
+  assert.equal(sha256(Buffer.from(await publicAsset.arrayBuffer())), animation.sha256);
+  assert.equal(await readFile(join(workspace, 'public', assetPath)).catch(error => error.code), 'ENOENT');
+}
+
 async function checkImport(t, { providerRun = false } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'gamebrain-nedo-test-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-nedo-test-')));
   const library = join(root, 'library');
   const scratchRoot = join(root, 'scratch');
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ storageDirectory: library });
   const nedo = createNedoIntake({ scratchRoot, blender });
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'browser-builds') });
+  const browserBuild = createBrowserBuildRunner({ jobs: store.browserBuildJobs, scratchRoot, studioState: root, webBuilds,
+    libraryFiles, loadAsset: store.library.browserAsset });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, browserBuild });
   const key = 'deformation-private-verification-key';
-  const server = createStudioServer({ store, accessKey: key, nedo, libraryFiles });
+  const server = createStudioServer({ store, accessKey: key, runner, nedo, libraryFiles, webBuilds, environmentScratchRoot: scratchRoot });
   let browser;
+  let page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
     store.close();
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
@@ -295,7 +379,7 @@ async function checkImport(t, { providerRun = false } = {}) {
       headers: { Origin: from, Cookie: anonymous ? '' : cookie } });
   }
   cookie = (await send('/studio/sign-in', new URLSearchParams({ key }))).headers.get('set-cookie').split(';')[0];
-  const project = store.createProject({ title: 'Physics stage', media: 'film', creator: 'Studio', description: 'Cloth cache playback' });
+  const project = store.createProject({ title: 'Physics stage', media: 'game', creator: 'Studio', description: 'Cloth cache playback' });
   const content = `/studio/projects/${project}/content`;
   const path = content + '/deformation';
   function form(source = rollout, log = metrics, garment = surface) {
@@ -326,7 +410,7 @@ async function checkImport(t, { providerRun = false } = {}) {
   if (chrome && !providerRun) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + content);
@@ -380,7 +464,8 @@ async function checkImport(t, { providerRun = false } = {}) {
     return send(`/studio/library/assets/${asset}/versions/${version}/download`, undefined, options);
   }
   assert.equal((await get(imported.kit_asset, imported.kit_version, { anonymous: true })).status, 401);
-  const kit = await loadZip(Buffer.from(await (await get(imported.kit_asset, imported.kit_version)).arrayBuffer()));
+  const kitBytes = Buffer.from(await (await get(imported.kit_asset, imported.kit_version)).arrayBuffer());
+  const kit = await loadZip(kitBytes);
   assert.deepEqual([...kit.keys()].sort(), ['deformation.abc', 'deformation.glb', 'deformation.json', ...(surface ? ['garment.glb'] : []), 'metrics.jsonl', 'rollout.npz']);
   assert.equal(receipt.runtime.file, 'deformation.glb');
   assert.equal(receipt.runtime.sha256, sha256(kit.get('deformation.glb')));
@@ -395,8 +480,67 @@ async function checkImport(t, { providerRun = false } = {}) {
     writeFile(join(root, 'verified-rollout.npz'), kit.get('rollout.npz'))]);
   await verifyBake(root, receipt, !providerRun);
   if (!providerRun) {
+    const previousDb = join(root, 'schema-74.sqlite');
+    const sourceDb = new DatabaseSync(join(root, 'studio.sqlite'));
+    try { sourceDb.prepare('VACUUM INTO ?').run(previousDb); } finally { sourceDb.close(); }
+    const previousSchema = new DatabaseSync(previousDb);
+    try { previousSchema.exec('DROP TABLE library_nedo_runtime; PRAGMA user_version = 74;'); } finally { previousSchema.close(); }
+    const migrated = openStudio(previousDb);
+    try {
+      const previous = migrated.library.nedoRuntimeSource(project, imported.id);
+      assert.equal(previous.kit.id, imported.kit_version);
+      assert.equal(previous.runtime.sha256, receipt.runtime.sha256);
+      assert.equal(previous.existing, null);
+    } finally { migrated.close(); }
+    const pin = path + '/' + imported.id + '/runtime';
+    const body = new URLSearchParams();
+    assert.equal((await send(pin, body, { anonymous: true })).status, 401);
+    assert.equal((await send(pin, body, { from: 'https://foreign.example' })).status, 403);
+    const other = store.createProject({ title: 'Other production', media: 'game', creator: 'Studio', description: 'Pin isolation' });
+    assert.equal((await send(pin.replace(project, other), body)).status, 404);
+    const kitPath = join(library, imported.kit_version);
+    const damaged = Buffer.from(kitBytes);
+    damaged[0] ^= 0xff;
+    await writeFile(kitPath, damaged);
+    await utimes(kitPath, new Date(0), new Date(0));
+    assert.equal((await send(pin, body)).status, 409);
+    assert.deepEqual(store.library.browserAssets(project), []);
+    await writeFile(kitPath, kitBytes);
+    const reused = await send(pin, body);
+    assert.equal(reused.status, 303, await reused.text());
+    assert.equal(reused.headers.get('location'), path + '#nedo-' + imported.id);
+    const [animation] = store.library.browserAssets(project);
+    assert.equal(animation.filename, 'deformation.glb');
+    assert.equal(animation.sha256, receipt.runtime.sha256);
+    assert.equal(animation.rights, fields.rights);
+    assert.deepEqual(Buffer.from(await (await get(animation.asset_id, animation.version_id)).arrayBuffer()), kit.get('deformation.glb'));
+    const animationDetails = await send('/studio/library/assets/' + animation.asset_id);
+    assert.match(await animationDetails.text(), new RegExp(`/studio/library/assets/${imported.kit_asset}#version-${imported.kit_version}">Source deformation kit`, 'u'));
+    assert.equal((await send(pin, body)).status, 303);
+    store.library.unpin(project, animation.version_id);
+    assert.equal((await send(pin, body)).status, 303);
+    assert.deepEqual(store.library.browserAssets(project).map(asset => asset.version_id), [animation.version_id]);
+    assert.equal((await readdir(library)).length, 3);
+    assert.deepEqual(await readdir(scratchRoot), []);
+    const workspace = join(root, 'browser-workspace');
+    await mkdir(workspace);
+    store.missions.saveScope(project, { workspace: await realpath(workspace), mode: 'mission',
+      agentIds: [browserBuildSpecialist.id], actions: ['build'] });
+    const buildForm = `/studio/projects/${project}/missions/browser-assets?asset=${animation.version_id}`;
+    assert.equal((await send(buildForm.replace(project, other))).status, 404);
+    assert.match(await (await send(buildForm)).text(), new RegExp(`value="${animation.version_id}" selected`, 'u'));
+    if (page) {
+      await page.goto(origin + path);
+      await page.getByRole('link', { name: 'Use in browser build' }).click();
+      assert.equal(await page.getByLabel('Pinned asset version').inputValue(), animation.version_id);
+      assert.equal(await page.getByLabel('Path inside gamebrain-assets').inputValue(), 'models/deformation.glb');
+    }
     await verifyGameAnimation(t, root, kit);
     await verifyBrowserAnimation(t, root, kit);
+    if (realVite) {
+      assert.ok(page, 'Set native Chrome for the Vite play test.');
+      await shipBrowserFixture({ root, store, runner, project, animation, send, page });
+    }
     const oversized = form(await readFile(join(root, 'long.npz')), await readFile(join(root, 'long-metrics.jsonl')), null);
     oversized.set('title', 'Long cloth take');
     const response = await send(path, oversized);
@@ -407,11 +551,12 @@ async function checkImport(t, { providerRun = false } = {}) {
     const longKit = await loadZip(Buffer.from(await (await get(long.kit_asset, long.kit_version)).arrayBuffer()));
     assert.ok(longKit.has('deformation.abc'));
     assert.equal(longKit.has('deformation.glb'), false);
+    assert.equal((await send(path + '/' + long.id + '/runtime', body)).status, 409);
   }
 }
 
 test('Studio pins a verified NeDO archive, editable Blender samples and a replayable Alembic cache', {
-  timeout: 120_000, skip: !blender && 'Set native Blender with Alembic.'
+  timeout: 210_000, skip: !blender && 'Set native Blender with Alembic.'
 }, checkImport);
 
 test('imports and replays the actual NeDO CUDA rollout in Blender and Alembic', {

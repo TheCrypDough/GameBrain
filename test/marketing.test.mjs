@@ -1033,7 +1033,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   const connection = new DatabaseSync(filename);
   try { connection.prepare('VACUUM INTO ?').run(legacy); } finally { connection.close(); }
   const old = new DatabaseSync(legacy);
-  try { old.exec('DROP TABLE library_environment; DROP TABLE library_nedo; DROP TABLE library_city; DROP TABLE library_terrain; DROP TABLE library_soma_motion; DROP TABLE library_genie_playthrough; DROP TABLE library_earth_camera; DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
+  try { old.exec('DROP TABLE library_environment; DROP TABLE library_nedo_runtime; DROP TABLE library_nedo; DROP TABLE library_city; DROP TABLE library_terrain; DROP TABLE library_soma_motion; DROP TABLE library_genie_playthrough; DROP TABLE library_earth_camera; DROP TABLE steam_campaign_report; DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
   const migrated = openStudio(legacy);
   try {
     const saved = migrated.launchPlan.handoff(project, id);

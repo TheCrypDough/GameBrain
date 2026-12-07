@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL('./blender/nedo-runtime.py', import.meta.ur
 export const deformationRuntimeFile = 'deformation.glb';
 const maxSamples = 64;
 const maxCornerSamples = 4_000_000;
-const maxAssetBytes = 112 * 1024 * 1024;
+export const maxNedoRuntimeBytes = 112 * 1024 * 1024;
 const kitOverhead = 1024 * 1024;
 
 function checkedMorphClip(model, receipt) {
@@ -53,7 +53,7 @@ export async function bakeNedoRuntime({ blender, scratch, blend, rollout, receip
   }
   const files = await Promise.all(Object.values(kitFiles).map(path => stat(path)));
   const bytes = files.reduce((total, file) => total + file.size, 0);
-  const limit = Math.min(maxAssetBytes, maxLibraryFileBytes - bytes - kitOverhead);
+  const limit = Math.min(maxNedoRuntimeBytes, maxLibraryFileBytes - bytes - kitOverhead);
   if (limit <= 0) return { status: 'unavailable', reason: 'package-budget' };
   const path = join(scratch, deformationRuntimeFile);
   try {

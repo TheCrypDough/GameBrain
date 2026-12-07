@@ -148,6 +148,14 @@ export const nedoSchema = `
   PRAGMA user_version = 72;
 `;
 
+export const nedoRuntimeSchema = `
+  CREATE TABLE library_nedo_runtime (
+    scene_version TEXT PRIMARY KEY REFERENCES library_nedo(scene_version),
+    runtime_version TEXT NOT NULL UNIQUE REFERENCES library_version(id)
+  ) STRICT;
+  PRAGMA user_version = 75;
+`;
+
 export const environmentSchema = `
   CREATE TABLE library_environment (
     project_id TEXT NOT NULL REFERENCES project(id),
@@ -220,9 +228,17 @@ const pinnedCities = `${cityRows}
     )
   )`;
 
-const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, n.receipt
+const nedoRuns = `SELECT v.id, v.asset_id, a.title, v.credit, v.rights, v.tool, v.source,
+    k.asset_id AS kit_asset, k.id AS kit_version, n.receipt, r.id AS runtime_version, r.asset_id AS runtime_asset,
+    rp.version_id IS NOT NULL AS runtime_pinned,
+    sp.version_id IS NOT NULL AND kp.version_id IS NOT NULL AS sources_pinned
   FROM library_nedo n JOIN library_version v ON v.id = n.scene_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = n.kit_version
+  LEFT JOIN library_nedo_runtime nr ON nr.scene_version = n.scene_version
+  LEFT JOIN library_version r ON r.id = nr.runtime_version
+  LEFT JOIN project_library_version rp ON rp.project_id = n.project_id AND rp.version_id = r.id
+  LEFT JOIN project_library_version sp ON sp.project_id = n.project_id AND sp.version_id = v.id
+  LEFT JOIN project_library_version kp ON kp.project_id = n.project_id AND kp.version_id = k.id
   WHERE n.project_id = ?`;
 
 const environments = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, e.profile, e.geography
@@ -320,6 +336,19 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now());
   }
 
+  function nedoRuntimeSource(projectId, sceneVersion) {
+    const run = db.prepare(`${nedoRuns} AND v.id = ?`).get(projectId, sceneVersion);
+    if (!run) throw new StudioError('This deformation run is unavailable in the project.', 404);
+    if (!run.sources_pinned) throw new StudioError('Pin the Blender scene and deformation kit to this project before reusing its animation.', 409);
+    const runtime = JSON.parse(run.receipt).runtime;
+    if (runtime?.status !== 'ready' || runtime.file !== 'deformation.glb' || !/^[a-f0-9]{64}$/u.test(runtime.sha256)) {
+      throw new StudioError('This deformation kit has no verified animated glTF.', 409);
+    }
+    const existing = run.runtime_version ? version(run.runtime_asset, run.runtime_version) : null;
+    if (existing && existing.sha256 !== runtime.sha256) throw new StudioError('The saved animation differs from the kit receipt.', 409);
+    return { run, runtime, existing, kit: version(run.kit_asset, run.kit_version) };
+  }
+
   function savedRender(renderId, media) {
     const version = db.prepare(`
       SELECT v.id, v.asset_id, v.sha256 FROM library_render s
@@ -376,7 +405,8 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           art_source.project_id AS art_project_id,
           flow_metadata.asset_id AS flow_metadata_asset, flow_metadata.id AS flow_metadata_version,
           earth_source.asset_id AS earth_source_asset, earth_source.id AS earth_source_version,
-          motion_source.asset_id AS motion_source_asset, motion_source.id AS motion_source_version
+          motion_source.asset_id AS motion_source_asset, motion_source.id AS motion_source_version,
+          nedo_kit.asset_id AS nedo_kit_asset, nedo_kit.id AS nedo_kit_version
           FROM library_version v
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
@@ -386,6 +416,9 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           LEFT JOIN library_version earth_source ON earth_source.id = earth.source_version
           LEFT JOIN library_soma_motion motion ON motion.scene_version = v.id
           LEFT JOIN library_version motion_source ON motion_source.id = motion.source_version
+          LEFT JOIN library_nedo_runtime nedo_runtime ON nedo_runtime.runtime_version = v.id
+          LEFT JOIN library_nedo nedo_run ON nedo_run.scene_version = nedo_runtime.scene_version
+          LEFT JOIN library_version nedo_kit ON nedo_kit.id = nedo_run.kit_version
           LEFT JOIN library_gameplay gameplay ON gameplay.version_id = v.id
           LEFT JOIN revision gameplay_source ON gameplay_source.id = gameplay.revision_id
           LEFT JOIN art_replacement replacement ON replacement.version_id = v.id
@@ -610,6 +643,27 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     nedoRuns(projectId) {
       return db.prepare(`${nedoRuns} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
         .map(row => ({ ...row, receipt: JSON.parse(row.receipt) }));
+    },
+    nedoRuntimeSource,
+    pinNedoRuntime(projectId, sceneVersion, { kit, runtime }, snapshot) {
+      return write(() => {
+        const current = nedoRuntimeSource(projectId, sceneVersion);
+        if (current.kit.id !== kit.id || current.kit.sha256 !== kit.sha256 || current.runtime.sha256 !== runtime.sha256) {
+          throw new StudioError('The deformation kit changed while the animation was being imported.', 409);
+        }
+        if (current.existing) {
+          pinVersion(projectId, current.existing.id);
+          return { assetId: current.existing.asset_id, versionId: current.existing.id };
+        }
+        if (snapshot?.filename !== current.runtime.file || snapshot.sha256 !== runtime.sha256) {
+          throw new StudioError('The animated glTF does not match the deformation kit receipt.', 409);
+        }
+        const { title, credit, rights, source, tool } = current.run;
+        const saved = saveVersion(null, { title: title + ' animation', label: 'Animated glTF', credit, rights, source, tool }, snapshot);
+        pinVersion(projectId, saved.versionId);
+        db.prepare('INSERT INTO library_nedo_runtime VALUES (?, ?)').run(sceneVersion, saved.versionId);
+        return saved;
+      });
     },
     saveNedo(projectId, input, scene, kit, receipt) {
       return write(() => {
