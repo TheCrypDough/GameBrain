@@ -14,6 +14,12 @@ const limit = 480 * mib;
 function sourceFiles(geography, profile) {
   const files = new Map([['environment.json', 24 * 1024], ['environment-kit.json', mib]]);
   if (profile.cloth) files.set('live-cloth.json', 256 * 1024);
+  if (profile.garment) {
+    files.set('garment.glb', 64 * mib);
+    files.set('body-motion.bin', 6 * mib);
+    files.set('fitting.json', 4 * mib);
+    files.set('fitting-build.json', 16 * 1024);
+  }
   if (!geography) return files;
   files.set('geography.json', mib);
   files.set('terrain.json', 32 * 1024);

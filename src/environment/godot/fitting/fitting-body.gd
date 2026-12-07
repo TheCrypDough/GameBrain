@@ -17,6 +17,8 @@ var duration: float
 var nearest_distance: float
 var nearest: Vector3
 var nearest_normal: Vector3
+var deck := AABB()
+var has_deck := false
 
 func setup(model: Dictionary, motion: PackedByteArray) -> bool:
 	var body: Dictionary = model.body
@@ -28,6 +30,11 @@ func setup(model: Dictionary, motion: PackedByteArray) -> bool:
 	faces = body.triangles
 	anchors = model.anchors
 	tree = model.tree
+	if model.has("mount"):
+		var low := Vector3(float(model.mount.deck[0][0]), float(model.mount.deck[0][1]), float(model.mount.deck[0][2]))
+		var high := Vector3(float(model.mount.deck[1][0]), float(model.mount.deck[1][1]), float(model.mount.deck[1][2]))
+		deck = AABB(low, high - low)
+		has_deck = true
 	boxes.resize(tree.size())
 	for anchor in anchors:
 		pins[int(anchor.point)] = true
@@ -76,9 +83,17 @@ func contact_point(point: Vector3) -> Vector3:
 	nearest_distance = CONTACT_RANGE * CONTACT_RANGE
 	nearest_normal = Vector3.ZERO
 	search(0, point, box_distance(0, point))
-	if nearest_normal == Vector3.ZERO:
-		return point
-	return point + nearest_normal * maxf(0.0, THICKNESS - (point - nearest).dot(nearest_normal))
+	if nearest_normal != Vector3.ZERO:
+		point += nearest_normal * maxf(0.0, THICKNESS - (point - nearest).dot(nearest_normal))
+	if has_deck and deck.has_point(point):
+		var low := point - deck.position
+		var high := deck.end - point
+		var depth := low.min(high)
+		var axis := depth.min_axis_index()
+		if depth.y == depth[axis]:
+			axis = Vector3.AXIS_Y
+		point[axis] = deck.position[axis] - THICKNESS if low[axis] < high[axis] else deck.end[axis] + THICKNESS
+	return point
 
 func box_distance(node: int, point: Vector3) -> float:
 	return point.distance_squared_to(point.clamp(boxes[node].position, boxes[node].end))

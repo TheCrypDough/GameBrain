@@ -58,5 +58,5 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 label { display: block; margin-top: 4px; }
 label input { display: block; width: 100%; margin-inline: 0; accent-color: #bce3c5; }
 summary { cursor: pointer; }
-details p { margin: 4px 0; max-height: 26vh; overflow: auto; }
+details p { margin: 4px 0; max-height: 26vh; overflow: auto; white-space: pre-line; }
 a { color: #bce3c5; }

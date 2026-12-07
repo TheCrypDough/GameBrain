@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { environmentPlacement, geographicEnvironment } from './environment-geography.mjs';
 import { environmentCloth } from './environment-cloth.mjs';
+import { environmentGarmentFiles } from './nedo-live-build.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -21,25 +22,33 @@ export const environmentDefaults = {
 const runtime = new URL('./environment/godot/', import.meta.url);
 const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
   'sampler.gd', 'water.gdshader', 'water-surface.gdshaderinc', 'foliage.gd', 'canopy.gdshader', 'storm.gd',
-  'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'live-cloth.gd', 'live-cloth.gdshader', 'smoke.gd'];
+  'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'live-cloth.gd', 'live-cloth.gdshader', 'smoke.gd',
+  'fitting/fitting-garment.gd', 'fitting/fitting-body.gd', 'fitting/fitting-surface.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function environmentInput(fields) {
   const title = required(fields.title, 'Environment title', 100);
-  try { return { title, profile: parseEnvironment(fields.timeline), placement: environmentPlacement(fields) }; }
+  try {
+    const profile = parseEnvironment(fields.timeline);
+    return { title, profile, placement: environmentPlacement(fields), garmentVersion: fields.garmentVersion ?? profile.garment?.sceneVersion };
+  }
   catch (error) { throw new StudioError(error.message); }
 }
 
-export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource, retain }) {
+export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource, garmentSource, libraryFiles, retain }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(scratchRoot, 'environment-'));
   try {
     const source = join(scratch, 'environment.json');
     const kit = join(scratch, 'environment-godot.zip');
     const sourceBytes = Buffer.from(JSON.stringify(profile, null, 2) + '\n');
-    const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name, await readFile(new URL(name, runtime))])));
+    const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name.replace(/^fitting\//u, ''), await readFile(new URL(name, runtime))])));
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
     if (profile.cloth) files['live-cloth.json'] = Buffer.from(JSON.stringify(environmentCloth(profile.cloth)) + '\n');
+    if (garmentSource) {
+      Object.assign(files, await environmentGarmentFiles(garmentSource, libraryFiles));
+      files['project.godot'] = Buffer.concat([files['project.godot'], Buffer.from('\n[importer_defaults]\nscene={"meshes/force_disable_compression": true}\n')]);
+    }
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
     if (mapped?.geography.foliage) {

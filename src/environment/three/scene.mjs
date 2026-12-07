@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadCoastalWaves, parseEnvironment, sampleEnvironment, sampleWind } from './environment-sampler.mjs';
 import { landscape } from './landscape.mjs';
 import { weather } from './weather.mjs';
 import { wearableCloth } from './live-cloth.mjs';
+import { garmentFittingObject } from './garment-fitting.mjs';
 
 const element = id => document.getElementById(id);
 const status = element('status');
@@ -94,11 +96,13 @@ async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
-  const [grid, plantings, coastal, clothModel] = await Promise.all([
+  const [grid, plantings, coastal, clothModel, fitted] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
     geography?.foliage && read('foliage.json'),
     geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves)),
-    profile.cloth && read('live-cloth.json')
+    profile.cloth && read('live-cloth.json'),
+    profile.garment && Promise.all([read('fitting.json'), read('body-motion.bin', 'arrayBuffer'), read('fitting-build.json'),
+      new GLTFLoader().loadAsync('./garment.glb')])
   ]);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
@@ -109,8 +113,12 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(59, 1, 0.12, 6500);
   const land = await landscape(scene, geography, grid, plantings, profile.waterLevel);
   const conditions = weather(renderer, scene, profile, land, coastal);
-  const boat = createBuoy(Boolean(clothModel));
-  const cloth = clothModel && wearableCloth(boat, clothModel);
+  const boat = createBuoy(Boolean(clothModel || fitted));
+  const mounted = fitted ? garmentFittingObject(fitted[0], new Float32Array(fitted[1]), fitted[3].scene) : null;
+  if (mounted) boat.add(mounted.group);
+  const cloth = mounted ?? (clothModel && wearableCloth(boat, clothModel));
+  const clothName = mounted ? 'Garment' : 'Cape';
+  const mount = fitted?.[0]?.mount;
   scene.add(boat);
   const flight = new THREE.Vector3();
   const velocity = new THREE.Vector2();
@@ -124,9 +132,11 @@ async function start() {
   const clothView = element('cloth-view');
   const clothState = element('cloth-state');
   clothView.hidden = clothState.hidden = !cloth;
+  clothState.setAttribute('aria-label', `${clothName} conditions`);
   const initial = geography ? new THREE.Vector3() : new THREE.Vector3(-7, 0, 4);
   let flying = false;
   let inspecting = false;
+  updateClothView();
   let running = true;
   let time = 0;
   let then;
@@ -136,7 +146,8 @@ async function start() {
   slider.max = profile.keyframes.at(-1).at;
   element('title').textContent = manifest.title;
   document.title = manifest.title;
-  const credit = [manifest.credit, manifest.rights].filter(Boolean).join(' · ');
+  const credits = [[manifest.credit, manifest.rights], ...(fitted?.[2].credits ?? []).map(({ title, credit, rights }) => [title, credit, rights])];
+  const credit = credits.map(parts => parts.filter(Boolean).join(' · ')).filter(Boolean).join('\n');
   if (credit || manifest.files['terrain-credits.txt']) {
     element('credits').hidden = false;
     element('credit-text').textContent = credit;
@@ -149,7 +160,7 @@ async function start() {
       target.copy(flight).add(new THREE.Vector3(0, -43, -88));
     } else if (inspecting) {
       camera.position.copy(boat.position).add(eyeOffset);
-      target.copy(boat.position).add(new THREE.Vector3(0, 1.04, .02));
+      target.copy(boat.position).add(new THREE.Vector3(0, mount?.centreHeight ?? 1.04, .02));
     } else {
       target.set(boat.position.x, profile.storm ? profile.waterLevel + 6.8 : boat.position.y, boat.position.z);
       camera.position.set(boat.position.x, profile.waterLevel, boat.position.z).add(cameraOffset);
@@ -188,11 +199,11 @@ async function start() {
   }
 
   function updateClothView() {
-    clothView.textContent = inspecting ? 'Return to wide view' : 'Inspect cape';
+    clothView.textContent = inspecting ? 'Return to wide view' : `Inspect ${clothName.toLowerCase()}`;
     clothView.setAttribute('aria-pressed', String(inspecting));
   }
 
-  function inspectCape() {
+  function inspectCloth() {
     if (!cloth) return;
     inspecting = !inspecting;
     flying = false;
@@ -210,7 +221,7 @@ async function start() {
     conditions.resize();
   }
 
-  const motion = wireControls(reset, switchMode, inspectCape, conditions.unlock);
+  const motion = wireControls(reset, switchMode, inspectCloth, conditions.unlock);
   let started = false;
   function startExperience() {
     if (started) return;
@@ -223,7 +234,7 @@ async function start() {
   });
   element('reset').addEventListener('click', reset);
   element('view-mode').addEventListener('click', switchMode);
-  clothView.addEventListener('click', inspectCape);
+  clothView.addEventListener('click', inspectCloth);
   play.addEventListener('click', () => {
     running = !running;
     updatePlay();
@@ -281,6 +292,7 @@ async function start() {
       toLocal.copy(boat.quaternion).invert();
       clothWind.set(wind.east - velocity.x, 0, -wind.north - velocity.y).applyQuaternion(toLocal);
       clothGravity.set(0, -9.81, 0).applyQuaternion(toLocal);
+      if (mount) { clothWind.divideScalar(mount.scale); clothGravity.divideScalar(mount.scale); }
       if (cloth.sim.advance(delta, clothWind, clothGravity, state.rain)) cloth.paint();
     }
     cameraView();
@@ -290,7 +302,7 @@ async function start() {
       const location = flying ? flight : boat.position;
       element('conditions').textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(0)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s`;
       element('position').textContent = `East ${location.x.toFixed(1)} m · North ${(-location.z).toFixed(1)} m`;
-      if (cloth) clothState.textContent = `Cape wetness ${Math.round(cloth.sim.wetness * 100)}%`;
+      if (cloth) clothState.textContent = `${clothName} wetness ${Math.round(cloth.sim.wetness * 100)}%`;
       status.textContent = availability.unavailable ? `Unavailable terrain tiles: ${availability.unavailable}`
         : availability.pending ? 'Loading terrain…' : '';
       slider.value = Math.min(time, Number(slider.max));

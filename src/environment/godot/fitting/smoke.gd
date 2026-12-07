@@ -11,12 +11,12 @@ func check() -> void:
 	scene.position = Vector3(5, -1, 7)
 	scene.rotation.y = 0.38
 	root.add_child(scene)
-	if not scene.active or scene.surface.bindings.is_empty() or scene.body.anchors.size() < 3:
+	if not scene.active or scene.fitting.surface.bindings.is_empty() or scene.fitting.body.anchors.size() < 3:
 		fail("The live fitting did not open with a textured garment and body anchors.")
 		return
 	scene.set_process(false)
-	var model: Dictionary = scene.model
-	var dry := scene.cloth as Cloth
+	var model: Dictionary = scene.fitting.model
+	var dry := scene.fitting.cloth as Cloth
 	var storm := Cloth.new()
 	root.add_child(storm)
 	var body := Body.new()
@@ -46,8 +46,8 @@ func check() -> void:
 	var surfaces := 0
 	var textured := 0
 	var colored := 0
-	scene.paint()
-	for binding in scene.surface.bindings:
+	scene.fitting.paint()
+	for binding in scene.fitting.surface.bindings:
 		var mesh: ArrayMesh = binding.mesh
 		for index in range(mesh.get_surface_count()):
 			var material := mesh.surface_get_material(index) as BaseMaterial3D

@@ -145,6 +145,7 @@ func run() -> void:
 		clouds = [material.get_shader_parameter("cloud_base"), material.get_shader_parameter("cloud_depth"),
 			material.get_shader_parameter("coverage"), offset.x, offset.y]
 	var garment := []
+	var fitting := {}
 	if stage.cloth:
 		garment = cloth_proof()
 		stage.inspect_cape = true
@@ -152,10 +153,21 @@ func run() -> void:
 		if stage.cloth.wetness <= 0.0 or stage.view_camera.position.distance_to(stage.float_body.position) > 5.0:
 			fail("The worn cape did not react to rain or appear in the inspection view.")
 			return
+	if stage.fitted_operator:
+		var operator = stage.fitted_operator
+		stage.inspect_cape = true
+		stage.update_environment(1.0 / 60.0)
+		if operator.get_parent() != stage.float_body or operator.surface.bindings.is_empty() or \
+			stage.view_camera.position.distance_to(stage.float_body.position) > 5.0 or \
+			(float(peak.rain) > 0.0 and operator.cloth.wetness <= 0.0):
+			fail("The fitted garment did not ride the buoy or respond to the inspection and weather.")
+			return
+		fitting = {"anchors": operator.body.anchors.size(), "wetness": operator.cloth.wetness, "scale": operator.scale.x}
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
 		"samples": sample_output, "localWindSamples": local_wind_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
 		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "clouds": clouds,
-		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof, "cloth": garment
+		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof, "cloth": garment,
+		"fitting": fitting
 	}))
 	quit()

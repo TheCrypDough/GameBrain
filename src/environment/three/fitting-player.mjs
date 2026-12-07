@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bindGarment, movingBodyFitting } from './garment-fitting.mjs';
+import { garmentFittingObject } from './garment-fitting.mjs';
 
 const element = id => document.getElementById(id);
 const status = element('status');
@@ -17,16 +17,12 @@ async function openFitting() {
     new GLTFLoader().loadAsync('./garment.glb')
   ]);
   const motion = new Float32Array(bytes);
-  const { simulation, geometry, setMoving } = movingBodyFitting(model, motion);
-  const deform = bindGarment(garment.scene, model.positions);
+  const { sim: simulation, group, body, setMoving, paint: positionMeshes } = garmentFittingObject(model, motion, garment.scene);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x232d36);
-  const body = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0x859ba9, roughness: .85 }));
-  body.frustumCulled = false;
-  scene.add(body, garment.scene, new THREE.HemisphereLight(0xe1f1ff, 0x8c7868, 2.1));
+  scene.add(group, new THREE.HemisphereLight(0xe1f1ff, 0x8c7868, 2.1));
   const light = new THREE.DirectionalLight(0xffead3, 2.4);
   scene.add(light);
-  positionMeshes();
 
   const bounds = new THREE.Box3(), point = new THREE.Vector3();
   for (const values of model.positions) bounds.expandByPoint(point.fromArray(values));
@@ -60,11 +56,6 @@ async function openFitting() {
     item.textContent = `${role === 'garment' ? 'Garment' : 'Body proxy'} · ${title} · ${credit} · ${rights}`;
     element('credits').append(item);
   }
-  function positionMeshes() {
-    deform(simulation.points);
-    geometry.computeVertexNormals();
-  }
-
   for (const [id, update] of [['motion', setMoving], ['proxy', value => { body.visible = value; }]]) {
     const button = element(id);
     button.addEventListener('click', () => {

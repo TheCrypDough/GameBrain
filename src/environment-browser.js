@@ -282,6 +282,8 @@ function editCloth() {
   const settings = { ...profile };
   delete settings.cloth;
   if (clothToggle.checked) {
+    if (garmentOperator) garmentOperator.value = '';
+    delete settings.garment;
     const [material, width, length] = clothInputs;
     settings.cloth = { material: material.value, width: width.valueAsNumber, length: length.valueAsNumber };
   }
@@ -294,6 +296,13 @@ function editCloth() {
     clothStatus.textContent = error.message;
   }
 }
+const garmentOperator = document.querySelector('[data-garment-operator]');
+garmentOperator?.addEventListener('change', () => {
+  if (garmentOperator.value && clothToggle.checked) {
+    clothToggle.checked = false;
+    editCloth();
+  }
+});
 clothEditor.addEventListener('change', editCloth);
 
 editor.addEventListener('change', event => {

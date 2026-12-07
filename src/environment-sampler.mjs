@@ -36,7 +36,8 @@ export function parseEnvironment(source) {
   const keys = ['schema', 'seed', 'waterLevel', 'keyframes'];
   if (profile && Object.hasOwn(profile, 'storm')) keys.push('storm');
   if (profile && Object.hasOwn(profile, 'cloth')) keys.push('cloth');
-  record(profile, keys, 'Use schema, seed, waterLevel, keyframes and optional storm and cloth settings in the environment timeline.');
+  if (profile && Object.hasOwn(profile, 'garment')) keys.push('garment');
+  record(profile, keys, 'Use schema, seed, waterLevel, keyframes and optional storm, cloth and garment settings in the environment timeline.');
   if (profile.schema !== 1 || !Number.isInteger(profile.seed) || profile.seed < 0 || profile.seed >= 2 ** 31
       || !Array.isArray(profile.keyframes) || profile.keyframes.length < 2 || profile.keyframes.length > 48) {
     throw new Error('Use schema 1, a nonnegative 31-bit integer seed, and 2 to 48 keyframes.');
@@ -63,6 +64,16 @@ export function parseEnvironment(source) {
     if (typeof cloth.material !== 'string' || !Object.hasOwn(clothMaterials, cloth.material)) throw new Error('Choose a cape material.');
     result.cloth = { material: cloth.material, width: number(cloth.width, [.58, 1.30], 'Cape width'),
       length: number(cloth.length, [.48, 1.15], 'Cape length') };
+  }
+  if (Object.hasOwn(profile, 'garment')) {
+    const garment = profile.garment;
+    record(garment, ['sceneVersion', 'kitVersion', 'kitSha256'], 'A garment must reference a saved fitting and its exact kit.');
+    const id = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+    if (!['sceneVersion', 'kitVersion', 'kitSha256'].every(field => typeof garment[field] === 'string') ||
+        !id.test(garment.sceneVersion) || !id.test(garment.kitVersion) || !/^[0-9a-f]{64}$/u.test(garment.kitSha256)) {
+      throw new Error('A garment must reference a saved fitting and its exact kit.');
+    }
+    result.garment = { sceneVersion: garment.sceneVersion, kitVersion: garment.kitVersion, kitSha256: garment.kitSha256 };
   }
   return result;
 }

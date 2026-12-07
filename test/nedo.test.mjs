@@ -12,6 +12,7 @@ import { Vector3 } from 'three';
 import yauzl from 'yauzl';
 import { ZipFile } from 'yazl';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
+import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
@@ -1496,12 +1497,106 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
     ]);
     await viewer.close();
   }
+  const environmentPath = `/studio/projects/${project}/content/environment`;
+  const environmentInput = { title: 'Fitted buoy in the rain', timeline: JSON.stringify(environmentDefaults), garmentVersion: pinned.id };
+  let environmentVersion;
+  await t.test('mounts the exact pinned garment on the buoy in private browser and native environment builds', async () => {
+    assert.equal((await send(environmentPath.replace(project, other), environmentInput)).status, 404);
+    assert.equal((await send(environmentPath, { ...environmentInput, timeline: JSON.stringify({ ...environmentDefaults,
+      cloth: { material: 'canvas', width: .85, length: .86 } }) })).status, 400);
+    let owner;
+    try {
+      let savedPath;
+      if (browser) {
+        owner = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        await owner.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+        await owner.goto(origin + environmentPath);
+        await owner.getByLabel('Environment title').fill(environmentInput.title);
+        await owner.getByLabel('Wear a rain cape').check();
+        await owner.getByLabel('Fitted buoy operator').selectOption(pinned.id);
+        assert.equal(await owner.getByLabel('Wear a rain cape').isChecked(), false);
+        await owner.getByRole('button', { name: 'Save environment and build kit' }).click();
+        await owner.waitForURL(/\?timeline=[0-9a-f-]+$/u);
+        savedPath = new URL(owner.url()).pathname + new URL(owner.url()).search;
+        assert.equal(await owner.getByLabel('Fitted buoy operator').inputValue(), pinned.id);
+      } else savedPath = await post(environmentPath, environmentInput);
+      environmentVersion = new URL(savedPath, origin).searchParams.get('timeline');
+      const saved = store.library.environment(project, environmentVersion);
+      assert.equal(saved.profile.garment.sceneVersion, pinned.id);
+      assert.equal(saved.profile.garment.kitSha256, build.provenance.kitSha256);
+      assert.equal(saved.profile.cloth, undefined);
+      const download = await send(`/studio/library/assets/${saved.kit_asset}/versions/${saved.kit_version}/download`);
+      assert.equal(download.status, 200);
+      const environmentFiles = await loadZip(Buffer.from(await download.arrayBuffer()));
+      assert.deepEqual(environmentFiles.get('garment.glb'), browserFiles.get('garment.glb'));
+      assert.deepEqual(environmentFiles.get('body-motion.bin'), browserFiles.get('body-motion.bin'));
+      const mounted = JSON.parse(environmentFiles.get('fitting.json'));
+      assert.equal(mounted.anchors.length, 24);
+      const bodyFeet = Math.min(...Array.from({ length: motion.length / 3 }, (_, i) => motion[i * 3 + 1]));
+      assert.ok(Math.abs(mounted.mount.origin[1] + bodyFeet * mounted.mount.scale - .355) < 1e-7);
+      assert.equal((await send(`${environmentPath}/${environmentVersion}/unity`)).status, 409);
+      assert.equal((await send(`${environmentPath}/${environmentVersion}/unreal`)).status, 409);
+      const playable = await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Mounted cloth review' });
+      const revision = playable.slice(0, -'/play'.length);
+      if (owner) {
+        const errors = [];
+        owner.on('pageerror', error => errors.push(error.message));
+        await owner.goto(origin + playable);
+        const view = owner.frameLocator('iframe');
+        await view.getByRole('button', { name: 'Inspect garment' }).click();
+        await view.getByRole('button', { name: 'Return to wide view' }).waitFor();
+        await view.getByLabel('Weather time').fill('15');
+        await view.getByLabel('Weather conditions').filter({ hasText: 'Rain 42 mm/h' }).waitFor();
+        await view.getByLabel('Garment conditions').filter({ hasText: 'Garment wetness 68%' }).waitFor();
+        const before = await view.getByLabel('Player position').textContent();
+        const direction = view.getByRole('button', { name: 'Move forward' });
+        await direction.focus();
+        await owner.keyboard.down('ArrowUp');
+        await view.getByLabel('Player position').filter({ hasNotText: before }).waitFor();
+        await owner.keyboard.up('ArrowUp');
+        assert.deepEqual(errors, []);
+      }
+      await post(revision + '/review', { decision: 'accepted', reviewer: 'QA', evidence: 'Pinned fitting mounted on a playable buoy in wind and rain.' });
+      await post(revision + '/publish', {});
+      const [published] = store.catalog();
+      assert.deepEqual(Buffer.from(await (await send(`/play-assets/${published.id}/garment.glb`)).arrayBuffer()), environmentFiles.get('garment.glb'));
+      if (godot) {
+        const native = join(root, 'mounted-environment');
+        const isolated = join(root, 'mounted-environment-pack');
+        await Promise.all([mkdir(native), mkdir(isolated)]);
+        await Promise.all([...environmentFiles].map(([filename, file]) => writeFile(join(native, filename), file)));
+        function inspect(output) {
+          const result = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(output)?.[1] ?? 'null');
+          assert.ok(result, output);
+          assert.equal(result.fitting.anchors, 24);
+          assert.ok(result.fitting.wetness > 0);
+          assert.ok(Math.abs(result.fitting.scale - mounted.mount.scale) < 1e-6);
+        }
+        const { output } = await runGodotSmoke({ directory: native, entry: 'smoke.gd', executable: godot });
+        inspect(output);
+        const smoke = join(isolated, 'probe.gd');
+        await writeFile(smoke, environmentFiles.get('smoke.gd'));
+        const pack = join(isolated, 'mounted.pck');
+        const runNative = async (args, cwd = native) => {
+          const result = await run(godot, ['--headless', ...args], { cwd, timeout: 40_000, windowsHide: true });
+          assert.doesNotMatch(result.stderr, /(?:SCRIPT ERROR|ERROR:)/u);
+          return result.stdout;
+        };
+        await runNative(['--path', native, '--editor', '--import']);
+        await runNative(['--path', native, '--export-pack', process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
+        inspect(await runNative(['--main-pack', pack, '--script', smoke], isolated));
+      }
+    } finally { await owner?.close(); }
+  });
   store.library.unpin(project, pinned.kit_version);
   assert.equal((await send(fitPage, { label: 'Fitting with missing source' })).status, 409);
   assert.equal((await send(godotFit)).status, 409);
   assert.equal((await send(unityFit)).status, 409);
   assert.equal((await send(unrealFit)).status, 409);
   assert.equal((await send(`/play-assets/${release.id}/body-motion.bin`)).status, 200);
+  assert.equal((await send(environmentPath, { ...environmentInput, title: 'Build after removing the source' })).status, 409);
+  assert.ok(environmentVersion);
+  assert.match(await post(`${environmentPath}/${environmentVersion}/browser`, { label: 'Build from the saved fitting snapshot' }), /\/play$/u);
   assert.deepEqual(await readdir(scratchRoot), []);
   t.diagnostic(`${live ? 'CUDA NeDO' : 'NeDO fixture'} · 10 poses · 24 moving attachments · ${(windTravel * 100).toFixed(1)} cm live wind response`);
 });

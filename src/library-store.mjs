@@ -720,6 +720,13 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return write(() => {
         project(projectId);
         if (profile.sha256 !== receipt.profileSha256) throw new StudioError('The saved environment profile does not match the kit.', 409);
+        if (input.profile.garment) {
+          const reference = input.profile.garment;
+          const savedFit = nedoLiveSource(projectId, reference.sceneVersion);
+          if (savedFit.kit.id !== reference.kitVersion || savedFit.kit.sha256 !== reference.kitSha256) {
+            throw new StudioError('The exact fitting must still be pinned when the environment is saved.', 409);
+          }
+        }
         const geography = receipt.geography;
         if (geography) {
           const { terrain } = geography;
