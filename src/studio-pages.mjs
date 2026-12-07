@@ -3048,6 +3048,17 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               <button class="quiet" type="button" data-remove-keyframe>Remove keyframe</button></div>
             <p role="status" class="error" data-keyframe-status></p>
           </fieldset>
+          <fieldset class="environment-keyframes" data-storm-editor hidden>
+            <legend>Storm sky</legend>
+            <label><input type="checkbox" data-storm-enabled> Volumetric clouds</label>
+            <div class="environment-fields">
+              <label>Cloud base above still water (m)<input type="number" min="140" max="5000" step="any" data-storm-field="base"></label>
+              <label>Cloud depth (m)<input type="number" min="80" max="3000" step="any" data-storm-field="depth"></label>
+              <label>Clear-weather cloud cover (%)<input type="number" min="0" max="100" step="any" data-storm-field="clearCoverage"></label>
+            </div>
+            <label><input type="checkbox" data-storm-thunder> Lightning and thunder</label>
+            <p role="status" class="error" data-storm-status></p>
+          </fieldset>
           <details open data-environment-json><summary>Timeline JSON</summary>
             <label class="sr-only" for="environment-json">Timeline JSON</label>
             <textarea id="environment-json" name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea>

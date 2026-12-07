@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { environmentDefaults, environmentInput } from '../src/environment-kit.mjs';
-import { environmentWaves, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
+import { environmentWaves, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormDefaults,
+  stormFlash, stormStrike } from '../src/environment-sampler.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -91,6 +92,25 @@ test('local gusts travel with the wind, have lateral turbulence, and fade throug
   }
 });
 
+test('storm settings preserve old profiles and trigger seeded flashes only during rain', () => {
+  const original = structuredClone(environmentDefaults);
+  const profile = { ...original, storm: { ...stormDefaults } };
+  const input = weather => environmentInput({ title, timeline: JSON.stringify(weather) }).profile;
+  assert.deepEqual(input(original), original);
+  assert.deepEqual(input(profile), profile);
+  assert.throws(() => input({ ...profile, storm: { ...stormDefaults, base: 10 } }), /Storm base/u);
+  assert.throws(() => input({ ...profile, storm: { ...stormDefaults, thunder: 'true' } }), /true or false/u);
+  assert.ok(stormCoverage(profile.storm, sampleEnvironment(profile, 15)) > 0.8);
+  const strike = stormStrike(profile, 1);
+  assert.deepEqual(stormStrike(profile, 1), strike);
+  assert.notDeepEqual(stormStrike({ ...profile, seed: 7 }, 1), strike);
+  assert.equal(stormFlash(strike, strike.time - 0.001), 0);
+  assert.ok(stormFlash(strike, strike.time + 0.16) > stormFlash(strike, strike.time + 0.09));
+  assert.equal(stormFlash(strike, strike.time + 0.5), 0);
+  assert.equal(stormStrike(profile, 12), null);
+  assert.equal(stormStrike({ ...profile, storm: { ...stormDefaults, thunder: false } }, 1), null);
+});
+
 test('Studio previews, pins and reopens the exact portable environment and playable Godot kit', { timeout: 100_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-environment-test-'));
   const scratch = join(root, 'scratch');
@@ -121,6 +141,7 @@ test('Studio previews, pins and reopens the exact portable environment and playa
   const path = content + '/environment';
   const profile = structuredClone(environmentDefaults);
   profile.keyframes[1].waveHeight = 1.63;
+  profile.storm = { ...stormDefaults, base: 360, clearCoverage: 0.3 };
   const body = (timeline = JSON.stringify(profile)) => new URLSearchParams({ title, timeline });
   assert.equal((await send(path, body(), { anonymous: true })).status, 401);
   assert.equal((await send(path, body(), { from: 'https://foreign.example' })).status, 403);
@@ -145,8 +166,11 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     await page.getByRole('button', { name: 'Add keyframe', exact: true }).click();
     assert.equal(await page.getByLabel('Time (s)', { exact: true }).inputValue(), '25');
     await page.getByRole('button', { name: 'Remove keyframe', exact: true }).click();
+    await page.getByLabel('Volumetric clouds').check();
+    await page.getByLabel('Cloud base above still water (m)').fill('360');
+    await page.getByLabel('Clear-weather cloud cover (%)').fill('30');
     await scrubber.fill('0');
-    assert.match(await page.locator('[data-conditions]').textContent(), /Rain 0\.0/u);
+    assert.match(await page.locator('[data-conditions]').textContent(), /Rain 0\.0.*Cloud cover 30%/u);
     const first = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
     await scrubber.fill('15');
     assert.match(await page.locator('[data-conditions]').textContent(), /15\.0 s · Rain 42\.0 mm\/h.*Visibility 24 m/u);
@@ -155,6 +179,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
     await page.getByRole('link', { name: 'Download Godot project' }).waitFor();
     selection = new URL(page.url()).searchParams.get('timeline');
+    assert.equal(await page.getByLabel('Volumetric clouds').isChecked(), true);
+    assert.equal(await page.getByLabel('Cloud base above still water (m)').inputValue(), '360');
     await page.getByText('Timeline JSON', { exact: true }).filter({ visible: true }).click();
     assert.deepEqual(JSON.parse(await page.getByLabel('Timeline JSON').inputValue()), profile);
   } else {
@@ -271,5 +297,119 @@ func run() -> void:
     const [, samples, changed, colors] = result.map(Number);
     assert.ok(samples > 300 && changed > samples / 2 && colors > 15, stdout);
     t.diagnostic(`The storm changed ${changed} of ${samples} sampled lower-frame pixels.`);
+  });
+
+  await t.test('the exported pack keeps timed thunder and renders cloud depth over distant geometry', {
+    skip: !godot && 'Set an absolute Godot executable path.'
+  }, async t => {
+    const pack = join(root, 'storm.pck');
+    const isolated = join(root, 'packed-storm');
+    await mkdir(isolated);
+    const godotRun = (args, cwd = packageRoot) => promisify(execFile)(godot, args, { cwd, timeout: 30_000, windowsHide: true });
+    await godotRun(['--headless', '--path', packageRoot, '--editor', '--import', '--quit']);
+    await godotRun(['--headless', '--path', packageRoot, '--export-pack',
+      process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
+    const probe = join(isolated, 'storm-probe.gd');
+    await writeFile(probe, `extends SceneTree
+
+func _initialize() -> void:
+	verify.call_deferred()
+
+func target(view: Viewport, eye: Vector3, east: float, distance: float, size: float) -> Vector3:
+	var surface := QuadMesh.new()
+	surface.size = Vector2(size, size)
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color.RED
+	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var panel := MeshInstance3D.new()
+	panel.mesh = surface
+	panel.material_override = red
+	panel.position = eye + Vector3(east, 0.0, -distance)
+	view.add_child(panel)
+	return panel.position
+
+func redness(frame: Image, sample: Vector2) -> float:
+	var color := frame.get_pixelv(Vector2i(sample))
+	return color.r - maxf(color.g, color.b)
+
+func verify() -> void:
+	var view: Viewport = root
+	if DisplayServer.get_name() != "headless":
+		var offscreen := SubViewport.new()
+		offscreen.world_3d = World3D.new()
+		offscreen.size = Vector2i(360, 240)
+		offscreen.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(offscreen)
+		view = offscreen
+	var stage = load("res://environment.tscn").instantiate()
+	view.add_child(stage)
+	stage.set_physics_process(false)
+	var storm = stage.storm
+	var event: Dictionary = storm.strike_at(1)
+	var point: Vector3 = event.point
+	var listener := point + Vector3(686.0, 0.0, 0.0)
+	var arrival: float = storm.arrival_time(event, listener)
+	var time: float = event.time
+	var half_flash: float = storm.update_weather(stage.sampler.sample(time + 0.16), listener, Color.GRAY, true)
+	var visible: bool = storm.bolt.visible
+	var early: bool = storm.thunder_voices.get_child_count() != 0
+	storm.update_weather(stage.sampler.sample(arrival + 0.02), listener, Color.GRAY, true)
+	var heard: bool = storm.thunder_voices.get_child_count() == 1 and storm.thunder_voices.get_child(0).playing
+	storm.update_weather(stage.sampler.sample(arrival + 0.05), listener, Color.GRAY, true)
+	var repeated: bool = storm.thunder_voices.get_child_count() > 1
+	storm.reset()
+	var reset: bool = storm.thunder_voices.get_child_count() == 0 and storm.played.is_empty()
+	var distant_listener := point + Vector3(0.0, -6174.0, 0.0)
+	var later: float = storm.arrival_time(event, distant_listener)
+	storm.update_weather(stage.sampler.sample(later - 0.05), distant_listener, Color.GRAY, true)
+	var distant_early: bool = storm.played.has(1)
+	storm.update_weather(stage.sampler.sample(later + 0.02), distant_listener, Color.GRAY, true)
+	var distant_heard: bool = storm.played.has(1)
+	storm.reset()
+	print("STORM_PACK " + JSON.stringify([time, point.x, -point.z, point.y, half_flash, visible, arrival - time,
+		early, heard, repeated, storm.thunder_stream.get_length(), reset, later - time, distant_early, distant_heard]))
+	if view == root:
+		quit()
+		return
+	stage.atmosphere.fog_enabled = false
+	var camera: Camera3D = stage.view_camera
+	var eye := Vector3(0.0, storm.layer_base + float(storm.settings.depth) * 0.53, 0.0)
+	camera.position = eye
+	camera.look_at(eye + Vector3.FORWARD)
+	var near := target(view, eye, -1.4, 7.0, 1.1)
+	var far := target(view, eye, 240.0, 1100.0, 160.0)
+	var near_pixel := camera.unproject_position(near)
+	var far_pixel := camera.unproject_position(far)
+	storm.cloud_material.set_shader_parameter("coverage", 0.0)
+	await RenderingServer.frame_post_draw
+	var clear := view.get_texture().get_image()
+	storm.cloud_material.set_shader_parameter("coverage", 1.0)
+	await RenderingServer.frame_post_draw
+	var cloud := view.get_texture().get_image()
+	print("VOLUME_CHECK " + JSON.stringify([redness(clear, near_pixel), redness(clear, far_pixel),
+		redness(cloud, near_pixel), redness(cloud, far_pixel)]))
+	quit()
+`);
+    const run = args => godotRun([...args, '--main-pack', pack, '--audio-driver', 'Dummy', '--script', probe], isolated);
+    const result = await run(['--headless']);
+    const errors = /shader compilation failed|shader error|script error|^ERROR:/imu;
+    assert.doesNotMatch(result.stdout + result.stderr, errors);
+    const [time, east, north, up, pulse, visible, delay, early, heard, repeated, duration, reset, distantDelay, distantEarly, distantHeard] =
+      JSON.parse(/^STORM_PACK (.+)$/mu.exec(result.stdout)[1]);
+    const strike = stormStrike(profile, 1);
+    for (const [actual, expected] of [[time, strike.time], [east, strike.east], [north, strike.north],
+      [up, strike.up], [pulse, stormFlash(strike, strike.time + 0.16)], [delay, 2], [distantDelay, 18]]) {
+      assert.ok(Math.abs(actual - expected) < 0.00015);
+    }
+    assert.deepEqual([visible, early, heard, repeated, reset, distantEarly, distantHeard], [true, false, true, false, true, false, true]);
+    assert.ok(duration > 2.64 && duration < 2.66);
+    await t.test('the renderer attenuates a distant object through the cloud volume', { skip: !render }, async () => {
+      const visual = await run(['--resolution', '400x256']);
+      assert.doesNotMatch(visual.stdout + visual.stderr, errors);
+      const [clearNear, clearFar, cloudNear, cloudFar] = JSON.parse(/^VOLUME_CHECK (.+)$/mu.exec(visual.stdout)[1]);
+      assert.ok(clearNear > 0.93 && clearFar > 0.93, visual.stdout);
+      assert.ok(cloudNear > 0.79 && cloudFar < 0.61, visual.stdout);
+      t.diagnostic(`Packed storm · near target retained ${cloudNear.toFixed(3)} red contrast · far target retained ${cloudFar.toFixed(3)}.`);
+    });
   });
 });

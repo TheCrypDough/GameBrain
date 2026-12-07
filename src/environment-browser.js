@@ -1,4 +1,5 @@
-import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater, sampleWind } from '/environment/sampler.mjs';
+import { environmentWaves, parseEnvironment, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormDefaults,
+  stormFlash, stormPeriod, stormStrike } from '/environment/sampler.mjs';
 
 const root = document.querySelector('[data-environment-preview]');
 const timeline = document.querySelector('[name=timeline]');
@@ -13,6 +14,11 @@ const form = editor.closest('form');
 const keyframes = editor.querySelector('[data-keyframes]');
 const inputs = [...editor.querySelectorAll('[data-keyframe-field]')];
 const editorStatus = editor.querySelector('[data-keyframe-status]');
+const stormEditor = form.querySelector('[data-storm-editor]');
+const stormToggle = stormEditor.querySelector('[data-storm-enabled]');
+const thunderToggle = stormEditor.querySelector('[data-storm-thunder]');
+const stormInputs = [...stormEditor.querySelectorAll('[data-storm-field]')];
+const stormStatus = stormEditor.querySelector('[data-storm-status]');
 const add = editor.querySelector('[data-add-keyframe]');
 const remove = editor.querySelector('[data-remove-keyframe]');
 const terrain = document.querySelector('[name=terrainVersion]');
@@ -34,13 +40,32 @@ function sky(wet) {
   return `rgb(${Math.round(164 - wet * 69)}, ${Math.round(199 - wet * 75)}, ${Math.round(203 - wet * 69)})`;
 }
 
+function drawClouds(width, horizon, coverage, drift) {
+  for (let layer = 0; layer < 3; layer++) {
+    context.beginPath();
+    context.moveTo(0, 0);
+    for (let x = 0; x <= width; x += 8) {
+      const position = x - drift * (0.32 + layer * 0.14);
+      const detail = Math.sin(position * 0.02 + layer * 2.7) + Math.sin(position * 0.051 - layer * 1.3) * 0.33;
+      const bottom = horizon * (coverage * (0.57 - layer * 0.15) + 0.09 + detail * coverage * 0.15);
+      context.lineTo(x, bottom);
+    }
+    context.lineTo(width, 0);
+    context.fillStyle = `rgba(42, 53, 72, ${0.23 * coverage})`;
+    context.fill();
+  }
+}
+
 function draw(time) {
   if (!profile) return;
   const state = sampleEnvironment(profile, time);
   position = time;
   scrub.value = time;
   scrub.setAttribute('aria-valuetext', `${time.toFixed(1)} seconds`);
-  output.textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(1)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s · Visibility ${Math.round(state.visibility)} m`;
+  const clouds = profile.storm && stormCoverage(profile.storm, state);
+  const flash = profile.storm && stormFlash(stormStrike(profile, Math.floor(time / stormPeriod)), time);
+  const cloudText = profile.storm ? ` · Cloud cover ${Math.round(clouds * 100)}%` : '';
+  output.textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(1)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s · Visibility ${Math.round(state.visibility)} m${cloudText}`;
   if (!context) return;
 
   const { width, height } = canvas;
@@ -49,6 +74,7 @@ function draw(time) {
   const waterAt = (x, depth) => sampleWater(profile, waves, state, x / 16 - 22, depth) - profile.waterLevel;
   context.fillStyle = sky(wet);
   context.fillRect(0, 0, width, height);
+  if (clouds > 0) drawClouds(width, horizon, clouds, state.windDriftEast);
   context.fillStyle = '#4a6264';
   context.beginPath();
   context.moveTo(0, horizon);
@@ -115,6 +141,10 @@ function draw(time) {
     context.lineTo(x + state.windEast * 0.31, y + 10);
   }
   context.stroke();
+  if (flash > 0.03) {
+    context.fillStyle = `rgba(173, 198, 241, ${flash * 0.39})`;
+    context.fillRect(0, 0, width, height);
+  }
 }
 
 function pause() {
@@ -142,6 +172,17 @@ function loadTimeline() {
     scrub.disabled = false;
     status.textContent = '';
     editor.disabled = false;
+    stormEditor.disabled = false;
+    stormStatus.textContent = '';
+    stormToggle.checked = Boolean(profile.storm);
+    const settings = profile.storm ?? stormDefaults;
+    thunderToggle.checked = settings.thunder;
+    thunderToggle.disabled = !profile.storm;
+    for (const input of stormInputs) {
+      const field = input.dataset.stormField;
+      input.value = field === 'clearCoverage' ? settings[field] * 100 : settings[field];
+      input.disabled = !profile.storm;
+    }
     selected = Math.min(selected, profile.keyframes.length - 1);
     displayKeyframes();
     draw(Math.min(Number(scrub.max), position));
@@ -150,6 +191,7 @@ function loadTimeline() {
     play.disabled = true;
     scrub.disabled = true;
     editor.disabled = true;
+    stormEditor.disabled = true;
     status.textContent = error.message;
   }
 }
@@ -207,6 +249,23 @@ function editKeyframe(input) {
   updateKeyframes(keys, selected);
 }
 
+stormEditor.addEventListener('change', () => {
+  const settings = { ...profile };
+  delete settings.storm;
+  if (stormToggle.checked) {
+    const [base, depth, coverage] = stormInputs.map(input => input.valueAsNumber);
+    settings.storm = { base, depth, clearCoverage: coverage / 100, thunder: thunderToggle.checked };
+  }
+  try {
+    const source = JSON.stringify(settings, null, 2);
+    parseEnvironment(source);
+    timeline.value = source;
+    loadTimeline();
+  } catch (error) {
+    stormStatus.textContent = error.message;
+  }
+});
+
 editor.addEventListener('change', event => {
   if (event.target === keyframes) {
     pause();
@@ -251,7 +310,7 @@ form.addEventListener('submit', event => {
   if (profile && inputs.includes(focused) && focused.valueAsNumber !== profile.keyframes[selected][focused.dataset.keyframeField]) {
     editKeyframe(focused);
   }
-  if (status.textContent || editorStatus.textContent) event.preventDefault();
+  if (status.textContent || editorStatus.textContent || stormStatus.textContent) event.preventDefault();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 terrain.addEventListener('change', () => {
@@ -269,5 +328,6 @@ city?.addEventListener('change', () => {
 });
 showTerrainExtent();
 editor.hidden = false;
+stormEditor.hidden = false;
 document.querySelector('[data-environment-json]').open = false;
 loadTimeline();

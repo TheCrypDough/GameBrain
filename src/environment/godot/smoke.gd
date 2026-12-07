@@ -120,10 +120,16 @@ func run() -> void:
 	if not is_equal_approx(float(stage.clock), float(peak.at)) or absf(stage.float_body.position.x - stage.launch_position().x) > 0.1:
 		fail("The buoy could not recover without resetting the environment timeline.")
 		return
+	var clouds := []
+	if stage.storm:
+		var material: ShaderMaterial = stage.storm.cloud_material
+		var offset: Vector2 = material.get_shader_parameter("field_offset")
+		clouds = [material.get_shader_parameter("cloud_base"), material.get_shader_parameter("cloud_depth"),
+			material.get_shader_parameter("coverage"), offset.x, offset.y]
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
 		"samples": sample_output, "localWindSamples": local_wind_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
-		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection,
+		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "clouds": clouds,
 		"reedUpperDisplacement": upper_deflection, "reedResidualBend": foliage_recovery, "geography": placement_proof
 	}))
 	quit()

@@ -9,6 +9,8 @@ const ranges = {
   at: [0, 900], windEast: [-50, 50], windNorth: [-50, 50], gust: [0, 35], rain: [0, 250],
   visibility: [10, 20_000], waveHeight: [0, 6], currentEast: [-8, 8], currentNorth: [-8, 8]
 };
+const stormRanges = { base: [140, 5000], depth: [80, 3000], clearCoverage: [0, 1] };
+export const stormDefaults = { base: 430, depth: 600, clearCoverage: 0.22, thunder: true };
 
 function record(value, keys, message) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -29,7 +31,9 @@ export function parseEnvironment(source) {
   let profile;
   try { profile = JSON.parse(source); }
   catch { throw new Error('Enter a valid environment timeline JSON object.'); }
-  record(profile, ['schema', 'seed', 'waterLevel', 'keyframes'], 'Use schema, seed, waterLevel, and keyframes in the environment timeline.');
+  const keys = ['schema', 'seed', 'waterLevel', 'keyframes'];
+  if (profile && Object.hasOwn(profile, 'storm')) keys.push('storm');
+  record(profile, keys, 'Use schema, seed, waterLevel, keyframes and optional storm settings in the environment timeline.');
   if (profile.schema !== 1 || !Number.isInteger(profile.seed) || profile.seed < 0 || profile.seed >= 2 ** 31
       || !Array.isArray(profile.keyframes) || profile.keyframes.length < 2 || profile.keyframes.length > 48) {
     throw new Error('Use schema 1, a nonnegative 31-bit integer seed, and 2 to 48 keyframes.');
@@ -43,7 +47,11 @@ export function parseEnvironment(source) {
   if (keyframes[0].at !== 0 || keyframes.some((frame, i) => i > 0 && frame.at - keyframes[i - 1].at < 0.1 - 1e-9)) {
     throw new Error('Start at zero and leave at least 0.1 seconds between successive keyframes.');
   }
-  return { schema: 1, seed: profile.seed, waterLevel, keyframes };
+  if (!Object.hasOwn(profile, 'storm')) return { schema: 1, seed: profile.seed, waterLevel, keyframes };
+  record(profile.storm, [...Object.keys(stormRanges), 'thunder'], 'Storm settings need base, depth, clearCoverage and thunder.');
+  const storm = Object.fromEntries(Object.entries(stormRanges).map(([field, range]) => [field, number(profile.storm[field], range, `Storm ${field}`)]));
+  if (typeof profile.storm.thunder !== 'boolean') throw new Error('Storm thunder must be true or false.');
+  return { schema: 1, seed: profile.seed, waterLevel, keyframes, storm: { ...storm, thunder: profile.storm.thunder } };
 }
 
 export function environmentWaves(seed, originEast = 0, originNorth = 0) {
@@ -110,6 +118,37 @@ export function sampleWind(profile, state, east, north) {
     east: state.baseWindEast * (1 + surge * scale) - state.baseWindNorth * sideways,
     north: state.baseWindNorth * (1 + surge * scale) + state.baseWindEast * sideways
   };
+}
+
+export const stormPeriod = 8;
+
+export function stormCoverage(settings, state) {
+  return interpolate(settings.clearCoverage, 1, between(state.rain / 54, 0, 1));
+}
+
+// Strike coordinates use the scene's launch point as their east/north origin.
+export function stormStrike(profile, slot) {
+  if (!profile.storm?.thunder || slot < 0) return null;
+  const p = 2_147_483_647;
+  let random = (profile.seed + (slot % p) * 104729) % (p - 1) + 1;
+  function draw() {
+    random = (random * 48271) % p;
+    return random / p;
+  }
+  const time = slot * stormPeriod + 1.1 + 4 * draw();
+  const azimuth = draw() * tau;
+  const range = 240 + 840 * draw();
+  const tilt = draw() * tau;
+  const rain = sampleEnvironment(profile, time).rain;
+  if (rain < 8) return null;
+  return { time, east: range * Math.cos(azimuth), north: range * Math.sin(azimuth),
+    up: profile.storm.base + profile.storm.depth * 0.38, tilt, strength: between(rain / 32, 0.24, 1) };
+}
+
+export function stormFlash(strike, time) {
+  const age = time - strike?.time;
+  if (!(age >= 0 && age < 0.48)) return 0;
+  return strike.strength * (Math.exp(-age * 23) + Math.max(0, 1 - Math.abs(age - 0.16) * 21) * 0.45);
 }
 
 export function loadCoastalWaves(bytes, record) {

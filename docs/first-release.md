@@ -312,6 +312,14 @@ The downloaded kit contains `foliage.json` with the species, position, height an
 blender --background terrain.blend --python-exit-code 1 --python import-foliage.py -- foliage.json wooded.blend
 ```
 
+### Volumetric storms
+
+In **Content Studio → Weather and water → Storm sky**, enable **Volumetric clouds** and choose the cloud base above still water, cloud depth, and clear-weather cover. The timeline's rainfall increases cloud cover, and the authored wind carries the cloud field across the terrain. Scrub to preview cover and flashes in Studio. Save to pin the settings in the same JSON timeline and playable Godot kit.
+
+In Godot, a cloud layer can sit in front of distant terrain or buildings while nearby geometry stays clear. The renderer integrates cloud density along the view ray until the nearest opaque surface, up to 6.5 km away. The Godot camera starts angled toward the horizon when the storm layer is on.
+
+**Lightning and thunder** enables repeatable cloud flashes and spatial thunder. The saved seed schedules flashes during rain and locates them relative to the launch point. Within 9 km, the sound starts after the distance from the listener divided by 343 m/s. The switch disables both effects when off. **R** resets the storm timeline. [Storm workflow tests](../test/environment.test.mjs) · [Godot depth-buffer reference](https://docs.godotengine.org/en/stable/tutorials/shaders/advanced_postprocessing.html)
+
 ### Depth-aware coastal waves
 
 In **Content Studio → Weather and water**, select pinned terrain and enable **Depth-aware coastal waves**. The export samples the saved seabed across the water patch at the authored still-water elevation plus the timeline’s water-level offset. The resulting field travels with the terrain in the Godot pack. The Studio timeline preview shows the offshore wave settings.
@@ -342,7 +350,7 @@ Open **City districts → Use district in a weather scene**, or select a distric
 
 The playable Godot project carries the exact combined district GLB, original building footprints and source receipts. The game pack preserves separate elevation and footprint credit. Buildings can block the buoy through their own static collision layer, and water depth and shore planting query the original terrain layer. The terrain is rendered once from the district GLB. [Runtime glTF in Godot](https://docs.godotengine.org/en/stable/tutorials/io/runtime_file_loading_and_saving.html) · [Godot mesh collision](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/import_configuration.html)
 
-The native Seattle rehearsal packaged the district and adjoining tile together. At launch, the district’s 79 building colliders and the terrain beneath the buoy were active. The authored courtyard fixture checked that a launch in open water could fit inside the courtyard, a nearby building blocked a launch through its wall, and the buoy made physical contact with that wall. Large-world water and shoreline flow, volumetric weather, cinematic delivery, native Omarchy hardware, and qualification in the other engines remain open. [City weather tests](../test/geographic-environment.test.mjs) · [Seattle source inputs](production-connections.md#environments-and-simulation)
+The native Seattle rehearsal packaged the district and adjoining tile together. At launch, the district’s 79 building colliders and the terrain beneath the buoy were active. The authored courtyard fixture checked that a launch in open water could fit inside the courtyard, a nearby building blocked a launch through its wall, and the buoy made physical contact with that wall. Large-world water and shoreline flow, cinematic delivery, native Omarchy hardware, and qualification in the other engines remain open. [City weather tests](../test/geographic-environment.test.mjs) · [Seattle source inputs](production-connections.md#environments-and-simulation)
 
 ### Cloth and soft-body deformation
 

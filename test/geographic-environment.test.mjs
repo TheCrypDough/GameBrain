@@ -12,7 +12,8 @@ import { createCityIntake } from '../src/city-intake.mjs';
 import { buildFoliage, foliageGround } from '../src/environment-foliage.mjs';
 import { environmentPlacement } from '../src/environment-geography.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
-import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
+import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater, sampleWind,
+  stormCoverage, stormDefaults } from '../src/environment-sampler.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -240,6 +241,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   const path = content + '/environment';
   const title = 'Rehearse a coastal storm';
   const profile = structuredClone(environmentDefaults);
+  profile.storm = { ...stormDefaults };
   const form = overrides => new URLSearchParams({ ...trialPlacement, title, terrainVersion: tile.id, timeline: JSON.stringify(profile), ...overrides });
   assert.equal((await send(path.replace(project, other), form())).status, 409);
   store.library.pin(other, tile.asset_id, tile.id);
@@ -271,6 +273,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     assert.equal(await page.getByLabel('Source terrain tile').inputValue(), tile.id);
     await page.getByLabel('Environment title').fill(title);
     await page.getByLabel('Still-water elevation (m Up)').fill('2');
+    await page.getByLabel('Volumetric clouds').check();
     assert.match(await page.locator('[data-terrain-extent]').textContent(), /East -500 to 500 m/u);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
@@ -316,6 +319,11 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   assert.equal(proof.geography.reeds, saved.geography.reeds.length);
   assert.ok(Math.abs(proof.buoyHeight - proof.waterHeight) < 0.22);
   const { east, north } = saved.geography.placement;
+  const peak = sampleEnvironment(profile, 15);
+  const clouds = [profile.storm.base + profile.waterLevel, profile.storm.depth, stormCoverage(profile.storm, peak),
+    east - peak.windDriftEast, peak.windDriftNorth - north];
+  assert.equal(proof.clouds.length, clouds.length);
+  assert.ok(proof.clouds.every((value, index) => Math.abs(value - clouds[index]) < 0.0001));
   const waves = environmentWaves(profile.seed, east, north);
   for (const sample of proof.samples) {
     const predicted = sampleWater(profile, waves, sampleEnvironment(profile, sample[0]), -1.5, 2);
@@ -330,6 +338,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
   const packaged = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(packLog)[1]);
   assert.deepEqual(packaged.samples, proof.samples);
   assert.deepEqual(packaged.localWindSamples, proof.localWindSamples);
+  assert.deepEqual(packaged.clouds, proof.clouds);
   assert.equal(packaged.geography.launchGroundUp, proof.geography.launchGroundUp);
   t.diagnostic(`${realRaster ? 'USGS Seattle' : 'Authored terrain'} · Godot ${result.version} · ${saved.geography.reeds.length} shore reeds · terrain collision ${proof.geography.launchGroundUp.toFixed(3)} m below the local Up origin`);
 
@@ -402,6 +411,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       assert.equal(await page.getByLabel('Source terrain tile').inputValue(), cityTile.id);
       await page.getByLabel('Environment title').fill(districtFields.title);
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
+      await page.getByLabel('Volumetric clouds').check();
       await page.getByText('Extend the landscape').click();
       await page.locator(`[data-landscape-tile="${cityNeighbor.id}"]`).check();
       await page.getByRole('button', { name: 'Save environment and build kit' }).click();
@@ -447,6 +457,8 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     const districtPack = await playPack(root, stage, 'district-stage');
     const packedProof = JSON.parse(/^ENVIRONMENT_CHECK (.+)$/mu.exec(districtPack.packLog)[1]);
     assert.deepEqual(packedProof.geography, cityProof.geography);
+    assert.deepEqual(packedProof.clouds, cityProof.clouds);
+    assert.equal(packedProof.clouds.length, 5);
     if (!useRealCity) {
       const probe = join(root, 'verify-courtyard.gd');
       await writeFile(probe, `extends SceneTree
