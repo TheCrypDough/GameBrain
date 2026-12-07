@@ -62,6 +62,7 @@ import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } from './higgsfield-runner.mjs';
 import { somaTools } from './soma-motion.mjs';
+import { kimodoModel, kimodoPromptLimit, kimodoSpecialist } from './kimodo-runner.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = (value) => String(value ?? '').replace(/[&<>"']/g, character => escapeMap[character]);
@@ -953,7 +954,7 @@ function assetVersion(asset, version, projects, pins) {
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
-        sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission' })[version.source_kind]
+        sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission', kimodo: 'Source Kimodo mission' })[version.source_kind]
       ?? 'Source render mission'}</a></p>` : ''}
     ${version.blender_source_asset ? `<p>Pinned Blender source <a href="${assetPath(version.blender_source_asset)}#version-${e(version.blender_source_version)}">${e(version.blender_source_title)} · ${e(version.blender_source_label)}</a></p>` : ''}
     ${version.blender_motion_asset ? `<p>Pinned motion source <a href="${assetPath(version.blender_motion_asset)}#version-${e(version.blender_motion_version)}">${e(version.blender_motion_title)}</a></p>
@@ -2882,7 +2883,8 @@ export function somaMotionPage(project, ready, motions) {
   const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   return layout('Motion capture', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Motion capture</h1><p>Bring Kimodo and MotionBricks clips into Blender for ${e(project.title)}.</p>
-    <div class="row"><a class="quiet" href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html" rel="noreferrer" target="_blank">Kimodo BVH export ↗</a>
+    <div class="row"><a class="quiet" href="${path}/generate">Generate motion with Kimodo</a>
+      <a class="quiet" href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html" rel="noreferrer" target="_blank">Kimodo BVH export ↗</a>
       <a class="quiet" href="https://github.com/NVlabs/motionbricks" rel="noreferrer" target="_blank">MotionBricks ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Import SOMA motion</h2>
       ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
@@ -2902,6 +2904,33 @@ export function somaMotionPage(project, ready, motions) {
         <div class="row"><a class="quiet" href="${assetPath(motion.asset_id)}/versions/${e(motion.id)}/download">Download Blender motion</a>
           <a href="${assetPath(motion.source_asset)}#version-${e(motion.source_version)}">Original BVH</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No motion clips imported yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function kimodoGenerationPage(project, configured, scope, motions) {
+  const base = projectPath(project.id);
+  const path = base + '/content/motion/generate';
+  const enabled = scope?.agents.includes(kimodoSpecialist.id) && scope.actions.includes('build');
+  return layout('Generate motion with Kimodo', `<div class="hero"><a class="back" href="${base}/content/motion">← Motion capture</a>
+    <h1>Generate motion with Kimodo</h1><p>${e(kimodoModel)} · Local SOMA animation</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Draft a generation</h2>
+      ${!configured ? '<p>Configure Kimodo and Blender on the Studio host to generate motion.</p>'
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Build for the Kimodo Motion Specialist</a>.</p>`
+          : `<form method="post" action="${path}">
+            ${input('title', 'Motion title', 100)}
+            ${area('prompt', 'Motion prompt', kimodoPromptLimit)}
+            <label>Durations in seconds<input name="durations" value="3" maxlength="50" required></label>
+            <p class="muted">Separate beats with periods. Enter one shared duration or one per beat, separated by spaces. Each beat can last 0.5 to 10 seconds. The full clip can last up to 20 seconds.</p>
+            <label>Seed<input type="number" name="seed" value="1" min="0" max="4294967295" step="1" required></label>
+            <button class="action">Draft Kimodo motion mission</button></form>`}
+    </section><section><h2>Generated motion</h2>
+      ${motions.length ? `<ul class="index">${motions.map(motion => `<li class="project-row" id="kimodo-${e(motion.id)}">
+        <div><h3>${e(motion.title)}</h3><p class="muted">${formatBytes.format(motion.blender.frames)} frames · Seed ${e(motion.seed)}</p></div>
+        <div class="row"><a class="quiet" href="${path}/${e(motion.id)}/blend">Download Blender motion</a>
+          <a href="${path}/${e(motion.id)}/bvh">Download BVH</a>
+          <a href="${base}/missions/${e(motion.mission_id)}">Generation mission</a>
+          <form method="post" action="${path}/${e(motion.id)}/library"><button class="quiet">Pin motion to Library</button></form></div>
+      </li>`).join('')}</ul>` : '<p class="empty">No Kimodo motion generated yet.</p>'}
     </section></div>`, 'studio');
 }
 
@@ -4287,6 +4316,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p>${edit.blenderModel.motion.travel ? `${e(edit.blenderModel.motion.travel.sourceRoot)} → ${e(edit.blenderModel.motion.travel.targetRoot)} · ${e(edit.blenderModel.motion.travel.scale)}× root travel` : 'In-place animation'}</p>
         <details><summary>Bone map</summary><ul>${edit.blenderModel.motion.mapping.map(([source, target]) => `<li>${e(source)} → ${e(target)}</li>`).join('')}</ul></details>` : ''}
       <a href="${projectPath(mission.project_id)}/content/models">Open Blender models</a></div>` : ''}
+    ${edit?.kimodoMotion ? `<div class="review"><h4>Reviewed Kimodo motion</h4>
+      <p class="prose">${e(edit.kimodoMotion.prompt)}</p>
+      <p>${e(edit.kimodoMotion.model)} · Durations ${e(edit.kimodoMotion.durations)} s · ${e(edit.kimodoMotion.frames)} frames · Seed ${e(edit.kimodoMotion.seed)}</p>
+      <a href="${projectPath(mission.project_id)}/content/motion/generate">${task.run_state === 'completed' ? 'Review generated motion' : 'Open Kimodo generation'}</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
     ${task.launch_copy_id ? `<a href="${project}/marketing#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}

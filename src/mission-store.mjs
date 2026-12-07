@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
+import { kimodoSpecialist } from './kimodo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
@@ -2849,6 +2850,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist: musicSpecialist.name, agentId: musicSpecialist.id, action: 'render',
           instructions: 'Send one approved prompt to Google Lyria and verify the returned music for review.' },
         { workspace: current.workspace, musicCue });
+        return draft;
+      });
+    },
+    draftKimodoMotion(projectId, kimodoMotion) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(kimodoSpecialist.id) || !current.actions.includes('build')) {
+          throw new StudioError('Allow Build for the Kimodo Motion Specialist in this project’s mission scope.', 409);
+        }
+        const draft = create(projectId, { title: `Generate motion · ${kimodoMotion.title}`,
+          goal: 'Run the reviewed motion prompt on the local Kimodo worker and verify its BVH and Blender scene.' });
+        insertTask(draft, 1, { specialist: kimodoSpecialist.name, agentId: kimodoSpecialist.id, action: 'build',
+          instructions: 'Generate one local SOMA clip with the reviewed model, durations and seed.' },
+        { workspace: current.workspace, kimodoMotion });
         return draft;
       });
     },

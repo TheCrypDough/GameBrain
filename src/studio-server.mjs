@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
+import { createKimodoRunner, kimodoDraft, kimodoSpecialist } from './kimodo-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
 import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
@@ -86,7 +87,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, kimodoGenerationPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -138,6 +139,7 @@ const googleFlowRoute = new RegExp(`^/studio/projects/(${uuid})/content/flow$`);
 const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-camera$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
+const kimodoGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/generate(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
@@ -663,6 +665,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const androidBundle = path.match(androidBundleRoute);
       const revisionPackage = path.match(revisionPackageRoute);
       const blenderModelsTarget = path.match(blenderModelsRoute);
+      const kimodoTarget = path.match(kimodoGenerationRoute);
       const tripoModelsTarget = path.match(tripoModelsRoute);
       const higgsfieldTarget = path.match(higgsfieldRoute);
       const generation = path.match(artGenerationRoute);
@@ -678,6 +681,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+        || ['blend', 'bvh'].includes(kimodoTarget?.[3])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
@@ -2017,6 +2021,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = await motion(request, (input, scene, source, receipt) => libraryFiles.retainFilePair(scene, source,
               (blend, clip) => store.library.saveSomaMotion(projectId, input, blend, clip, receipt)));
             return redirect(response, path + '#motion-' + saved.versionId);
+          }
+        }
+        if (kimodoTarget) {
+          const [, projectId, id, operation] = kimodoTarget;
+          const base = `/studio/projects/${projectId}`;
+          const project = store.project(projectId);
+          back = `${base}/content/motion/generate`;
+          if (!operation && method === 'GET') return page(response, kimodoGenerationPage(project,
+            Boolean(runner.kimodoConfigured), store.missions.scope(projectId), store.content.kimodoMotions(projectId)));
+          if (!libraryFiles) throw new StudioError('Motion storage is unavailable on this host.', 409);
+          if (!operation && method === 'POST') {
+            if (!runner.kimodoConfigured) throw new StudioError('Configure local Kimodo and Blender on the Studio host.', 409);
+            const input = kimodoDraft(await formData(request));
+            runner.validateTask({ agentId: kimodoSpecialist.id, action: 'build' }, { kimodoMotion: input });
+            return redirect(response, `${base}/missions/${store.missions.draftKimodoMotion(projectId, input)}`);
+          }
+          if ((operation === 'blend' || operation === 'bvh') && (method === 'GET' || method === 'HEAD')) {
+            const motion = store.content.kimodoMotion(projectId, id);
+            return await libraryFiles.serve(request, response, motion[operation], false);
+          }
+          if (operation === 'library' && method === 'POST') {
+            const motion = store.content.kimodoMotion(projectId, id);
+            await Promise.all([libraryFiles.verify(motion.blend), libraryFiles.verify(motion.bvh)]);
+            const saved = store.library.saveSomaMotion(projectId, { tool: 'kimodo', title: motion.title },
+              motion.blend, motion.bvh, motion.blender, motion.id);
+            return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
         }
         const storyboardTarget = path.match(storyboardRoute);
@@ -3554,6 +3584,9 @@ async function start() {
   const blenderModel = process.env.GAMEBRAIN_BLENDER ? createBlenderModelRunner({ jobs: store.blenderModelJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles,
     loadSource: store.content.blenderSource, loadMotion: store.library.pinnedSomaMotion }) : undefined;
+  const kimodo = process.env.GAMEBRAIN_KIMODO && process.env.GAMEBRAIN_BLENDER ? createKimodoRunner({ jobs: store.kimodoJobs,
+    executable: process.env.GAMEBRAIN_KIMODO, blender: process.env.GAMEBRAIN_BLENDER, libraryFiles,
+    scratchRoot: join(directory, 'render-work') }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
@@ -3594,7 +3627,7 @@ async function start() {
     java: process.env.GAMEBRAIN_ANDROID_JAVA });
   const androidStartup = createAndroidStartupRunner({ jobs: store.androidStartupJobs, studioState: directory, apks: androidApks,
     bundles: androidBundles, bundleTest, ...androidEmulator });
-  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, desktopStartup, androidStartup,
+  const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, desktopStartup, androidStartup,
     voice, music, tripo, higgsfield, sorceress, googleImage, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });

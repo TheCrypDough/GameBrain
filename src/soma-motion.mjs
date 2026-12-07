@@ -7,7 +7,7 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const somaTools = { kimodo: 'Kimodo', motionbricks: 'MotionBricks' };
 const script = fileURLToPath(new URL('./blender/import-soma-motion.py', import.meta.url));
-const byteLimit = 12 * 1024 * 1024;
+export const somaByteLimit = 12 * 1024 * 1024;
 const sampleLimit = 1_200_000;
 const acceptedFields = new Set(['clip', 'tool', 'title', 'credit', 'rights']);
 const bvhChannels = new Set(['Xposition', 'Yposition', 'Zposition', 'Xrotation', 'Yrotation', 'Zrotation']);
@@ -72,7 +72,7 @@ function coordinate(value) {
 }
 
 export function somaMotion(bytes) {
-  if (bytes.length > byteLimit) throw tooLarge();
+  if (bytes.length > somaByteLimit) throw tooLarge();
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { throw invalid(); }
@@ -93,8 +93,23 @@ export function somaMotion(bytes) {
   return { frames, joints, seconds };
 }
 
-export function createSomaIntake({ scratchRoot, executable }) {
+export function createSomaBaker(executable) {
   const writeScene = blenderSceneWriter(executable, script);
+  return async (scratch, source, info) => {
+    const path = join(scratch, 'soma-motion.blend');
+    let version;
+    try {
+      version = await writeScene(scratch, path, [source, path, String(info.frames), String(info.joints), String(info.seconds)]);
+    } catch (error) {
+      if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host to import SOMA motion.', 409);
+      throw new StudioError('Blender could not create an animated armature from the BVH clip.', 422);
+    }
+    return { scene: { path, filename: 'soma-motion.blend' }, receipt: { ...info, version } };
+  };
+}
+
+export function createSomaIntake({ scratchRoot, executable }) {
+  const bake = createSomaBaker(executable);
   let busy = false;
   return async (request, retain) => {
     if (busy) {
@@ -104,7 +119,7 @@ export function createSomaIntake({ scratchRoot, executable }) {
     busy = true;
     let scratch;
     try {
-      const form = await readMultipartForm(request, { fileLimit: byteLimit, wrongForm: invalid().message,
+      const form = await readMultipartForm(request, { fileLimit: somaByteLimit, wrongForm: invalid().message,
         tooLarge: tooLarge().message, unreadable: invalid().message });
       for (const [key] of form) {
         if (!acceptedFields.has(key) || form.getAll(key).length !== 1) throw invalid();
@@ -123,16 +138,9 @@ export function createSomaIntake({ scratchRoot, executable }) {
       await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
       scratch = await mkdtemp(join(scratchRoot, 'soma-'));
       const source = join(scratch, 'motion.bvh');
-      const blend = join(scratch, 'soma-motion.blend');
       await writeFile(source, bytes, { mode: 0o600 });
-      let version;
-      try {
-        version = await writeScene(scratch, blend, [source, blend, String(info.frames), String(info.joints), String(info.seconds)]);
-      } catch (error) {
-        if (error.code === 'ENOENT') throw new StudioError('Configure native Blender on the Studio host to import SOMA motion.', 409);
-        throw new StudioError('Blender could not create an animated armature from the BVH clip.', 422);
-      }
-      return await retain(input, { path: blend, filename: 'soma-motion.blend' }, { path: source, filename: clip.name }, { ...info, version });
+      const { scene, receipt } = await bake(scratch, source, info);
+      return await retain(input, scene, { path: source, filename: clip.name }, receipt);
     } finally {
       try { if (scratch) await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }); }
       finally { busy = false; if (!request.complete) request.resume(); }
