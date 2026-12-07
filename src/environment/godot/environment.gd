@@ -242,17 +242,22 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if terrain and view_camera and terrain.landscape_bounds.has_area():
 		var focus := Vector2(view_camera.position.x, view_camera.position.z)
-		terrain.update_visible_tiles(focus, flyover_view_radius() if flyover else 0.0)
+		var view_depth := view_camera.far
+		if not flyover and atmosphere.fog_enabled and atmosphere.fog_mode == Environment.FOG_MODE_DEPTH \
+			and atmosphere.fog_density >= 1.0 and atmosphere.fog_depth_end > 0.0:
+			# The buoy camera can stop at the fully obscured part of the authored fog.
+			view_depth = minf(view_depth, atmosphere.fog_depth_end)
+		terrain.update_visible_tiles(focus, camera_view_radius(view_depth))
 
-func flyover_view_radius() -> float:
+func camera_view_radius(view_depth: float) -> float:
 	# The lowest terrain plane gives a conservative footprint for the current view.
-	var height := maxf(0.0, view_camera.global_position.y - terrain.lowest)
+	var height := maxf(0.0, view_camera.position.y - terrain.lowest)
 	var viewport := get_viewport().get_visible_rect()
 	var radius := 0.0
 	var forward := -view_camera.global_basis.z
 	for corner in [viewport.position, viewport.end, Vector2(viewport.position.x, viewport.end.y), Vector2(viewport.end.x, viewport.position.y)]:
 		var ray := view_camera.project_ray_normal(corner)
-		var end := view_camera.far / maxf(0.01, forward.dot(ray))
+		var end := view_depth / maxf(0.01, forward.dot(ray))
 		if ray.y < 0.0:
 			end = minf(end, height / -ray.y)
 		radius = maxf(radius, end * Vector2(ray.x, ray.z).length())

@@ -542,6 +542,15 @@ func verify() -> void:
     if stage.flyover or terrain.terrain_count != 2 or is_finite(terrain.ground_at(0, -900)):
         stop("Returning to the buoy did not unload the distant terrain.")
         return
+    stage.sampler.profile.keyframes[0].visibility = 1400.0
+    stage.clock = 0.0
+    for frame in range(90):
+        await physics_frame
+        if terrain.terrain_count == expected:
+            break
+    if stage.flyover or terrain.terrain_count != expected:
+        stop("Clearing fog in the buoy view did not bring the visible distant terrain back.")
+        return
     var neighbor: Dictionary = stage.geography.landscape.neighbors[0]
     var imported := ResourceLoader.exists("res://" + str(neighbor.model), "PackedScene")
     print("LANDSCAPE_CHECK " + JSON.stringify([[west, east], crossed, imported, terrain.unavailable_tiles]))
