@@ -33,6 +33,7 @@ import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { sorceressSpecialist } from './sorceress-runner.mjs';
 import { googleImageSpecialist } from './google-image-runner.mjs';
+import { genieSpecialist, validateGeniePreview } from './genie-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
@@ -51,6 +52,7 @@ const requiresSorceressCredits = steps => steps.some(task => task.agent_id === s
   JSON.parse(task.input).sorceressImage);
 const requiresGoogleImageCredits = steps => steps.some(task => task.agent_id === googleImageSpecialist.id && task.input &&
   JSON.parse(task.input).googleImage);
+const requiresGenieCredits = steps => steps.some(task => task.agent_id === genieSpecialist.id);
 const hasHiggsfieldShot = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id);
 const requiresHiggsfieldCredits = steps => steps.some(task => task.agent_id === higgsfieldSpecialist.id && task.input &&
   JSON.parse(task.input).higgsfieldShot?.model);
@@ -281,7 +283,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         h.version_id AS handoff_version_id, v.asset_id AS handoff_asset_id
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
-        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'sorceress', 'google-image', 'model-trial', 'godot', 'unity', 'unreal',
+        AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'sorceress', 'google-image', 'genie', 'model-trial', 'godot', 'unity', 'unreal',
           'desktop-startup', 'android-startup', 'portable-engine', 'network-build')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
@@ -654,6 +656,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, higgsfieldSpecialist.id)) {
       throw new StudioError('Draft a new Higgsfield mission to change the shot or request ID.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, genieSpecialist.id)) {
+      throw new StudioError('Draft a new Genie mission to change the world preview.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, modelTrialSpecialist.id)) {
       throw new StudioError('Draft a new model trial to change the brief or model pair.', 409);
@@ -2904,6 +2909,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftGeniePreview(projectId, geniePreview) {
+      return write(() => {
+        validateGeniePreview(geniePreview);
+        const current = scope(projectId);
+        if (!current?.agents.includes(genieSpecialist.id) || !current.actions.includes('render')) {
+          throw new StudioError('Allow Render for the Genie World Prototyping Specialist in the project scope.', 409);
+        }
+        const draft = create(projectId, { title: `Explore ${geniePreview.title}`,
+          goal: 'Record one short Genie world preview for private project review.' });
+        insertTask(draft, 1, { specialist: genieSpecialist.name, agentId: genieSpecialist.id, action: 'render',
+          instructions: 'Explore the reviewed world and verify the recording.' }, { workspace: current.workspace, geniePreview });
+        return draft;
+      });
+    },
     draftHiggsfieldShot(projectId, higgsfieldShot) {
       return write(() => {
         const current = scope(projectId);
@@ -3023,6 +3042,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         tripoCredits: requiresTripoCredits(steps),
         sorceressCredits: requiresSorceressCredits(steps),
         googleImageCredits: requiresGoogleImageCredits(steps),
+        genieCredits: requiresGenieCredits(steps),
         higgsfieldShot: hasHiggsfieldShot(steps),
         modelTrial: steps.some(task => task.agent_id === modelTrialSpecialist.id),
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
@@ -3190,7 +3210,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (googleImageCredits && providerCredits !== 'google-image') {
           throw new StudioError('Approve sharing the prompt with Google and one billable image request.', 409);
         }
-        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits || higgsfieldCredits || sorceressCredits || googleImageCredits);
+        const genieCredits = requiresGenieCredits(steps);
+        if (genieCredits && providerCredits !== 'genie') {
+          throw new StudioError('Approve sharing the scene prompt with Google and one billable live Genie session.', 409);
+        }
+        startReady(missionId, current, voiceCredits || musicCredits || tripoCredits || higgsfieldCredits || sorceressCredits || googleImageCredits || genieCredits);
       });
     },
     setPaused(projectId, missionId, paused) {

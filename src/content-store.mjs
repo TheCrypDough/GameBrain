@@ -104,6 +104,8 @@ const completedHiggsfield = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'higgsfield' AND json_extract(j.result, '$.preview') IS NOT NULL
 `;
+const completedGenie = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  ${finishedInProject} AND j.provider = 'genie' AND json_extract(j.result, '$.preview') IS NOT NULL`;
 const completedBlenderModel = `SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   WHERE m.project_id = ? AND j.action = 'build' AND j.provider = 'blender-model' AND j.status = 'completed'
     AND json_extract(j.result, '$.snapshot') IS NOT NULL`;
@@ -324,6 +326,14 @@ export function createContentStore(db, write, project, storyboards, library) {
     higgsfieldShot(projectId, jobId) {
       const row = db.prepare(`${completedHiggsfield} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('This Higgsfield shot is unavailable in this project.', 404);
+      return renderRecord(row);
+    },
+    geniePreviews(projectId) {
+      return db.prepare(`${completedGenie} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    geniePreview(projectId, jobId) {
+      const row = db.prepare(`${completedGenie} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('This Genie preview is unavailable in this project.', 404);
       return renderRecord(row);
     },
     list(projectId) {

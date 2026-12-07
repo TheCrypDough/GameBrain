@@ -131,6 +131,11 @@ export function createLocalJobStore(db, write, provider, { resumePending = false
       db.prepare(`UPDATE local_job SET lease_until = ? WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?`)
         .run(at + lease, id, provider, token, at);
     },
+    checkpoint(id, token, data, at) {
+      const update = db.prepare(`UPDATE local_job SET result = ?
+        WHERE id = ? AND provider = ? AND token = ? AND status = 'running' AND lease_until > ?`);
+      return Boolean(update.run(JSON.stringify(data), id, provider, token, at).changes);
+    },
     finish(id, token, { status, answer, outputDirectory = null, manifestHash = null, data = null }, at) {
       const update = db.prepare(`
         UPDATE local_job SET status = ?, answer = ?, output_directory = ?, manifest_hash = ?, result = ?, token = NULL, lease_until = 0

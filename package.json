@@ -26,8 +26,12 @@
     "playwright-core": "1.65.2"
   },
   "dependencies": {
+    "@google/genai": "3.7.0",
     "busboy": "1.6.0",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "ws": "8.23.1"
   }
 }
