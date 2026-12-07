@@ -652,6 +652,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.deepEqual(manifest, { ...trackedKit, media: [] });
 
     const events = `/releases/${releaseId}/activity`;
+    const experience = `/releases/${releaseId}/experience`;
     const audience = () => store.audience.projectReport(project).links.find(link => link.id === campaign);
     if (testChromium) {
       const { chromium } = await import('playwright-core');
@@ -670,19 +671,37 @@ test('renders the approved timeline and publishes a verified captioned cut after
         const visit = viewer.waitForResponse(response => new URL(response.url()).pathname === events && response.status() === 204);
         await Promise.all([visit, viewer.goto(downloadedKit.releaseUrl)]);
         await viewer.locator('[data-destination-key="primary"]').click();
-        await viewer.waitForURL(origin + publicWatch);
+        await viewer.waitForURL(`${origin}${publicWatch}?campaign=${campaign}`);
         // A keepalive request can finish after the release page has navigated away.
         const deadline = Date.now() + 5000;
         while (audience().opens !== 1 && Date.now() < deadline) await wait(100);
+        const report = phase => viewer.waitForResponse(response => new URL(response.url()).pathname === experience &&
+          response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
+        const video = viewer.locator('video');
+        await Promise.all([report('start'), video.evaluate(async media => {
+          if (media.readyState < 1) await new Promise(resolve => media.addEventListener('loadedmetadata', resolve, { once: true }));
+          media.currentTime = Math.max(0, media.duration - 0.15);
+          const ended = new Promise(resolve => media.addEventListener('ended', resolve, { once: true }));
+          await media.play();
+          await ended;
+        })]);
+        assert.deepEqual([audience().starts, audience().completions], [1, 0]);
+        await viewer.reload();
+        await Promise.all([report('complete'), video.evaluate(media => media.play())]);
       } finally { await browser.close(); }
     } else {
       const visitFields = { kind: 'visit', campaign, browser: randomUUID() };
       assert.equal((await send(events, { fields: visitFields, authenticated: false })).status, 204);
       assert.equal((await send(events, { fields: { ...visitFields, kind: 'open', destination: 'primary' }, authenticated: false })).status, 204);
+      for (const phase of ['start', 'complete']) {
+        assert.equal((await send(experience, { fields: { phase, browser: visitFields.browser, campaign }, authenticated: false })).status, 204);
+      }
     }
     const trackedAudience = audience();
     assert.deepEqual([trackedAudience.visits, trackedAudience.opens], [1, 1]);
     assert.equal(trackedAudience.destinations.find(destination => destination.key === 'primary')?.clicks, 1);
+    assert.deepEqual([trackedAudience.starts, trackedAudience.completions], [1, 1]);
+    assert.match(store.audience.analysisDraft(project, { releaseId, campaignId: campaign }).goal, /Hosted player reports: 1 start and 1 completion/u);
   });
 
   await t.test('takes a reviewed storyboard version to a private cut of the exact footage', async () => {

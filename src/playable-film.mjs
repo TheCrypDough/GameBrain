@@ -18,7 +18,8 @@ export const filmSceneLimit = 16;
 export const filmChoiceLimit = 3;
 export const filmAssemblySpecialist = { id: 'gamebrain-film-assembly', name: 'Playable Film Assembly Specialist', actions: ['build'] };
 const sceneId = /^s(?:[1-9]|1[0-6])$/u;
-export const playableFilmPlayer = await readFile(new URL('./playable-film-player.js', import.meta.url));
+export const playedMedia = await readFile(new URL('./played-media.js', import.meta.url));
+export const playableFilmPlayer = Buffer.concat([playedMedia, await readFile(new URL('./playable-film-player.js', import.meta.url))]);
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 export function canScreenFilm(scope) {

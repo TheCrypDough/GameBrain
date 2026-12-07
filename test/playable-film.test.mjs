@@ -313,15 +313,22 @@ test('renders, reviews, exports and publishes one captioned film with two playab
   assert.match(webVtt, /Two lights\. One chance\./u);
 
   if (browser) {
+    const campaign = store.audience.createCampaign(project, { releaseId: published.id, label: 'First screening' });
+    const activity = () => store.audience.projectReport(project).links.find(link => link.id === campaign);
     const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     visitor.setDefaultTimeout(8000);
     visitor.on('pageerror', error => t.diagnostic(error.message));
-    await visitor.goto(origin + release + '/play');
+    await visitor.goto(`${origin}${release}?campaign=${campaign}`);
+    await visitor.locator('[data-destination-key="primary"]').click();
+    await visitor.waitForURL(`${origin}${release}/play?campaign=${campaign}`);
+    const report = phase => visitor.waitForResponse(response => new URL(response.url()).pathname === `${release}/experience` &&
+      response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
     const film = visitor.frameLocator('iframe');
-    await film.getByRole('button', { name: 'Start film', exact: true }).click();
+    await Promise.all([report('start'), film.getByRole('button', { name: 'Start film', exact: true }).click()]);
     await film.getByRole('button', { name: 'Restore the beacon' }).waitFor();
+    assert.deepEqual([activity().starts, activity().completions], [1, 0]);
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[0].caption);
-    await film.getByRole('button', { name: 'Restore the beacon' }).click();
+    await Promise.all([report('complete'), film.getByRole('button', { name: 'Restore the beacon' }).click()]);
     await film.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
     await film.getByRole('heading', { name: 'The end' }).waitFor();
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[1].caption);
@@ -330,6 +337,8 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     await film.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
     await film.getByRole('heading', { name: 'The end' }).waitFor();
     assert.equal(await film.locator('track').evaluate(track => track.track.cues?.[0]?.text), story[2].caption);
+    assert.deepEqual([activity().starts, activity().completions], [1, 1]);
+    await visitor.close();
   }
 
   const sourceClip = join(mediaStore, renders[0].preview.id);

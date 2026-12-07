@@ -9,9 +9,17 @@ const decision = document.getElementById('decision');
 const decisionTitle = document.getElementById('decision-title');
 const actions = decision.querySelector('.actions');
 let current;
+let watchedPath = true;
+let reportedStart = false;
+let reportedCompletion = false;
 if (location.protocol !== 'file:') video.crossOrigin = 'anonymous';
 
+function reportExperience(phase) {
+  if (window.parent !== window) window.parent.postMessage({ type: 'gamebrain:experience', phase }, '*');
+}
+
 function playScene(id) {
+  if (id === film.opening && current && !current.choices.length) watchedPath = true;
   const scene = scenes.get(id);
   current = scene;
   start.hidden = true;
@@ -47,15 +55,30 @@ function addChoice(label, id) {
 }
 
 start.addEventListener('click', () => playScene(film.opening));
-video.addEventListener('playing', () => { status.textContent = ''; decision.hidden = true; actions.replaceChildren(); });
+video.addEventListener('playing', () => {
+  status.textContent = '';
+  decision.hidden = true;
+  actions.replaceChildren();
+  if (!reportedStart) {
+    reportedStart = true;
+    reportExperience('start');
+  }
+});
 video.addEventListener('error', () => { status.textContent = 'This scene could not be played. Reload the page to try again.'; });
 video.addEventListener('ended', () => {
   if (!current || video.error) return;
+  watchedPath = watchedPath && mediaMostlyPlayed(video);
   status.textContent = '';
   actions.replaceChildren();
   decisionTitle.textContent = current.choices.length ? 'Choose what happens next' : 'The end';
   for (const { label, next } of current.choices) addChoice(label, next);
-  if (!current.choices.length) addChoice('Start over', film.opening);
+  if (!current.choices.length) {
+    addChoice('Start over', film.opening);
+    if (watchedPath && !reportedCompletion) {
+      reportedCompletion = true;
+      reportExperience('complete');
+    }
+  }
   decision.hidden = false;
   decisionTitle.focus();
 });

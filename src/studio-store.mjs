@@ -8,7 +8,7 @@ import { verifyCaptions } from './captions.mjs';
 import { createBrowserBuildStore } from './browser-build-store.mjs';
 import { createBrowserQaStore } from './browser-qa-store.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
-import { audienceSchema, createAudienceStore, destinationActivitySchema } from './audience-store.mjs';
+import { audienceSchema, createAudienceStore, destinationActivitySchema, experienceActivitySchema } from './audience-store.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
 import { createProjectDecisions, projectDecisionSchema } from './project-decisions.mjs';
@@ -264,7 +264,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 64) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 65) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -332,6 +332,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 61) db.exec(announcementCampaignSchema);
       if (version <= 62) db.exec(playTestingSchema);
       if (version <= 63) db.exec(placementPressSchema);
+      if (version <= 64) db.exec(experienceActivitySchema);
     });
   } catch (error) {
     db.close();

@@ -380,6 +380,7 @@ export function publicRelease(entry, origin, submitted, campaign,
   const storefronts = targets.filter(item => item.kind === 'store');
   const action = releaseAction(entry, target);
   const returnTo = `${path}${campaign ? '?campaign=' + campaign : ''}`;
+  const playUrl = campaign && (entry.hasWebBuild || entry.hasHostedVideo) ? `${entry.url}?campaign=${campaign}` : entry.url;
   const campaignField = campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : '';
   const graph = entry.coverAlt ? { title: entry.title, type: 'website', url: origin + path,
     image: origin + path + '/cover', 'image:alt': entry.coverAlt } : null;
@@ -392,7 +393,7 @@ export function publicRelease(entry, origin, submitted, campaign,
       <p class="prose">${e(entry.description)}</p>
       ${releaseGuide(entry.releaseDetails)}
       ${entry.current ? '' : '<p class="muted">This is an earlier release.</p>'}
-      <a class="action" href="${e(entry.url)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
+      <a class="action" href="${e(playUrl)}" data-release-activity="${path}/activity" data-campaign="${e(campaign)}" data-destination-key="primary"${hosted ? '' : ' rel="noreferrer" target="_blank"'}>${e(action)}${hosted ? '' : ' ↗'}</a>
       ${androidMinimum(target)}
       <div class="row review"><span>${formatBytes.format(vote.total)} ${vote.total === 1 ? 'upvote' : 'upvotes'}</span>
       ${viewer ? `<form method="post" action="${path}/vote"><input type="hidden" name="intent" value="${vote.selected ? 'remove' : 'add'}">
@@ -1504,18 +1505,19 @@ function captionDownload(track, path) {
   return track ? `<p><a class="quiet" href="${path}" download="captions.vtt">Download captions</a></p>` : '';
 }
 
-export function watchPage(entry, media, captions) {
+export function watchPage(entry, media, captions, campaign) {
   const path = releasePath(entry.id);
   return layout(`Watch ${entry.title}`, `
-    <div class="hero"><a class="back" href="${path}">← Release and feedback</a><h1>${e(entry.title)}</h1>
+    <div class="hero"><a class="back" href="${e(campaignReleasePath(entry.id, campaign))}">← Release and feedback</a><h1>${e(entry.title)}</h1>
       <p>${e(entry.creator)} · ${e(entry.revision)}</p>
       ${entry.releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(entry.releaseDetails)}</details>` : ''}</div>
-    <section class="panel"><video class="review-video" aria-label="${e(entry.title)}" controls playsinline preload="metadata">
+    <section class="panel"><video class="review-video" aria-label="${e(entry.title)}" controls playsinline preload="metadata"
+      data-release-experience="${path}/experience" data-campaign="${e(campaign)}">
       <source src="${path}/watch/media" type="${e(media.type)}">
       ${captionTrack(captions, `${path}/watch/captions`)}
       Your browser does not support embedded video.
     </video><p><a class="quiet" href="${path}/watch/media" download="film.mp4">Download video</a></p>
-    ${captionDownload(captions, `${path}/watch/captions`)}</section>`, 'discovery');
+    ${captionDownload(captions, `${path}/watch/captions`)}</section><script src="/release-experience.js" defer></script>`, 'discovery');
 }
 
 export function previewPage(project, revisionId, label, media, captions) {
@@ -1567,7 +1569,7 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails, liveDialogue }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
@@ -1576,7 +1578,9 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
-      allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>
+      allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
+        ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>
+    ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
       <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>
       <p class="muted">Local model ${e(characters.model)} · <code>${e(characters.digest.slice(0, 12))}</code></p></section>` : ''}
@@ -3171,6 +3175,11 @@ function releaseActivityCounts(visits, clicks) {
     ${formatBytes.format(clicks)} destination ${clicks === 1 ? 'click' : 'clicks'}`;
 }
 
+function hostedExperienceCounts({ starts, completions }) {
+  return starts > 0 ? `<p>Hosted player · ${formatBytes.format(starts)} ${starts === 1 ? 'start' : 'starts'}
+    · ${formatBytes.format(completions)} ${completions === 1 ? 'completion' : 'completions'}</p>` : '';
+}
+
 function launchPlacement(item, releases, base, origin, activity, scope) {
   const path = `${base}/launch/${e(item.id)}`;
   const available = item.release_available && !item.retired_at && !item.cancelled_at;
@@ -3207,6 +3216,7 @@ function launchPlacement(item, releases, base, origin, activity, scope) {
       ${item.pressCount && !item.pressReady ? '<p>A selected press asset is unavailable.</p>' : ''}` : ''}
     ${campaign ? `<p>${activity ? `${releaseActivityCounts(activity.visits, activity.clicks)} · ` : ''}
       <a href="${base}/audience#campaign-${e(item.campaign_id)}">View campaign activity</a></p>` : ''}
+    ${activity ? hostedExperienceCounts(activity) : ''}
     ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
       <p class="prose">${e(item.receipt)}</p>
       ${item.release_available && canConsultSpecialists(scope) ? `<form method="post" action="${path}/follow-up">
@@ -3268,7 +3278,7 @@ export function audiencePage({ project, releases, links }, origin, announcement,
     <button class="quiet">Draft campaign analysis</button></form>`;
   return layout('Audience activity', `
     <div class="hero"><a class="back" href="${base}">← Marketing</a><h1>Audience activity</h1>
-      <p>Release totals count one reported visit and one open per browser each UTC day. Each destination has its own unique click count.</p>
+      <p>Release totals count one reported visit and one open per browser each UTC day. Each destination has its own unique click count. Hosted player reports follow the campaign used at the start.</p>
       <a class="quiet" href="${projectPath(project.id)}#audience-feedback">Read audience feedback</a></div>
     <section class="panel feedback" id="announcement-campaigns"><h2>Announcement campaigns</h2>
       ${announcement.active ? `<form method="post" action="${base}/audience/announcement">
@@ -3299,6 +3309,7 @@ export function audiencePage({ project, releases, links }, origin, announcement,
       ${releases.length ? `<ul class="index">${releases.map(release => `<li class="project-row"><div>
         <h3>${status(release) ? e(release.label) : `<a href="${releasePath(release.id)}">${e(release.label)}</a>`}</h3>
         <p>${counts(release)} · ${formatBytes.format(release.notes)} feedback notes</p>
+        ${hostedExperienceCounts(release)}
         ${breakdown(release.destinations, release.label)}
         ${analysis(release.id)}
         ${status(release) ? `<p class="muted">${e(status(release))}</p>` : ''}</div></li>`).join('')}</ul>`
@@ -3312,6 +3323,7 @@ export function audiencePage({ project, releases, links }, origin, announcement,
         const release = releases.find(item => item.id === link.release_id);
         return `<li class="project-row" id="campaign-${e(link.id)}"><div><h3>${e(link.label)}</h3>
           <p>${e(release.label)} · ${counts(link)}</p>
+          ${hostedExperienceCounts(link)}
           ${breakdown(link.destinations, release.label)}
           ${analysis(link.release_id, link.id)}
           ${status(release) ? `<p class="muted">${e(status(release))}</p>`
@@ -4293,6 +4305,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
           · ${releaseActivityCounts(mission.launch.followUp.visits, mission.launch.followUp.clicks)}
           · ${formatBytes.format(mission.launch.followUp.opens)} release ${mission.launch.followUp.opens === 1 ? 'open' : 'opens'}</p>
         <p>Captured <time datetime="${e(mission.launch.followUp.capturedAt)}">${e(mission.launch.followUp.capturedAt)}</time></p>
+        ${hostedExperienceCounts(mission.launch.followUp)}
         ${mission.launch.followUp.destinations.length ? `<ul class="index">${mission.launch.followUp.destinations.map(({ label, clicks }) =>
           `<li>${e(label)} · ${formatBytes.format(clicks)} ${clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul>` : ''}
         <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>

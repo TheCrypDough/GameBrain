@@ -20,6 +20,7 @@ import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 function zipEntries(archive, { includeModes = false } = {}) {
   const end = archive.lastIndexOf(Buffer.from('504b0506', 'hex'));
@@ -1032,7 +1033,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   const connection = new DatabaseSync(filename);
   try { connection.prepare('VACUUM INTO ?').run(legacy); } finally { connection.close(); }
   const old = new DatabaseSync(legacy);
-  try { old.exec('ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
+  try { old.exec('DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; PRAGMA user_version = 63;'); } finally { old.close(); }
   const migrated = openStudio(legacy);
   try {
     const saved = migrated.launchPlan.handoff(project, id);
@@ -1057,6 +1058,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
 test('turns a delivered placement into approved follow-up copy with a new link to the original release', { timeout: 45_000 }, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-placement-follow-up-')));
   const store = openStudio(join(root, 'studio.sqlite'));
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
   const packets = [];
   const analysis = 'The clicks show interest in opening the game. Test clarity before expanding the promotion.';
   const recommendation = 'Change the hook to one concrete action. Compare destination clicks over the next seven days.';
@@ -1074,7 +1076,7 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   const accessKey = 'gamebrain-placement-follow-up-fixture';
-  const server = createStudioServer({ store, runner, accessKey }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, runner, accessKey, webBuilds }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -1100,12 +1102,13 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   const other = store.createProject({ title: 'Other game', media: 'game', creator: 'Other', description: 'Unrelated work.' });
   const base = `/studio/projects/${project}/marketing`;
   const launch = base + '/launch';
-  function publish(label) {
-    const revisionId = store.addRevision(project, { label, destination: 'external', url: origin + '/', notes: 'Private test.' });
+  async function publish(label) {
+    const revisionId = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from('<title>Signal Room</title>') }],
+      build => store.addRevision(project, { label, destination: 'browser', notes: 'Private test.' }, null, null, build));
     store.review(project, revisionId, { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'The destination works.' });
     return [revisionId, store.publish(project, revisionId)];
   }
-  const [revisionId, releaseId] = publish('Opening signal');
+  const [revisionId, releaseId] = await publish('Opening signal');
   const sentCopy = { title: 'The signal is live', copy: 'Play Signal Room.' };
   const original = store.marketing.addCopy(project, { revisionId, channel: 'social', ...sentCopy });
   store.marketing.approveCopy(project, original, '1');
@@ -1128,7 +1131,9 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   for (const event of [{ ...visit, kind: 'visit' }, { ...visit, kind: 'open', destination: 'primary' }]) {
     assert.equal((await send(`/releases/${releaseId}/activity`, event, false)).status, 204);
   }
-  publish('Newer release');
+  const experience = `/releases/${releaseId}/experience`;
+  assert.equal((await send(experience, { ...visit, phase: 'start' }, false)).status, 204);
+  await publish('Newer release');
   const storefront = store.addRevision(project, { label: 'Steam edition', destination: 'store',
     url: 'https://store.steampowered.com/app/123456/', notes: 'Later destination.' });
   store.review(project, storefront, { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Store link confirmed.' });
@@ -1162,8 +1167,10 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   assert.equal((await send(`${missionPath}/tasks/${mission().tasks[0].id}/remove`, {})).status, 409);
   const snapshot = mission().launch.followUp;
   assert.deepEqual([snapshot.releaseId, snapshot.visits, snapshot.opens, snapshot.clicks], [releaseId, 1, 1, 1]);
+  assert.deepEqual([snapshot.starts, snapshot.completions], [1, 0]);
   assert.deepEqual(snapshot.sentCopy, sentCopy);
   assert.equal((await send(`/releases/${releaseId}/activity`, { ...visit, browser: randomUUID(), kind: 'visit' }, false)).status, 204);
+  assert.equal((await send(experience, { ...visit, phase: 'complete' }, false)).status, 204);
   assert.equal(await post(followUp, request), missionPath);
   assert.deepEqual(mission().launch.followUp, snapshot);
   await post(missionPath + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
@@ -1176,6 +1183,7 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   assert.deepEqual(packets.map(packet => packet.priorHandoff), [undefined, analysis, recommendation]);
   assert.ok(packets.every(packet => packet.priorPlacement.visits === 1 && packet.releaseEvidence.id === revisionId &&
     !packet.releaseEvidence.additionalDestinations));
+  assert.ok(packets.every(packet => packet.priorPlacement.hostedStarts === 1 && packet.priorPlacement.hostedCompletions === 0));
   assert.doesNotMatch(JSON.stringify(packets), /Private publisher receipt|Private test|Newer release/u);
   const revised = store.marketing.details(project).assets.find(asset => asset.mission_id === missionId);
   assert.deepEqual([revised.title, revised.copy, revised.channel, revised.revision_id, revised.approved_at],
@@ -1209,5 +1217,5 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
   const ready = await post(followUp, { requestId: randomUUID(), scopeId: yolo });
   const current = store.missions.details(project, ready.split('/').at(-1));
-  assert.deepEqual([current.state, current.launch.followUp.visits], ['ready', 2]);
+  assert.deepEqual([current.state, current.launch.followUp.visits, current.launch.followUp.completions], ['ready', 2, 1]);
 });

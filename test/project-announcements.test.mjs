@@ -296,7 +296,7 @@ test('an existing project follow stays organic after the campaign migration', as
   store = null;
   const old = new DatabaseSync(database);
   try {
-    old.exec(`ALTER TABLE launch_placement DROP COLUMN press_versions; DROP TABLE revision_play_test; DROP TABLE project_follow_origin; DROP TABLE announcement_visit_seen;
+    old.exec(`DROP TABLE release_experience_daily; DROP TABLE release_experience_seen; ALTER TABLE launch_placement DROP COLUMN press_versions; DROP TABLE revision_play_test; DROP TABLE project_follow_origin; DROP TABLE announcement_visit_seen;
       DROP TABLE announcement_visit_daily; DROP TABLE announcement_campaign; PRAGMA user_version = 61;`);
   } finally {
     old.close();

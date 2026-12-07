@@ -38,7 +38,7 @@ import { createNpcPreview, createPublicNpcSessions, npcSelection } from './npc-p
 import { createOpenBotClient } from './openbot.mjs';
 import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
-import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer } from './playable-film.mjs';
+import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -90,12 +90,14 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
-const releaseActivityScript = await readFile(new URL('./release-activity.js', import.meta.url), 'utf8');
+const audienceBrowser = await readFile(new URL('./audience-browser.js', import.meta.url));
+const releaseActivityScript = Buffer.concat([audienceBrowser, await readFile(new URL('./release-activity.js', import.meta.url))]);
+const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, await readFile(new URL('./release-experience.js', import.meta.url))]);
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
-const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
+const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
 const communityReturn = new RegExp(`^(?:/(?:releases|projects)/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
@@ -340,9 +342,10 @@ function serveCaptions(response, method, captions) {
 function player(response, settings) {
   const capturePolicy = settings.capture ? "; script-src 'self'; img-src blob:" : '';
   const gameplayPolicy = settings.gameplay ? "; connect-src 'self'; media-src blob:" : '';
+  const experiencePolicy = settings.experience ? "; script-src 'self'; connect-src 'self'" : '';
   if (settings.gameplay) response.setHeader('Permissions-Policy', 'display-capture=(self)');
   const frameSource = settings.frameOrigin ?? "'self'";
-  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src ${frameSource}${capturePolicy}${gameplayPolicy}`);
+  response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src ${frameSource}${capturePolicy}${gameplayPolicy}${experiencePolicy}`);
   response.setHeader('Referrer-Policy', settings.capture ? 'same-origin' : 'no-referrer');
   return page(response, playPage(settings));
 }
@@ -695,6 +698,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(releaseActivityScript);
       }
+      if (method === 'GET' && path === '/release-experience.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(releaseExperienceScript);
+      }
       if (method === 'GET' && path === '/browser-asset-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
@@ -861,10 +868,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
+          const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
-            liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back, backLabel: 'Release and feedback',
+            liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
+            experience: { endpoint: `${back}/experience`, campaign },
             download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
         }
         if ((method === 'GET' || method === 'HEAD') && operation === 'download') {
@@ -890,8 +899,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { media, captions } = store.hostedPreview(entry.project_id, entry.revision_id);
           if (operation === 'watch/media') return await reviewMedia.serve(request, response, media);
           if (operation === 'watch/captions') return serveCaptions(response, method, captions);
-          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
-          return page(response, watchPage(entry, media, captions));
+          const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'; connect-src 'self'`);
+          return page(response, watchPage(entry, media, captions, campaign));
         }
         if (method === 'GET' && operation === 'export') {
           const entry = store.release(id);
@@ -905,6 +915,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'POST' && operation === 'activity') {
           store.audience.record(id, await formData(request, 1024));
+          return response.writeHead(204).end();
+        }
+        if (method === 'POST' && operation === 'experience') {
+          store.audience.recordExperience(id, await formData(request, 1024));
           return response.writeHead(204).end();
         }
         if (method === 'POST' && operation === 'vote') {
