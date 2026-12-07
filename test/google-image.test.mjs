@@ -65,6 +65,10 @@ test('an approved Google image reaches private review and publishes only after s
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   await once(server, 'listening');
+  if (!await googleImage.ready()) {
+    if (process.env.GAMEBRAIN_TEST_FFMPEG === '1') assert.fail('The Google image test requires FFmpeg.');
+    return t.skip('FFmpeg is required for Google image validation.');
+  }
   const origin = `http://127.0.0.1:${server.address().port}`;
   let cookie;
   function send(path, fields, auth = true) {
@@ -143,13 +147,21 @@ test('an approved Google image reaches private review and publishes only after s
   await post(publication + '/publish', {});
   assert.deepEqual(Buffer.from(await (await send(`/releases/${store.catalog()[0].id}/cover`, undefined, false)).arrayBuffer()), png);
 
+  store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [googleImageSpecialist.id], actions: ['build'] });
   output = squarePng(32);
   const invalid = await post(generation, fields);
-  await authorize(invalid);
+  const approval = { mode: 'mission', reviewed: details(invalid).reviewKey };
+  assert.equal((await send(invalid + '/authorize', approval)).status, 409);
+  await post(invalid + '/authorize', { ...approval, providerCredits: 'google-image' });
   await runTask();
   assert.equal(details(invalid).tasks[0].run_state, 'failed');
   assert.match(details(invalid).tasks[0].answer, /Check Gemini API usage/u);
+  output = png.subarray(0, 33);
+  const truncated = await post(generation, fields);
+  await post(truncated + '/authorize', { mode: 'mission', reviewed: details(truncated).reviewKey, providerCredits: 'google-image' });
+  await runTask();
+  assert.equal(details(truncated).tasks[0].run_state, 'failed');
   assert.equal(await worker.tick(), false);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(store.content.generatedArt(project).length, 1);
 });

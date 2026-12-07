@@ -816,7 +816,7 @@ export function artGenerationPage(project, configured, images, scope) {
   const projectUrl = projectPath(project.id);
   const base = projectUrl + '/art-direction';
   const path = base + '/generate';
-  function providerForm({ provider, title, agent, ready, limit, ratios, instructions, button }) {
+  function providerForm({ provider, title, agent, ready, limit, ratios, instructions, button, requirements }) {
     const allowed = scope?.agents.includes(agent.id) && scope.actions.includes('build');
     return `<section class="panel"><h2>${e(title)}</h2>
       ${ready && allowed ? `<form method="post" action="${path}">
@@ -825,7 +825,7 @@ export function artGenerationPage(project, configured, images, scope) {
         <label>Aspect ratio<select name="ratio">${options(ratios, '1:1')}</select></label>
         <p>${e(instructions)}</p><button class="action">${e(button)}</button>
       </form>` : ready ? `<p><a href="${projectUrl}/missions">Allow Build for ${e(agent.name)}</a> to draft artwork.</p>`
-        : `<p>Configure an API key on the Studio host to draft artwork with ${e(title)}.</p>`}</section>`;
+        : `<p>${e(requirements)}</p>`}</section>`;
   }
   return layout('Generate artwork', `
     <div class="hero"><a class="back" href="${base}">← Art Direction</a>
@@ -833,10 +833,10 @@ export function artGenerationPage(project, configured, images, scope) {
     <div class="detail-grid studio-grid">
       ${providerForm({ provider: 'sorceress', title: 'Sorceress Z-Image', agent: sorceressSpecialist, ready: configured.sorceress,
         limit: sorceressPromptLimit, ratios: sorceressRatios, instructions: 'Review the provider quote and prompt in the mission before sending the request.',
-        button: 'Draft art generation' })}
+        button: 'Draft art generation', requirements: 'Configure a Sorceress API key on the Studio host to draft artwork.' })}
       ${providerForm({ provider: 'google-image', title: 'Google Nano Banana 2.1', agent: googleImageSpecialist, ready: configured.google,
         limit: googleImagePromptLimit, ratios: googleImageRatios, instructions: 'Draft one 1K PNG. Review the prompt and authorize one billable request in the mission.',
-        button: 'Draft Google image' })}
+        button: 'Draft Google image', requirements: 'Configure a Gemini API key and FFmpeg on the Studio host to draft Google artwork.' })}
     </div>
     ${images.length ? `<section class="panel"><h2>Generated images</h2>
       <ul class="index">${images.map(image => `<li class="revision panel">

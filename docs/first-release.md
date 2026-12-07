@@ -186,9 +186,9 @@ The connector test simulated the Google Interactions response with a real stereo
 
 ### Google image generation
 
-Art Direction can draft one text-to-image mission using Nano Banana 2.1. Studio requires explicit approval to send the prompt and make one billable Gemini Interactions request in either execution mode. It accepts one inline 1K PNG at the selected output dimensions, keeps the PNG bytes as returned, and links the result to the original mission when the creator pins it for review. A provider failure stops the job before another paid request.
+Art Direction can draft one text-to-image mission using Nano Banana 2.1. Studio requires explicit approval to send the prompt and make one billable Gemini Interactions request in either execution mode. It decodes one inline 1K PNG at the selected output dimensions with FFmpeg, keeps the PNG bytes as returned, and links the result to the original mission when the creator pins it for review. A provider failure stops the job before another paid request.
 
-A 390 CSS-pixel Chrome session drafted the image and decoded the provider fixture at the requested size. Tests verified the exact outbound request, anonymous and cross-project access checks, idempotent Library pinning, instruction review, and the exact bytes of the approved Discover cover. The test also rejected a PNG at the wrong dimensions. Live Google generation remains a separate qualification. [Google Interactions image generation](https://aistudio.google.com/docs/image-generation) · [Google image test](../test/google-image.test.mjs)
+A 390 CSS-pixel Chrome session drafted the image and decoded the provider fixture at the requested size. Tests verified the exact outbound request, anonymous and cross-project access checks, idempotent Library pinning, approval in both execution modes, and the exact bytes of the reviewed Discover cover. The test also rejected a PNG at the wrong dimensions and a truncated file with the right dimensions. Live Google generation remains a separate qualification. [Google Interactions image generation](https://aistudio.google.com/docs/image-generation) · [Google image test](../test/google-image.test.mjs)
 
 ### Blender shot rendering
 
