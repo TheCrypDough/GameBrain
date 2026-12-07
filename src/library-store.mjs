@@ -160,6 +160,11 @@ export const environmentSchema = `
   PRAGMA user_version = 73;
 `;
 
+export const geographicEnvironmentSchema = `
+  ALTER TABLE library_environment ADD COLUMN geography TEXT CHECK(geography IS NULL OR json_valid(geography));
+  PRAGMA user_version = 74;
+`;
+
 const now = () => new Date().toISOString();
 const pageSize = 48;
 const referenceVersions = `SELECT v.*, a.title FROM project_library_version p
@@ -204,13 +209,17 @@ const nedoRuns = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.i
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = n.kit_version
   WHERE n.project_id = ?`;
 
-const environments = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, e.profile
+const environments = `SELECT v.id, v.asset_id, a.title, k.asset_id AS kit_asset, k.id AS kit_version, e.profile, e.geography
   FROM library_environment e JOIN library_version v ON v.id = e.source_version
   JOIN library_asset a ON a.id = v.asset_id JOIN library_version k ON k.id = e.kit_version
   WHERE e.project_id = ?`;
 
 const geniePlaythroughs = `SELECT v.*, a.title FROM library_genie_playthrough g
   JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id WHERE g.project_id = ?`;
+
+function environmentRow(row) {
+  return { ...row, profile: JSON.parse(row.profile), geography: row.geography ? JSON.parse(row.geography) : null };
+}
 
 const somaMotionRows = `SELECT v.*, a.title, s.asset_id AS source_asset, s.id AS source_version, s.tool AS motion_tool,
   m.frames, m.joints, m.frame_time FROM library_soma_motion m JOIN library_version v ON v.id = m.scene_version
@@ -493,7 +502,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     pinnedTerrain(projectId, id) {
       const row = db.prepare(`${pinnedTerrains} AND v.id = ?`).get(projectId, id);
-      if (!row) throw new StudioError('Pin the terrain scene and its kit to this project before building a city district.', 409);
+      if (!row) throw new StudioError('Pin the terrain scene and its kit to this project before using this terrain.', 409);
       return { ...row, receipt: JSON.parse(row.receipt) };
     },
     saveTerrain(projectId, input, scene, kit, receipt) {
@@ -574,17 +583,25 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     environments(projectId) {
       return db.prepare(`${environments} ORDER BY v.rowid DESC LIMIT ?`).all(projectId, pageSize)
-        .map(row => ({ ...row, profile: JSON.parse(row.profile) }));
+        .map(environmentRow);
     },
     environment(projectId, versionId) {
       const row = db.prepare(`${environments} AND v.id = ?`).get(projectId, versionId);
       if (!row) throw new StudioError('Environment timeline not found for this project.', 404);
-      return { ...row, profile: JSON.parse(row.profile) };
+      return environmentRow(row);
     },
     saveEnvironment(projectId, input, profile, kit, receipt) {
       return write(() => {
         project(projectId);
         if (profile.sha256 !== receipt.profileSha256) throw new StudioError('The saved environment profile does not match the kit.', 409);
+        const geography = receipt.geography;
+        if (geography) {
+          const { terrain } = geography;
+          const source = db.prepare(`${pinnedTerrains} AND v.id = ?`).get(projectId, terrain.sceneVersion);
+          if (!source || source.kit_version !== terrain.kitVersion || version(source.kit_asset, source.kit_version).sha256 !== terrain.kitSha256) {
+            throw new StudioError('The source terrain scene and kit must still be pinned when the environment is saved.', 409);
+          }
+        }
         const fingerprint = createHash('sha256').update(JSON.stringify([input.title, receipt])).digest('hex');
         const previous = db.prepare(`${environments} AND e.fingerprint = ?`).get(projectId, fingerprint);
         if (previous) {
@@ -593,11 +610,12 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           return { assetId: previous.asset_id, versionId: previous.id };
         }
         const saved = saveVersion(null, { title: input.title, tool: 'GameBrain', label: 'Environment timeline' }, profile);
-        const packaged = saveVersion(null, { title: input.title + ' Godot kit', tool: 'GameBrain', label: 'Playable environment project' }, kit);
+        const packaged = saveVersion(null, { title: input.title + ' Godot kit', tool: 'GameBrain', label: 'Playable environment project',
+          credit: receipt.elevationCredit, rights: receipt.elevationRights }, kit);
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, packaged.versionId);
-        db.prepare('INSERT INTO library_environment VALUES (?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
-          packaged.versionId, JSON.stringify(input.profile));
+        db.prepare('INSERT INTO library_environment VALUES (?, ?, ?, ?, ?, ?)').run(projectId, fingerprint, saved.versionId,
+          packaged.versionId, JSON.stringify(input.profile), geography ? JSON.stringify(geography) : null);
         return saved;
       });
     },

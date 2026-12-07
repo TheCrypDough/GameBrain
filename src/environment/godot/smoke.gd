@@ -24,6 +24,13 @@ func run() -> void:
 	if not is_finite(settled.y) or absf(settled.y - water) > 1.9:
 		fail("The simulated buoy did not settle near the sampled water surface.")
 		return
+	var placement_proof := {}
+	if stage.terrain:
+		var ground: float = stage.terrain.ground_at(0.0, 0.0)
+		if not is_finite(ground) or ground >= stage.water_level:
+			fail("The mapped buoy has no submerged terrain below its launch.")
+			return
+		placement_proof = {"launchGroundUp": ground, "reeds": stage.reeds.size()}
 	var sample_output := []
 	var end: float = stage.sampler.profile.keyframes.back().at
 	for timestamp in [0.0, end * 0.145, end * 0.3, end * 0.7, end, end + 9.0]:
@@ -49,23 +56,25 @@ func run() -> void:
 	if not is_equal_approx(water_time, float(peak.at)) or not is_equal_approx(water_wave_height, float(peak.waveHeight)):
 		fail("The water shader did not use the physics clock and wave height.")
 		return
-	var reed: Node3D = stage.reeds[0]
-	stage.float_body.position = reed.position + Vector3(-1.0, 0.0, 0.0)
-	reed.rotation = Vector3.ZERO
-	stage.animate_reeds(Vector2.ZERO, 0.1)
-	if absf(reed.rotation.z) < 0.01:
-		fail("The buoy did not displace nearby foliage.")
-		return
-	var deflection := absf(reed.rotation.z)
-	stage.float_body.position = Vector3(55.0, stage.water_level - 9.0, 0.0)
+	var deflection := 0.0
+	if not stage.reeds.is_empty():
+		var reed: Node3D = stage.reeds[0]
+		stage.float_body.position = reed.position + Vector3(-1.0, 0.0, 0.0)
+		reed.rotation = Vector3.ZERO
+		stage.animate_reeds(Vector2.ZERO, 0.1)
+		deflection = absf(reed.rotation.z)
+		if deflection < 0.01:
+			fail("The buoy did not displace nearby foliage.")
+			return
+	stage.float_body.position = Vector3(stage.water_bounds.end.x + 5.0, stage.water_level - 9.0, 0.0)
 	await physics_frame
 	await physics_frame
-	if not is_equal_approx(float(stage.clock), float(peak.at)) or absf(stage.float_body.position.x + 7.0) > 0.1:
+	if not is_equal_approx(float(stage.clock), float(peak.at)) or absf(stage.float_body.position.x - stage.launch_position().x) > 0.1:
 		fail("The buoy could not recover without resetting the environment timeline.")
 		return
 	print("ENVIRONMENT_CHECK " + JSON.stringify({
 		"samples": sample_output, "buoyHeight": settled.y, "waterHeight": water,
 		"buoyTravelEast": settled.x - initial_x, "peakRainInstances": stage.rain_mesh.visible_instance_count,
-		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection
+		"peakFogEnd": stage.atmosphere.fog_depth_end, "reedDisplacement": deflection, "geography": placement_proof
 	}))
 	quit()

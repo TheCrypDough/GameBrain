@@ -2904,14 +2904,23 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
           <a class="quiet" href="${assetPath(tile.asset_id)}/versions/${e(tile.id)}/download">Download Blender terrain</a>
           <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>
           <a href="${base}/content/city?terrain=${e(tile.id)}">Build city on this terrain</a>
+          <a href="${base}/content/environment?terrain=${e(tile.id)}">Use terrain in a weather scene</a>
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
     </section></div>`, 'studio');
 }
 
-export function environmentPage(project, configured, drafts, draft) {
+export function environmentPage(project, configured, drafts, draft, tiles, terrain) {
   const base = projectPath(project.id);
   const path = base + '/content/environment';
+  const placement = terrain ? null : draft?.geography?.placement;
+  const source = terrain?.id ?? placement?.terrainVersion;
+  const choices = [...tiles];
+  if (source && !choices.some(tile => tile.id === source)) {
+    choices.unshift(terrain ? { ...terrain, receipt: JSON.stringify(terrain.receipt) }
+      : { id: source, title: draft.geography.terrain.title });
+  }
+  const location = value => Number.isFinite(value) ? value.toFixed(9).replace(/\.?0+$/u, '') || '0' : '';
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
     <div class="detail-grid studio-grid environment-grid">
@@ -2942,6 +2951,25 @@ export function environmentPage(project, configured, drafts, draft) {
             <label class="sr-only" for="environment-json">Timeline JSON</label>
             <textarea id="environment-json" name="timeline" class="environment-json" rows="15" maxlength="${environmentSourceLimit}" spellcheck="false" required>${e(JSON.stringify(draft?.profile ?? environmentDefaults, null, 2))}</textarea>
           </details>
+          <fieldset class="environment-keyframes">
+            <legend>Geographic terrain</legend>
+            <label for="weather-terrain">Source terrain tile</label><select id="weather-terrain" name="terrainVersion">
+              <option value="">Breakwater demonstration</option>
+              ${choices.map(tile => {
+                const data = tile.receipt ? JSON.parse(tile.receipt) : null;
+                const hint = data ? { grid: data.grid, min: data.heightmap.elevationMinimumMeters, max: data.heightmap.elevationMaximumMeters } : null;
+                return `<option value="${e(tile.id)}"${tile.id === source ? ' selected' : ''}${hint ? ` data-terrain="${e(JSON.stringify(hint))}"` : ''}>${e(tile.title)}</option>`;
+              }).join('')}
+            </select>
+            <p class="muted" data-terrain-extent></p>
+            <div class="environment-fields">
+              <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? 0))}"></label>
+              <label>Water patch width (m)<input name="waterSpan" type="number" step="any" value="${e(location(placement?.span ?? 96))}"></label>
+              <label>Launch east (m)<input name="launchEast" type="number" step="any" value="${e(location(placement?.east))}"></label>
+              <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
+            </div>
+            <p class="muted">Use the tile’s local east, north and Up coordinates. Leave both launch coordinates empty to find a point with enough water. The timeline’s waterLevel adds an offset to still water.</p>
+          </fieldset>
           <details><summary>Field units</summary>
             <p>Use seconds for <code>at</code>, metres per second for wind, gust and current, millimetres per hour for rain, and metres for visibility, water level and wave height. East and north are positive. Wave height is the baseline peak-to-trough height before wind chop.</p>
           </details>
@@ -2951,7 +2979,8 @@ export function environmentPage(project, configured, drafts, draft) {
     </div>
     <section class="panel"><h2>Recent environments</h2>
       ${drafts.length ? `<ul class="index">${drafts.map(entry => `<li class="project-row">
-        <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s</p></div>
+        <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s
+          ${entry.geography ? ` · ${e(entry.geography.terrain.title)}` : ''}</p></div>
         <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>

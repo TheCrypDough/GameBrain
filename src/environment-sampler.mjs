@@ -46,12 +46,15 @@ export function parseEnvironment(source) {
   return { schema: 1, seed: profile.seed, waterLevel, keyframes };
 }
 
-export function environmentWaves(seed) {
+export function environmentWaves(seed, originEast = 0, originNorth = 0) {
   const angle = seed % 360 / 360 * tau;
-  return waveBands.map(([share, wavelength, radiansPerSecond, offset], band) => ({
-    share, east: Math.cos(angle + offset), north: Math.sin(angle + offset), waveNumber: tau / wavelength,
-    radiansPerSecond, phase: ((seed + 53 * band) % 997) / 997 * tau
-  }));
+  return waveBands.map(([share, wavelength, radiansPerSecond, offset], band) => {
+    const east = Math.cos(angle + offset);
+    const north = Math.sin(angle + offset);
+    const waveNumber = tau / wavelength;
+    const phase = ((seed + 53 * band) % 997) / 997 * tau + waveNumber * (east * originEast + north * originNorth);
+    return { share, east, north, waveNumber, radiansPerSecond, phase: ((phase % tau) + tau) % tau };
+  });
 }
 
 export function sampleEnvironment(profile, seconds) {
