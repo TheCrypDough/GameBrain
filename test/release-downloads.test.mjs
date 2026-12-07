@@ -302,7 +302,8 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.equal((await request(steamReportRoute, { ...record, tracked: '13' })).status, 400);
   assert.equal((await request(steamReportRoute, { ...record, purchases: '2' })).status, 409);
   assert.equal((await request(steamReportRoute, { ...record, firstDay: '2026-12-03', lastDay: '2026-12-05' })).status, 409);
-  const storedReport = () => studio.audience.projectReport(project).links.find(link => link.id === campaign).steamReports[0];
+  const storedReport = () => studio.audience.projectReport(project).links.find(link => link.id === campaign).steamReports
+    .find(item => item.id === steamReportId);
   assert.deepEqual([storedReport().appId, storedReport().purchases, storedReport().activations], ['123456', 1, null]);
   const copy = studio.marketing.addCopy(project, { revisionId: main, channel: 'social', title: 'Station release', copy: 'Restore the station.' });
   studio.marketing.approveCopy(project, copy, '1');
@@ -325,9 +326,11 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const draft = studio.missions.details(project, analysisId);
   assert.match(draft.goal, /Developer newsletter[\s\S]*1 release open[\s\S]*Steam · Steam page: 1[\s\S]*Windows · x64 · Windows build: 1/u);
   assert.match(draft.goal, /Steamworks, manually recorded · App 123456 · 2026-12-01 to 2026-12-04: .*purchases 1/u);
-  await post(steamReportRoute, { ...record, reportId: steamReportId, version: '1', purchases: '2' });
+  await post(steamReportRoute, { ...record, firstDay: '2026-12-06', lastDay: '2026-12-07', purchases: '0' });
+  assert.equal((await request(steamReportRoute, { ...record, reportId: steamReportId, version: '1', lastDay: '2026-12-06' })).status, 409);
+  await post(steamReportRoute, { ...record, reportId: steamReportId, version: '1', lastDay: '2026-12-05', purchases: '2' });
   assert.equal((await request(steamReportRoute, { ...record, reportId: steamReportId, version: '1', purchases: '3' })).status, 409);
-  assert.equal(storedReport().purchases, 2);
+  assert.deepEqual([storedReport().last_day, storedReport().purchases], ['2026-12-05', 2]);
   assert.equal(studio.missions.details(project, analysisId).goal, draft.goal);
   assert.deepEqual(draft.tasks.map(({ specialist, action }) => [specialist, action]), [['Campaign Analyst', 'plan']]);
   assert.equal(await worker.tick(), false);
@@ -346,9 +349,15 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   await post(placement + '/deliver', { receipt: 'Fixture delivery' });
   const placementCampaign = studio.launchPlan.handoff(project, placementId).campaign_id;
   await post(steamReportRoute, { ...record, campaignId: placementCampaign });
+  for (const day of ['01', '02', '03', '04', '05', '06', '07', '08']) {
+    await post(steamReportRoute, { ...record, campaignId: placementCampaign, firstDay: `2026-11-${day}`, lastDay: `2026-11-${day}` });
+  }
   const followUpPath = await post(placement + '/follow-up', { requestId: randomUUID(), scopeId: studio.missions.scope(project).id });
   const followUpEvidence = studio.missions.details(project, followUpPath.split('/').at(-1)).launch.followUp;
-  assert.deepEqual(followUpEvidence.steamReports.map(row => [row.campaign_id, row.purchases, row.activations]), [[placementCampaign, 1, null]]);
+  assert.deepEqual(followUpEvidence.steamReports.map(row => [row.campaign_id, row.purchases, row.activations]),
+    Array.from({ length: 8 }, () => [placementCampaign, 1, null]));
+  assert.equal(followUpEvidence.steamReportsOmitted, 1);
+  assert.match(await (await request(followUpPath)).text(), /1 earlier Steamworks report is available in Audience activity/u);
   for (const { platform, url, releaseUrl } of delivery.downloads) {
     const response = await request(new URL(url).pathname, undefined, false);
     assert.equal(response.status, 200);

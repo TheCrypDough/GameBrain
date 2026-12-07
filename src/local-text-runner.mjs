@@ -104,8 +104,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         deliveredAt: followUp.deliveredAt, capturedAt: followUp.capturedAt, visits: followUp.visits, opens: followUp.opens,
         clicks: followUp.clicks, destinations: followUp.destinations,
         ...(followUp.starts > 0 && { hostedStarts: followUp.starts, hostedCompletions: followUp.completions }),
-        ...(followUp.steamReports && { steamworks: followUp.steamReports.map(item => ({ appId: item.appId,
-          firstDay: item.first_day, lastDay: item.last_day, source: 'Manually recorded from Steamworks', metrics: Object.fromEntries(steamMetricEntries(item)) })) }) } }),
+        ...(followUp.steamReports && { steamworks: { reports: followUp.steamReports.map(item => ({ appId: item.appId,
+          firstDay: item.first_day, lastDay: item.last_day, source: 'Manually recorded from Steamworks', metrics: Object.fromEntries(steamMetricEntries(item)) })),
+          earlierReportsOmitted: followUp.steamReportsOmitted } }) } }),
       ...(announcementReview && { campaignEvidence: { ...announcementReview,
         campaigns: announcementReview.campaigns.map(({ label, visits, follows }) => ({ label, visits, follows })) } }),
       priorHandoff: input.context.previousReport, instructions: input.context.instructions };

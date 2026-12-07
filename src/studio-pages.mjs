@@ -3193,11 +3193,9 @@ function steamReportForm(base, campaignId, targetId, report) {
     <input type="hidden" name="campaignId" value="${e(campaignId)}">
     <input type="hidden" name="targetId" value="${e(targetId)}">
     ${report ? `<input type="hidden" name="reportId" value="${e(report.id)}">
-      <input type="hidden" name="version" value="${e(report.version)}">
-      <input type="hidden" name="firstDay" value="${e(report.first_day)}">
-      <input type="hidden" name="lastDay" value="${e(report.last_day)}">`
-    : `<label>First report date<input type="date" name="firstDay" required></label>
-      <label>Last report date<input type="date" name="lastDay" required></label>`}
+      <input type="hidden" name="version" value="${e(report.version)}">` : ''}
+    <label>First report date<input type="date" name="firstDay" value="${e(report?.first_day)}" required></label>
+    <label>Last report date<input type="date" name="lastDay" value="${e(report?.last_day)}" required></label>
     ${Object.entries(steamMetrics).map(([key, label]) => `<label>${e(label)}<input type="number" min="0" step="1"
       name="${key}" value="${e(report?.[key])}"></label>`).join('')}
     <button class="quiet">${report ? 'Update Steamworks results' : 'Save Steamworks results'}</button></form>`;
@@ -3215,7 +3213,7 @@ function steamCampaignResults(base, link, archived) {
       ${reports.length ? `<ul class="index">${reports.map(report => `<li id="steam-report-${e(report.id)}">
         <p>${steamReportSummary(report)}</p><p class="muted">Recorded from Steamworks on
           <time datetime="${e(report.recorded_at)}">${formatUtc.format(new Date(report.recorded_at))} UTC</time></p>
-        <details><summary>Update report counts</summary>${steamReportForm(base, link.id, target.targetId, report)}</details>
+        <details><summary>Update report</summary>${steamReportForm(base, link.id, target.targetId, report)}</details>
       </li>`).join('')}</ul>` : ''}</section>`;
   }).join('');
 }
@@ -4348,7 +4346,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <p>Captured <time datetime="${e(mission.launch.followUp.capturedAt)}">${e(mission.launch.followUp.capturedAt)}</time></p>
         ${hostedExperienceCounts(mission.launch.followUp)}
         ${mission.launch.followUp.steamReports?.length ? `<details><summary>Saved Steamworks results</summary><ul class="index">${mission.launch.followUp.steamReports.map(report =>
-          `<li>App ${e(report.appId)} · ${steamReportSummary(report)}</li>`).join('')}</ul></details>` : ''}
+          `<li>App ${e(report.appId)} · ${steamReportSummary(report)}</li>`).join('')}</ul>
+          ${mission.launch.followUp.steamReportsOmitted ? `<p><a href="${projectPath(project.id)}/marketing/audience#campaign-${e(mission.launch.followUp.steamReports[0].campaign_id)}">${formatBytes.format(mission.launch.followUp.steamReportsOmitted)} earlier Steamworks ${mission.launch.followUp.steamReportsOmitted === 1 ? 'report is' : 'reports are'} available in Audience activity</a>.</p>` : ''}
+          </details>` : ''}
         ${mission.launch.followUp.destinations.length ? `<ul class="index">${mission.launch.followUp.destinations.map(({ label, clicks }) =>
           `<li>${e(label)} · ${formatBytes.format(clicks)} ${clicks === 1 ? 'click' : 'clicks'}</li>`).join('')}</ul>` : ''}
         <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>

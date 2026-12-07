@@ -114,22 +114,26 @@ export function createSteamCampaignStore(db, write) {
         if (!campaign || !destinations(projectId).byRelease.get(campaign.release_id)?.some(item => item.targetId === targetId)) {
           throw new StudioError('Choose a Steam storefront from this campaign’s publication.', 404);
         }
-        const saved = db.prepare(`SELECT * FROM steam_campaign_report WHERE campaign_id = ? AND target_id = ?
-          AND first_day = ? AND last_day = ?`).get(campaignId, targetId, first, last);
-        if (reportId && saved?.id !== reportId) throw new StudioError('Select the existing Steamworks report to update its counts.', 404);
-        if (saved && keys.every((key, index) => saved[key] === metrics[index])) return saved.id;
-        const recorded = new Date().toISOString();
-        if (saved) {
-          if (!reportId || String(saved.version) !== version) {
-            throw new StudioError('Reopen the saved report to update the counts for this window.', 409);
-          }
-          db.prepare(`UPDATE steam_campaign_report SET visits = ?, trusted = ?, tracked = ?, wishlists = ?, purchases = ?,
-            activations = ?, recorded_at = ?, version = version + 1 WHERE id = ?`).run(...metrics, recorded, saved.id);
-          return saved.id;
+        const saved = reportId
+          ? db.prepare('SELECT * FROM steam_campaign_report WHERE campaign_id = ? AND target_id = ? AND id = ?')
+            .get(campaignId, targetId, reportId)
+          : db.prepare(`SELECT * FROM steam_campaign_report WHERE campaign_id = ? AND target_id = ?
+            AND first_day = ? AND last_day = ?`).get(campaignId, targetId, first, last);
+        if (reportId && !saved) throw new StudioError('Select the existing Steamworks report to update it.', 404);
+        if (saved?.first_day === first && saved.last_day === last && keys.every((key, index) => saved[key] === metrics[index])) return saved.id;
+        if (saved && (!reportId || String(saved.version) !== version)) {
+          throw new StudioError('Reopen the saved report to make a correction.', 409);
         }
         if (db.prepare(`SELECT 1 FROM steam_campaign_report WHERE campaign_id = ? AND target_id = ?
-          AND first_day <= ? AND last_day >= ?`).get(campaignId, targetId, last, first)) {
+          AND first_day <= ? AND last_day >= ? AND id <> ?`).get(campaignId, targetId, last, first, saved?.id ?? '')) {
           throw new StudioError('Choose a date range that does not overlap a saved report.', 409);
+        }
+        const recorded = new Date().toISOString();
+        if (saved) {
+          db.prepare(`UPDATE steam_campaign_report SET first_day = ?, last_day = ?, visits = ?, trusted = ?, tracked = ?,
+            wishlists = ?, purchases = ?, activations = ?, recorded_at = ?, version = version + 1 WHERE id = ?`)
+            .run(first, last, ...metrics, recorded, saved.id);
+          return saved.id;
         }
         const id = randomUUID();
         db.prepare(`INSERT INTO steam_campaign_report (id, campaign_id, target_id, first_day, last_day,
