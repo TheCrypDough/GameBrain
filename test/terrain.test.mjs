@@ -884,8 +884,9 @@ func verify() -> void:
       assert.deepEqual(bundle.get(far.model), farKit.get('terrain.glb'));
       if (page) {
         const revision = await post(`${environmentBuild}/browser`, new URLSearchParams({ label: 'Distant terrain review' }));
-        const player = await page.context().newPage();
+        const player = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         try {
+          await player.context().addCookies(await page.context().cookies(origin));
           await player.goto(origin + revision);
           const report = await player.frameLocator('iframe').locator('body').evaluate(async (_element, modelPath) => {
             const { Scene, Vector3 } = await import('three');
