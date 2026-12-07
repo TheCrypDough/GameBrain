@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameBrain.FittingKit.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -97,14 +98,14 @@ namespace GameBrain.EnvironmentKit.Editor
                 runtime.tiles[i] = tile.transform;
                 var prefab = (GameObject)PrefabUtility.InstantiatePrefab(imported[i], tile.transform);
                 // glTFast mirrors X on import. Rotate once so Unity +X is east and +Z is north.
-                prefab.transform.localPosition = new Vector3((float)-layout.east, (float)-layout.up, (float)-layout.north);
-                prefab.transform.localRotation = Quaternion.Euler(0, 180, 0);
+                PlaceGeography(prefab.transform, layout);
                 foreach (var filter in prefab.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (filter.sharedMesh == null || filter.GetComponent<Collider>() != null) continue;
                     filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
                 }
             }
+            if (!string.IsNullOrEmpty(layout.overview?.file)) AddOverview(layout, runtime);
             if (!layout.mapped)
             {
                 var shore = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -119,6 +120,32 @@ namespace GameBrain.EnvironmentKit.Editor
                 throw new InvalidOperationException("Could not save the editable environment scene.");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
+        }
+
+        private static void PlaceGeography(Transform geometry, SceneData layout)
+        {
+            geometry.localPosition = new Vector3((float)-layout.east, (float)-layout.up, (float)-layout.north);
+            geometry.localRotation = Quaternion.Euler(0, 180, 0);
+        }
+
+        private static void AddOverview(SceneData layout, GameBrainEnvironment runtime)
+        {
+            var prefab = Require<GameObject>(Inputs + layout.overview.file);
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, runtime.transform);
+            PlaceGeography(root.transform, layout);
+            var named = new Dictionary<string, GameObject>();
+            foreach (var mesh in root.GetComponentsInChildren<MeshFilter>(true)) named.Add(mesh.gameObject.name, mesh.gameObject);
+            runtime.overviewTiles = new GameObject[layout.tiles.Length];
+            foreach (var entry in layout.overview.tiles)
+            {
+                int index = Array.FindIndex(layout.tiles, tile => tile.model == entry.model);
+                if (index < 0 || runtime.overviewTiles[index] != null || !named.Remove(entry.node, out var visual))
+                    throw new InvalidOperationException("The terrain overview does not match the saved landscape.");
+                runtime.overviewTiles[index] = visual;
+                runtime.tiles[index].gameObject.SetActive(layout.tiles[index].keep);
+                visual.SetActive(!layout.tiles[index].keep);
+            }
+            if (named.Count != 0) throw new InvalidOperationException("The terrain overview contains an unexpected mesh.");
         }
 
         private static bool GraphicsSettingsUseScriptablePipeline() =>

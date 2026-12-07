@@ -12,11 +12,13 @@ import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake } from '../src/google-earth.mjs';
+import { readGlbDocument } from '../src/glb-model.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake, terrainSettings } from '../src/terrain-intake.mjs';
 import { fetchUsgsElevation, usgsElevationRequest } from '../src/usgs-elevation.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
 const blender = process.env.GAMEBRAIN_TEST_BLENDER;
@@ -76,6 +78,16 @@ function heightmapValues(png, receipt) {
     assert.equal(raw[row * stride], 0);
     return minimumMeters + raw.readUInt16BE(row * stride + 1 + column * 2) * metersPerCode;
   };
+}
+
+function meshPositions(bytes, document, mesh) {
+  const position = document.accessors[mesh.primitives[0].attributes.POSITION];
+  const view = document.bufferViews[position.bufferView];
+  const start = 28 + bytes.readUInt32LE(12) + (view.byteOffset ?? 0) + (position.byteOffset ?? 0);
+  return Array.from({ length: position.count }, (_, index) => {
+    const offset = start + index * (view.byteStride ?? 12);
+    return [bytes.readFloatLE(offset), bytes.readFloatLE(offset + 4), bytes.readFloatLE(offset + 8)];
+  });
 }
 
 test('terrain settings distinguish the camera anchor from a manual origin and keep valid local extents', () => {
@@ -253,7 +265,8 @@ with r.open(sys.argv[1],'w',driver='GTiff',width=width,height=height,count=1,dty
   }
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera, requestElevation });
   const key = 'terrain-studio-verification-access';
-  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles, environmentScratchRoot: scratchRoot });
+  const webBuilds = createWebBuilds({ sourceDirectory: root, storageDirectory: join(root, 'browser-builds') });
+  const server = createStudioServer({ store, accessKey: key, earth, terrain, libraryFiles, webBuilds, environmentScratchRoot: scratchRoot });
   let browser;
   let page;
   t.after(async () => {
@@ -798,6 +811,45 @@ func verify() -> void:
 
       const bundle = await readKit(Buffer.from(await (await download(regional.kit_asset, regional.kit_version)).arrayBuffer()));
       const receipt = JSON.parse(bundle.get('environment-kit.json'));
+      const overview = bundle.get(region.overview.file);
+      const overviewDocument = await readGlbDocument(overview, overview.length);
+      assert.equal(receipt.runtimeSha256[region.overview.file], hash(overview));
+      assert.equal(region.overview.tiles.length, 16);
+      assert.equal(overviewDocument.meshes.length, 16);
+      for (const entry of region.overview.tiles) {
+        const { mesh } = overviewDocument.nodes.find(node => node.name === entry.node);
+        const reduced = meshPositions(overview, overviewDocument, overviewDocument.meshes[mesh]);
+        const original = bundle.get(entry.model);
+        const detail = await readGlbDocument(original, original.length);
+        const full = meshPositions(original, detail, detail.meshes[0]);
+        const match = new Set(full.map(point => point.join(',')));
+        assert.ok(reduced.length < full.length / 4);
+        assert.ok(reduced.every(point => match.has(point.join(','))), 'Every reduced sample comes from the pinned surface.');
+        const polygon = overviewDocument.accessors[overviewDocument.meshes[mesh].primitives[0].indices];
+        const indexStart = 28 + overview.readUInt32LE(12) + overviewDocument.bufferViews[polygon.bufferView].byteOffset;
+        const edges = new Map();
+        for (let corner = 0; corner < polygon.count; corner += 3) {
+          const [a, b, c] = [0, 1, 2].map(index => overview.readUInt16LE(indexStart + (corner + index) * 2));
+          for (const [start, end] of [[a, b], [b, c], [c, a]]) {
+            const edge = start < end ? `${start},${end}` : `${end},${start}`;
+            edges.set(edge, (edges.get(edge) ?? 0) + 1);
+          }
+        }
+        const counts = [...edges.values()];
+        assert.ok(counts.every(count => count === 1 || count === 2));
+        assert.equal(counts.filter(count => count === 1).length, 4 * (Number(fields.samples) - 1));
+        const [west, , north] = detail.accessors[detail.meshes[0].primitives[0].attributes.POSITION].min;
+        const [east, , south] = detail.accessors[detail.meshes[0].primitives[0].attributes.POSITION].max;
+        for (const onEdge of [point => point[0] === west, point => point[0] === east, point => point[2] === north, point => point[2] === south]) {
+          assert.deepEqual(new Set(reduced.filter(onEdge).map(point => point.join(','))), new Set(full.filter(onEdge).map(point => point.join(','))));
+        }
+      }
+      const environmentBuild = `${environmentPath}/${regional.id}`;
+      const unityZip = await send(`${environmentBuild}/unity`);
+      assert.equal(unityZip.status, 200);
+      const unityFiles = await readKit(Buffer.from(await unityZip.arrayBuffer()));
+      assert.deepEqual(unityFiles.get(`Assets/GameBrain/EnvironmentData/${region.overview.file}`), overview);
+      assert.deepEqual(JSON.parse(unityFiles.get('Assets/GameBrain/EnvironmentData/scene.json')).overview, region.overview);
       const forest = JSON.parse(bundle.get('foliage.json'));
       assert.equal(receipt.runtimeSha256['foliage.json'], hash(bundle.get('foliage.json')));
       assert.equal(regional.geography.foliage.sha256, receipt.runtimeSha256['foliage.json']);
@@ -830,6 +882,35 @@ func verify() -> void:
         tile.grid.northMeters === region.bounds.northMeters);
       const farKit = await readKit(Buffer.from(await (await download(far.kitAsset, far.kitVersion)).arrayBuffer()));
       assert.deepEqual(bundle.get(far.model), farKit.get('terrain.glb'));
+      if (page) {
+        const revision = await post(`${environmentBuild}/browser`, new URLSearchParams({ label: 'Distant terrain review' }));
+        const player = await page.context().newPage();
+        try {
+          await player.goto(origin + revision);
+          const report = await player.frameLocator('iframe').locator('body').evaluate(async (_element, modelPath) => {
+            const { Scene, Vector3 } = await import('three');
+            const { landscape } = await import(new URL('landscape.mjs', location.href).href);
+            const geography = await fetch('./geography.json').then(response => response.json());
+            const scene = new Scene();
+            const land = await landscape(scene, geography, geography.landscape.primaryGrid, null, 0);
+            const entry = geography.landscape.overview.tiles.find(tile => tile.model === modelPath);
+            const detail = geography.landscape.neighbors.find(tile => tile.model === modelPath);
+            const { east, north } = land.origin;
+            const { westMeters, eastMeters, southMeters, northMeters } = detail.grid;
+            const remote = new Vector3((westMeters + eastMeters) / 2 - east, 0, north - (southMeters + northMeters) / 2);
+            const reduced = scene.getObjectByName(entry.node);
+            const distantVisible = reduced.visible && !land.resident(remote.x, remote.z) && land.height(remote.x, remote.z) === -Infinity;
+            for (let attempt = 0; attempt < 200 && !land.resident(remote.x, remote.z); attempt++) {
+              land.stream(remote);
+              await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            const detailTakesOver = !reduced.visible && land.resident(remote.x, remote.z) && Number.isFinite(land.height(remote.x, remote.z));
+            land.stream(new Vector3());
+            return [distantVisible, detailTakesOver, reduced.visible && !land.resident(remote.x, remote.z)];
+          }, far.model);
+          assert.deepEqual(report, [true, true, true]);
+        } finally { await player.close(); }
+      }
       if (!godot) return;
 
       const engine = join(root, 'regional-weather');
@@ -868,6 +949,13 @@ func verify() -> void:
     await physics_frame
     await physics_frame
     var initial: int = terrain.terrain_count
+    var horizon: Dictionary = {}
+    for tile in terrain.tiles:
+        if tile.bounds.has_point(Vector2(1.0, -3100.0)):
+            horizon = tile
+            break
+    var distant: bool = not horizon.is_empty() and horizon.has("overview") and horizon.overview.visible \
+        and not is_finite(terrain.ground_at(1.0, -3100.0))
     var initial_crowns := resident_crowns(terrain)
     var peak_crowns := initial_crowns
     var peak := initial
@@ -887,6 +975,7 @@ func verify() -> void:
     key(KEY_W, false)
     key(KEY_SHIFT, false)
     var reached: bool = stage.view_camera.position.z < -3100.0 and is_finite(terrain.ground_at(1.0, -3100.0))
+    var detail_visible: bool = distant and horizon.has("node") and not horizon.overview.visible
     var retired: bool = not is_finite(terrain.ground_at(1.0, -900.0))
     var shore: bool = is_finite(terrain.ground_at(1.0, 0.0))
     key(KEY_F, true)
@@ -896,14 +985,15 @@ func verify() -> void:
         if terrain.terrain_count == initial:
             break
     print("REGION_CHECK " + JSON.stringify([initial, peak, intermediate, reached, retired, shore, terrain.terrain_count,
-        initial_crowns, peak_crowns, resident_crowns(terrain)]))
+        initial_crowns, peak_crowns, resident_crowns(terrain), [distant, detail_visible, distant and horizon.overview.visible]]))
     quit()
 `);
       const result = await run(godot, ['--headless', '--main-pack', pack, '--script', script],
         { cwd: isolated, timeout: 45_000, windowsHide: true });
       assert.doesNotMatch(result.stdout + '\n' + result.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
       const [initial, peak, intermediate, reached, retired, shore, returned,
-        initialCrowns, peakCrowns, finalCrowns] = JSON.parse(/^REGION_CHECK (.+)$/mu.exec(result.stdout)[1]);
+        initialCrowns, peakCrowns, finalCrowns, overviewStates] = JSON.parse(/^REGION_CHECK (.+)$/mu.exec(result.stdout)[1]);
+      assert.deepEqual(overviewStates, [true, true, true], 'Distant terrain becomes detailed on approach and returns to its overview on departure.');
       assert.deepEqual({ initial, intermediate, reached, retired, shore, returned },
         { initial: 2, intermediate: true, reached: true, retired: true, shore: true, returned: 2 });
       assert.ok(peak > initial && peak < 16, `Expected selective residency, saw ${peak} live terrain colliders.`);

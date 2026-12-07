@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import yauzl from 'yauzl';
 import { StudioError } from './studio-fields.mjs';
+import { overviewFilename } from './terrain-overview.mjs';
 
 const mib = 1024 * 1024;
 const limit = 480 * mib;
@@ -25,6 +26,7 @@ function sourceFiles(geography, profile) {
   files.set('terrain.json', 32 * 1024);
   files.set(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', 64 * mib);
   for (const tile of geography.landscape?.neighbors ?? []) files.set(tile.model, 40 * mib);
+  if (geography.landscape?.overview) files.set(overviewFilename, 4 * mib);
   for (const chunk of geography.city?.chunks ?? []) files.set(chunk.model, 64 * mib);
   if (geography.coastalWaves) files.set('coastal-waves.bin', mib);
   if (geography.foliage) files.set('foliage.json', 3 * mib);

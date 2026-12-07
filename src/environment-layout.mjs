@@ -45,6 +45,6 @@ export async function environmentLayout(selection, directory) {
     right: bounds ? bounds.eastMeters - origin.east : 32, top: bounds ? bounds.northMeters - origin.north : 21,
     highest: Math.max(geography?.elevation.max ?? 0, geography?.city ? geography.city.highestRoof - origin.up : 0),
     coastalSamples: geography?.coastalWaves?.samples ?? 0, coastalSpan: geography?.coastalWaves?.span ?? 0,
-    storm: Boolean(profile.storm), tiles, plants
+    storm: Boolean(profile.storm), tiles, plants, ...(layout?.overview && { overview: layout.overview })
   };
 }

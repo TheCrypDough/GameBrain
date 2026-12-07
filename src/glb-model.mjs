@@ -2,6 +2,24 @@ const jsonType = 0x4e4f534a;
 const binType = 0x004e4942;
 const maxJsonBytes = 16 * 1024 * 1024;
 
+export function encodeGlbDocument(model, binary) {
+  const json = Buffer.from(JSON.stringify(model));
+  const paddedJson = Buffer.alloc(Math.ceil(json.length / 4) * 4, 0x20);
+  json.copy(paddedJson);
+  const padding = (4 - binary.length % 4) % 4;
+  const total = 28 + paddedJson.length + binary.length + padding;
+  const header = Buffer.alloc(20);
+  header.write('glTF');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(total, 8);
+  header.writeUInt32LE(paddedJson.length, 12);
+  header.writeUInt32LE(jsonType, 16);
+  const chunk = Buffer.alloc(8);
+  chunk.writeUInt32LE(binary.length + padding);
+  chunk.writeUInt32LE(binType, 4);
+  return Buffer.concat([header, paddedJson, chunk, binary, Buffer.alloc(padding)], total);
+}
+
 async function readSection(handle, size, at) {
   if (Buffer.isBuffer(handle)) {
     if (at + size > handle.length) throw new Error('The GLB file is incomplete.');

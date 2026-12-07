@@ -11,6 +11,7 @@ import { buildCoastalWaveField } from './coastal-wave-field.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
+import { landscapeOverview } from './terrain-overview.mjs';
 import { buildFoliage, foliageGround } from './environment-foliage.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { generatedTerrainSource } from './terrain-intake.mjs';
@@ -309,7 +310,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const tiles = [primary];
   for (const source of companions) tiles.push(await loadGeographicTerrain(source, libraryFiles, scratch, tiles.length + 1));
   const { receipt, files } = primary;
-  const landscape = companions.length ? await composeLandscape(tiles) : { bounds: receipt.grid, samples: primary.samples };
+  const landscape = companions.length ? await composeLandscape(tiles, { overview: true }) : { bounds: receipt.grid, samples: primary.samples };
   const { bounds, samples: terrainSamples } = landscape;
   const { up, span } = placement;
   const { height, highestUnderHull } = terrainSamples;
@@ -353,13 +354,16 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
       ...(recipe && { recipe }), attribution: attribution(tile.receipt.source) };
   });
   const primaryModel = district && !district.city.chunks ? 'district.glb' : 'terrain.glb';
+  const overview = neighbors.length && landscapeOverview(landscape.preview.map((mesh, index) => ({
+    ...mesh, model: index === 0 ? primaryModel : neighbors[index - 1].model
+  })));
   const canopy = placement.woodland && buildFoliage(tiles.map((tile, index) => ({
     tile, model: index === 0 ? primaryModel : neighbors[index - 1].model
   })), water, profile.seed, buildings);
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), ...(district && { city: district.city }),
     ...(coastal && { coastalWaves: coastal.record }),
     ...(canopy && { foliage: { ...canopy.record, primaryGrid: receipt.grid } }),
-    ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors } }),
+    ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors, overview: overview.record } }),
     elevation: { min: Math.min(...tiles.map(tile => tile.receipt.heightmap.elevationMinimumMeters)) - up,
       max: Math.max(...tiles.map(tile => tile.receipt.heightmap.elevationMaximumMeters)) - up },
     launchDepthMeters: depth, minimumLaunchDepthMeters: guaranteedDepth, reeds,
@@ -371,6 +375,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     ...(coastal && { [coastal.record.file]: coastal.bytes }),
     ...(canopy && { [canopy.record.file]: canopy.bytes }),
+    ...(overview && { [overview.record.file]: overview.bytes }),
     ...(notices && { [terrainCreditsFile]: notices }),
     'geography.json': Buffer.from(JSON.stringify(geography, null, 2) + '\n') },
   source: receipt.source, footprintSource: district?.source };
