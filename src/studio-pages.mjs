@@ -3082,7 +3082,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
             </div>
             ${choices.length ? `<label><input type="checkbox" name="coastalWaves" value="yes"${placement?.coastalWaves ? ' checked' : ''}> Depth-aware coastal waves</label>
-              <p class="muted">The export uses seabed depth to shorten waves and limit their height in shallow water. The timeline preview shows the offshore wave settings.</p>` : ''}
+              <p class="muted">The export uses seabed depth to shorten waves and limit their height in shallow water. The timeline preview shows the offshore wave settings.</p>
+              <label><input type="checkbox" name="woodland" value="yes"${placement?.woodland ? ' checked' : ''}> Generate wind-reactive woodland</label>` : ''}
             <p class="muted">Use the terrain’s shared east, north and Up coordinates. Leave both launch coordinates empty to find a point with enough water. The timeline’s waterLevel adds an offset to still water.</p>
           </fieldset>
           <details><summary>Field units</summary>
@@ -3096,7 +3097,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       ${drafts.length ? `<ul class="index">${drafts.map(entry => `<li class="project-row">
         <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s
           ${entry.geography ? ` · ${e(entry.geography.city?.title ?? entry.geography.terrain.title)}` : ''}
-          ${entry.geography?.landscape ? ` · ${entry.geography.landscape.neighbors.length + 1} terrain tiles` : ''}</p></div>
+          ${entry.geography?.landscape ? ` · ${entry.geography.landscape.neighbors.length + 1} terrain tiles` : ''}
+          ${entry.geography?.foliage ? ` · ${e(entry.geography.foliage.count)} trees and shrubs` : ''}</p></div>
         <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>

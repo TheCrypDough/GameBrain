@@ -19,7 +19,7 @@ export const environmentDefaults = {
 
 const runtime = new URL('./environment/godot/', import.meta.url);
 const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
-  'sampler.gd', 'water.gdshader', 'smoke.gd'];
+  'sampler.gd', 'water.gdshader', 'foliage.gd', 'canopy.gdshader', 'smoke.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function environmentInput(fields) {
@@ -39,6 +39,9 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
+    if (mapped?.geography.foliage) {
+      files['import-foliage.py'] = await readFile(new URL('./blender/import-foliage.py', import.meta.url));
+    }
     const runtimeSha256 = {};
     for (const [name, file] of Object.entries(files)) {
       if (Buffer.isBuffer(file)) {

@@ -1,5 +1,7 @@
 extends Node3D
 
+const Foliage = preload("res://foliage.gd")
+
 const TERRAIN_LAYER := 2
 const BUILDING_LAYER := 4
 const APPROACH_METERS := 192.0
@@ -14,6 +16,7 @@ var landscape_bounds := Rect2()
 var tiles: Array[Dictionary] = []
 var pending: Dictionary = {}
 var unavailable_tiles := 0
+var foliage: Foliage
 
 func load_terrain(geography: Dictionary) -> bool:
 	var city: Dictionary = geography.get("city", {})
@@ -27,6 +30,14 @@ func load_terrain(geography: Dictionary) -> bool:
 	var primary := "res://terrain.glb" if combined_city.is_empty() else "res://district.glb"
 	var landscape: Dictionary = geography.get("landscape", {})
 	var neighbors: Array = landscape.get("neighbors", [])
+	if geography.has("foliage"):
+		var models := PackedStringArray([primary])
+		for neighbor in neighbors:
+			models.append("res://" + str(neighbor.model))
+		foliage = Foliage.new()
+		if not foliage.load_record(geography.foliage, models):
+			return false
+		landscape_bounds = tile_bounds(geography.foliage.primaryGrid)
 	if landscape.has("primaryGrid"):
 		landscape_bounds = tile_bounds(landscape.bounds)
 		var half := float(placement.span) * 0.5
@@ -40,7 +51,7 @@ func load_terrain(geography: Dictionary) -> bool:
 			if tile.keep and not install_tile(tile, read_tile(tile.path)):
 				return false
 		return terrain_count > 0
-	if not mount_tile(read_tile(primary), city):
+	if not mount_tile(read_tile(primary), city, 0, primary):
 		return false
 	for tile in neighbors:
 		if not mount_tile(read_tile("res://" + str(tile.model)), {}):
@@ -68,13 +79,13 @@ func read_tile(path: String) -> Node:
 	return document.generate_scene(gltf) if document.append_from_file(path, gltf) == OK else null
 
 func install_tile(tile: Dictionary, content: Node) -> bool:
-	var model := mount_tile(content, tile.city, tile.chunk_buildings)
+	var model := mount_tile(content, tile.city, tile.chunk_buildings, tile.path)
 	if not model:
 		return false
 	tile.node = model
 	return true
 
-func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0) -> Node3D:
+func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0, path := "") -> Node3D:
 	if not content is Node3D:
 		if content:
 			content.free()
@@ -106,10 +117,15 @@ func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0) -> Node3D
 	if grounds != (1 if chunk_buildings == 0 else 0) or buildings != int(city.get("buildings", 0)) + chunk_buildings:
 		content.free()
 		return null
-	add_child(content)
+	var tile := content as Node3D
+	if foliage and chunk_buildings == 0:
+		tile = Node3D.new()
+		tile.add_child(content)
+		foliage.mount(path, tile)
+	add_child(tile)
 	terrain_count += grounds
 	building_count += buildings
-	return content
+	return tile
 
 func distance_to_tile(bounds: Rect2, focus: Vector2) -> float:
 	return focus.distance_to(focus.clamp(bounds.position, bounds.end))
