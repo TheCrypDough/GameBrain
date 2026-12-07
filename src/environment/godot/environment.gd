@@ -54,6 +54,13 @@ func _ready() -> void:
 		var span := float(geography.placement.span)
 		water_bounds = Rect2(-span * 0.5, -span * 0.5, span, span)
 		sampler = Sampler.new(source, float(geography.placement.east), float(geography.placement.north))
+		if geography.has("coastalWaves") and (float(geography.coastalWaves.get("span", 0.0)) != span \
+				or not sampler.load_coastal_waves(geography.coastalWaves)):
+			push_error("The pinned coastal wave field is missing or differs from the geography record.")
+			sampler = null
+			set_physics_process(false)
+			set_process(false)
+			return
 	else:
 		sampler = Sampler.new(source)
 	water_level = float(source.waterLevel)
@@ -156,7 +163,8 @@ func setup_water() -> void:
 	plane.subdivide_width = 111
 	plane.subdivide_depth = 67
 	if terrain:
-		var subdivisions := clampi(ceili(water_bounds.size.x / 0.57), 48, 512) - 1
+		var mesh_spacing := 0.30 if sampler.coastal_phase else 0.57
+		var subdivisions := clampi(ceili(water_bounds.size.x / mesh_spacing), 48, 512) - 1
 		plane.subdivide_width = subdivisions
 		plane.subdivide_depth = subdivisions
 	water_material = ShaderMaterial.new()
@@ -168,6 +176,12 @@ func setup_water() -> void:
 			Vector4(direction.x, direction.y, wave.wave_number, wave.speed))
 	water_material.set_shader_parameter("phase_offsets", Vector3(sampler.waves[0].phase, sampler.waves[1].phase, sampler.waves[2].phase))
 	water_material.set_shader_parameter("shares", Vector3(sampler.waves[0].share, sampler.waves[1].share, sampler.waves[2].share))
+	if sampler.coastal_phase:
+		water_material.set_shader_parameter("coastal_enabled", true)
+		water_material.set_shader_parameter("coastal_phase", ImageTexture.create_from_image(sampler.coastal_phase))
+		water_material.set_shader_parameter("coastal_gain", ImageTexture.create_from_image(sampler.coastal_gain))
+		water_material.set_shader_parameter("coastal_span", sampler.coastal_span)
+		water_material.set_shader_parameter("coastal_width", float(sampler.coastal_phase.get_width()))
 	var surface := mesh_object(self, plane, water_material, Vector3(0.0, water_level, 0.0))
 	surface.extra_cull_margin = 3.6
 

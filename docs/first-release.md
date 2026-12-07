@@ -298,6 +298,12 @@ The timeline uses seconds, metres, metres per second for wind and current, and m
 
 Phone-width Chrome scrubbed the storm, saved and reopened the edited timeline, and downloaded the exact paired files. Native Godot 4.7.2 ran the ZIP, matched the portable sampler at six timestamps, registered rain and fog changes, and verified reed displacement. The buoy settled about 0.10 m above the local wave and moved 0.258 m east during the calm hold. The demonstration uses a bounded water surface, authored waves and a basic buoyancy model. [Environment workflow tests](../test/environment.test.mjs)
 
+### Depth-aware coastal waves
+
+In **Content Studio → Weather and water**, select pinned terrain and enable **Depth-aware coastal waves**. The export samples the saved seabed across the water patch at the authored still-water elevation plus the timeline’s water-level offset. The resulting field travels with the terrain in the Godot pack. The Studio timeline preview shows the offshore wave settings.
+
+The field shortens the three authored wave bands in shallower water and adjusts their amplitudes through shoaling. It limits the combined peak-to-trough wave height to 0.78 times local depth and adds foam where that limit reduces the waves. The Godot shader, buoy sampler, and portable JavaScript sampler use the same field. The model uses the incident directions for a first-order phase correction and bounds wave shortening and mesh density for realtime playback. The scene keeps the authored wave periods. [USGS wave transformation background](https://pubs.usgs.gov/sir/2009/5252/downloads/SIR2009-5252.pdf#page=174) · [Packed and rendered runtime tests](../test/coastal-waves.test.mjs)
+
 ### Weather on geographic terrain
 
 Choose **Use terrain in a weather scene** from a pinned Earth-aligned tile. Enter the still-water elevation in the tile’s local Up frame and a square water patch from 24 to 512 metres wide. The timeline’s `waterLevel` adds a vertical offset. Enter both launch coordinates in local east and north, or leave them empty for an automatic search that prefers moderate depth near land. GameBrain checks the patch edges against the tile and verifies clearance below the hull using the surrounding 16-bit grid vertices, including a quantization allowance.
