@@ -89,7 +89,8 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM release_experience_daily').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM steam_campaign_report').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM library_terrain').get().count, 0);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 70);
+    assert.equal(migrated.prepare('SELECT count(*) AS count FROM library_city').get().count, 0);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 71);
   } finally {
     migrated.close();
   }

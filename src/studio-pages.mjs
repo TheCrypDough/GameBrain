@@ -2387,6 +2387,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/flow">Google Flow media</a>
         <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
         <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
+        <a class="quiet" href="${path}/content/city">City districts</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
@@ -2898,8 +2899,51 @@ export function terrainPage(project, ready, cameras, tiles, selected) {
         <div class="row">
           <a class="quiet" href="${assetPath(tile.asset_id)}/versions/${e(tile.id)}/download">Download Blender terrain</a>
           <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>
+          <a href="${base}/content/city?terrain=${e(tile.id)}">Build city on this terrain</a>
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
+    </section></div>`, 'studio');
+}
+
+export function cityPage(project, ready, tiles, districts, selected) {
+  const base = projectPath(project.id);
+  const path = base + '/content/city';
+  const choices = Object.fromEntries(tiles.map(tile => [tile.id, tile.title]));
+  return layout('City districts', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>City districts</h1><p>Build editable structures from geographic footprints on a pinned terrain tile.</p>
+    <div class="row"><a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
+      <a class="quiet" href="https://docs.overturemaps.org/getting-data/" rel="noreferrer" target="_blank">Get Overture building data ↗</a></div></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Build a district</h2>
+      ${!ready ? '<p>Configure native Blender and Python with Shapely on the Studio host.</p>'
+        : !tiles.length ? `<p><a href="${base}/content/terrain">Pin a terrain scene and its kit</a> to build a district.</p>`
+          : `<form method="post" enctype="multipart/form-data" action="${path}">
+            ${input('title', 'District title', 100)}
+            <label>Terrain tile<select name="terrainVersion" required>
+              <option value="">Choose a pinned tile</option>${options(choices, selected)}</select></label>
+            ${selected && !Object.hasOwn(choices, selected) ? '<p class="error">Pin both files for the selected terrain tile.</p>' : ''}
+            <label>Building footprints<input type="file" name="footprints" accept=".geojson,.json" required></label>
+            <p class="muted">Upload a WGS84 GeoJSON FeatureCollection with up to 4,000 Polygon or MultiPolygon footprints.</p>
+            <div class="row">
+              <label>Typical floor height (m)<input name="floorHeight" type="number" min="2" max="8" step="0.001" value="3" required></label>
+              <label>Unspecified building height (m)<input name="fallbackHeight" type="number" min="2" max="100" step="0.001" value="9" required></label>
+            </div>
+            <p class="muted">Studio uses reported heights first, then floor counts, then the unspecified height. The city receipt records the basis for each building.</p>
+            ${input('credit', 'Footprint credit', 200)}
+            ${input('rights', 'Footprint usage rights', 400)}
+            <label>Source release (optional)<input name="sourceRelease" maxlength="100"></label>
+            <label>Footprint source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>
+            <button class="action">Build city and pin</button>
+          </form>`}
+    </section><section><h2>Districts</h2>
+      ${districts.length ? `<ul class="index">${districts.map(district => `<li class="project-row" id="city-${e(district.id)}">
+        <div><h3><a href="${assetPath(district.asset_id)}#version-${e(district.id)}">${e(district.title)}</a></h3>
+          <p class="muted">${e(district.receipt.summary.placed)} buildings · ${e(district.receipt.summary.reported)} reported heights
+            · ${e(district.receipt.summary.floors + district.receipt.summary.fallback)} estimated · ${e(district.receipt.summary.skipped)} skipped</p></div>
+        <div class="row">
+          <a class="quiet" href="${assetPath(district.asset_id)}/versions/${e(district.id)}/download">Download Blender district</a>
+          <a href="${assetPath(district.kit_asset)}/versions/${e(district.kit_version)}/download">Download city kit</a>
+          <a href="${assetPath(district.receipt.terrain.sceneAsset)}#version-${e(district.receipt.terrain.sceneVersion)}">Source terrain</a>
+        </div></li>`).join('')}</ul>` : '<p class="empty">No city districts built yet.</p>'}
     </section></div>`, 'studio');
 }
 
