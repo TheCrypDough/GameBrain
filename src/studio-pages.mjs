@@ -2975,7 +2975,22 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
     </section></div>`, 'studio');
 }
 
-export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district, companions = [], browserReady = false, fits = []) {
+function weatherDirection(base, draft, scope) {
+  if (!scope) return `<p><a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to direct a weather pass.</p>`;
+  return `<form method="post" action="${base}/content/environment/${e(draft.id)}/direct">
+    <input type="hidden" name="scopeId" value="${e(scope.id)}">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    <h3>Direct a weather pass</h3>
+    <p>Weather, Wind and Water will score a new ${e(draft.profile.keyframes.at(-1).at)} s timeline for the saved version of <strong>${e(draft.title)}</strong>. Save any edits first.</p>
+    <label>What should happen?
+      <textarea name="direction" rows="2" maxlength="${specialistMessageLimit}" required placeholder="Start glassy. Hide the skyline in a sudden squall halfway through, then let the swell linger."></textarea>
+    </label>
+    <button class="action">${scope.mode === 'yolo' ? 'Run weather pass' : 'Draft weather mission'}</button>
+    <p class="muted">${scope.mode === 'yolo' ? 'YOLO runs the three local specialists immediately.' : 'Review the three assignments before running.'} You decide whether to save the result.</p>
+  </form>`;
+}
+
+export function environmentPage(project, configured, drafts, draft, tiles, terrain, cities, district, companions = [], browserReady = false, fits = [], { preview, scope } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/environment';
   const fittedOperator = draft?.profile?.garment?.sceneVersion;
@@ -3030,7 +3045,16 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     (a.hint?.grid.westMeters ?? Infinity) - (b.hint?.grid.westMeters ?? Infinity) || a.title.localeCompare(b.title));
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
-    ${draft && configured ? `<section class="panel"><h2>Saved environment</h2>
+    ${preview ? `<section class="panel"><h2>Weather pass · Unsaved</h2>
+      <p class="prose">${e(preview.goal)}</p>
+      <details><summary>Read the three handoffs</summary>
+        ${preview.notes.map(({ specialist, note }) => `<p><strong>${e(specialist)}</strong> · ${e(note)}</p>`).join('')}
+      </details>
+      <p>Compare with <a href="${path}?timeline=${e(draft.id)}">${e(preview.timeline.title)}</a>. Edit the new timeline and save it to build a separate kit.
+        <a href="${base}/missions/${e(preview.missionId)}">Open mission</a></p>
+    </section>` : draft && configured ? `<section class="panel"><h2>Saved environment</h2>
+      ${terrain ? '' : weatherDirection(base, draft, scope)}
+      <h3>Export saved version</h3>
       <div class="row"><a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>${fittedOperator
         ? `<a class="quiet" href="${assetPath(draft.kit_asset)}/versions/${e(draft.kit_version)}/download">Download Godot fitting environment</a>`
         : ''}
@@ -3043,13 +3067,22 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       </form>` : ''}</section>` : ''}
     <div class="detail-grid studio-grid environment-grid">
       <section class="panel environment-preview" data-environment-preview><h2>Timeline preview</h2>
+        ${preview ? `<div class="scope-actions" role="group" aria-label="Preview version" data-original="${e(JSON.stringify(preview.timeline.profile))}">
+          <label><input type="radio" name="previewVersion" value="pass" checked>Weather pass</label>
+          <label><input type="radio" name="previewVersion" value="source">Saved original</label>
+        </div>` : ''}
         <canvas width="760" height="390" role="img" aria-label="Weather preview with waves, passing gusts in shoreline reeds, and rain">Weather conditions are shown below.</canvas>
         <p class="muted" data-conditions></p>
         <div class="row"><button class="quiet" type="button" data-play>Play preview</button></div>
         <label>Timeline position in seconds<input type="range" min="0" max="50" step="0.01" value="0"></label>
+        ${preview ? `<div data-score hidden>
+          <p class="muted">Rain, wind and waves · Each row uses the same scale for both versions. The dotted line shows the other version.</p>
+          <canvas width="760" height="234" role="img" aria-label="Rain, wind speed and wave height across the scene"></canvas>
+          <h3>Jump to a beat in your pass</h3><div class="row" data-beats></div>
+        </div>` : ''}
         <p role="status" class="error" data-preview-status></p>
       </section>
-      <section class="panel"><h2>Environment timeline</h2>
+      <section class="panel"><h2>${preview ? 'Edit weather pass' : 'Environment timeline'}</h2>
         <form method="post" action="${path}">
           <label>Environment title<input name="title" maxlength="100" value="${e(draft?.title ?? 'Breakwater storm')}" required></label>
           <fieldset class="environment-keyframes" data-keyframe-editor hidden>
@@ -4870,7 +4903,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.weatherPass && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -4962,6 +4995,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      ${mission.weatherPass ? `<p>Source · <a href="${projectPath(project.id)}/content/environment?timeline=${e(mission.weatherPass.versionId)}">${e(mission.weatherPass.title)}</a></p>
+        ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/environment?pass=${e(mission.id)}">Compare weather pass</a>`
+          : '<p>Each specialist builds on the preceding handoff. Compare the finished pass before saving it as a new environment.</p>'}` : ''}
       ${mission.networkMatrix && !mission.complete ? '<p>Every target must pass its source test before any package step begins.</p>' : ''}
       ${mission.networkMatrix && mission.complete ? `<p><a class="action" href="${path}/release-candidate">Review candidate builds</a></p>` : ''}
       ${editorRetests ? `<p>${editorRetests.passed} of ${editorRetests.total} editor retests passed · ${editorRetests.failed} still failing ·
@@ -5054,7 +5090,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.weatherPass && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
