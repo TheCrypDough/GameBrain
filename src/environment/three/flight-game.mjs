@@ -4,6 +4,8 @@ import { sampleEnvironment, sampleWind } from './environment-sampler.mjs';
 
 const el = name => document.getElementById('trial-' + name);
 const seconds = value => value.toFixed(1) + ' s';
+const directions = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+const paceName = { easy: 'Relaxed', normal: 'Standard', expert: 'Expert' };
 
 function aircraft() {
   const hull = new THREE.Group();
@@ -96,7 +98,14 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
   scene.add(hull, marker);
   const still = new THREE.Vector2();
   const times = new Map();
-  let run, paused, best, reported = false, loading, resumeFrame;
+  // The explorer consumes and closes the original bitmap the first time its map opens.
+  const radar = relief && document.createElement('canvas');
+  if (radar) {
+    radar.width = 400;
+    radar.height = 260;
+    radar.getContext('2d').drawImage(relief, 0, 0, radar.width, radar.height);
+  }
+  let run, paused, best, loading, resumeFrame, reachedAt;
 
   function show(tag, title, detail, action, resume = false) {
     document.body.dataset.trial = 'menu';
@@ -112,6 +121,7 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
   function restart() {
     conditions.seek();
     run = newFlight();
+    reachedAt = -Infinity;
     hull.rotation.set(0, 0, 0, 'YXZ');
     loading = false;
   }
@@ -120,7 +130,7 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
     best = times.get(profile.keyframes);
     panel.hidden = boat.visible = false;
     hull.visible = true;
-    show('Flight time trial · ' + course.pace, course.title,
+    show('Flight time trial · ' + paceName[course.pace], course.title,
       `Reach ${gates.length} gold beacons in order. You have ${course.seconds} seconds to fly ${Math.round(course.distance)} m. Steer with WASD, arrow keys or the on-screen pad. Watch the crosswind.`,
       'Start flight');
   }
@@ -143,10 +153,8 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
       best = Math.min(best ?? Infinity, run.elapsed);
       times.set(profile.keyframes, best);
       show(course.title, 'Course complete', `All ${gates.length} beacons in ${seconds(run.elapsed)}. You had ${seconds(course.seconds - run.elapsed)} to spare.`, 'Fly again');
-      if (!reported) {
-        reported = true;
-        window.parent.postMessage({ type: 'gamebrain:experience', phase: 'complete' }, '*');
-      }
+      // The host deduplicates successful reports and can retry a failed send on a later finish.
+      window.parent.postMessage({ type: 'gamebrain:experience', phase: 'complete' }, '*');
     } else {
       show(course.title, 'Time’s up', `${run.reached} of ${gates.length} beacons reached. Start turning just before a beacon to keep your speed through the corner.`, 'Try again');
     }
@@ -180,10 +188,12 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
     if (!paused) {
       const input = motion();
       loading = false;
+      const before = run.reached;
       fly(course, run, { east: input.x, north: -input.y }, wind, resumeFrame ? 0 : interval, (x, y) => {
         loading = !land.resident(x, -y) || !land.loadedAt(x, -y);
         return !loading;
       });
+      if (run.reached > before) reachedAt = run.elapsed;
       resumeFrame = false;
       if (run.status === 'finished' || run.status === 'expired') finish();
     }
@@ -210,8 +220,8 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
     }
     const zoom = radius * Math.max(1, 0.72 / camera.aspect);
     if (paused && run.status === 'ready' && camera.aspect > 1) {
-      camera.position.set(-zoom * 3, hull.position.y + zoom * 2.65, zoom * 1.4);
-      camera.lookAt(zoom * 1.4, hull.position.y, -zoom * 1.9);
+      camera.position.set(-zoom * 2, hull.position.y + zoom * 2.65, zoom * 2.25);
+      camera.lookAt(run.east, hull.position.y, -zoom * 2.25);
     } else {
       camera.position.set(run.east, hull.position.y + zoom * 5, -run.north + zoom * 2.7);
       camera.lookAt(run.east, hull.position.y, -run.north - zoom * 0.6);
@@ -224,12 +234,14 @@ export function createFlightGame({ course, scene, land, camera, profile, conditi
     conditions.draw(camera);
     el('count').textContent = run.reached + ' / ' + gates.length;
     const message = loading ? (availability.unavailable && !availability.pending ? 'Terrain unavailable. Restart or explore the world.' : 'Loading terrain · Clock paused')
-      : run.status === 'ready' ? 'Steer to start the clock' : '';
+      : run.status === 'ready' ? 'Steer to start the clock'
+      : run.elapsed - reachedAt < 1 ? `Beacon ${run.reached} cleared · ${seconds(reachedAt)}` : '';
     if (el('message').textContent !== message) el('message').textContent = message;
     el('time').textContent = seconds(course.seconds - run.elapsed);
     el('speed').textContent = Math.hypot(run.ve, run.vn).toFixed(1) + ' m/s';
-    el('wind').textContent = 'Wind ' + Math.hypot(wind.east, wind.north).toFixed(1) + ' m/s';
-    drawRoute(course, relief, run);
+    const direction = directions[(8 + Math.round(Math.atan2(wind.east, wind.north) * 4 / Math.PI)) % 8];
+    el('wind').textContent = `Wind ${direction} ${Math.hypot(wind.east, wind.north).toFixed(1)} m/s`;
+    drawRoute(course, radar, run);
   }
   return { get active() { return !panel.hidden; }, step };
 }

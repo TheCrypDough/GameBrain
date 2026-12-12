@@ -15,6 +15,7 @@ import { environmentDefaults } from '../src/environment-kit.mjs';
 import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater, sampleWind,
   stormCoverage, stormDefaults } from '../src/environment-sampler.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
+import { flightBounds, starterGates } from '../src/environment/three/flight-course.mjs';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -526,7 +527,9 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     assert.equal(packedProof.clouds.length, 5);
     await districtTest.test('the Three.js revision imports the exact district and woodland', async t => {
       const action = path + '/' + environment.id + '/browser';
-      const response = await send(action, new URLSearchParams({ label: 'District browser rehearsal' }));
+      const response = await send(action, new URLSearchParams({ label: 'District browser rehearsal',
+        flightGame: 'yes', courseTitle: 'District', coursePace: 'easy',
+        courseGates: JSON.stringify(starterGates(flightBounds(environment.geography))) }));
       assert.equal(response.status, 303, await response.text());
       const screening = response.headers.get('location');
       const revision = screening.split('/').at(-2);
@@ -545,6 +548,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         page.on('console', collect);
         await page.goto(origin + screening);
         const game = page.frameLocator('iframe');
+        await game.locator('#trial-exit').click();
         await game.getByLabel('Weather conditions').filter({ hasText: /Wind/u }).waitFor();
         await game.getByLabel('Weather time').fill('15');
         await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
@@ -561,6 +565,11 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         await map.getByLabel('North (m)').press('Enter');
         await map.waitFor({ state: 'hidden' });
         await game.getByLabel('Player position').filter({ hasText: 'East ' + (1400 - east).toFixed(1) + ' m' }).waitFor();
+        await game.locator('#trial-enter').click();
+        await game.locator('#trial-go').click();
+        await page.keyboard.down('ArrowUp');
+        await game.locator('#trial-speed').filter({ hasText: /^[1-9]/u }).waitFor();
+        await page.keyboard.up('ArrowUp');
         assert.deepEqual(errors, []);
         page.off('console', collect);
       }

@@ -197,7 +197,8 @@ test('design a course, fly it offline and count only finished flights on Discove
     assert.equal((await send(builder, { ...fields, ...invalid })).status, 400);
   }
   assert.equal((await send(path + '/' + version + '/course-map')).status, 404);
-  const regular = await post(builder, { ...fields, portable: 'no' });
+  assert.equal((await send(path + '/' + version + '/course-map', null, false)).status, 401);
+  const regular = await post(builder, { ...fields, label: 'Separate files', portable: 'no' });
   const { build } = store.revisionWebBuild(id, regular.split('/').at(-2));
   const digest = build.provenance.files['flight-course.json'];
   assert.equal(build.files.find(item => item.path === 'flight-course.json').sha256, digest);
@@ -264,6 +265,13 @@ test('design a course, fly it offline and count only finished flights on Discove
   await offline.close();
   const listing = '/releases/' + store.catalog()[0].id;
   const viewer = await screen();
+  let attempts = 0;
+  await viewer.route(origin + listing + '/experience', route => {
+    if (new URLSearchParams(route.request().postData()).get('phase') === 'complete' && ++attempts === 1) {
+      return route.fulfill({ status: 503 });
+    }
+    return route.continue();
+  });
   const report = phase => viewer.waitForResponse(response => new URL(response.url()).pathname === listing + '/experience' &&
     response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
   await viewer.goto(origin + listing + '/play');
@@ -273,9 +281,15 @@ test('design a course, fly it offline and count only finished flights on Discove
   await viewer.keyboard.press('KeyM');
   assert.equal(await game.locator('#flight-map').isVisible(), false);
   assert.deepEqual([audience().starts, audience().completions], [1, 0]);
+  await Promise.all([viewer.waitForResponse(response => response.status() === 503), viewer.keyboard.down('ArrowRight')]);
+  await viewer.keyboard.up('ArrowRight');
+  await game.locator('#trial-title').filter({ hasText: 'Course complete' }).waitFor();
+  assert.equal(audience().completions, 0);
+  await game.locator('#trial-go').click();
   await Promise.all([report('complete'), viewer.keyboard.down('ArrowRight')]);
   await viewer.keyboard.up('ArrowRight');
   await game.locator('#trial-title').filter({ hasText: 'Course complete' }).waitFor();
   assert.deepEqual([audience().starts, audience().completions], [1, 1]);
-  assert.deepEqual(errors, []);
+  assert.equal(attempts, 2);
+  assert.deepEqual(errors.filter(error => !(error.startsWith(origin + listing + '/experience ') && error.includes('503'))), []);
 });

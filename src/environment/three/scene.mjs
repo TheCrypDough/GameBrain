@@ -157,6 +157,7 @@ function wireControls(reset, switchMode, inspect, unlock) {
 async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
+  const course = manifest.files['flight-course.json'] && await read('flight-course.json');
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
   const [grid, plantings, coastal, regional, clothModel, fitted, relief] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
@@ -334,8 +335,8 @@ async function start() {
   reset();
   resize();
   status.textContent = '';
-  const game = manifest.files['flight-course.json'] && createFlightGame({
-    course: await read('flight-course.json'), scene, land, camera, profile, conditions, motion, boat, relief, startExperience
+  const game = course && createFlightGame({
+    course, scene, land, camera, profile, conditions, motion, boat, relief, startExperience
   });
 
   function step(now) {

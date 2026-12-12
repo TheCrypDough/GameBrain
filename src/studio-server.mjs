@@ -728,8 +728,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const studioPlay = path.match(studioPlayRoute);
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
+      const environmentTarget = path.match(environmentRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
+        || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
@@ -2192,7 +2193,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#nedo-' + saved.versionId);
           }
         }
-        const environmentTarget = path.match(environmentRoute);
         if (environmentTarget) {
           const [, projectId, versionId, engine] = environmentTarget;
           const project = store.project(projectId);
@@ -2201,7 +2201,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const configured = Boolean(libraryFiles && environmentScratchRoot);
           if (versionId) back += '?timeline=' + versionId;
           if (engine === 'course-map') {
-            if (method !== 'GET') throw new StudioError('Open the course map from a saved environment.', 405);
+            if (!['GET', 'HEAD'].includes(method)) throw new StudioError('Open the course map from a saved environment.', 405);
             if (!configured) throw new StudioError('Configure the Studio Library to open a course map.', 409);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
             if (!selection.timeline.geography?.flightMap) throw new StudioError('This environment has no relief map.', 404);
@@ -2212,7 +2212,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Reopen the saved map.', 409);
             }
             response.setHeader('Content-Type', 'image/png');
-            return response.end(image);
+            response.setHeader('Content-Length', image.length);
+            return response.end(method === 'HEAD' ? undefined : image);
           }
           if (engine === 'direct') {
             if (method !== 'POST') throw new StudioError('Direct a weather pass from a saved environment.', 405);
