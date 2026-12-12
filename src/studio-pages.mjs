@@ -1985,6 +1985,12 @@ function storyLayoutHelp(base, report) {
     Try a shorter clue or button label, then test the saved revision.</p>`;
 }
 
+function storyRunTitle(run) {
+  if (run === 'victory') return 'Winning route';
+  if (run === 'setbacks') return 'Mistakes and recovery';
+  return '';
+}
+
 export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, retestFindings = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -1999,7 +2005,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
       <button class="quiet">Open revision checks</button></form>
       ${storyFingerprint ? `<section id="story-checks" class="review">
         <h3>Test both endings</h3>
-        <p>Take a wrong turn at each decision, recover, lose both chances and restart. A fresh run checks every clue, both buttons and the exact victory text.</p>
+        <p>Lose both chances and restart. Recover from a mistake at each decision. A fresh run checks every clue, both buttons and the victory text.</p>
         ${configured && scoped ? `<form method="post" action="${path}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -2012,7 +2018,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
           'Set GAMEBRAIN_BROWSER_EXECUTABLE to Chrome or Chromium on the Studio host.'}</p>`}
       </section>` : ''}
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
-        <h4>${report.storyRun === 'victory' ? 'Winning route' : report.storyRun === 'setbacks' ? 'Mistakes and recovery' : report.film ? 'Playable film QA' : 'QA'} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
+        <h4>${storyRunTitle(report.storyRun) || (report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${playtestFootage(base, report, scope, canRecord && scoped, canPin)}
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
@@ -4996,7 +5002,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.artInspection ? `<p>Local vision model ${e(edit.artInspection.modelRef.model)} ·
       <code>${e(edit.artInspection.modelRef.digest.slice(0, 12))}</code></p>
       <p>Image SHA-256 <code class="preview-hash">${e(edit.artInspection.image.sha256)}</code></p>` : ''}
-    ${edit?.browserQa ? `<div class="review"><h4>${edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps'}</h4>
+    ${edit?.browserQa ? `<div class="review"><h4>${storyRunTitle(edit.browserQa.storyRun) || (edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps')}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
       ${edit.browserQa.originalFilmCheck ? `<p>Original film check</p><p class="prose">${e(edit.browserQa.originalFilmCheck)}</p>` : ''}
