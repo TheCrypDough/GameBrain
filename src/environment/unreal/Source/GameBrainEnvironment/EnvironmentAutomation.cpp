@@ -25,6 +25,11 @@ bool FGameBrainWeatherField::RunTest(const FString& Parameters)
         water(profile, bands, state, 2, 1, &dry) == profile.waterLevel &&
         FMath::Abs(water(profile, bands, state, 2, 1, &shallow) - profile.waterLevel) <= .117 + 1e-8);
     const auto event = strike(profile, 3);
+    Region region{ 3, 2, -20, -10, 20, 10, {1, 3, -1, 4, 1, 0} };
+    TestTrue(TEXT("Regional water respects terrain, buildings and dry cells"),
+        region.valid() && FMath::IsNearlyEqual(region.depth(0, 0), 2.0) &&
+        region.canEnter(-15, 0, -1, profile.waterLevel) && !region.canEnter(-15, 0, 3, profile.waterLevel) &&
+        !region.canEnter(19, 0, -1, profile.waterLevel));
     TestTrue(TEXT("The same storm slot produces a timed lightning flash"),
         event.at > 24 && event.at < 32 && flash(event, event.at) > 0 && flash(event, event.at + 1) == 0);
     return true;

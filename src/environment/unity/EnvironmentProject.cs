@@ -66,6 +66,11 @@ namespace GameBrain.EnvironmentKit.Editor
             runtime.timeline = timeline;
             runtime.sceneDescription = description;
             runtime.coastalWaves = layout.coastalSamples > 0 ? Require<TextAsset>(Inputs + "coastal-waves.bytes") : null;
+            if (layout.regionalColumns != 0 || layout.regionalRows != 0)
+            {
+                runtime.regionalWater = Require<TextAsset>(Inputs + "regional-water.bytes");
+                _ = new RegionalField(runtime.regionalWater.bytes, layout);
+            }
             runtime.terrainCredits = AssetDatabase.LoadAssetAtPath<TextAsset>(Inputs + "terrain-credits.txt");
             runtime.waterShader = water;
             runtime.stormShader = storm;

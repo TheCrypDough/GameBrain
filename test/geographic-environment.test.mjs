@@ -407,6 +407,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     assert.deepEqual(unity.get(unityData + 'coastal-waves.bytes'), bundle.get('coastal-waves.bin'));
     assert.equal(nativeScene.coastalSamples, build.geography.coastalWaves.samples);
     assert.equal(nativeScene.coastalSpan, build.geography.coastalWaves.span);
+    assert.equal(nativeScene.regionalColumns, undefined);
     t.diagnostic(`Seattle water patch · depths ${Math.min(...depths).toFixed(2)} to ${Math.max(...depths).toFixed(2)} m at the authored water level`);
   });
 
@@ -484,6 +485,14 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     assert.equal(environment.geography.regionalWater.width, 2800);
     assert.equal(environment.geography.regionalWater.length, 1400);
     assert.equal(hash(combined.get('regional-water.bin')), environment.geography.regionalWater.sha256);
+    function checkRegionalLayout(stage) {
+      const field = environment.geography.regionalWater;
+      assert.deepEqual([stage.regionalColumns, stage.regionalRows, stage.regionalSha256],
+        [field.columns, field.rows, field.sha256]);
+      assert.deepEqual([stage.west, stage.south, stage.right - stage.west, stage.top - stage.south],
+        [field.west, field.south, field.width, field.length]);
+      assert.equal(stage.waterWidth, environment.geography.placement.span);
+    }
     const cityKit = await bundle(district.kit_asset, district.kit_version);
     assert.equal(combined.has('terrain.glb'), false);
     assert.deepEqual(combined.get('district.glb'), cityKit.get('district.glb'));
@@ -565,6 +574,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       assert.deepEqual(unity.get(folder + 'environment.json'), combined.get('environment.json'));
       assert.deepEqual(unity.get(folder + 'geography.json'), combined.get('geography.json'));
       assert.deepEqual(unity.get(folder + 'regional-water.bytes'), combined.get('regional-water.bin'));
+      checkRegionalLayout(stage);
       assert.equal(stage.storm, true);
       for (const tile of stage.tiles) {
         assert.ok(combined.has(tile.model));
@@ -594,6 +604,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       for (const name of ['environment.json', 'geography.json', 'foliage.json', 'regional-water.bin']) {
         assert.deepEqual(unreal.get(folder + name), combined.get(name));
       }
+      checkRegionalLayout(stage);
       for (const tile of stage.tiles) {
         const model = unreal.get('Build/GameBrain/Input/' + tile.model);
         assert.equal(hash(model), receipt.files[tile.model]);

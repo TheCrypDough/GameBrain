@@ -1,6 +1,7 @@
 #include "GameBrainStage.h"
 #include "GameBrainFittingStage.h"
 #include "Camera/CameraComponent.h"
+#include "CollisionQueryParams.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -52,6 +53,21 @@ double Number(const FJsonObject& Row, const TCHAR* Field, double Default = 0)
 {
     double Value;
     return Row.TryGetNumberField(Field, Value) && FMath::IsFinite(Value) ? Value : Default;
+}
+
+bool LoadField(const TCHAR* Name, int32 Count, std::vector<float>& Out)
+{
+    TArray<uint8> Bytes;
+    if (!FFileHelper::LoadFileToArray(Bytes, *DataFile(Name)) || Bytes.Num() != Count * 4) return false;
+    Out.resize(Count);
+    for (int32 I = 0; I < Count; ++I)
+    {
+        const uint8* At = Bytes.GetData() + I * 4;
+        const uint32 Bits = uint32(At[0]) | (uint32(At[1]) << 8) | (uint32(At[2]) << 16) | (uint32(At[3]) << 24);
+        FMemory::Memcpy(&Out[I], &Bits, sizeof(float));
+        if (!FMath::IsFinite(Out[I])) return false;
+    }
+    return true;
 }
 
 double Button(APlayerController& Controller, const FKey& Key)
@@ -220,19 +236,17 @@ bool AGameBrainStage::LoadTimeline()
     Coast.span = Number(*Layout, TEXT("coastalSpan"));
     if (Coast.samples)
     {
-        TArray<uint8> Bytes;
-        if (!FFileHelper::LoadFileToArray(Bytes, *DataFile(TEXT("coastal-waves.bin"))) ||
-            Bytes.Num() != Coast.samples * Coast.samples * 32) return false;
-        for (int32 Offset = 0; Offset < Bytes.Num(); Offset += 4)
-        {
-            const uint32 Bits = uint32(Bytes[Offset]) | (uint32(Bytes[Offset + 1]) << 8) |
-                (uint32(Bytes[Offset + 2]) << 16) | (uint32(Bytes[Offset + 3]) << 24);
-            float Value;
-            FMemory::Memcpy(&Value, &Bits, sizeof(Value));
-            if (!FMath::IsFinite(Value)) return false;
-            Coast.field.push_back(Value);
-        }
-        if (!Coast.valid()) return false;
+        if (!LoadField(TEXT("coastal-waves.bin"), Coast.samples * Coast.samples * 8, Coast.field) || !Coast.valid()) return false;
+    }
+    const double GridX = Number(*Layout, TEXT("regionalColumns"));
+    const double GridY = Number(*Layout, TEXT("regionalRows"));
+    if (GridX != 0 || GridY != 0)
+    {
+        if (GridX < 2 || GridX > 2048 || GridY < 2 || GridY > 2048 || GridX != std::floor(GridX) || GridY != std::floor(GridY))
+            return false;
+        Basin = { static_cast<int>(GridX), static_cast<int>(GridY), West, South, East, North, {} };
+        if (!LoadField(TEXT("regional-water.bin"), Basin.columns * Basin.rows, Basin.depths) ||
+            !Basin.valid() || Basin.depth(0, 0) < .69999) return false;
     }
     if (SourceCredit.IsEmpty())
     {
@@ -285,15 +299,23 @@ void AGameBrainStage::CreateWater()
 {
     Columns = FMath::Clamp(FMath::CeilToInt(Width / .69) + 1, 24, 141);
     Rows = FMath::Clamp(FMath::CeilToInt(Length / .69) + 1, 24, 141);
+    if (Basin.valid()) Columns = Rows = 193;
     TArray<int32> Triangles;
     for (int32 Row = 0; Row < Rows; ++Row)
     {
         for (int32 Column = 0; Column < Columns; ++Column)
         {
-            const double X = Width * (static_cast<double>(Column) / (Columns - 1) - .5);
-            const double Y = Length * (static_cast<double>(Row) / (Rows - 1) - .5);
+            const double U = static_cast<double>(Column) / (Columns - 1) - .5;
+            const double V = static_cast<double>(Row) / (Rows - 1) - .5;
+            const double X = Basin.valid() ? Basin.axis(U * 2, 0, West, East) : Width * U;
+            const double Y = Basin.valid() ? Basin.axis(V * 2, 0, South, North) : Length * V;
             Surface.Add(WorldPoint(X, Y, Profile.waterLevel));
-            if (Coast.valid()) WaterBed.push_back(GameBrainWeather::nearshore(Coast, X, Y));
+            if (Basin.valid())
+            {
+                const auto UV = Basin.uv(X, Y);
+                WaterUVs.Add(FVector2D(UV.east, UV.north));
+            }
+            else if (Coast.valid()) WaterBed.push_back(GameBrainWeather::nearshore(Coast, X, Y));
             if (Row + 1 >= Rows || Column + 1 >= Columns) continue;
             const int32 Corner = Row * Columns + Column;
             Triangles.Append({ Corner, Corner + 1, Corner + Columns, Corner + 1, Corner + Columns + 1, Corner + Columns });
@@ -301,7 +323,7 @@ void AGameBrainStage::CreateWater()
     }
     SurfaceNormals.Init(FVector::UpVector, Surface.Num());
     SurfaceColors.Init(FColor(15, 84, 108), Surface.Num());
-    WaterMesh->CreateMeshSection(0, Surface, Triangles, SurfaceNormals, NoUVs, SurfaceColors, NoTangents, false);
+    WaterMesh->CreateMeshSection(0, Surface, Triangles, SurfaceNormals, WaterUVs, SurfaceColors, NoTangents, false);
     WaterMesh->SetMaterial(0, WaterMaterial);
 }
 
@@ -309,11 +331,28 @@ void AGameBrainStage::UpdateWater(const State& Weather)
 {
     for (int32 I = 0; I < Surface.Num(); ++I)
     {
-        const auto* Bed = WaterBed.empty() ? nullptr : &WaterBed[I];
         FVector& V = Surface[I];
-        V.Z = Cm * GameBrainWeather::water(Profile, Waves, Weather, V.Y / Cm, V.X / Cm, Bed);
-        const double Shallow = Bed ? FMath::Clamp((2.7 - (*Bed)[0]) / 2.7, 0.0, 1.0) : 0;
-        const double Crest = FMath::Clamp((V.Z / Cm - Profile.waterLevel) / FMath::Max(.2, Weather.waveHeight) - .26, 0.0, .45);
+        double Depth = 3, Foam = 0;
+        if (Basin.valid())
+        {
+            const double X = Basin.axis(2.0 * (I % Columns) / (Columns - 1) - 1, WaterFocus.east, West, East);
+            const double Y = Basin.axis(2.0 * (I / Columns) / (Rows - 1) - 1, WaterFocus.north, South, North);
+            const auto UV = Basin.uv(X, Y);
+            WaterUVs[I] = FVector2D(UV.east, UV.north);
+            Depth = Basin.depth(X, Y);
+            const double Range = std::hypot(X - WaterFocus.east, Y - WaterFocus.north);
+            const double Height = GameBrainWeather::regionalWater(Profile, Waves, Weather, X, Y, Coast, Depth);
+            V = WorldPoint(X, Y, GameBrainWeather::lerp(Height, Profile.waterLevel, GameBrainWeather::smooth(32, 90, Range)));
+            Foam = .58 * GameBrainWeather::wake({X - VesselPosition.Y / Cm, Y - VesselPosition.X / Cm}, WakeVelocity);
+        }
+        else
+        {
+            const auto* Bed = WaterBed.empty() ? nullptr : &WaterBed[I];
+            V.Z = Cm * GameBrainWeather::water(Profile, Waves, Weather, V.Y / Cm, V.X / Cm, Bed);
+            if (Bed) Depth = (*Bed)[0];
+        }
+        const double Shallow = FMath::Clamp((2.7 - Depth) / 2.7, 0.0, 1.0);
+        const double Crest = Foam + FMath::Clamp((V.Z / Cm - Profile.waterLevel) / FMath::Max(.2, Weather.waveHeight) - .26, 0.0, .45);
         SurfaceColors[I] = FLinearColor(.012 + .14 * Shallow + Crest * .8, .11 + .23 * Shallow + Crest * .9,
             .15 + .26 * Shallow + Crest, 1).ToFColor(false);
     }
@@ -323,7 +362,7 @@ void AGameBrainStage::UpdateWater(const State& Weather)
         const FVector Along = Surface[I / Columns < Rows - 1 ? I + Columns : I] - Surface[I >= Columns ? I - Columns : I];
         SurfaceNormals[I] = FVector::CrossProduct(Along, Across).GetSafeNormal();
     }
-    WaterMesh->UpdateMeshSection(0, Surface, SurfaceNormals, NoUVs, SurfaceColors, NoTangents);
+    WaterMesh->UpdateMeshSection(0, Surface, SurfaceNormals, WaterUVs, SurfaceColors, NoTangents);
 }
 
 void AGameBrainStage::CreateRain()
@@ -396,6 +435,17 @@ void AGameBrainStage::UpdatePlants(const State& Weather, const FVector& Eye)
     if (HadBent || !Bent.IsEmpty()) Crowns->MarkRenderStateDirty();
 }
 
+bool AGameBrainStage::CanNavigate(const FVector& Point) const
+{
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(GameBrainWaterGround), true, this);
+    if (FittedOperator) Query.AddIgnoredActor(FittedOperator.Get());
+    FHitResult Hit;
+    const FVector From(Point.X, Point.Y, (FMath::Max(Highest, Profile.waterLevel) + 25) * Cm);
+    const FVector To(Point.X, Point.Y, (Profile.waterLevel - 30000) * Cm);
+    return GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Query)
+        && Basin.canEnter(Point.Y / Cm, Point.X / Cm, Hit.ImpactPoint.Z / Cm, Profile.waterLevel);
+}
+
 void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerController& Controller, const State& Weather, double Step, bool Reset)
 {
     Heading += (Button(Controller, EKeys::Right) - Button(Controller, EKeys::Left)) * Step * 68;
@@ -407,7 +457,8 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
     const double Forward = Button(Controller, EKeys::W) - Button(Controller, EKeys::S);
     const double Side = Button(Controller, EKeys::D) - Button(Controller, EKeys::A);
     const double Speed = bFlying ? 2900 : 380;
-    FVector Original = Reset ? FVector::ZeroVector : bExpectsFitting && !bFlying ? VesselPosition : Explorer.GetActorLocation();
+    FVector Original = Reset ? FVector::ZeroVector :
+        (bExpectsFitting || Basin.valid()) && !bFlying ? VesselPosition : Explorer.GetActorLocation();
     FVector Pos = Original;
     Pos += Step * Speed * (Basis.GetUnitAxis(EAxis::X) * Forward + Basis.GetUnitAxis(EAxis::Y) * Side).GetClampedToMaxSize(1);
     if (Controller.WasInputKeyJustPressed(EKeys::F))
@@ -415,7 +466,7 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
         bFlying = !bFlying;
         bInspectFitting = false;
         if (bFlying) Pos.Z = FMath::Max(Pos.Z + 2300, (Highest + 12) * Cm);
-        else if (bExpectsFitting) Pos = Original = VesselPosition;
+        else if (bExpectsFitting || Basin.valid()) Pos = Original = VesselPosition;
         Explorer.View->SetRelativeRotation(FRotator(-15, 0, 0));
     }
     if (bFlying)
@@ -424,22 +475,33 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
         Pos.Y = FMath::Clamp(Pos.Y, (West - 35) * Cm, (East + 35) * Cm);
         Pos.Z = FMath::Clamp(Pos.Z + Step * Speed * (Button(Controller, EKeys::E) - Button(Controller, EKeys::Q)),
             -1000.0, (FMath::Max(Highest, 0.0) + 850) * Cm);
+        WaterFocus = { Pos.Y / Cm, Pos.X / Cm };
+        WakeVelocity = {};
     }
     else
     {
-        const double LastEast = FMath::Clamp(Original.Y / Cm, -Width * .47, Width * .47);
-        const double LastNorth = FMath::Clamp(Original.X / Cm, -Length * .47, Length * .47);
-        Pos.X = FMath::Clamp(Pos.X + Step * Weather.current.north * Cm, -Length * 47, Length * 47);
-        Pos.Y = FMath::Clamp(Pos.Y + Step * Weather.current.east * Cm, -Width * 47, Width * 47);
-        std::array<double, 7> Bed{};
-        if (Coast.valid())
+        Pos.X += Step * Weather.current.north * Cm;
+        Pos.Y += Step * Weather.current.east * Cm;
+        if (Basin.valid())
         {
-            Bed = GameBrainWeather::nearshore(Coast, Pos.Y / Cm, Pos.X / Cm);
-            if (Bed[0] < .18)
+            if (!CanNavigate(Pos)) Pos = Original;
+            WaterFocus = { Pos.Y / Cm, Pos.X / Cm };
+            if (Step > 0)
+                WakeVelocity = { (Pos.Y - Original.Y) / (Step * Cm) - Weather.current.east,
+                    (Pos.X - Original.X) / (Step * Cm) - Weather.current.north };
+            if (!bExpectsFitting) VesselPosition = Pos;
+        }
+        else
+        {
+            Pos.X = FMath::Clamp(Pos.X, -Length * 47, Length * 47);
+            Pos.Y = FMath::Clamp(Pos.Y, -Width * 47, Width * 47);
+            if (Coast.valid() && GameBrainWeather::nearshore(Coast, Pos.Y / Cm, Pos.X / Cm)[0] < .18)
             {
+                const double LastEast = FMath::Clamp(Original.Y / Cm, -Width * .47, Width * .47);
+                const double LastNorth = FMath::Clamp(Original.X / Cm, -Length * .47, Length * .47);
                 const auto Prior = GameBrainWeather::nearshore(Coast, LastEast, LastNorth);
-                if (Prior[0] >= .18) { Pos.Y = LastEast * Cm; Pos.X = LastNorth * Cm; Bed = Prior; }
-                else { Pos.Y = 0; Pos.X = 0; Bed = GameBrainWeather::nearshore(Coast, 0, 0); }
+                if (Prior[0] >= .18) { Pos.Y = LastEast * Cm; Pos.X = LastNorth * Cm; }
+                else { Pos.Y = 0; Pos.X = 0; }
             }
         }
         if (bExpectsFitting)
@@ -455,7 +517,7 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
             Explorer.SetActorLocationAndRotation(Eye, (Focus - Eye).Rotation());
             return;
         }
-        Pos.Z = Cm * (2.1 + GameBrainWeather::water(Profile, Waves, Weather, Pos.Y / Cm, Pos.X / Cm, Coast.valid() ? &Bed : nullptr));
+        Pos.Z = Cm * (2.1 + WaterAt(Weather, Pos));
     }
     if (bExpectsFitting) PoseVessel(VesselPosition, Weather, Step);
     Explorer.SetActorLocationAndRotation(Pos, FRotator(0, Heading, 0));
@@ -464,6 +526,7 @@ void AGameBrainStage::MoveExplorer(AGameBrainExplorer& Explorer, APlayerControll
 double AGameBrainStage::WaterAt(const State& Weather, FVector Point) const
 {
     const double EastAt = Point.Y / Cm, NorthAt = Point.X / Cm;
+    if (Basin.valid()) return GameBrainWeather::regionalWater(Profile, Waves, Weather, EastAt, NorthAt, Coast, Basin.depth(EastAt, NorthAt));
     if (!Coast.valid()) return GameBrainWeather::water(Profile, Waves, Weather, EastAt, NorthAt);
     const auto Bed = GameBrainWeather::nearshore(Coast, EastAt, NorthAt);
     return GameBrainWeather::water(Profile, Waves, Weather, EastAt, NorthAt, &Bed);

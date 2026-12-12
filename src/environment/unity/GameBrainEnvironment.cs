@@ -8,7 +8,7 @@ namespace GameBrain.EnvironmentKit
 {
     public sealed class GameBrainEnvironment : MonoBehaviour
     {
-        public TextAsset timeline, sceneDescription, coastalWaves, terrainCredits;
+        public TextAsset timeline, sceneDescription, coastalWaves, regionalWater, terrainCredits;
         public Shader waterShader, stormShader, effectsShader;
         public Material hullMaterial;
         public Camera view;
@@ -19,6 +19,7 @@ namespace GameBrain.EnvironmentKit
         private EnvironmentProfile profile;
         private SceneData layout;
         private CoastalField coastal;
+        private RegionalField region;
         private Wave[] waves;
         private readonly double[] bed = new double[7];
         private readonly Dictionary<long, Strike?> strikes = new Dictionary<long, Strike?>();
@@ -28,7 +29,7 @@ namespace GameBrain.EnvironmentKit
         private Transform buoy;
         private Material water;
         private Mesh waterMesh;
-        private Texture2D coastalPhase, coastalGain;
+        private Texture2D coastalPhase, coastalGain, regionalDepth;
         private ParticleSystem rain;
         private Material rainMaterial, boltMaterial;
         private EnvironmentStormCamera stormCamera;
@@ -59,6 +60,8 @@ namespace GameBrain.EnvironmentKit
             if (tiles.Length != layout.tiles.Length) throw new InvalidOperationException("Assemble the pinned terrain and district tiles before playing.");
             waves = EnvironmentModel.Waves(profile.seed, layout.east, layout.north);
             if (layout.coastalSamples > 0) coastal = new CoastalField(coastalWaves.bytes, layout.coastalSamples, layout.coastalSpan);
+            if (layout.regionalColumns != 0 || layout.regionalRows != 0)
+                region = new RegionalField(regionalWater != null ? regionalWater.bytes : null, layout);
             BuildWater();
             BuildBuoy();
             BuildRain();
@@ -84,6 +87,9 @@ namespace GameBrain.EnvironmentKit
             float step = coastal == null ? .57f : .30f;
             int columns = Mathf.Clamp(Mathf.CeilToInt((float)layout.waterWidth / step), 48, 512);
             int rows = Mathf.Clamp(Mathf.CeilToInt((float)layout.waterLength / step), 48, 512);
+            if (region != null) columns = rows = 320;
+            float width = region == null ? (float)layout.waterWidth : 2;
+            float length = region == null ? (float)layout.waterLength : 2;
             int stride = columns + 1;
             var vertices = new Vector3[stride * (rows + 1)];
             var indices = new int[columns * rows * 6];
@@ -93,8 +99,7 @@ namespace GameBrain.EnvironmentKit
                 for (int x = 0; x <= columns; x++)
                 {
                     int a = y * stride + x;
-                    vertices[a] = new Vector3((x / (float)columns - .5f) * (float)layout.waterWidth, 0,
-                        (y / (float)rows - .5f) * (float)layout.waterLength);
+                    vertices[a] = new Vector3((x / (float)columns - .5f) * width, 0, (y / (float)rows - .5f) * length);
                     if (x == columns || y == rows) continue;
                     indices[triangle++] = a;
                     indices[triangle++] = a + stride;
@@ -119,6 +124,20 @@ namespace GameBrain.EnvironmentKit
             water.SetVector("_BandC", WaterBand(waves[2]));
             water.SetVector("_WavePhase", new Vector4((float)waves[0].Phase, (float)waves[1].Phase, (float)waves[2].Phase, 0));
             water.SetVector("_Share", new Vector4((float)waves[0].Share, (float)waves[1].Share, (float)waves[2].Share, 0));
+            if (region != null)
+            {
+                var rect = new Vector4((float)region.West, (float)region.South,
+                    (float)(region.East - region.West), (float)(region.North - region.South));
+                waterMesh.bounds = new Bounds(new Vector3(rect.x + rect.z / 2, 0, rect.y + rect.w / 2), new Vector3(rect.z, 12, rect.w));
+                regionalDepth = new Texture2D(region.Columns, region.Rows, TextureFormat.RFloat, false, true) {
+                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point
+                };
+                regionalDepth.SetPixelData(region.Depths, 0);
+                regionalDepth.Apply(false, true);
+                water.SetVector("_Region", rect);
+                water.SetVector("_Grid", new Vector4(region.Columns, region.Rows, 0, 0));
+                water.SetTexture("_RegionalDepth", regionalDepth);
+            }
             if (coastal == null) return;
             coastalPhase = WaterTexture(coastal.Phase);
             coastalGain = WaterTexture(coastal.Gain);
@@ -332,7 +351,7 @@ namespace GameBrain.EnvironmentKit
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.point.y : float.NegativeInfinity;
         }
 
-        private double WaveAt(float east, float north) => EnvironmentModel.Water(profile.waterLevel, waves, state, east, north, coastal, bed);
+        private double WaveAt(float east, float north) => EnvironmentModel.Water(profile.waterLevel, waves, state, east, north, coastal, bed, region);
 
         private void Update()
         {
@@ -359,9 +378,15 @@ namespace GameBrain.EnvironmentKit
                 Vector3 position = buoy.position;
                 var current = new Vector2((float)state.CurrentEast, (float)state.CurrentNorth);
                 velocity = Vector2.Lerp(velocity, direction * 5 + current * .62f, 1 - Mathf.Exp(-4.5f * delta));
-                var next = new Vector2(Mathf.Clamp(position.x + velocity.x * delta, -(float)layout.waterWidth / 2 + .7f, (float)layout.waterWidth / 2 - .7f),
-                    Mathf.Clamp(position.z + velocity.y * delta, -(float)layout.waterLength / 2 + .7f, (float)layout.waterLength / 2 - .7f));
-                if (Ground(next.x, next.y) < (float)profile.waterLevel - .19f) { position.x = next.x; position.z = next.y; }
+                var next = new Vector2(position.x, position.z) + velocity * delta;
+                if (region == null)
+                {
+                    next.x = Mathf.Clamp(next.x, -(float)layout.waterWidth / 2 + .7f, (float)layout.waterWidth / 2 - .7f);
+                    next.y = Mathf.Clamp(next.y, -(float)layout.waterLength / 2 + .7f, (float)layout.waterLength / 2 - .7f);
+                }
+                float ground = Ground(next.x, next.y);
+                if (region == null ? ground < profile.waterLevel - .19 : region.CanEnter(next.x, next.y, ground, profile.waterLevel))
+                { position.x = next.x; position.z = next.y; }
                 else velocity = Vector2.zero;
                 position.y = Mathf.Lerp(position.y, (float)WaveAt(position.x, position.z) + .13f, delta * 12);
                 buoy.position = position;
@@ -375,8 +400,9 @@ namespace GameBrain.EnvironmentKit
                 }
                 else
                 {
-                    view.transform.position = new Vector3(position.x + 16, (float)profile.waterLevel + 16, position.z - 25);
-                    view.transform.LookAt(new Vector3(position.x, layout.storm ? (float)profile.waterLevel + 6.8f : position.y, position.z));
+                    var offset = region == null ? new Vector3(16, 16, -25) : new Vector3(6, 7, -11);
+                    view.transform.position = new Vector3(position.x, (float)profile.waterLevel, position.z) + offset;
+                    view.transform.LookAt(new Vector3(position.x, layout.storm ? (float)profile.waterLevel + offset.y * .425f : position.y, position.z));
                 }
             }
             UpdateGarment(delta);
@@ -396,6 +422,8 @@ namespace GameBrain.EnvironmentKit
                 float north = Mathf.Clamp(focus.z, tile.south, tile.north) - focus.z;
                 float reach = tiles[i].gameObject.activeSelf ? 770 : 580;
                 bool visible = tile.keep || east * east + north * north < reach * reach;
+                if (region != null && fly && buoy.position.x >= tile.west - 8 && buoy.position.x <= tile.east + 8 &&
+                    buoy.position.z >= tile.south - 8 && buoy.position.z <= tile.north + 8) visible = true;
                 if (tiles[i].gameObject.activeSelf != visible) tiles[i].gameObject.SetActive(visible);
                 if (overviewTiles != null && i < overviewTiles.Length && overviewTiles[i] != null && overviewTiles[i].activeSelf == visible)
                     overviewTiles[i].SetActive(!visible);
@@ -413,6 +441,13 @@ namespace GameBrain.EnvironmentKit
             sun.intensity = Mathf.Lerp(1.4f, .53f, wet) + UpdateLightning() * 1.8f;
             water.SetVector("_WaveState", new Vector4((float)state.Time, (float)state.WaveHeight, (float)state.WindChop, (float)state.Rain));
             water.SetVector("_Drift", new Vector4((float)state.DriftEast, (float)state.DriftNorth, 0, 0));
+            if (region != null)
+            {
+                var focus = fly ? flyingPosition : buoy.position;
+                water.SetVector("_WaterFocus", new Vector4(focus.x, focus.z, 0, 0));
+                water.SetVector("_Hull", new Vector4(buoy.position.x, buoy.position.z,
+                    velocity.x - (float)state.CurrentEast, velocity.y - (float)state.CurrentNorth));
+            }
             Vector3 wind = new Vector3((float)state.WindEast, 0, (float)state.WindNorth);
             rain.transform.position = view.transform.position + Vector3.up * 8 + view.transform.forward * 10;
             rain.transform.rotation = Quaternion.LookRotation(Vector3.down * 14 + wind * .32f);
@@ -477,7 +512,7 @@ namespace GameBrain.EnvironmentKit
 
         private void OnDestroy()
         {
-            foreach (var resource in new UnityEngine.Object[] { water, waterMesh, coastalPhase, coastalGain, rainMaterial, boltMaterial, thunder })
+            foreach (var resource in new UnityEngine.Object[] { water, waterMesh, coastalPhase, coastalGain, regionalDepth, rainMaterial, boltMaterial, thunder })
                 if (resource != null) Destroy(resource);
         }
     }
