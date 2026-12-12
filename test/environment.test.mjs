@@ -267,8 +267,9 @@ test('Studio previews, pins and reopens the exact portable environment and playa
       await page.reload();
       const game = page.frameLocator('iframe');
       await game.getByRole('heading', { name: title }).waitFor();
-      const canvas = game.locator('canvas');
+      const canvas = game.getByLabel('Three.js environment view');
       await canvas.waitFor();
+      assert.equal(await game.locator('#map-open').isHidden(), true, 'An environment without terrain has no map.');
       await game.getByRole('button', { name: 'Inspect cape' }).click();
       await game.getByRole('button', { name: 'Return to wide view' }).waitFor();
       await game.getByLabel('Weather time').fill('15');

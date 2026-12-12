@@ -887,6 +887,8 @@ func verify() -> void:
         const player = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         try {
           await player.context().addCookies(await page.context().cookies(origin));
+          const playerErrors = [];
+          player.on('pageerror', error => playerErrors.push(error.message));
           await player.goto(origin + revision);
           const report = await player.frameLocator('iframe').locator('body').evaluate(async (_element, modelPath) => {
             const { Scene, Vector3 } = await import('three');
@@ -910,6 +912,54 @@ func verify() -> void:
             return [distantVisible, detailTakesOver, reduced.visible && !land.resident(remote.x, remote.z)];
           }, far.model);
           assert.deepEqual(report, [true, true, true]);
+          const view = player.frameLocator('iframe');
+          const map = view.getByRole('dialog', { name: 'Flight map' });
+          const position = view.getByLabel('Player position');
+          await view.getByLabel('Weather time').fill('12');
+          await view.getByRole('button', { name: 'Map', exact: true }).tap();
+          await map.waitFor();
+          const image = map.getByRole('img');
+          const relief = await image.evaluate(canvas => {
+            const { width, height } = canvas;
+            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            const colors = new Set();
+            for (let i = 0; i < pixels.length; i += 64) colors.add(pixels[i]);
+            return [width, height, colors.size, canvas.closest('dialog').scrollWidth <= canvas.closest('dialog').clientWidth];
+          });
+          assert.deepEqual(relief.slice(0, 2), [768, 768]);
+          assert.ok(relief[2] > 50 && relief[3], 'Shaded relief fits the phone dialog.');
+          const rect = await image.boundingBox();
+          await image.tap({ position: { x: rect.width / 8, y: rect.height / 8 } });
+          const east = map.getByLabel('East (m)');
+          const north = map.getByLabel('North (m)');
+          assert.ok(Math.abs(Number(await east.inputValue()) + 512) < 32);
+          assert.ok(Math.abs(Number(await north.inputValue()) - 3372.125) < 32);
+          assert.ok(await map.evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight), 'Map controls fit the phone player.');
+          await east.fill('-512');
+          await north.fill('3372.125');
+          const fly = map.getByRole('button', { name: 'Fly here' });
+          await player.route('**/' + far.model, route => route.abort(), { times: 1 });
+          await Promise.all([
+            player.waitForEvent('requestfailed', { predicate: request => request.url().endsWith('/' + far.model), timeout: 8000 }),
+            fly.tap()
+          ]);
+          await map.getByText(/Could not load the destination/u).waitFor();
+          await fly.tap();
+          await map.waitFor({ state: 'hidden' });
+          await position.filter({ hasText: /East -512\.0 m · North 3372\.1 m/u }).waitFor();
+          await view.getByLabel('Weather conditions').filter({ hasText: /12\.0 s/u }).waitFor();
+          await player.keyboard.press('m');
+          await map.waitFor();
+          await north.fill('5000');
+          await fly.click();
+          assert.equal(await north.evaluate(input => input.validity.rangeOverflow), true);
+          await north.fill('500');
+          await player.keyboard.press('Escape');
+          await map.waitFor({ state: 'hidden' });
+          await view.getByRole('button', { name: 'Return to buoy' }).click();
+          await position.filter({ hasText: /East -?0\.\d m · North -?0\.\d m/u }).waitFor();
+          assert.deepEqual(playerErrors, []);
+          t.diagnostic('Phone map reached the northwest tile after an interrupted load and returned to the buoy.');
         } finally { await player.close(); }
       }
       if (!godot) return;

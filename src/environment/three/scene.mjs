@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadCoastalWaves, parseEnvironment, sampleEnvironment, sampleWind } from './environment-sampler.mjs';
 import { landscape } from './landscape.mjs';
+import { flightMap } from './flight-map.mjs';
 import { weather } from './weather.mjs';
 import { wearableCloth } from './live-cloth.mjs';
 import { garmentFittingObject } from './garment-fitting.mjs';
@@ -45,7 +46,8 @@ function wireControls(reset, switchMode, inspect, unlock) {
   const keys = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
   window.addEventListener('keydown', event => {
-    if (event.target.closest('input, textarea, select, [contenteditable="true"]') || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (element('flight-map').open || event.target.closest('input, textarea, select, [contenteditable="true"]') ||
+        event.altKey || event.metaKey || event.ctrlKey) return;
     if (keys[event.code]) {
       event.preventDefault();
       keyboard.add(event.code);
@@ -53,6 +55,7 @@ function wireControls(reset, switchMode, inspect, unlock) {
     if (event.code === 'KeyR' && !event.repeat) reset();
     if (event.code === 'KeyF' && !event.repeat) switchMode();
     if (event.code === 'KeyC' && !event.repeat) inspect();
+    if (event.code === 'KeyM' && !event.repeat && !element('map-open').hidden) element('map-open').click();
     unlock();
   });
   window.addEventListener('keyup', event => keyboard.delete(event.code));
@@ -228,6 +231,12 @@ async function start() {
   }
 
   const motion = wireControls(reset, switchMode, inspectCloth, conditions.unlock);
+  const map = element('flight-map');
+  const navigate = flightMap(renderer, land, () => flying ? flight : boat.position, (x, ground, z) => {
+    if (!flying) switchMode();
+    flight.set(x, Math.max(profile.waterLevel, ground) + 92, z);
+    cameraView();
+  });
   let started = false;
   function startExperience() {
     if (started) return;
@@ -236,7 +245,7 @@ async function start() {
   }
   window.addEventListener('pointerdown', startExperience, { once: true });
   window.addEventListener('keydown', event => {
-    if (/^(?:Arrow|Key[WASDFR])/u.test(event.code) || (cloth && event.code === 'KeyC')) startExperience();
+    if (/^(?:Arrow|Key[WASDFR])/u.test(event.code) || (navigate && event.code === 'KeyM') || (cloth && event.code === 'KeyC')) startExperience();
   });
   element('reset').addEventListener('click', reset);
   element('view-mode').addEventListener('click', switchMode);
@@ -263,6 +272,11 @@ async function start() {
   function step(now) {
     const delta = then === undefined ? 0 : Math.min(0.05, (now - then) / 1000);
     then = now;
+    if (map.open) {
+      navigate();
+      requestAnimationFrame(step);
+      return;
+    }
     if (running) time += delta;
     const state = sampleEnvironment(profile, time);
     conditions.update(state, camera, running);
