@@ -284,6 +284,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.deepEqual(snapshot(), before);
     const incoming = await (await send(draft)).text();
     assert.match(incoming, /Incoming trailer/u);
+    assert.ok(incoming.includes(`<strong>${asset.title}</strong><br>${asset.label}`));
     assert.ok(incoming.includes(cutCaptions));
     assert.doesNotMatch(incoming, /Publish announcement<\/button>/u);
     const trailer = publicPath + '/trailer/' + trailerId;
@@ -293,6 +294,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
     await post(announcement + '/save', { ...original, version: version(), trailerId });
     assert.equal(snapshot().draft.trailerTrack.sha256, render.captions.sha256);
     assert.equal(snapshot().draft.trailerTrack.language, 'en');
+    const reviewedTrailer = await (await send(announcement)).text();
+    assert.ok(reviewedTrailer.includes(`<strong>${asset.title}</strong><br>${asset.label}`));
+    assert.ok(reviewedTrailer.includes('Captions · English captions (en)'));
     assert.equal((await publicGet(track)).status, 404);
     await writeFile(pinnedFile, Buffer.alloc(bytes.length));
     assert.equal((await send(handoff, { fields: trailerInput })).status, 409);

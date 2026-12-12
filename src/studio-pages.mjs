@@ -4050,10 +4050,12 @@ export function announcementEditPage({ project, version, draft, published, follo
   const teaser = trailers.find(item => item.version_id === draft?.trailerId);
   const incoming = trailer && trailers.find(item => item.version_id === trailer);
   const incomingChange = incoming && incoming.version_id !== draft?.trailerId;
-  const preview = (asset, track, label) => `<video class="review-video" controls playsinline preload="metadata" aria-label="${label}"
-    src="${assetPath(asset.asset_id)}/versions/${e(asset.version_id)}/preview">${track ? captionTrack(track,
-      `${projectPath(project.id)}/content/renders/${e(track.renderId)}/captions`) : ''}</video>
-    ${track ? `<p>Captions · ${e(track.label)} (${e(track.language)})</p>` : ''}`;
+  const preview = (asset, track, label) => `<figure class="announcement-preview">
+    <figcaption><strong>${e(asset.title)}</strong><br>${e(asset.label)}
+      ${track ? `<br>Captions · ${e(track.label)} (${e(track.language)})` : ''}</figcaption>
+    <video class="review-video" controls playsinline preload="metadata" aria-label="${label}"
+      src="${assetPath(asset.asset_id)}/versions/${e(asset.version_id)}/preview">${track ? captionTrack(track,
+        `${projectPath(project.id)}/content/renders/${e(track.renderId)}/captions`) : ''}</video></figure>`;
   const trailerMissing = draft?.trailerId && !teaser;
   const differs = JSON.stringify(draft) !== JSON.stringify(published);
   const versionInput = `<input type="hidden" name="version" value="${e(version)}">`;
@@ -4068,12 +4070,12 @@ export function announcementEditPage({ project, version, draft, published, follo
         <label>Target release window (optional)<input name="window" maxlength="${announcementLimits.window}" value="${e(draft?.window)}"></label>
         <label>Pinned trailer (optional)<select name="trailerId"><option value="">No trailer</option>
           ${options(Object.fromEntries(trailers.map(item => [item.version_id, `${item.title} · ${item.label}`])), trailer || draft?.trailerId)}</select></label>
-        ${incomingChange ? `<p class="notice">Preview from Library · ${e(incoming.title)}. Save the draft to review your selection before publication.</p>
+        ${incomingChange ? `<p class="notice">Preview from Library. If you select another trailer, save the draft to review it.</p>
           ${preview(incoming, incomingTrack, 'Incoming trailer')}` : ''}
         <button class="action">Save announcement draft</button></form></section>
     <section class="panel"><h2>Review saved announcement</h2>
       ${draft ? `<p class="prose">${e(draft.pitch)}</p>${draft.window ? `<p>Target release window · ${e(draft.window)}</p>` : ''}
-        ${teaser ? `<h3>Trailer</h3>${preview(teaser, draft.trailerTrack, 'Draft trailer')}
+        ${teaser ? `${preview(teaser, draft.trailerTrack, 'Draft trailer')}
           ${teaser.credit ? `<p>Credit · ${e(teaser.credit)}</p>` : ''}
           ${teaser.rights ? `<p>Usage rights · ${e(teaser.rights)}</p>` : ''}` : ''}
         ${trailerMissing ? '<p>Pin the selected trailer again or save a new trailer selection.</p>' : ''}
