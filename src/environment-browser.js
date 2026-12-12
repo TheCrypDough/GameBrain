@@ -9,6 +9,12 @@ const canvas = root.querySelector('canvas');
 const context = canvas.getContext('2d');
 const output = root.querySelector('[data-conditions]');
 const status = root.querySelector('[data-preview-status]');
+const comparison = root.querySelector('[data-original]');
+const original = comparison && parseEnvironment(comparison.dataset.original);
+const score = root.querySelector('[data-score]');
+const plot = score?.querySelector('canvas').getContext('2d');
+const sourceView = () => comparison?.querySelector('[value=source]').checked;
+let tracks;
 const editor = document.querySelector('[data-keyframe-editor]');
 const form = editor.closest('form');
 const keyframes = editor.querySelector('[data-keyframes]');
@@ -61,22 +67,78 @@ function drawClouds(width, horizon, coverage, drift) {
   }
 }
 
-function draw(time) {
+function prepareComparison() {
+  if (!comparison) return;
+  comparison.querySelector('[value=pass]').checked = true;
+  score.hidden = false;
+  const buttons = root.querySelector('[data-beats]');
+  buttons.replaceChildren(...profile.keyframes.map(({ at }, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'quiet';
+    button.textContent = at + ' s';
+    button.addEventListener('click', () => {
+      keyframes.value = String(index);
+      keyframes.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return button;
+  }));
+  const duration = Math.max(profile.keyframes.at(-1).at, original.keyframes.at(-1).at);
+  const times = [...new Set([...Array.from({ length: 151 }, (_, i) => duration * i / 150),
+    ...profile.keyframes.map(key => key.at), ...original.keyframes.map(key => key.at)])].sort((a, b) => a - b);
+  const samples = [original, profile].map(item => times.map(time => sampleEnvironment(item, time)));
+  tracks = { duration, times, rows: [
+    ['Rain', '#a1d8ff', state => state.rain],
+    ['Wind', '#abd89c', state => Math.hypot(state.windEast, state.windNorth)],
+    ['Waves', '#f3bf67', state => state.waveHeight]
+  ].map(([label, color, measure]) => {
+    const lines = samples.map(line => line.map(measure));
+    return { label, color, lines, max: Math.max(0.01, ...lines.flat()) };
+  }) };
+}
+
+function drawComparison(time) {
+  if (!plot) return;
+  const { width, height } = plot.canvas;
+  const x = at => 110 + at / tracks.duration * (width - 124);
+  plot.fillStyle = '#141514';
+  plot.fillRect(0, 0, width, height);
+  plot.font = '24px system-ui';
+  tracks.rows.forEach(({ color, label, lines, max }, i) => {
+    const base = i * 78 + 68;
+    plot.fillStyle = color;
+    plot.fillText(label, 12, base - 19);
+    for (const active of [false, true]) {
+      const line = lines[Number(active !== sourceView())];
+      plot.strokeStyle = active ? color : '#bbb9ae';
+      plot.lineWidth = active ? 4 : 2;
+      plot.setLineDash(active ? [] : [5, 6]);
+      plot.beginPath();
+      line.forEach((value, j) => plot.lineTo(x(tracks.times[j]), base - 55 * value / max));
+      plot.stroke();
+    }
+  });
+  plot.fillStyle = '#f5f1e7';
+  plot.fillRect(x(time) - 1, 0, 2, height);
+}
+
+function draw(time, scene = sourceView() ? original : profile) {
   if (!profile) return;
-  const state = sampleEnvironment(profile, time);
+  drawComparison(time);
+  const state = sampleEnvironment(scene, time);
   position = time;
   scrub.value = time;
   scrub.setAttribute('aria-valuetext', `${time.toFixed(1)} seconds`);
-  const clouds = profile.storm && stormCoverage(profile.storm, state);
-  const flash = profile.storm && stormFlash(stormStrike(profile, Math.floor(time / stormPeriod)), time);
-  const cloudText = profile.storm ? ` · Cloud cover ${Math.round(clouds * 100)}%` : '';
-  output.textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(1)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s · Visibility ${Math.round(state.visibility)} m${cloudText}`;
+  const clouds = scene.storm && stormCoverage(scene.storm, state);
+  const flash = scene.storm && stormFlash(stormStrike(scene, Math.floor(time / stormPeriod)), time);
+  const cloudText = scene.storm ? ` · Cloud cover ${Math.round(clouds * 100)}%` : '';
+  output.textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(1)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s · Visibility ${Math.round(state.visibility)} m${cloudText} · Waves ${state.waveHeight.toFixed(2)} m`;
   if (!context) return;
 
   const { width, height } = canvas;
   const wet = Math.min(state.rain / 46, 1);
   const horizon = height * 0.42;
-  const waterAt = (x, depth) => sampleWater(profile, waves, state, x / 16 - 22, depth) - profile.waterLevel;
+  const waterAt = (x, depth) => sampleWater(scene, waves, state, x / 16 - 22, depth) - scene.waterLevel;
   context.fillStyle = sky(wet);
   context.fillRect(0, 0, width, height);
   if (clouds > 0) drawClouds(width, horizon, clouds, state.windDriftEast);
@@ -127,8 +189,8 @@ function draw(time) {
   for (let i = 0; i < 27; i++) {
     const x = 3 + i * 11;
     const base = height - 34 + i * 0.91;
-    const rise = 12 + 12 * (1 + Math.sin(i * 2.7 + profile.seed)) / 2;
-    const wind = sampleWind(profile, state, x / 16 - 22, 15);
+    const rise = 12 + 12 * (1 + Math.sin(i * 2.7 + scene.seed)) / 2;
+    const wind = sampleWind(scene, state, x / 16 - 22, 15);
     const bend = Math.tanh(wind.east * Math.hypot(wind.east, wind.north) / 190) * rise * 0.79;
     context.beginPath();
     context.moveTo(x, base);
@@ -197,9 +259,11 @@ function loadTimeline() {
     }
     selected = Math.min(selected, profile.keyframes.length - 1);
     displayKeyframes();
+    prepareComparison();
     draw(Math.min(Number(scrub.max), position));
   } catch (error) {
     profile = undefined;
+    if (score) score.hidden = true;
     play.disabled = true;
     scrub.disabled = true;
     editor.disabled = true;
@@ -307,9 +371,23 @@ garmentOperator?.addEventListener('change', () => {
 });
 clothEditor.addEventListener('change', editCloth);
 
+comparison?.addEventListener('change', () => {
+  if (!profile) return;
+  pause();
+  const scene = sourceView() ? original : profile;
+  waves = environmentWaves(scene.seed);
+  scrub.max = scene.keyframes.at(-1).at;
+  draw(Math.min(position, Number(scrub.max)));
+});
+
 editor.addEventListener('change', event => {
   if (event.target === keyframes) {
     pause();
+    if (comparison) {
+      comparison.querySelector('[value=pass]').checked = true;
+      waves = environmentWaves(profile.seed);
+      scrub.max = profile.keyframes.at(-1).at;
+    }
     selected = Number(keyframes.value);
     editorStatus.textContent = '';
     displayKeyframes();

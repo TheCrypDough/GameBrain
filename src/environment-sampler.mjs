@@ -5,7 +5,7 @@ const interpolate = (a, b, ratio) => a + (b - a) * ratio;
 const between = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
 
 export const environmentSourceLimit = 24 * 1024;
-const ranges = {
+export const environmentRanges = {
   at: [0, 900], windEast: [-50, 50], windNorth: [-50, 50], gust: [0, 35], rain: [0, 250],
   visibility: [10, 20_000], waveHeight: [0, 6], currentEast: [-8, 8], currentNorth: [-8, 8]
 };
@@ -45,8 +45,8 @@ export function parseEnvironment(source) {
   const waterLevel = number(profile.waterLevel, [-5, 5], 'Water level');
   const keyframes = profile.keyframes.map((frame, index) => {
     const label = `Keyframe ${index + 1}`;
-    record(frame, Object.keys(ranges), `${label} needs each of the nine weather and timing fields.`);
-    return Object.fromEntries(Object.entries(ranges).map(([field, range]) => [field, number(frame[field], range, `${label} ${field}`)]));
+    record(frame, Object.keys(environmentRanges), `${label} needs each of the nine weather and timing fields.`);
+    return Object.fromEntries(Object.entries(environmentRanges).map(([field, range]) => [field, number(frame[field], range, `${label} ${field}`)]));
   });
   if (keyframes[0].at !== 0 || keyframes.some((frame, i) => i > 0 && frame.at - keyframes[i - 1].at < 0.1 - 1e-9)) {
     throw new Error('Start at zero and leave at least 0.1 seconds between successive keyframes.');

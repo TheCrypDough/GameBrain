@@ -147,6 +147,10 @@ textarea { resize: vertical; }
 .environment-preview canvas { display: block; width: 100%; border-radius: 3px; background: #13585e; }
 .environment-preview input[type="range"] { padding-inline: 0; accent-color: var(--accent); }
 .environment-preview .row { margin: 12px 0; }
+.environment-preview [data-conditions] { margin-top: 10px; text-wrap: balance; font-variant-numeric: tabular-nums; }
+.environment-preview [data-score] canvas { margin: 10px 0 16px; }
+.environment-keyframes label:has(> input[type="checkbox"]) { display: flex; gap: 8px; align-items: center; }
+.environment-keyframes input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--accent); }
 .environment-json { font-family: var(--mono); font-size: .86rem; }
 .environment-keyframes { border: 1px solid var(--rule); border-radius: 3px; margin: 0 0 12px; padding: 12px; min-inline-size: 0; }
 .environment-keyframes legend { padding-inline: 5px; }

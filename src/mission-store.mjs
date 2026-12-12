@@ -26,6 +26,7 @@ import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, 
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
+import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { validateSourceChange } from './source-changes.mjs';
@@ -581,6 +582,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.weatherPass') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start a new weather pass to change its direction or source.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.canvasQuestion') IS NOT NULL").get(missionId)) {
       throw new StudioError('Send a new Canvas question to change the source post or recipients.', 409);
     }
@@ -1183,6 +1187,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(reference && { reference }) } };
   }
 
+  function weatherSource(projectId, pass) {
+    const { timeline, profile, kit } = library.pinnedEnvironment(projectId, pass.versionId);
+    if (profile.sha256 !== pass.profileSha256 || kit.sha256 !== pass.kitSha256 || kit.id !== pass.kitId) {
+      throw new StudioError('Reopen the saved environment to direct another weather pass.', 409);
+    }
+    return timeline;
+  }
+
+  function weatherParts(missionId, ids) {
+    return ids.map(id => repairResult(missionId, id, 'ollama')?.weatherPart);
+  }
+
   function canvasQuestionSource(projectId, kind, postId) {
     if (kind === 'brief') {
       const brief = projectBrief(projectId, postId);
@@ -1230,6 +1246,52 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftWeatherPass(projectId, { versionId, scopeId, requestId, direction }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the saved environment to direct a weather pass.');
+      const goal = required(direction, 'Weather direction', specialistMessageLimit);
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Reopen the environment and allow Plan for Local specialist conversations.', 409);
+        }
+        const prior = db.prepare(`SELECT m.id, m.goal, json_extract(t.input, '$.weatherPass') AS pass
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.weatherPass.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          const saved = JSON.parse(prior.pass);
+          if (saved.versionId !== versionId || saved.scopeId !== scopeId || prior.goal !== goal) {
+            throw new StudioError('Reopen the saved environment to change the direction or timeline.', 409);
+          }
+          return prior.id;
+        }
+        const { timeline, profile, kit } = library.pinnedEnvironment(projectId, versionId);
+        const id = create(projectId, { title: 'Weather pass · ' + timeline.title, goal });
+        const previous = [];
+        for (const [stage, { role, instructions }] of weatherTeam.entries()) {
+          const input = specialistWork(projectId, null, role, current);
+          input.weatherPass = { scopeId, versionId, title: timeline.title, profileSha256: profile.sha256,
+            kitId: kit.id, kitSha256: kit.sha256, previous: [...previous], ...(!stage && { requestId }) };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          previous.push(insertTask(id, stage + 1, task, input));
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    weatherPreview(projectId, missionId) {
+      const { goal } = mission(projectId, missionId);
+      const steps = tasks(missionId);
+      const pass = JSON.parse(steps[0]?.input ?? 'null')?.weatherPass;
+      if (!pass) throw new StudioError('Weather pass not found.', 404);
+      const timeline = weatherSource(projectId, pass);
+      const parts = weatherParts(missionId, steps.map(step => step.id));
+      try {
+        return { missionId, goal, timeline, ...weatherProposal(timeline, parts) };
+      } catch {
+        throw new StudioError('The preview needs all three validated specialist handoffs.', 409);
+      }
+    },
     canvasQuestionSource,
     draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
@@ -3053,6 +3115,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
+        weatherPass: firstInput?.weatherPass,
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),
         artDecision: artDirection.fromMission(projectId, missionId),
@@ -3166,6 +3229,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.weatherPass) {
+            if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
+            weatherSource(projectId, input.weatherPass);
+          }
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
             throw new StudioError('The project scope changed. Open the source post to send a new Canvas question.', 409);
           }
@@ -3378,6 +3445,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.weatherPass) {
+        const pass = input.weatherPass;
+        try {
+          const timeline = weatherSource(claim.project_id, pass);
+          input.specialistWork.weather = weatherContext(timeline, weatherParts(claim.mission_id, pass.previous));
+        } catch {
+          return { blockedReason: 'A weather pass requires the pinned source and every preceding specialist handoff.' };
+        }
+      }
       if (input?.editorBatchBuild) {
         const { testTaskId, tests, sourceSha256 } = input.editorBatchBuild;
         const blockedReason = 'Desktop build requires a verified pass from every editor retest on the reviewed source.';
@@ -3480,7 +3556,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion || input?.weatherPass ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,

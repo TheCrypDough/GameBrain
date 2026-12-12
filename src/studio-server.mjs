@@ -158,7 +158,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot|unity|unreal))?$`);
-const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal))?$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal|direct))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -2195,6 +2195,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '/content/environment';
           const configured = Boolean(libraryFiles && environmentScratchRoot);
           if (versionId) back += '?timeline=' + versionId;
+          if (engine === 'direct') {
+            if (method !== 'POST') throw new StudioError('Direct a weather pass from a saved environment.', 405);
+            if (!configured || typeof runner.validateTask !== 'function') throw new StudioError('Configure Library and a local text model.', 409);
+            const { scopeId, requestId, direction } = await formData(request);
+            const id = store.missions.draftWeatherPass(projectId, { versionId, scopeId, requestId, direction },
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${id}`);
+          }
           if (engine === 'unity' || engine === 'unreal') {
             const name = engine === 'unity' ? 'Unity' : 'Unreal';
             if (method !== 'GET') throw new StudioError(`Download the ${name} project from its saved environment.`, 405);
@@ -2235,8 +2243,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            const passId = url.searchParams.get('pass');
+            if (passId && ['timeline', 'terrain', 'city', 'companion'].some(key => url.searchParams.has(key))) {
+              throw new StudioError('Open the weather pass on its original environment.');
+            }
+            const preview = passId && store.missions.weatherPreview(projectId, passId);
             const selection = url.searchParams.get('timeline');
-            const draft = selection ? store.library.environment(projectId, selection) : null;
+            const draft = preview ? { ...preview.timeline, profile: preview.profile, title: preview.timeline.title.slice(0, 85) + ' · Weather pass' }
+              : selection ? store.library.environment(projectId, selection) : null;
             const citySelection = url.searchParams.get('city');
             const district = citySelection ? store.library.pinnedCity(projectId, citySelection) : null;
             const terrainSelection = district?.terrain_version ?? url.searchParams.get('terrain');
@@ -2246,9 +2260,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Choose distinct companion tiles alongside a primary terrain.');
             }
             const companions = loadTerrainTiles(store.library, projectId, companionVersions, maxLandscapeTiles - 1);
+            const scope = draft && !preview && !terrain && configured && store.missions.scope(projectId);
             return page(response, environmentPage(project, configured, store.library.environments(projectId), draft,
               store.library.pinnedTerrains(projectId), terrain, store.library.pinnedCities(projectId), district, companions,
-              configured && Boolean(webBuilds), store.library.nedoRuns(projectId)));
+              configured && Boolean(webBuilds), store.library.nedoRuns(projectId), { preview,
+                scope: scope && canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope : null }));
           }
           if (method === 'POST') {
             if (!configured) throw new StudioError('Configure the Studio Library to build environment kits.', 409);
