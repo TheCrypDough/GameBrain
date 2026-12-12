@@ -12,8 +12,10 @@ const digest = createHash('sha256').update(template).update(course);
 for (const file of [three, new URL('./three.core.js', three)]) digest.update(readFileSync(file));
 export const courierVersion = digest.digest('hex');
 
-const skies = ['sunset', 'polar', 'sunrise'];
-const worlds = ['islands', 'city', 'glacier'];
+export const courierSkies = { sunset: 'Sunset', polar: 'Polar night', sunrise: 'Sunrise' };
+export const courierWorlds = { islands: 'Islands', city: 'City', glacier: 'Glacier' };
+const skies = Object.keys(courierSkies);
+const worlds = Object.keys(courierWorlds);
 const lanes = ['left', 'center', 'right'];
 const text = { type: 'string' };
 const properties = { title: text, delivery: text, world: { ...text, enum: worlds }, sky: { ...text, enum: skies },
@@ -24,6 +26,16 @@ export const courierTargets = {
 };
 export const courierOf = build => build?.modelTrial?.courierVersion === courierVersion && build.modelTrial.courier;
 export const courierPart = (course, key) => key === 'gates' ? course.gates.join(' → ') : course[key];
+export function courierSettings({ world, sky } = {}) {
+  return {
+    ...(world && { world: choice(world, courierWorlds, 'courier landscape') }),
+    ...(sky && { sky: choice(sky, courierSkies, 'courier sky') })
+  };
+}
+export function sceneryDirection({ world, sky }) {
+  return (world ? ' Use the ' + courierWorlds[world] + ' landscape.' : '') +
+    (sky ? ' Set the sky to ' + courierSkies[sky] + '.' : '');
+}
 export const courierDirection = 'Design an original 3D air courier game from the owner’s brief. Return JSON only. ' +
   'Write a short title under 28 characters. In delivery name a vivid cargo and destination in under 70 characters. ' +
   'Choose one world (islands, city, glacier) and sky (sunset, polar night called polar, sunrise). ' +

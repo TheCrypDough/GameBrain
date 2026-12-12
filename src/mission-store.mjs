@@ -14,7 +14,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { webBuildFingerprint } from './web-build.mjs';
 import { isStoryBuild } from './story-game.mjs';
 import { storyRuns } from './story-playtest.mjs';
-import { courierRuns } from './sky-courier.mjs';
+import { courierRuns, courierSettings, sceneryDirection } from './sky-courier.mjs';
 import { playerSettings } from './agent-playtest.mjs';
 import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
@@ -1183,7 +1183,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
     const brief = run ? null : projectBrief(projectId, briefId);
@@ -1197,14 +1197,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
       if (note?.revision_id !== edit?.source.revisionId) throw new StudioError('Reopen the saved game note.', 409);
     }
-    const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks);
+    const settings = style === 'courier' && !edit ? courierSettings(scenery) : {};
+    const direction = sceneryDirection(settings);
+    const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings);
     if (onFailure && (!phone || style !== 'custom')) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
     if (checks && (!phone || style !== 'custom')) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
-      ...(edit ? [trial.edit] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
+      ...(edit ? [trial.edit] : []), ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
     if (previous) {
       if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
@@ -1226,7 +1228,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const id = create(projectId, { briefId, title: run ? 'Improve from playtest · ' + trial.edit.label : edit ? 'Revise the game · ' + trial.edit.label : 'Build a browser prototype',
       goal: (run ? `Revise “${edit.source.label}” in a private copy and repeat the player challenge with no memory of the earlier run. ${edit.source.note}` :
         edit ? `Apply the Canvas note to “${edit.source.label}”. Save the change as a new private revision and keep the original.` :
-        'Turn the private brief into one playable loop and save a private browser revision.') +
+        'Turn the private brief into one playable loop and save a private browser revision.') + direction +
         (phone ? style === 'courier' ? ' Fly a 3D courier route in phone emulation. Test missed gates, restart and a perfect delivery.'
           : style === 'story' ? ' Test defeat, restart, recovery and the winning route in phone emulation.'
           : ' Check the first move and restart in phone emulation.' : '') +
@@ -1323,6 +1325,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       result.prototypeChange?.file?.sha256 === proof.sourceSha256 && result.prototypeChange.resultHash === build.files?.[0]?.sha256
       : !proof && !build?.modelTrial?.edit && build?.modelTrial?.promptSha256 === expected?.promptSha256;
     if (!expected || !build?.id || !verified || !['model', 'provider', 'digest', 'storyVersion', 'courierVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
+        Object.entries(expected.scenery ?? {}).some(([key, value]) => build.modelTrial?.courier?.[key] !== value) ||
         db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('Could not verify this prototype against its model, handoffs and revision label.', claim.id);

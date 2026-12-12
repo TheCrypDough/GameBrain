@@ -131,7 +131,7 @@ test('Sky courier constrains the route and keeps the model out of the game scrip
 
 test('Sky courier team builds a private 3D game, checks missed gates and completes the recorded route',
   { skip: !executable }, async t => {
-    const { store, fields, run, post, page, worker, builds, requests } = await studio(t, { story: courier,
+    const { store, fields, run, post, page, send, worker, builds, requests } = await studio(t, { story: { ...courier, world: 'glacier', sky: 'sunrise' },
       pick(state) {
         const lane = state.screen.join(' ').match(/Gold ring (left|center|right)/iu)?.[1];
         assert.ok(lane, JSON.stringify(state.screen));
@@ -140,15 +140,20 @@ test('Sky courier team builds a private 3D game, checks missed gates and complet
     });
     const form = await page('/studio/idea?starter=sky');
     assert.match(form, /value="courier" selected/u);
+    assert.match(form, /value="city" selected/u);
+    assert.match(form, /value="polar" selected/u);
     const options = { ...fields, title: courier.title, brief: form.match(/name="brief"[^>]*>([^<]+)</u)[1],
-      crew: 'team', style: 'courier', phone: 'yes', repairAttempts: '2', checks: 'tap #fake' };
+      courierWorld: 'city', courierSky: 'polar', crew: 'team', style: 'courier', phone: 'yes', repairAttempts: '2', checks: 'tap #fake' };
+    assert.equal((await send('/studio/idea', { ...options, courierWorld: 'forest' })).status, 400);
     const mission = await post('/studio/idea', options);
     assert.equal(await post('/studio/idea', options), mission);
+    assert.equal((await send('/studio/idea', { ...options, courierSky: 'sunset' })).status, 409);
     const [, , , project, , id] = mission.split('/');
     const details = () => store.missions.details(project, id);
     assert.equal(await worker.tick(), false);
     assert.deepEqual(details().tasks.map(task => task.action), ['plan', 'plan', 'build', 'test', 'test']);
     assert.match(await page(mission), /Missed gates and restart/u);
+    assert.match(await page(mission), /Use the City landscape. Set the sky to Polar night/u);
     await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
     await run(5);
     const result = details();
@@ -184,7 +189,7 @@ test('Sky courier team builds a private 3D game, checks missed gates and complet
 test('Sky courier checks the exact source and limits the Canvas edit to the chosen flight setting', async t => {
   const gates = ['center','center','right','center','left','right'];
   const { store, fields, run, post, page, send, builds } = await studio(t, {
-    story: courier, patches: [{ gates, sky: 'sunrise' }, { gates: courier.gates }, { gates }, { title: 'Firelight' }]
+    story: courier, patches: [{ gates, sky: 'sunrise' }, { gates: courier.gates }, { gates }, { title: 'Firelight' }, { sky: 'sunset' }]
   });
   const original = await post('/studio/idea', { ...fields, style: 'courier', action: 'yolo' });
   await run(1);
@@ -222,6 +227,15 @@ test('Sky courier checks the exact source and limits the Canvas edit to the chos
   const source = await readFile(join(builds, build.id, 'index.html'), 'utf8');
   assert.ok(source === await courierGame(courier));
   assert.ok(await readFile(join(builds, renamed.id, 'index.html'), 'utf8') === source.replace('Ember Post', 'Firelight'));
+  const nextNote = randomUUID();
+  await post(base + '/canvas', { id: nextNote, brief: 'Switch to sunset.', revisionId: result.prototype.revisionId, source: 'web' });
+  const followUp = await post(base + '/prototype/' + nextNote, { ...request, target: 'sky', requestId: randomUUID(),
+    sourceId: result.prototype.revisionId, sourceSha256: renamed.files[0].sha256 });
+  await run(1);
+  const sunset = store.missions.details(project, followUp.split('/').at(-1));
+  const second = store.revisionWebBuild(project, sunset.prototype.revisionId).build;
+  assert.ok(await readFile(join(builds, second.id, 'index.html'), 'utf8') ===
+    source.replace('Ember Post', 'Firelight').replace('"sky":"polar"', '"sky":"sunset"'));
 });
 
 test('Save a private idea without a model or any permissions', async t => {

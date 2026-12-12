@@ -6,7 +6,7 @@ import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
-import { courierDirection, courierFormat, courierGame, courierSeed, courierVersion, validateCourier } from './sky-courier.mjs';
+import { courierDirection, courierFormat, courierGame, courierSeed, courierVersion, sceneryDirection, validateCourier } from './sky-courier.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
 export const modelTrialProviders = localModelProviders;
@@ -23,11 +23,11 @@ export function modelTrialInput(ref, brief) {
   return { ...ref, messages, format, promptSha256: hash(JSON.stringify(messages)) };
 }
 
-export function prototypeInput(ref, brief, style, checks) {
+export function prototypeInput(ref, brief, style, checks, scenery = {}) {
   if (style === 'courier') {
-    const messages = [{ role: 'system', content: courierDirection }, { role: 'user', content:
+    const messages = [{ role: 'system', content: courierDirection + sceneryDirection(scenery) }, { role: 'user', content:
       'Owner’s idea:\n' + required(brief, 'Game idea', 1800) }];
-    return { ...ref, messages, format: courierFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, courierVersion };
+    return { ...ref, messages, format: courierFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, courierVersion, scenery };
   }
   if (style === 'story') {
     const messages = [{ role: 'system', content: storyDirection }, { role: 'user', content:
@@ -122,7 +122,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
         if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
           throw new Error('The developer did not return a complete flight.');
         }
-        const courier = validateCourier(JSON.parse(completion.message.content));
+        const courier = validateCourier({ ...JSON.parse(completion.message.content), ...trial.scenery });
         return { html: await courierGame(courier), courier };
       }
       if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);

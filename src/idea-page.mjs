@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
 import { editTargets, storyPart } from './prototype-edit.mjs';
-import { courierOf, courierPart, courierTargets } from './sky-courier.mjs';
+import { courierOf, courierPart, courierSkies, courierTargets, courierWorlds } from './sky-courier.mjs';
 
 const starters = {
   sky: ['Ember Post', 'Build a 3D air courier game called Ember Post. Fly a tiny sun through polar night over a frozen city to light the last greenhouse. Choose the city world and polar sky. Six gates in this order, left, center, right, left, right, center. End with the first crocus opening under the glass.'],
@@ -67,6 +67,9 @@ function revisionFields(source) {
 }
 
 export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
+  const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
+    <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
+      `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
@@ -112,7 +115,10 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
               <option value="custom">Custom code · experimental</option></select></label>
             <p class="idea-story muted">Play through 3–6 illustrated decisions.</p>
-            <p class="idea-courier muted">Describe a delivery, route and sky. Bank through six gold rings over islands, a city or glaciers at sunrise, sunset or polar night. Includes touch, keyboard and continuous racing. Requires WebGL 2.</p>
+            <div class="idea-courier">
+              <p class="muted">Fly through six rings with touch or keyboard. Requires WebGL 2. These choices override the brief for this build.</p>
+              <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
+            </div>
             <p class="idea-code muted">Let the model write the game and controls from scratch.</p>`}
             <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
             <label>Creative team<select name="crew">
