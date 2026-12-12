@@ -1322,6 +1322,27 @@ The private browser player records the current tab through Chromium Region Captu
 
 On December 5, 2026, a local Windows Chrome test used real tab capture and changed the relay's state while recording. Native FFmpeg decoded the cropped game's colors before and after the action. At 390 CSS pixels a separate browser session uploaded an MP4 for a native revision and retained its audio. The recording and uploaded clip then supplied both sides of an approved comparison render. Tests cover sign-in, origin checks, project isolation, malformed and overlong clips, duplicate uploads and temporary file cleanup. Physical phone and native Omarchy desktop capture remain open. [Gameplay footage tests](../test/gameplay-footage.test.mjs) · [Chrome Region Capture](https://developer.chrome.com/docs/web-platform/region-capture)
 
+#### Record a playtest
+
+Configure `GAMEBRAIN_BROWSER_EXECUTABLE` and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe on the host. In **Start from an idea**, leave the phone test on and choose **Save a clip of the passing playtest**. The Browser Playtest Specialist captures only the isolated game view. The microphone, desktop and other tabs stay outside the recording. This option is off by default.
+
+For an existing game, open a passing step-based browser report in Workbench. Choose a pause before each input, then **Draft recording mission** or **Queue recording** under Scoped YOLO. The replay uses the same project, revision, build fingerprint, browser profile and steps. The original result stays in the report history. Each replay gets a new report because different timing can change gameplay.
+
+| Pace | Before each input | Final hold |
+| --- | --- | --- |
+| Quick, also used on new ideas | 0.7 s | 1.1 s |
+| Measured | 1.8 s | 1.8 s |
+| Story | 3.5 s | 3.5 s |
+
+Studio offers paces that leave room under 25 seconds. Actual page and assertion delays also count. Capture buffers up to 48 MiB of compressed frames. A failed test keeps its screenshot and report. Only a pass can produce a silent H.264 MP4, limited to 32 MiB. A recording problem leaves the test result intact and the report offers a fresh attempt. Watch the clip before using it. A passing test does not evaluate how well the footage tells the story.
+
+1. Select **Watch playtest and review report** in the mission. Watch or download the MP4.
+2. Choose **Pin clip to Library** to keep a verified copy linked to the tested revision. Repeating the action reuses the same version.
+3. Choose **Open as editable cut** for a full-length first clip in Content Studio. Phone footage starts a portrait cut. Desktop footage starts a landscape cut. You can trim, add captions and mix sound before rendering.
+4. To use the raw clip, **Use as announcement trailer** preselects the pinned version. The saved announcement stays unchanged until you save the draft. Publication is separate.
+
+The [idea tests](../test/idea.test.mjs) exercise browser recording with `GAMEBRAIN_TEST_CHROMIUM` set to the Chromium executable and `GAMEBRAIN_TEST_FFMPEG=1`. They check decoded pixels, a failed first version and passing repair, desktop replay, scope changes, private playback, cross-project access, altered bytes, cut timing and an unpublished announcement draft.
+
 ### Desktop game window capture
 
 The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.

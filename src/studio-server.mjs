@@ -98,6 +98,7 @@ import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPrevi
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
+import { createPlaytestFootage } from './playtest-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
 import { createAndroidBundleTestTools } from './android-bundle-splits.mjs';
 import { createAndroidApks } from './android-apk.mjs';
@@ -202,7 +203,7 @@ const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding))?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -1141,7 +1142,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
           if (method === 'GET') return page(response, ideaPage({ project, brief, scope, models, permitted, team: await teamAvailable(), phone,
-            starter: url.searchParams.get('starter'), missionDispatch }));
+            canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
@@ -1161,7 +1162,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             workspace = await resolveWorkspace(prototypeWorkspace);
           }
           const customTest = style === 'custom' && fields.phone === 'yes';
+          const record = fields.phone === 'yes' && fields.record === 'yes';
+          if (record && (!runner.playtestFootageConfigured || !reviewMedia)) {
+            throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
+          }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            record,
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
             ...(customTest && fields.checks?.trim() && { checks: fields.checks.trim().replaceAll('\r\n', '\n') }),
             phone: fields.phone === 'yes', ref, workspace };
@@ -1702,6 +1708,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench/browser-qa`;
+          if (reportAction === 'record' && method === 'POST') {
+            if (!runner.playtestFootageConfigured || !reviewMedia) throw new StudioError('Playtest recording is unavailable.', 409);
+            const fields = await formData(request);
+            const id = store.missions.draftPlaytestRecording(projectId, reportId, fields);
+            return redirect(response, `${base}/missions/${id}`);
+          }
+          if (reportAction === 'clip' || reportAction === 'pin' || reportAction === 'cut') {
+            const report = store.browserQaJobs.get(projectId, reportId);
+            if (!reviewMedia || report.outcome !== 'passed' || !report.clip) throw new StudioError('No recording for this report.', 404);
+            const { media, durationSeconds } = report.clip;
+            if (reportAction === 'clip' && (method === 'GET' || method === 'HEAD')) {
+              return await reviewMedia.serve(request, response, media);
+            }
+            if (reportAction === 'cut' && method === 'POST' && libraryFiles) {
+              const fields = await formData(request);
+              if (!report.clip_version || fields.versionId !== report.clip_version) throw new StudioError('Review the pinned recording first.', 409);
+              const version = store.library.videoSource(projectId, report.clip_version);
+              await libraryFiles.verify({ ...version, id: version.version_id });
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before creating a cut.', 401);
+              const cutId = store.content.fromPlaytest(projectId, report);
+              return redirect(response, `${base}/content/cuts/${cutId}`);
+            }
+            if (reportAction === 'pin' && method === 'POST' && libraryFiles) {
+              const fields = await formData(request);
+              if (fields.sha256 !== media.sha256) throw new StudioError('Review the current clip first.', 409);
+              await reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media, snapshot => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving footage.', 401);
+                return store.library.saveGameplayFootage(projectId, report.revisionId, snapshot, { inputSha256: media.sha256, durationSeconds });
+              }, 'playtest.mp4'));
+              return redirect(response, `${back}?revision=${report.revisionId}&report=${reportId}#report-${reportId}`);
+            }
+            throw new StudioError('This recording action is unavailable.', 405);
+          }
           if (reportAction === 'screenshot' && (method === 'GET' || method === 'HEAD') && workbenchFiles) {
             return await workbenchFiles.serve(request, response, store.browserQaJobs.get(projectId, reportId).image);
           }
@@ -1731,9 +1770,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (focused.revisionId !== selected?.id) throw new StudioError('Browser playtest report not found on this revision.', 404);
               if (!reports.some(report => report.id === reportId)) reports.unshift(focused);
             }
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'; media-src 'self'`);
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
+              canRecord: Boolean(runner.playtestFootageConfigured && reviewMedia), canPin: Boolean(libraryFiles && reviewMedia),
               filmRetest, configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas,
               scope: store.missions.scope(projectId), retestFindings }));
           }
@@ -2785,7 +2825,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const trailers = libraryFiles ? store.library.videoSources(projectId) : [];
             if (trailers.length) response.setHeader('Content-Security-Policy',
               `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
-            return page(response, announcementEditPage(details, origin, trailers));
+            const trailer = url.searchParams.get('trailer');
+            if (trailer && !trailers.some(item => item.version_id === trailer)) throw new StudioError('Pin this trailer to the current project first.', 409);
+            return page(response, announcementEditPage(details, origin, trailers, trailer));
           }
           if (method !== 'POST' || !action) throw new StudioError('Method not allowed.', 405);
           const fields = await formData(request);
@@ -4253,6 +4295,7 @@ async function start() {
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds, libraryFiles,
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
+    footage: gameplay && createPlaytestFootage({ scratchRoot: join(directory, 'gameplay-work'), reviewMedia }),
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
   const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia });

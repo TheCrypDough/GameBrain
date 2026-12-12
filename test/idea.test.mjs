@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,9 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createModelTrial, modelTrialSpecialist } from '../src/model-trial.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createPlaytestFootage } from '../src/playtest-footage.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
 import { prototypeRepairInput, readPrototypePatch, repairablePrototype } from '../src/prototype-repair.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -26,12 +29,16 @@ const game = `<!doctype html><html><body><style>button{min-width:80px;min-height
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair } = {}) {
+async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
   const webBuilds = createWebBuilds({ storageDirectory: builds });
   const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
+  const reviewMedia = createReviewMedia({ storageDirectory: join(root, 'review-media') });
+  const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
+  const footage = record && createPlaytestFootage({ scratchRoot: join(root, 'scratch'), reviewMedia,
+    ...(record === 'missing' && { executable: join(root, 'no-ffmpeg') }) });
   const requests = [];
   let digest = 'f'.repeat(64);
   const installed = model && createOllamaBackend({ model });
@@ -51,12 +58,12 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
   const backends = new Map([['studio', backend]]);
   if (repairModel) backends.set('developer', createOllamaBackend({ model: repairModel }));
   const modelTrial = offline ? undefined : createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends, clock: () => clock });
-  const browserQa = executable && createBrowserQaRunner({ jobs: store.browserQaJobs, workbenchFiles, executable, webBuilds,
+  const browserQa = executable && createBrowserQaRunner({ jobs: store.browserQaJobs, workbenchFiles, executable, webBuilds, footage,
     getRevision: (projectId, revisionId) => store.revisionWebBuild(projectId, revisionId) });
   const runner = createProductionRunner({ openBot: { listAgents: async () => [] }, modelTrial, localText, browserQa });
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const accessKey = 'only-for-local-idea-testing';
-  const server = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles,
+  const server = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles, reviewMedia, libraryFiles,
     prototypeWorkspace: join(root, 'prototype-work') }).listen(0, '127.0.0.1');
   t.after(async () => {
     await runner.stop();
@@ -92,7 +99,7 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
       clock += 4000;
     }
   }
-  return { store, origin, cookie, post, page, send, form, fields, worker, run, builds, requests, change: () => { digest = 'a'.repeat(64); },
+  return { root, store, origin, cookie, post, page, send, form, fields, worker, run, builds, requests, change: () => { digest = 'a'.repeat(64); },
     advance: ms => { clock += ms; } };
 }
 
@@ -268,6 +275,165 @@ test('Failed phone QA records a finding and keeps the exact private build availa
 const badReset = game.replace('count.textContent = 0', 'count.textContent = 2');
 const resetPatch = (before, after) => ({ summary: 'Reset starts at the wrong count.', check: 'Tap restart.',
   before: 'count.textContent = ' + before, after: 'count.textContent = ' + after });
+
+const recordTests = Boolean(executable && process.env.GAMEBRAIN_TEST_FFMPEG === '1');
+test('A saved desktop playtest records under a new approval with its original checks and revision',
+  { skip: !recordTests }, async t => {
+    const { store, post, send, page, fields, run, worker } = await studio(t, { record: true });
+    const path = await post('/studio/idea', { ...fields, phone: 'yes' });
+    const [, , , project] = path.split('/');
+    const api = '/studio/projects/' + project + '/workbench/browser-qa';
+    const mission = url => store.missions.details(project, url.split('/').at(-1));
+    const approve = url => post(url + '/authorize', { mode: 'mission', reviewed: mission(url).reviewKey });
+    await approve(path);
+    await run(2);
+    const revisionId = mission(path).prototype.revisionId;
+    const desktop = await post(api, { revisionId, profile: 'desktop', plan: 'click #action\nexpect text #moves | 1' });
+    await approve(desktop);
+    await run(1);
+    const original = store.browserQaJobs.get(project, mission(desktop).tasks[0].delivery_id);
+    assert.equal(original.clip, undefined);
+    assert.match(await page(api + '?revision=' + revisionId), /Draft recording mission/u);
+    const action = api + '/' + original.id + '/record';
+    const current = store.missions.scope(project);
+    const payload = { requestId: randomUUID(), scopeId: current.id, pauseMs: '1800', plan: 'click #forged', revisionId: randomUUID() };
+    assert.equal((await send(action, { ...payload, pauseMs: '50000' })).status, 400);
+    assert.equal((await send(action, { ...payload, scopeId: randomUUID() })).status, 409);
+    const replay = await post(action, payload);
+    assert.equal(await post(action, payload), replay);
+    assert.equal((await send(action, { ...payload, pauseMs: '700' })).status, 409);
+    assert.equal(mission(replay).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    assert.match(await page(replay), /Pause 1.8 seconds/u);
+    await approve(replay);
+    await run(1);
+    const saved = store.browserQaJobs.get(project, mission(replay).tasks[0].delivery_id);
+    assert.equal(saved.recorded_from, original.id);
+    assert.equal(saved.revisionId, revisionId);
+    assert.equal(saved.manifestSha256, original.manifestSha256);
+    assert.deepEqual(saved.steps, original.steps);
+    assert.equal(saved.outcome, 'passed');
+    assert.equal(saved.clip?.width, 1280, saved.recordingError);
+    assert.equal(saved.clip.height, 720);
+    assert.ok(saved.clip.durationSeconds >= 3.5);
+    const stale = await post(action, { ...payload, requestId: randomUUID() });
+    const key = mission(stale).reviewKey;
+    store.missions.saveScope(project, { workspace: current.workspace, mode: 'mission', agentIds: current.agents, actions: ['test'] });
+    assert.equal((await send(stale + '/authorize', { mode: 'mission', reviewed: key })).status, 409);
+    const second = await post('/studio/idea', { ...fields, requestId: randomUUID(), phone: 'yes' });
+    const other = second.split('/')[3];
+    const otherApi = api.replace(project, other);
+    assert.equal((await send(otherApi + '/' + saved.id + '/clip')).status, 404);
+    assert.equal((await send(otherApi + '/' + original.id + '/record', { ...payload, scopeId: store.missions.scope(other).id })).status, 404);
+  });
+
+test('Missing video encoding preserves QA evidence and offers a replay without a false clip',
+  { skip: !executable }, async t => {
+    const { store, post, run, page, fields, root } = await studio(t, { record: 'missing' });
+    const path = await post('/studio/idea', { ...fields, action: 'yolo', phone: 'yes', record: 'yes' });
+    const [, , , project, , id] = path.split('/');
+    await run(2);
+    const report = store.browserQaJobs.get(project, store.missions.details(project, id).tasks[1].delivery_id);
+    assert.equal(report.outcome, 'passed');
+    assert.ok(report.image.id);
+    assert.ok(!report.clip);
+    assert.match(report.recordingError, /No clip saved/u);
+    assert.match(await page('/studio/projects/' + project + '/workbench/browser-qa'), /Queue recording/u);
+    assert.deepEqual(await readdir(join(root, 'scratch')), []);
+  });
+
+test('Only the passing repair supplies real gameplay footage, a private editable cut and a trailer draft',
+  { skip: !recordTests }, async t => {
+    const html = badReset.replace('<style>', '<style>body{background:#112244}')
+      .replace('() => count.textContent = Number(count.textContent) + 1;', `() => {
+        count.textContent = Number(count.textContent) + 1;
+        document.body.style.background = '#30de90';
+      };`);
+    const { store, origin, cookie, post, page, send, fields, run, root, form } = await studio(t, {
+      html, record: true, patches: [resetPatch(2, 0)]
+    });
+    assert.match(form, /Save a clip of the passing playtest/u);
+    const payload = { ...fields, phone: 'yes', record: 'yes', repairAttempts: '1', action: 'yolo' };
+    const path = await post('/studio/idea', payload);
+    const [, , , project, , id] = path.split('/');
+    const base = '/studio/projects/' + project;
+    const reports = base + '/workbench/browser-qa';
+    assert.equal((await send('/studio/idea', { ...payload, record: 'no' })).status, 409);
+    await run(4);
+    const mission = store.missions.details(project, id);
+    const [failed, passed] = mission.tasks.filter(task => task.action === 'test').map(task => store.browserQaJobs.get(project, task.delivery_id));
+    assert.equal(failed.outcome, 'failed');
+    assert.equal(failed.clip, undefined);
+    assert.equal((await send(reports + '/' + failed.id + '/clip')).status, 404);
+    assert.equal((await send(reports + '/' + failed.id + '/record', { scopeId: store.missions.scope(project).id, requestId: randomUUID() })).status, 409);
+    assert.equal(passed.outcome, 'passed');
+    assert.ok(passed.clip, passed.recordingError);
+    assert.equal(passed.clip.width, 390);
+    assert.equal(passed.clip.height, 844);
+    assert.ok(passed.clip.durationSeconds >= 2.4 && passed.clip.durationSeconds < 15);
+    assert.equal((await readdir(join(root, 'review-media'))).length, 1);
+    assert.deepEqual(await readdir(join(root, 'scratch')), []);
+    const sha256 = passed.clip.media.sha256;
+    const take = reports + '/' + passed.id;
+    const reportUrl = reports + '?revision=' + passed.revisionId + '&report=' + passed.id + '#report-' + passed.id;
+    const bytes = Buffer.from(await (await send(take + '/clip')).arrayBuffer());
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256);
+    assert.notEqual((await fetch(origin + take + '/clip', { redirect: 'manual' })).status, 200);
+    assert.match(await page(path), /Watch playtest and review report/u);
+    assert.equal((await send(take + '/pin', { sha256: 'f'.repeat(64) })).status, 409);
+    assert.equal(store.library.videoSources(project).length, 0);
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable });
+    t.after(() => browser.close());
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+    phone.setDefaultTimeout(8500);
+    const [name, value] = cookie.split('=');
+    await phone.context().addCookies([{ name, value, url: origin }]);
+    await phone.goto(origin + reportUrl);
+    const colors = await phone.locator('video[aria-label="Recorded playtest"]').evaluate(async video => {
+      video.muted = true;
+      await video.play();
+      video.pause();
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      const sample = async time => {
+        const seek = new Promise(resolve => video.addEventListener('seeked', resolve, { once: true }));
+        video.currentTime = time;
+        await seek;
+        context.drawImage(video, 100, 350, 1, 1, 0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data];
+      };
+      return [await sample(0.15), await sample(video.duration - 0.2)];
+    });
+    assert.ok(colors[0][1] < 70 && colors[1][1] > 180, JSON.stringify(colors));
+    assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
+    await phone.getByText('Pin clip to Library').tap();
+    await phone.getByText('Pinned in Library').waitFor();
+    assert.equal(await post(take + '/pin', { sha256 }), reportUrl);
+    const [version] = store.library.videoSources(project);
+    assert.equal(version.sha256, sha256);
+    assert.equal(store.library.videoSources(project).length, 1);
+    assert.equal(store.library.gameplayFootage(project, failed.revisionId).length, 0);
+    assert.equal(store.library.gameplayFootage(project, passed.revisionId)[0].version_id, version.version_id);
+    await phone.getByText('Open as editable cut').tap();
+    await phone.waitForURL('**/content/cuts/*');
+    const cut = store.content.details(project, new URL(phone.url()).pathname.split('/').at(-1));
+    assert.equal(cut.cut.format, 'portrait');
+    assert.equal(cut.clips[0].sha256, sha256);
+    assert.equal(cut.clips[0].end_ms, Math.round(passed.clip.durationSeconds * 1000));
+    assert.equal(await post(take + '/cut', { versionId: version.version_id }), new URL(phone.url()).pathname);
+    await phone.goto(origin + reportUrl);
+    await phone.getByText('Use as announcement trailer').tap();
+    assert.equal(await phone.locator('[name=trailerId]').inputValue(), version.version_id);
+    await phone.locator('[name=pitch]').fill('Row on the evening tide.');
+    await phone.getByText('Save announcement draft').tap();
+    await phone.locator('video[aria-label="Draft trailer"]').waitFor();
+    assert.equal(store.announcements.details(project).draft.trailerId, version.version_id);
+    assert.ok(!store.announcements.details(project).published);
+    assert.equal(store.projects()[0].release_id, null);
+    await writeFile(join(root, 'review-media', passed.clip.media.id), Buffer.alloc(bytes.length));
+    assert.equal((await send(take + '/pin', { sha256 })).status, 409);
+  });
 
 test('A prototype patch must be unique, complete and different from earlier versions', async () => {
   const digest = value => createHash('sha256').update(value).digest('hex');

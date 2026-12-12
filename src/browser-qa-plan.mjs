@@ -3,6 +3,11 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 export const browserQaSpecialist = { id: 'gamebrain-browser-qa', name: 'Browser Playtest Specialist', actions: ['test'] };
 export const browserQaProfiles = { desktop: 'Desktop · 1280 × 720', phone: 'Phone emulation · 390 × 844' };
 export const browserQaPlanLimit = 2400;
+export const recordingPauses = { 700: 'Quick · 0.7 seconds', 1800: 'Measured · 1.8 seconds', 3500: 'Story · 3.5 seconds' };
+export function availableRecordingPauses(steps) {
+  const inputs = steps.filter(step => !step.operation.startsWith('expect ')).length;
+  return Object.fromEntries(Object.entries(recordingPauses).filter(([ms]) => inputs * Number(ms) + Math.max(1100, Number(ms)) < 25000));
+}
 export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
