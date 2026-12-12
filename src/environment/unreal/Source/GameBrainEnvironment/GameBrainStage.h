@@ -7,6 +7,7 @@
 #include "GameFramework/Pawn.h"
 #include "ProceduralMeshComponent.h"
 #include "EnvironmentModel.h"
+#include "FlightRules.h"
 #include "FittingModel.h"
 #include "GameBrainStage.generated.h"
 
@@ -21,6 +22,7 @@ class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 class APlayerController;
+class AGameBrainStage;
 class AGameBrainFittingStage;
 
 UCLASS()
@@ -40,6 +42,7 @@ class AGameBrainEnvironmentHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+    bool DrawFlight(const AGameBrainStage& Stage);
 };
 
 UCLASS()
@@ -57,6 +60,7 @@ class AGameBrainStage : public AActor
 public:
     AGameBrainStage();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
 
     UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
@@ -78,6 +82,9 @@ public:
     TObjectPtr<UMaterialInterface> RainMaterial;
 
     UPROPERTY(EditAnywhere, Category="GameBrain")
+    TObjectPtr<UMaterialInterface> FlightMaterial;
+
+    UPROPERTY(EditAnywhere, Category="GameBrain")
     TObjectPtr<USoundBase> ThunderAudio;
 
     UPROPERTY(EditAnywhere, Category="GameBrain")
@@ -90,6 +97,23 @@ public:
     bool bFlying = false;
 
 private:
+    friend class AGameBrainEnvironmentHUD;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProceduralMeshComponent> Aircraft;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProceduralMeshComponent> Beacon;
+    GameBrainFlight::Course Course;
+    GameBrainFlight::Run Trial;
+    std::vector<GameBrainWeather::Frame> OtherFrames;
+    FString CourseTitle;
+    double Best[2] = {};
+    bool bTrial = false, bTrialMenu = true, bAlternate = false, bFlightInput = false;
+    void BuildFlight();
+    void ResetFlight();
+    void PauseFlight();
+    bool UpdateFlight(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step, bool& Reset);
+    double FlightAltitude(GameBrainWeather::Vector Point) const;
+
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UProceduralMeshComponent> WaterMesh;
 

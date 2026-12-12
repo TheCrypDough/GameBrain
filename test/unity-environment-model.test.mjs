@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { environmentDefaults } from '../src/environment-kit.mjs';
+import { flightProbe } from '../fixtures/flight-probe.mjs';
 import { buildRegionalWater } from '../src/regional-water.mjs';
 import { loadRegionalWater, sampleRegionalDepth } from '../src/environment-sampler.mjs';
 import { environmentWaves, loadCoastalWaves, sampleEnvironment, sampleWater, sampleWind, stormCoverage, stormFlash,
@@ -22,7 +23,9 @@ test('Unity portable C# weather and coastal math agree with the JavaScript timel
   t.after(() => rm(path, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }));
   const model = join(path, 'model');
   await mkdir(model);
-  await copyFile(new URL('../src/environment/unity/EnvironmentModel.cs', import.meta.url), join(model, 'EnvironmentModel.cs'));
+  for (const file of ['EnvironmentModel.cs', 'FlightRules.cs']) {
+    await copyFile(new URL('../src/environment/unity/' + file, import.meta.url), join(model, file));
+  }
   await writeFile(join(path, 'NuGet.Config'), '<configuration><packageSources><clear/>'
     + '<add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>');
   await writeFile(join(model, 'Model.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
@@ -69,7 +72,16 @@ var lightning = Enumerable.Range(0, 14).Select(index => {
     return strike.HasValue ? new[] { strike.Value.Time, strike.Value.East, strike.Value.North, strike.Value.Up, strike.Value.Tilt,
         strike.Value.Strength, EnvironmentModel.Flash(strike, strike.Value.Time + .16) } : null;
 });
-Console.WriteLine("UNITY_MATH " + JsonSerializer.Serialize(new { values, lightning }));
+var course = JsonSerializer.Deserialize<FlightScene>(input.GetProperty("layout").GetRawText(),
+    new JsonSerializerOptions { IncludeFields = true }).flight;
+var run = new FlightRun();
+var flight = input.GetProperty("inputs").EnumerateArray().Select(frame => {
+    if (frame[3].GetInt32() == 1) run = new FlightRun();
+    var wind = EnvironmentModel.LocalWind(profile.seed, EnvironmentModel.Sample(profile, run.Elapsed), run.East, run.North);
+    run.Advance(course, frame[0].GetDouble(), frame[1].GetDouble(), wind.East, wind.North, frame[2].GetDouble());
+    return new[] { run.East, run.North, run.EastSpeed, run.NorthSpeed, run.Elapsed, run.Reached, (int)run.Status };
+});
+Console.WriteLine("UNITY_MATH " + JsonSerializer.Serialize(new { values, lightning, flight }));
 `);
   const profile = { ...environmentDefaults, waterLevel: .2, storm: { base: 430, depth: 600, clearCoverage: .22, thunder: true } };
   const samples = [0, 8.731, 15, 27.11, 35, 50, 76.8].flatMap(time =>
@@ -80,7 +92,9 @@ Console.WriteLine("UNITY_MATH " + JsonSerializer.Serialize(new { values, lightni
   const region = loadRegionalWater(field.bytes, field.record);
   const layout = { west: -120, right: 80, south: -40, top: 40, regionalColumns: field.record.columns,
     regionalRows: field.record.rows, regionalSha256: field.record.sha256 };
-  await writeFile(join(path, 'inputs.json'), JSON.stringify({ profile, samples, layout }));
+  const { inputs, course, expected } = flightProbe(profile);
+  layout.flight = { ...course, ...course.bounds, gates: course.gates.map(([east, north]) => ({ east, north })) };
+  await writeFile(join(path, 'inputs.json'), JSON.stringify({ profile, samples, layout, inputs }));
   await writeFile(join(path, 'regional.bytes'), field.bytes);
   const bytes = Buffer.alloc(288);
   for (let i = 0; i < 9; i++) {
@@ -102,6 +116,9 @@ Console.WriteLine("UNITY_MATH " + JsonSerializer.Serialize(new { values, lightni
     actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-7, `${value} differs from ${expected[index]}`));
   }
   assert.equal(probe.values.length, samples.length);
+  assert.equal(probe.flight.length, expected.length);
+  expected.forEach((state, index) => equal(probe.flight[index], state));
+  t.diagnostic(`${inputs.length} C# flight steps matched the browser through the finish and timeout.`);
   samples.forEach(([time, east, north], index) => {
     const state = sampleEnvironment(profile, time);
     const local = sampleWind(profile, state, east, north);

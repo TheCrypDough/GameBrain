@@ -102,6 +102,7 @@ void AGameBrainEnvironmentHUD::DrawHUD()
     if (!Canvas || !GEngine) return;
     for (TActorIterator<AGameBrainStage> Stage(GetWorld()); Stage; ++Stage)
     {
+        if (DrawFlight(*Stage)) break;
         const FString Controls = Stage->bFlying
             ? TEXT("WASD move  •  arrows look  •  E/Q climb/descend  •  F water view  •  R restart")
             : Stage->FittingStatus.IsEmpty() ? TEXT("WASD steer  •  arrows look  •  F fly  •  R restart")
@@ -130,6 +131,14 @@ AGameBrainStage::AGameBrainStage()
     RainMesh->SetupAttachment(GetRootComponent());
     RainMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     RainMesh->SetCastShadow(false);
+    Aircraft = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Courier"));
+    Beacon = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Beacon"));
+    for (auto* Part : { Aircraft.Get(), Beacon.Get() })
+    {
+        Part->SetupAttachment(GetRootComponent());
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCastShadow(false);
+    }
 
     Buoy = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Fitted operator deck"));
     Buoy->SetupAttachment(GetRootComponent());
@@ -203,15 +212,43 @@ bool AGameBrainStage::LoadTimeline()
     if (!Data->TryGetArrayField(TEXT("keyframes"), Keys) || Keys->Num() < 2 || Keys->Num() > 48) return false;
     Profile.seed = static_cast<int>(FMath::Clamp(Number(*Data, TEXT("seed")), 0.0, 2147483647.0));
     Profile.waterLevel = Number(*Data, TEXT("waterLevel"));
-    for (const auto& Key : *Keys)
+    auto ReadFrames = [](const TArray<TSharedPtr<FJsonValue>>& Rows, std::vector<GameBrainWeather::Frame>& Frames)
     {
-        if (!Key || Key->Type != EJson::Object) return false;
-        const FJsonObject& V = *Key->AsObject();
-        const double At = Number(V, TEXT("at"), -1);
-        if (Profile.frames.empty() ? At != 0 : At <= Profile.frames.back().at) return false;
-        Profile.frames.push_back({ At, Number(V, TEXT("windEast")), Number(V, TEXT("windNorth")), Number(V, TEXT("gust")),
-            Number(V, TEXT("rain")), Number(V, TEXT("visibility"), 1000), Number(V, TEXT("waveHeight")),
-            Number(V, TEXT("currentEast")), Number(V, TEXT("currentNorth")) });
+        for (const auto& Key : Rows)
+        {
+            if (!Key || Key->Type != EJson::Object) return false;
+            const FJsonObject& V = *Key->AsObject();
+            const double At = Number(V, TEXT("at"), -1);
+            if (Frames.empty() ? At != 0 : At <= Frames.back().at) return false;
+            Frames.push_back({ At, Number(V, TEXT("windEast")), Number(V, TEXT("windNorth")), Number(V, TEXT("gust")),
+                Number(V, TEXT("rain")), Number(V, TEXT("visibility"), 1000), Number(V, TEXT("waveHeight")),
+                Number(V, TEXT("currentEast")), Number(V, TEXT("currentNorth")) });
+        }
+        return true;
+    };
+    if (!ReadFrames(*Keys, Profile.frames)) return false;
+    const TSharedPtr<FJsonObject>* Flight;
+    if (Layout->TryGetObjectField(TEXT("flight"), Flight))
+    {
+        const auto& F = **Flight;
+        const TArray<TSharedPtr<FJsonValue>> *Gates, *Alternate;
+        if (!F.TryGetStringField(TEXT("title"), CourseTitle) ||
+            !F.TryGetArrayField(TEXT("gates"), Gates) || Gates->Num() < 2 || Gates->Num() > 16 ||
+            !F.TryGetArrayField(TEXT("alternate"), Alternate)) return false;
+        if (!Alternate->IsEmpty() && (Alternate->Num() < 2 || Alternate->Num() > 48 || !ReadFrames(*Alternate, OtherFrames)
+            || OtherFrames.back().at != Profile.frames.back().at)) return false;
+        Course.seconds = Number(F, TEXT("seconds"));
+        Course.speed = Number(F, TEXT("speed"));
+        Course.radius = Number(F, TEXT("radius"));
+        Course.low = { Number(F, TEXT("west")), Number(F, TEXT("south")) };
+        Course.high = { Number(F, TEXT("east")), Number(F, TEXT("north")) };
+        if (Course.seconds <= 0 || Course.speed <= 0 || Course.radius <= 0 ||
+            Course.high.east <= Course.low.east || Course.high.north <= Course.low.north) return false;
+        for (const auto& Gate : *Gates)
+        {
+            if (!Gate || Gate->Type != EJson::Object) return false;
+            Course.gates.push_back({ Number(*Gate->AsObject(), TEXT("east")), Number(*Gate->AsObject(), TEXT("north")) });
+        }
     }
     const TSharedPtr<FJsonObject>* Storm;
     if (Data->TryGetObjectField(TEXT("storm"), Storm))
@@ -270,6 +307,7 @@ void AGameBrainStage::BeginPlay()
     }
     CreateWater();
     CreateRain();
+    if (!Course.gates.empty()) BuildFlight();
     if (bExpectsFitting)
     {
         VesselPosition = WorldPoint(0, 0, Profile.waterLevel + .13);
@@ -593,8 +631,9 @@ void AGameBrainStage::Tick(float DeltaSeconds)
     APlayerController* Controller = GetWorld()->GetFirstPlayerController();
     auto* Explorer = Controller ? Cast<AGameBrainExplorer>(Controller->GetPawn()) : nullptr;
     if (!Explorer) return;
+    bool Reset = Controller->WasInputKeyJustPressed(EKeys::R);
+    if (!Course.gates.empty() && UpdateFlight(*Explorer, *Controller, DeltaSeconds, Reset)) return;
     Seconds += DeltaSeconds;
-    const bool Reset = Controller->WasInputKeyJustPressed(EKeys::R);
     if (Reset)
     {
         Seconds = 0;

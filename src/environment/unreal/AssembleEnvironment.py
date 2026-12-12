@@ -150,6 +150,8 @@ def assemble(unreal):
         stage = next((actor for actor in actors.get_all_level_actors() if actor.get_class() == stage_class), None)
         if not stage:
             raise RuntimeError("The existing environment does not open with its GameBrain stage.")
+        if "flight" in layout and not stage.get_editor_property("flight_material"):
+            raise RuntimeError("The saved flight stage is missing its aircraft and beacon material.")
         if fitting_hash and not stage.has_fitted_operator():
             raise RuntimeError("The saved environment is missing its prepared fitted buoy operator.")
 
@@ -226,7 +228,7 @@ def assemble(unreal):
         entry = tools.create_asset(name, path, unreal.Material, unreal.MaterialFactoryNew())
         if not entry:
             raise RuntimeError(f"Could not create {name}.")
-        entry.set_editor_property("two_sided", name in ("Water", "Rain"))
+        entry.set_editor_property("two_sided", name in ("Water", "Rain", "Flight"))
         if name == "Water" and regional is not None:
             bind_shoreline(entry)
         if color:
@@ -236,6 +238,7 @@ def assemble(unreal):
             tint = mat.create_material_expression(entry, unreal.MaterialExpressionVertexColor, -350, 0)
         if rain:
             entry.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        if rain or name == "Flight":
             entry.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
             mat.connect_material_property(tint, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         else:
@@ -259,6 +262,8 @@ def assemble(unreal):
     stage.set_actor_label("GameBrain · Weather, water and foliage")
     stage.set_editor_property("water_material", material("Water", roughness=.23, metallic=.48))
     stage.set_editor_property("rain_material", material("Rain", rain=True))
+    if "flight" in layout:
+        stage.set_editor_property("flight_material", material("Flight"))
     if (source / "Thunder.wav").is_file():
         sounds = import_assets(source / "Thunder.wav", BASE + "/Audio", unreal.SoundWave)
         stage.set_editor_property("thunder_audio", sounds[0])
@@ -333,7 +338,7 @@ def assemble(unreal):
             bank.static_mesh_component.set_material(0, sand)
     if not level.save_map(world, MAP):
         raise RuntimeError("Unreal could not save the assembled environment map.")
-    if fitting_hash:
+    if fitting_hash or "flight" in layout:
         if not level.new_blank_map(False):
             raise RuntimeError("Unreal could not leave the generated environment before verifying it.")
         reopen()
