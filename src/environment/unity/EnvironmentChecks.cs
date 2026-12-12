@@ -24,6 +24,39 @@ namespace GameBrain.EnvironmentKit.Tests
         }
 
         [Test]
+        public void ImportedFlightWaitsForInputAndScoresEachOrderedBeacon()
+        {
+            var layout = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "scene.json");
+            var course = JsonUtility.FromJson<FlightScene>(layout.text).flight;
+            if (!AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "flight-course.json"))
+            {
+                Assert.That(course?.gates, Is.Null.Or.Empty);
+                return;
+            }
+            Assert.That(course.gates.Length, Is.InRange(2, 16));
+            Assert.That(course.seconds, Is.Positive);
+            Assert.That(course.speed, Is.Positive);
+            Assert.That(course.radius, Is.Positive);
+            if (AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "alternate-weather.json"))
+                Assert.That(course.alternate.Length, Is.GreaterThanOrEqualTo(2));
+            var run = new FlightRun();
+            run.Advance(course, 0, 0, 8, 4, 1);
+            Assert.That(run.Status, Is.EqualTo(FlightStatus.Ready));
+            Assert.That(run.Elapsed, Is.Zero);
+            for (int i = 0; i < course.gates.Length; i++)
+            {
+                var gate = course.gates[i];
+                Assert.That(gate.east, Is.InRange(course.west, course.east));
+                Assert.That(gate.north, Is.InRange(course.south, course.north));
+                run.East = gate.east;
+                run.North = gate.north;
+                run.Advance(course, 1, 0, 0, 0, .00001);
+                Assert.That(run.Reached, Is.EqualTo(i + 1));
+            }
+            Assert.That(run.Status, Is.EqualTo(FlightStatus.Finished));
+        }
+
+        [Test]
         public void PinnedTerrainAndDistrictImportAsEditableGeometry()
         {
             var source = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "scene.json");

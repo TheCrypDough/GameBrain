@@ -150,6 +150,8 @@ def assemble(unreal):
         stage = next((actor for actor in actors.get_all_level_actors() if actor.get_class() == stage_class), None)
         if not stage:
             raise RuntimeError("The existing environment does not open with its GameBrain stage.")
+        if "flight" in layout and not stage.get_editor_property("flight_material"):
+            raise RuntimeError("The saved flight stage is missing its aircraft and beacon material.")
         if fitting_hash and not stage.has_fitted_operator():
             raise RuntimeError("The saved environment is missing its prepared fitted buoy operator.")
 
@@ -336,7 +338,7 @@ def assemble(unreal):
             bank.static_mesh_component.set_material(0, sand)
     if not level.save_map(world, MAP):
         raise RuntimeError("Unreal could not save the assembled environment map.")
-    if fitting_hash:
+    if fitting_hash or "flight" in layout:
         if not level.new_blank_map(False):
             raise RuntimeError("Unreal could not leave the generated environment before verifying it.")
         reopen()

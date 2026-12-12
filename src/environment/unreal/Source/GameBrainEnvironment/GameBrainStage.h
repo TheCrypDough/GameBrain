@@ -60,6 +60,7 @@ class AGameBrainStage : public AActor
 public:
     AGameBrainStage();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
 
     UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
@@ -109,6 +110,7 @@ private:
     bool bTrial = false, bTrialMenu = true, bAlternate = false, bFlightInput = false;
     void BuildFlight();
     void ResetFlight();
+    void PauseFlight();
     bool UpdateFlight(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step, bool& Reset);
     double FlightAltitude(GameBrainWeather::Vector Point) const;
 

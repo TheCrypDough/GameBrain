@@ -6,10 +6,13 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CoreDelegates.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -108,7 +111,21 @@ void AGameBrainStage::BuildFlight()
     Marker.Apply(*Beacon, FlightMaterial);
     Aircraft->SetWorldScale3D(FVector(Course.radius * 35));
     Beacon->SetWorldScale3D(FVector(Course.radius * 100));
+    FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &AGameBrainStage::PauseFlight);
+    FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(this, &AGameBrainStage::PauseFlight);
     ResetFlight();
+}
+
+void AGameBrainStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    FCoreDelegates::ApplicationWillDeactivateDelegate.RemoveAll(this);
+    FCoreDelegates::ApplicationWillEnterBackgroundDelegate.RemoveAll(this);
+    Super::EndPlay(EndPlayReason);
+}
+
+void AGameBrainStage::PauseFlight()
+{
+    if (bTrial) bTrialMenu = true;
 }
 
 void AGameBrainStage::ResetFlight()
@@ -166,7 +183,18 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
         Controller.SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
         bFlightInput = true;
     }
-    if (!bTrial)
+    // An editor panel can take keyboard focus without backgrounding the application.
+    bool Focused = true;
+#if PLATFORM_DESKTOP
+    const UGameViewportClient* Client = GetWorld()->GetGameViewport();
+    Focused = Client && Client->Viewport && Client->Viewport->HasFocus() && Client->Viewport->IsForegroundWindow();
+#endif
+    if (!Focused)
+    {
+        if (!bTrial) return false;
+        PauseFlight();
+    }
+    else if (!bTrial)
     {
         if (!Pressed(EKeys::T) && !Pointer(UI.Enter, true)) return false;
         ResetFlight();
