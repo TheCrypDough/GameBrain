@@ -5,7 +5,6 @@ import { localModelProviders, readLocalModelOptions } from './local-model-option
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { threeDirection, threeFormat, threeGame, threeVersion } from './three-game.mjs';
-import { threeExample } from './three-starters.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
 import { courierDirection, courierFormat, courierGame, courierSeed, courierVersion, sceneryDirection, validateCourier } from './sky-courier.mjs';
@@ -28,7 +27,7 @@ export function modelTrialInput(ref, brief) {
 export function prototypeInput(ref, brief, style, checks, scenery = {}) {
   if (style === 'three') {
     const idea = required(brief, 'Game idea', 1800);
-    const messages = [{ role: 'system', content: threeDirection + threeExample(idea) }, { role: 'user', content:
+    const messages = [{ role: 'system', content: threeDirection(idea) }, { role: 'user', content:
       'Owner’s idea:\n' + idea +
       (checks ? '\nChecks after restart. These are selectors, never button names. Implement the actual rules.\n' + checks : '') }];
     return { ...ref, messages, format: threeFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, threeVersion };

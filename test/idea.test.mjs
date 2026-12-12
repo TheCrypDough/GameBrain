@@ -22,7 +22,7 @@ import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame } from '../src/story-game.mjs';
 import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
-import { changeThreeGame, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
+import { changeThreeGame, threeDirection, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
 import { threeStarters } from '../src/three-starters.mjs';
 import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
@@ -143,6 +143,49 @@ test('Custom Three.js validates the scene without running it and keeps the playe
   assert.ok(edited.html === html.replace(twoPoints.before, twoPoints.after));
   await assert.rejects(changeThreeGame(file, source, change(), [edited.change.resultHash]), /previously tried/u);
 });
+
+test('Custom Three.js gives the developer only the requested working example', () => {
+  for (const { game, brief } of Object.values(threeStarters)) {
+    const prompt = threeDirection(brief);
+    assert.ok(prompt.includes(JSON.stringify(game)));
+    assert.ok(!prompt.includes('Midnight Switch'));
+    for (const other of Object.values(threeStarters)) if (game !== other.game) assert.ok(!prompt.includes(other.game.title));
+  }
+  assert.match(threeDirection('Make an observatory.'), /Midnight Switch/u);
+});
+
+test('Custom Three.js offline player tracks held input, blur, taps in 3D space and restart',
+  { skip: !executable }, async t => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable });
+    t.after(() => browser.close());
+    const p = await browser.newPage({ offline: true, hasTouch: true, viewport: { width: 800, height: 600 } });
+    p.setDefaultTimeout(5000);
+    const html = await threeGame({ ...customThree, update: "g.say(g.held.left ? 'Held' : 'Released');",
+      tap: "moon.position.x=x; if(x<0 && y>0) g.score(4);" });
+    await p.setContent(html);
+    const wait = text => p.waitForFunction(text => document.getElementById('status').textContent === text, text);
+    await wait('Released');
+    await p.keyboard.down('a');
+    await wait('Held');
+    await p.keyboard.up('a');
+    await wait('Released');
+    await p.hover('#left');
+    await p.mouse.down();
+    await wait('Held');
+    await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await wait('Released');
+    await p.mouse.up();
+    await p.keyboard.press('r');
+    await p.touchscreen.tap(270,240);
+    assert.equal(await p.textContent('#score'), '4');
+    assert.equal(await p.textContent('#moves'), '1');
+    await p.keyboard.press('Space');
+    assert.equal(await p.textContent('#result'), 'Won');
+    await p.tap('#reset');
+    assert.equal(await p.textContent('#score'), '0');
+    assert.equal(await p.textContent('#moves'), '0');
+  });
 
 test('Custom Three.js Studio examples work without a model, require sign-in and follow the posted routes',
   { skip: !executable }, async t => {
