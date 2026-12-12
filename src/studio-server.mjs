@@ -111,9 +111,12 @@ import { announcementEditPage, announcementPage, artDirectionPage, artGeneration
 import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
+import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
+const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
+const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
@@ -130,6 +133,7 @@ const browserAssetScript = await readFile(new URL('./browser-asset-form.js', imp
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
+const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed))?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
@@ -264,6 +268,11 @@ function page(response, body, status = 200) {
   response.statusCode = status;
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   response.end(body);
+}
+
+function canvasReply(response, value, status = 200) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cross-Origin-Resource-Policy': 'same-origin' });
+  response.end(JSON.stringify(value));
 }
 
 function redirect(response, location) {
@@ -767,6 +776,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/css; charset=utf-8');
         return response.end(stylesheet);
       }
+      if (method === 'GET' && path === '/live-canvas.css') {
+        response.setHeader('Content-Type', 'text/css; charset=utf-8');
+        return response.end(canvasStyle);
+      }
+      if (method === 'GET' && path === '/live-canvas.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(canvasScript);
+      }
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
@@ -1085,6 +1102,62 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        const canvasTarget = path.match(liveCanvasRoute);
+        if (canvasTarget) {
+          const [, projectId, feedOnly] = canvasTarget;
+          const project = store.project(projectId);
+          back = `/studio/projects/${projectId}`;
+          if (method === 'POST' && !feedOnly) {
+            const fields = await formData(request);
+            const id = store.postBrief(projectId, fields, fields.revisionId ? fields : undefined);
+            if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
+            return redirect(response, `${back}#brief-${id}`);
+          }
+          if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
+          const scope = store.missions.scope(projectId);
+          const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
+            leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id
+          });
+          const latest = store.latestRevision(projectId);
+          if (feedOnly) {
+            const value = { ...feed, latest };
+            const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
+            response.setHeader('ETag', tag);
+            if (request.headers['if-none-match'] === tag) {
+              response.writeHead(304);
+              return response.end();
+            }
+            return canvasReply(response, value);
+          }
+          const noteId = url.searchParams.get('note');
+          const note = noteId && store.canvasNote(projectId, noteId);
+          if (noteId !== null && !note) throw new StudioError('This Canvas note is unavailable in this project.', 404);
+          const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? latest?.id;
+          const choice = note?.clip_id ?? note?.source ?? url.searchParams.get('view');
+          const variants = [];
+          let selected, view, screening, track, flight;
+          if (revisionId !== undefined) {
+            const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
+            selected = revision;
+            if (web && webBuilds) variants.push({ id: 'web', label: 'Play build' });
+            if (preview && reviewMedia) variants.push({ id: 'preview', label: 'Watch preview' });
+            if (libraryFiles) for (const clip of clips) variants.push({
+              id: clip.version_id, label: `${clip.title} · ${clip.duration.toFixed(1)} s`, assetId: clip.asset_id
+            });
+            variants.push({ id: 'revision', label: 'Review notes' });
+            view = choice === null ? variants[0] : variants.find(item => item.id === choice);
+            if (!view) throw new StudioError('This source is unavailable on this revision.', 404);
+            if (view.id === 'web') {
+              const { build } = store.revisionWebBuild(projectId, revisionId);
+              screening = prepareScreening(revisionId, build, origin, session);
+              flight = hasFlightCourse(build);
+            }
+            if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
+          }
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'`);
+          return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            variants, view, screening, track, flight, note, latest }));
+        }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
@@ -1526,6 +1599,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const save = snapshot => store.workbench.add(projectId, revisionId, fields, snapshot);
           if (image && !workbenchFiles) throw new StudioError('Screenshot storage is unavailable on this host.', 409);
           const id = image ? await workbenchFiles.save(image, save) : save(null);
+          if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
           return redirect(response, `${back}/${id}`);
         }
         if (browserQaTarget) {
@@ -3205,6 +3279,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!canConveneLeads(scope, roundtable)) {
               throw new StudioError(leadScopeMessage(roundtable), 409);
             }
+            if (!automatic && expectedScopeId && expectedScopeId !== scope.id) {
+              throw new StudioError('The scope changed. Refresh the Canvas before asking the leads.', 409);
+            }
             if (group === 'release-candidate-roundtable') {
               if (scope.id !== expectedScopeId || project.media !== 'game') {
                 throw new StudioError('Reopen the game brief under the current execution scope to plan a release candidate.', 409);
@@ -3326,6 +3403,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest,
               roundtableRepair, startupMarker, desktopPreset, androidCheck, filmCut });
+            if (!automatic && request.headers.accept === 'application/json') return canvasReply(response, { id }, 201);
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && missionId && operation) {
@@ -3915,6 +3993,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       }
       if (error instanceof StudioError) {
         if (error.status === 413) request.resume();
+        if (request.headers.accept === 'application/json' && request.url.startsWith('/studio/projects/')) {
+          return canvasReply(response, { error: error.message }, error.status);
+        }
         return page(response, errorPage(error.message, back), error.status);
       }
       console.error(error);

@@ -33,6 +33,7 @@ import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
 import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
+import { canvasNoteSchema, createCanvasReader, noteLimit } from './live-canvas.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -266,7 +267,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 75) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 76) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -345,6 +346,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 72) db.exec(environmentSchema);
       if (version <= 73) db.exec(geographicEnvironmentSchema);
       if (version <= 74) db.exec(nedoRuntimeSchema);
+      if (version <= 75) db.exec(canvasNoteSchema);
     });
   } catch (error) {
     db.close();
@@ -592,6 +594,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return { currentId: current.release_id, reason: note, releases };
   }
 
+  const canvas = createCanvasReader(db, revision);
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -977,17 +980,25 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         ORDER BY p.created_at DESC, p.id
       `).all();
     },
-    postBrief(projectId, { id, brief }) {
-      const body = required(brief, 'Project brief', briefLimit);
+    canvasNote: canvas.note,
+    canvasSources: canvas.sources,
+    latestRevision(projectId) {
+      return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(projectId);
+    },
+    postBrief(projectId, { id, brief }, view) {
+      const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
         project(projectId);
+        const binding = view && canvas.bind(projectId, view);
+        const body = (binding?.prefix ?? '') + text;
         const result = db.prepare(`
           INSERT INTO project_brief VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
         `).run(id, projectId, body, now());
         if (!result.changes && projectBrief(projectId, id).body !== body) {
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
+        canvas.attach(projectId, id, binding, result.changes);
         if (result.changes) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
@@ -998,6 +1009,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         throw new StudioError('Choose a valid conversation page.');
       }
       const posts = db.prepare(`
+        SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
+          v.label AS note_label FROM (
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
@@ -1020,6 +1033,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         WHERE m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+        ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
+        LEFT JOIN revision v ON v.id = n.revision_id ORDER BY posts.created_at DESC, posts.id DESC
       `).all(projectId, projectId, projectId, conversationPageSize + 1, offset);
       return { page, recent: posts.slice(0, conversationPageSize).reverse(), hasOlder: posts.length > conversationPageSize };
     },

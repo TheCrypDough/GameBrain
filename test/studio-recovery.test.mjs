@@ -50,6 +50,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     join(source, 'portable-packages', 'verified-fixture')].map(path => mkdir(path, { recursive: true })));
   const gdd = '# Pinned radio script\nRestore the signal after three pulses.\n';
   const web = '<!doctype html><title>Recovered station</title><h1>Exact playable build</h1>';
+  const canvasNote = randomUUID();
   const executable = join(source, 'portable-packages', 'verified-fixture', 'launch');
   await Promise.all([
     writeFile(join(inputs, 'radio.md'), gdd),
@@ -78,6 +79,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     const builds = createWebBuilds({ sourceDirectory: inputs, storageDirectory: join(source, 'web-builds') });
     revision = await builds.attach('web', build => store.addRevision(project,
       { label: 'Recovery build', destination: 'browser', notes: 'Exact web revision.' }, null, null, build));
+    store.postBrief(project, { id: canvasNote, brief: 'Restore the original signal timing.' }, { revisionId: revision, source: 'web' });
     store.review(project, revision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Validated the test build.' });
     release = store.publish(project, revision);
     pendingRevision = store.addRevision(project, { label: 'Next station release', destination: 'external',
@@ -207,6 +209,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.equal((await get(document, false)).status, 401);
   assert.equal(await (await get(document)).text(), gdd);
   assert.match(await (await get(`/studio/projects/${project}/revisions/${revision}/play`)).text(), /Recovery build/u);
+  const liveCanvas = await (await get(`/studio/projects/${project}/canvas?note=${canvasNote}`)).text();
+  assert.ok(liveCanvas.includes(`data-revision="${revision}"`) && liveCanvas.includes('Restore the original signal timing.'));
+  const privatePlayer = liveCanvas.match(/src="(\/screen-assets\/[^"]+)"/u)[1];
+  assert.equal(await (await get(privatePlayer)).text(), web);
   assert.equal(await (await get(`/play-assets/${release}/`, false)).text(), web);
   await setTimeout(3200);
   assert.equal(deliveries, 0);

@@ -3064,14 +3064,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    list(projectId) {
+    list(projectId, limit = -1) {
       return db.prepare(`
         SELECT m.id, m.title, m.state, m.scope_id, m.created_at, ${heldByRoundtable} AS roundtable_paused,
           (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
           (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
-        FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC
-      `).all(projectId);
+        FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?
+      `).all(projectId, limit);
     },
     details(projectId, missionId) {
       const row = mission(projectId, missionId);

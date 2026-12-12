@@ -41,6 +41,12 @@ image.addEventListener('change', () => {
   status.textContent = '';
 });
 
+form.addEventListener('reset', () => {
+  frame.value = '';
+  showImage(null);
+  status.textContent = '';
+});
+
 if (action && typeof DataTransfer === 'function' && (video || game)) {
   action.hidden = false;
   if (video) action.addEventListener('click', () => {

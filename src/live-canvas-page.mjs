@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import { noteLimit } from './live-canvas.mjs';
+import { briefLimit } from './studio-store.mjs';
+import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress,
+  canvasQuestionLink, canvasReplyPlanLink } from './studio-pages.mjs';
+
+const open = 'target="_blank" rel="noopener"';
+const stamp = ms => (ms / 1000).toFixed(3) + ' s';
+const noteText = body => body.slice(body.indexOf('\n') + 1);
+
+function postRow(base, post, { leads, roundtable, scopeId }) {
+  const id = e(post.id);
+  const brief = post.kind === 'brief';
+  const handoff = post.kind === 'handoff';
+  const mission = post.mission_id && `${base}/missions/${e(post.mission_id)}`;
+  return `<li data-post="${e(post.kind)}-${id}" class="${handoff ? 'from-team' : 'from-owner'}">
+    <div class="lc-by"><strong>${e(post.author)}</strong>
+      <time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></div>
+    ${post.note_revision ? `<a class="lc-reference" href="${base}/canvas?note=${id}">${e(post.note_label)}${post.note_ms === null ? '' : ' · ' + stamp(post.note_ms)}</a>` : ''}
+    ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
+    <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
+    <div class="lc-tools">
+      ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
+      ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}
+      ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
+      ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
+      ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
+      ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
+        <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">
+        <button>Ask studio leads</button>${roundtable ? '<button name="group" value="roundtable">Convene roundtable</button>' : ''}
+      </form>` : ''}
+    </div>
+  </li>`;
+}
+
+export function liveCanvasFeed(projectId, { recent }, missions, permissions) {
+  const base = projectPath(projectId);
+  return {
+    posts: recent.map(post => postRow(base, post, permissions)).join('') ||
+      '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
+    queue: missions.map(item => `<li><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
+      <span>${e(missionProgress(item))}</span></li>`).join('') ||
+      '<li class="lc-empty">Draft a mission from a message to give the team its first assignment.</li>'
+  };
+}
+
+function preview(base, { selected, screening, view, track, note }) {
+  if (!selected) return `<div class="lc-wait"><h2>Start with a brief</h2>
+    <p>Use the conversation to plan the first version or bring an existing build into the project.</p>
+    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a></div>`;
+  const path = `${base}/revisions/${e(selected.id)}`;
+  if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"
+    sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+  if (view.id === 'preview' || view.assetId) {
+    const src = view.assetId ? `/studio/library/assets/${e(view.assetId)}/versions/${e(view.id)}/preview` : path + '/preview/media';
+    return `<video class="review-video" aria-label="Watch ${e(selected.label)}" controls playsinline preload="metadata"
+      data-seek="${e(note?.position_ms)}" src="${src}">${captionTrack(track, path + '/preview/captions')}</video>`;
+  }
+  return `<div class="lc-wait"><h2>${e(selected.label)}</h2><p class="prose">${e(selected.notes)}</p>
+    ${selected.url ? `<a class="quiet" target="_blank" rel="noreferrer" href="${e(selected.url)}">Open external destination ↗</a>` : ''}
+    <a class="quiet" ${open} href="${base}#revision-${e(selected.id)}">Review deliverables</a></div>`;
+}
+
+export function liveCanvasPage(project, settings) {
+  const { selected, feed, revisions, view, variants, flight, note, latest, screening } = settings;
+  const base = projectPath(project.id);
+  const id = e(selected?.id);
+  const target = `${base}/revisions/${id}`;
+  const timed = view?.id === 'preview' || view?.assetId;
+  const source = view?.assetId ? 'clip' : view?.id;
+  const current = latest?.id === selected?.id;
+  return layout(project.title + ' · Live Canvas', `
+    <section class="lc" data-project="${base}" data-revision="${id}">
+      <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
+        <h1>${e(project.title)}</h1></div>
+        <nav aria-label="Studio tools"><a ${open} href="${base}/team">Team</a><a ${open} href="${base}/workbench">Workbench</a>
+          <a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a></nav></header>
+      <div class="lc-layout">
+        <section class="lc-player" aria-label="Revision preview">
+          <div class="lc-toolbar">
+            ${selected ? `<form class="lc-select" action="${base}/canvas">
+              <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
+                `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
+              <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
+            <a data-latest href="${base}/canvas" ${current ? 'hidden' : ''}>Open latest</a>
+            ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
+          </div>
+          <div class="lc-screen">${preview(base, settings)}</div>
+          ${selected ? `<div class="lc-options">
+            ${variants.length > 1 ? `<form class="lc-select" action="${base}/canvas">
+              <input type="hidden" name="revision" value="${id}">
+              <select aria-label="Revision source" name="view">${variants.map(v =>
+                `<option value="${e(v.id)}"${v === view ? ' selected' : ''}>${e(v.label)}</option>`).join('')}</select><button class="quiet">Switch</button></form>` : ''}
+            <a ${open} href="${base}#revision-${id}">Review</a>
+            <a ${open} href="${target}/council">Review council</a>
+            ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
+            ${screening ? `<a ${open} href="${target}/play">Player &amp; exports</a>` : ''}
+            ${project.media === 'game' || screening ? `<a ${open} href="${target}/gameplay">Footage</a>` : ''}
+          </div>` : ''}
+          ${screening?.characters ? '<p class="muted">AI character dialogue uses the local model configured for this build.</p>' : ''}
+          ${note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
+          <p data-player-status role="status"></p>
+          ${selected ? `<details class="lc-finding"><summary>Record a Workbench finding</summary>
+            ${findingCaptureForm(project.id, selected.id, screening ? 'game' : view.id === 'preview' ? 'video' : undefined)}</details>` : ''}
+        </section>
+        <section class="lc-thread" aria-labelledby="lc-chat">
+          <header><h2 id="lc-chat">Project conversation</h2><a ${open} href="${base}#conversation">History</a></header>
+          <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
+          <button data-unread type="button" hidden>Show new messages ↓</button>
+          <form data-compose method="post" action="${base}/canvas">
+            <input type="hidden" name="id" value="${randomUUID()}">
+            ${selected ? `<input type="hidden" name="revisionId" value="${id}"><input type="hidden" name="source" value="${e(source)}">
+              ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
+            <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
+            <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
+            <div class="lc-send">
+              ${timed ? '<button type="button" data-mark>Mark time</button><input type="hidden" name="positionMs">' : ''}
+              <button class="action">Post to chat</button></div>
+          </form>
+          <p data-result role="status"></p>
+        </section>
+        <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
+          <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
+      </div>
+    </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
+}

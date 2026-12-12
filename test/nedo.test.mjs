@@ -657,7 +657,7 @@ async function checkImport(t, { providerRun = false } = {}) {
     const sourceDb = new DatabaseSync(join(root, 'studio.sqlite'));
     try { sourceDb.prepare('VACUUM INTO ?').run(previousDb); } finally { sourceDb.close(); }
     const previousSchema = new DatabaseSync(previousDb);
-    try { previousSchema.exec('DROP TABLE library_nedo_runtime; PRAGMA user_version = 74;'); } finally { previousSchema.close(); }
+    try { previousSchema.exec('DROP TABLE canvas_note; DROP TABLE library_nedo_runtime; PRAGMA user_version = 74;'); } finally { previousSchema.close(); }
     const migrated = openStudio(previousDb);
     try {
       const previous = migrated.library.nedoRuntimeSource(project, imported.id);

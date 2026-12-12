@@ -1,0 +1,191 @@
+const root = document.querySelector('.lc');
+const find = selector => root.querySelector(selector);
+const posts = find('[data-posts]');
+const unread = find('[data-unread]');
+const state = find('[data-state]');
+const result = find('[data-result]');
+const latest = find('[data-latest]');
+const compose = find('[data-compose]');
+const capture = find('[data-capture-form]');
+const feedback = find('[data-player-status]');
+const player = find('iframe.web-player');
+const video = find('video.review-video');
+const mark = find('[data-mark]');
+const base = root.dataset.project;
+
+function scrollToEnd() {
+  posts.scrollTop = posts.scrollHeight;
+  unread.hidden = true;
+}
+function atEnd() {
+  return posts.scrollHeight - posts.scrollTop - posts.clientHeight < 30;
+}
+scrollToEnd();
+posts.addEventListener('scroll', () => { if (atEnd()) unread.hidden = true; });
+unread.addEventListener('click', scrollToEnd);
+
+// Keep the focused controls and current reading position across a rolling page
+// of posts. No feed refresh remounts the player, capture form or composer.
+function updatePosts(html, own) {
+  const bottom = own || atEnd();
+  const top = posts.getBoundingClientRect().top;
+  const anchor = Array.from(posts.children).find(el => el.getBoundingClientRect().bottom > top);
+  const before = anchor?.getBoundingClientRect().top;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const current = new Map(Array.from(posts.children, li => [li.dataset.post, li]));
+  const rows = Array.from(template.content.children, li => {
+    const old = current.get(li.dataset.post);
+    return old?.outerHTML === li.outerHTML ? old : li;
+  });
+  for (const item of current.values()) if (!rows.includes(item)) item.remove();
+  rows.forEach((item, i) => {
+    if (posts.children[i] !== item) posts.insertBefore(item, posts.children[i] ?? null);
+  });
+  if (bottom) scrollToEnd();
+  else {
+    if (anchor?.isConnected) posts.scrollTop += anchor.getBoundingClientRect().top - before;
+    unread.hidden = atEnd();
+  }
+}
+
+let previous, tag, running, timer;
+async function refresh(own = false) {
+  clearTimeout(timer);
+  if (running) {
+    if (!own) return;
+    await running;
+    return refresh(true);
+  }
+  if (document.hidden && !own) return;
+  running = (async () => {
+    const response = await fetch(base + '/canvas/feed', {
+      headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }) },
+      redirect: 'error', signal: AbortSignal.timeout(12000)
+    });
+    if (response.status !== 304) {
+      if (!response.ok) throw new Error();
+      const feed = await response.json();
+      if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
+      if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
+      latest.hidden = !feed.latest || feed.latest.id === root.dataset.revision;
+      latest.textContent = feed.latest && feed.latest.id !== root.dataset.revision ? 'Open latest · ' + feed.latest.label : '';
+      previous = feed;
+      tag = response.headers.get('ETag');
+    }
+    if (own) scrollToEnd();
+    state.textContent = 'Live';
+  })().catch(() => { state.textContent = 'Updates paused · Check connection or sign in'; });
+  await running;
+  running = undefined;
+  if (!document.hidden) timer = setTimeout(refresh, 4000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(timer);
+  else refresh();
+});
+window.addEventListener('online', () => refresh());
+refresh();
+
+function notice(node, text, path, label) {
+  node.textContent = text;
+  if (path) {
+    const link = document.createElement('a');
+    link.href = base + path;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = label;
+    node.append(' ', link);
+  }
+}
+
+root.addEventListener('submit', async event => {
+  const form = event.target;
+  const finding = form === capture;
+  const brief = form === compose;
+  if (!finding && !brief && !form.matches('[data-leads]')) return;
+  event.preventDefault();
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const output = finding ? feedback : result;
+  if (finding && find('[data-capture]')?.disabled) {
+    notice(output, 'Wait for the requested frame before saving.');
+    return;
+  }
+  const fields = new FormData(form, event.submitter);
+  const controls = Array.from(form.elements).filter(el => !el.disabled);
+  form.setAttribute('aria-busy', 'true');
+  controls.forEach(el => { el.disabled = true; });
+  notice(output, 'Saving…');
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST', headers: { Accept: 'application/json' }, redirect: 'error',
+      body: finding ? fields : new URLSearchParams(fields), signal: AbortSignal.timeout(45000)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      notice(output, data.error || 'Could not save this change.');
+      return;
+    }
+    if (brief || finding) {
+      form.reset();
+      form.elements.id.value = data.nextId;
+    }
+    if (brief) {
+      if (mark) clearMark();
+      notice(output, 'Posted to the project conversation.');
+    } else if (finding) {
+      notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
+    } else {
+      notice(output, 'Mission drafted.', '/missions/' + data.id, 'Review mission ↗');
+    }
+    refresh(brief);
+  } catch {
+    notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
+  } finally {
+    controls.forEach(el => { el.disabled = false; });
+    form.removeAttribute('aria-busy');
+    if (brief) compose.elements.brief.focus({ preventScroll: true });
+  }
+});
+
+function clearMark() {
+  compose.elements.positionMs.value = '';
+  mark.textContent = 'Mark time';
+}
+if (video) {
+  const seek = () => {
+    if (!video.dataset.seek) return;
+    const time = Number(video.dataset.seek) / 1000;
+    if (time > video.duration + .001) notice(feedback, 'This note is beyond the end of the footage.');
+    else video.currentTime = time;
+  };
+  if (video.readyState) seek();
+  else video.addEventListener('loadedmetadata', seek, { once: true });
+  video.addEventListener('error', () => notice(feedback, 'Could not load the saved video. Check its source on the revision.'));
+  mark.addEventListener('click', () => {
+    if (compose.elements.positionMs.value) return clearMark();
+    if (!video.readyState || video.seeking) return notice(result, 'Wait for the video position to load.');
+    video.pause();
+    const ms = Math.round(video.currentTime * 1000);
+    compose.elements.positionMs.value = ms;
+    mark.textContent = 'Clear ' + (ms / 1000).toFixed(3) + ' s';
+    compose.elements.brief.focus();
+  });
+}
+if (player) {
+  find('[data-restart]').addEventListener('click', () => {
+    player.src = player.getAttribute('src');
+    player.focus();
+  });
+  const expand = find('[data-expand]');
+  expand.hidden = !document.fullscreenEnabled;
+  expand.addEventListener('click', () => player.requestFullscreen()
+    .catch(() => notice(feedback, 'Full screen is unavailable in this browser.')));
+}
+window.addEventListener('beforeunload', event => {
+  if (compose.elements.brief.value || capture && (capture.elements.title.value || capture.elements.observed.value ||
+      capture.elements.expected.value || capture.elements.image.files.length)) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
