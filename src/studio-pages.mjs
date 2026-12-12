@@ -1615,13 +1615,14 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, godotFlight, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
+      ${download && godotFlight ? `<a class="action" href="${e(download)}?format=godot">Download Godot flight project</a>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"

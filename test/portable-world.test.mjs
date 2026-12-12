@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import yauzl from 'yauzl';
+import { runGodotSmoke } from '../src/godot-smoke.mjs';
+import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { clothDefaults, stormDefaults } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -84,6 +87,8 @@ test('a portable world carries the reviewed weather takes from the private playe
   store.library.pin(id, selected.asset_id, second);
   const regular = await post(builder, { label: 'Standard edition' });
   assert.equal((await send(regular + '/export?format=html')).status, 404);
+  assert.equal((await send(regular + '/export?format=godot')).status, 404);
+  assert.doesNotMatch(await (await send(regular)).text(), /Download Godot flight project/u);
   let play;
   const errors = [];
   if (chrome) {
@@ -217,6 +222,7 @@ test('design a course, fly it offline and count only finished flights on Discove
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + regular);
+    assert.equal(await page.getByRole('link', { name: 'Download Godot flight project' }).getAttribute('href'), regular + '/export?format=godot');
     const privateGame = page.frameLocator('iframe');
     await privateGame.locator('#trial-go').waitFor();
     assert.equal(await privateGame.locator('#trial-title').textContent(), fields.courseTitle);
@@ -292,4 +298,80 @@ test('design a course, fly it offline and count only finished flights on Discove
   assert.deepEqual([audience().starts, audience().completions], [1, 1]);
   assert.equal(attempts, 2);
   assert.deepEqual(errors.filter(error => !(error.startsWith(origin + listing + '/experience ') && error.includes('503'))), []);
+});
+
+test('the private Godot export reuses the verified route, timeline and alternate take of either browser format', { timeout: 85_000 }, async t => {
+  const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
+  const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
+  const profile = structuredClone(environmentDefaults);
+  for (const key of profile.keyframes) Object.assign(key, { windEast: 0, windNorth: 0, gust: 0 });
+  const version = await save('Pier', profile);
+  const alternateVersion = await save('Private alternate brief', environmentDefaults);
+  const builder = path + '/' + version + '/browser';
+  const route = [[3, 0], [6, 0]];
+  for (const portable of ['no', 'yes']) {
+    const play = await post(builder, { label: 'Flight ' + portable, portable, flightGame: 'yes', courseTitle: 'Ferry ✦',
+      coursePace: 'expert', courseGates: JSON.stringify(route), alternateVersion });
+    const download = play + '/export?format=godot';
+    const { build } = store.revisionWebBuild(id, play.split('/').at(-2));
+    assert.equal((await read(download)).status, 401);
+    assert.equal((await send(download.replace(id, other))).status, 404);
+    const pinned = store.library.pinnedEnvironment(id, version);
+    store.library.unpin(id, version);
+    assert.equal((await send(download)).status, 409);
+    store.library.pin(id, pinned.timeline.asset_id, version);
+    const response = await send(download);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-disposition'), /attachment; filename="gamebrain-flight-.+\.zip"/u);
+    const directory = join(root, 'godot-' + portable);
+    await mkdir(directory);
+    const archive = await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()));
+    const files = new Map();
+    try {
+      for await (const entry of archive.eachEntry()) {
+        assert.match(entry.fileName, /^[\w.-]+$/u);
+        assert.equal(files.has(entry.fileName), false);
+        const chunks = [];
+        for await (const part of await archive.openReadStreamPromise(entry)) chunks.push(part);
+        files.set(entry.fileName, Buffer.concat(chunks));
+        await writeFile(join(directory, entry.fileName), files.get(entry.fileName));
+      }
+    } finally { archive.close(); }
+    const receipt = JSON.parse(files.get('flight-build.json'));
+    assert.deepEqual(await readdir(scratch), []);
+    assert.equal(files.size, Object.keys(receipt.files).length + 1);
+    for (const [name, hash] of Object.entries(receipt.files)) assert.equal(digest(files.get(name)), hash, name);
+    for (const name of ['environment.json', 'flight-course.json', 'alternate-weather.json']) {
+      assert.equal(receipt.files[name], build.provenance.files[name]);
+    }
+    const course = JSON.parse(files.get('flight-course.json'));
+    assert.deepEqual(course.gates, route);
+    assert.deepEqual(JSON.parse(files.get('alternate-weather.json')), environmentDefaults.keyframes);
+    assert.match(files.get('project.godot').toString(), /res:\/\/flight-game\.tscn/u);
+    assert.equal(files.get('export_presets.cfg').toString().match(/flight-course.json,alternate-weather.json/gu).length, 2);
+    assert.ok([...files.values()].every(bytes => !bytes.includes('Private alternate brief')));
+    if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT) {
+      const result = await runGodotSmoke({ directory, entry: 'smoke.gd', executable: process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT });
+      const native = JSON.parse(result.output.match(/GAMEBRAIN_FLIGHT (.+)/u)[1]);
+      const run = newFlight();
+      for (let i = 0; i < 100 && run.status !== 'finished'; i++) {
+        fly(course, run, { east: 1, north: 0 }, { east: 0, north: 0 }, 0.05, () => true);
+      }
+      assert.equal(native.title, 'Ferry ✦');
+      assert.equal(native.takes, 2);
+      assert.equal(native.beacons, 2);
+      assert.equal(native.result, 'finished');
+      assert.ok(Math.abs(native.elapsed - run.elapsed) < 1 / 90);
+      t.diagnostic(`${result.version} completed ${portable === 'yes' ? 'embedded' : 'separate'} route in ${native.elapsed.toFixed(3)} s`);
+    }
+    const revision = play.slice(0, -5);
+    await post(revision + '/review', { decision: 'accepted', reviewer: 'Creator', evidence: 'Checked course and weather.' });
+    await post(revision + '/web-download', { visibility: 'public' });
+    await post(revision + '/publish', {});
+    const listing = '/releases/' + store.catalog()[0].id;
+    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot flight project/u);
+    assert.equal((await read(listing + '/download?format=godot')).status, 404);
+    await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'flight-course.json'), 'changed');
+    assert.equal((await send(download)).status, 409);
+  }
 });

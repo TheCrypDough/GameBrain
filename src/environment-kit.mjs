@@ -26,6 +26,14 @@ const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.c
   'fitting/fitting-garment.gd', 'fitting/fitting-body.gd', 'fitting/fitting-surface.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
+export async function godotEnvironmentRuntime(fitted) {
+  const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name.replace(/^fitting\//u, ''), await readFile(new URL(name, runtime))])));
+  if (fitted) {
+    files['project.godot'] = Buffer.concat([files['project.godot'], Buffer.from('\n[importer_defaults]\nscene={"meshes/force_disable_compression": true}\n')]);
+  }
+  return files;
+}
+
 export function environmentInput(fields) {
   const title = required(fields.title, 'Environment title', 100);
   try {
@@ -42,12 +50,11 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     const source = join(scratch, 'environment.json');
     const kit = join(scratch, 'environment-godot.zip');
     const sourceBytes = Buffer.from(JSON.stringify(profile, null, 2) + '\n');
-    const files = Object.fromEntries(await Promise.all(runtimeFiles.map(async name => [name.replace(/^fitting\//u, ''), await readFile(new URL(name, runtime))])));
+    const files = await godotEnvironmentRuntime(Boolean(garmentSource));
     files['environment-sampler.mjs'] = await readFile(new URL('./environment-sampler.mjs', import.meta.url));
     if (profile.cloth) files['live-cloth.json'] = Buffer.from(JSON.stringify(environmentCloth(profile.cloth)) + '\n');
     if (garmentSource) {
       Object.assign(files, await environmentGarmentFiles(garmentSource, libraryFiles));
-      files['project.godot'] = Buffer.concat([files['project.godot'], Buffer.from('\n[importer_defaults]\nscene={"meshes/force_disable_compression": true}\n')]);
     }
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
