@@ -112,7 +112,8 @@ import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-bu
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
-import { ideaPage } from './idea-page.mjs';
+import { ideaPage, storyEditorPage } from './idea-page.mjs';
+import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
@@ -136,6 +137,7 @@ const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart))?$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
+const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
@@ -1106,6 +1108,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        const storyEditor = path.match(storyEditorRoute);
+        if (storyEditor && webBuilds) {
+          const [, projectId, revisionId] = storyEditor;
+          const project = store.project(projectId);
+          const { label, build } = store.revisionWebBuild(projectId, revisionId);
+          const story = await readStory(webBuilds, build);
+          if (method === 'GET') return page(response, storyEditorPage(project, revisionId, label, build, story));
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          back = path;
+          const fields = await formData(request);
+          const sha256 = build.files[0].sha256;
+          if (fields.sha256 !== sha256) throw new StudioError('Reopen the game to review its current decisions.', 409);
+          const content = editStory(story, fields);
+          const id = await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
+            return store.addRevision(projectId, { label: fields.label, destination: 'browser',
+              notes: `Illustrated game edited from ${label}. Playtest this version separately.` }, null, null,
+            { ...candidate, storyEdit: { revisionId, sha256, storyVersion } });
+          });
+          return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
+        }
         const prototype = path.match(prototypeRoute);
         if (path === '/studio/idea' || prototype) {
           const project = prototype && store.project(prototype[1]);
@@ -1115,8 +1138,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const models = runner.modelTrialOptions ?? [];
           const permitted = scope ? scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) : Boolean(prototypeWorkspace);
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
-          const team = models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
-          if (method === 'GET') return page(response, ideaPage({ project, brief, scope, models, permitted, team, phone,
+          const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
+          if (method === 'GET') return page(response, ideaPage({ project, brief, scope, models, permitted, team: await teamAvailable(), phone,
             starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
@@ -1127,7 +1150,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
           const style = choice(fields.style, { story: true, custom: true }, 'prototype style');
-          if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !team) || (fields.phone && !phone)) {
+          if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
           }
           const ref = await runner.draftPrototype(fields.model);
@@ -1139,6 +1162,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
             phone: fields.phone === 'yes', ref, workspace };
           const validate = (task, input) => runner.validateTask(task, input);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before building.', 401);
           const { projectId, missionId } = project ? { projectId: project.id,
             missionId: store.missions.draftPrototype(project.id, brief.id, settings, validate) } : store.startIdea(fields, settings, validate);
           return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
@@ -1201,7 +1225,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? latest?.id;
           const choice = note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
-          let selected, view, screening, track, flight;
+          let selected, view, screening, track, flight, illustrated;
           if (revisionId !== undefined) {
             const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
             selected = revision;
@@ -1217,12 +1241,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const { build } = store.revisionWebBuild(projectId, revisionId);
               screening = prepareScreening(revisionId, build, origin, session, projectId);
               flight = hasFlightCourse(build);
+              illustrated = isStoryBuild(build);
             }
             if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
-            variants, view, screening, track, flight, note, latest }));
+            variants, view, screening, track, flight, illustrated, note, latest }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;

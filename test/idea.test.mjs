@@ -55,7 +55,7 @@ async function studio(t, { offline, model, html = game, story } = {}) {
     prototypeWorkspace: join(root, 'prototype-work') }).listen(0, '127.0.0.1');
   t.after(async () => {
     await runner.stop();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
     store.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -178,7 +178,7 @@ test('Illustrated games reject broken choices and treat model output as inert da
 
 test('Phone-width Studio builds an illustrated game, detects defeat, restarts and reaches the ending on Canvas',
   { skip: !executable }, async t => {
-    const { origin, cookie, run, store } = await studio(t, { story });
+    const { origin, cookie, run, store, send, requests } = await studio(t, { story });
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: executable });
     t.after(() => browser.close());
@@ -216,6 +216,31 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     const briefId = (await page.locator('[data-result] a').getAttribute('href')).split('/').at(-1);
     assert.equal(store.projectBrief(project, briefId).body, 'Explore an ice cave under the harbor.');
     assert.equal(await player.locator('#moves').textContent(), '3');
+    const before = store.latestRevision(project).id;
+    const editor = await page.getByText('Edit decisions').getAttribute('href');
+    assert.equal((await send(editor, { sha256: '0'.repeat(64) })).status, 409);
+    await page.goto(origin + editor);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+    await page.getByLabel('Scene and clue').first().fill('The tide is rising.');
+    await page.getByLabel('Move that advances').first().fill('Cross at dawn');
+    await page.getByLabel('Illustration').selectOption('ridge');
+    await page.getByText('Save and play revision').tap();
+    await page.waitForURL('**/canvas?revision=*');
+    assert.equal(await player.locator('#scene').textContent(), 'The tide is rising.');
+    await move('Cross at dawn');
+    assert.equal(await player.locator('#moves').textContent(), '1');
+    const after = store.latestRevision(project).id;
+    assert.notEqual(before, after);
+    const original = store.revisionWebBuild(project, before).build;
+    const edited = store.revisionWebBuild(project, after).build;
+    assert.equal(edited.storyEdit.revisionId, before);
+    assert.equal(edited.storyEdit.sha256, original.files[0].sha256);
+    assert.equal(edited.modelTrial, undefined);
+    assert.deepEqual(store.browserQaJobs.list(project, after), []);
+    assert.equal(requests.length, 3);
+    await page.goto(origin + editor);
+    assert.equal(await page.getByLabel('Scene and clue').first().inputValue(), story.turns[0].scene);
+    assert.equal(store.projects()[0].release_id, null);
   });
 
 test('Failed phone QA records a finding and keeps the exact private build available for inspection', { skip: !executable }, async t => {

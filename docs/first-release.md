@@ -43,6 +43,8 @@ For an unconfigured project the first build creates a local execution scope usin
 
 Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, the optional 390 × 844 Chromium check looks for a move counter at zero, taps the first action, expects one move, taps reset and expects zero. A failed check records the final frame and a Workbench finding. Check game logic, fairness and the ending yourself before release. A passing counter check covers only the first action and reset.
 
+For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
 The [idea tests](../test/idea.test.mjs) exercise approval, retries, changed scope and model identity, private revisions, failed playtests and phone-width play. Set `GAMEBRAIN_TEST_IDEA_MODEL` to an installed Ollama model to run the live team exercise. Set `GAMEBRAIN_TEST_IDEA_HTML` to a new file path to keep the exact generated example. The test refuses to overwrite an existing file.
 
 ### Live Canvas

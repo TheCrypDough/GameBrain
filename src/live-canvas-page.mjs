@@ -98,6 +98,7 @@ export function liveCanvasPage(project, settings) {
             <a ${open} href="${base}#revision-${id}">Review</a>
             <a ${open} href="${target}/council">Review council</a>
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
+            ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>` : ''}
             ${screening ? `<a ${open} href="${target}/play">Player &amp; exports</a>` : ''}
             ${project.media === 'game' || screening ? `<a ${open} href="${target}/gameplay">Footage</a>` : ''}
           </div>` : ''}

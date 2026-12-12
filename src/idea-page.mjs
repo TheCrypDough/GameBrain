@@ -1,11 +1,42 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
+import { storyThemes } from './story-game.mjs';
 
 const starters = {
   tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
   garden: ['Under glass', 'Grow a miniature terrarium under a cracked glass dome. Water adds two drops, sunlight consumes one. Grow three leaves without flooding the roots at five drops. Show the changing plant and water line.'],
   signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
 };
+
+export function storyEditorPage(project, revisionId, label, build, story) {
+  const base = projectPath(project.id);
+  const field = (name, caption, value, limit) => `<label>${caption}
+    <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
+  const area = (name, caption, value, limit) => `<label>${caption}
+    <textarea rows="3" name="${name}" maxlength="${limit}" required>${e(value)}</textarea></label>`;
+  return layout('Edit decisions', `<section class="idea">
+    <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
+    <h1>Edit decisions</h1>
+    <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
+    <form method="post" class="idea-form" action="${base}/revisions/${revisionId}/story">
+      <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
+      <div>${story.turns.map((turn, i) => `<section class="panel">
+        <h2>Decision ${i + 1}</h2>
+        ${area('scene' + i, 'Scene and clue', turn.scene, 280)}
+        ${field('advance' + i, 'Move that advances', turn.advance, 70)}
+        ${field('mistake' + i, 'Move that costs a chance', turn.mistake, 70)}
+        ${area('setback' + i, 'Consequence', turn.setback, 220)}
+      </section>`).join('')}</div>
+      <div><section class="panel"><h2>Game</h2>
+        ${field('title', 'In-game title', story.title, 72)}
+        <label>Illustration<select name="theme">${Object.entries(storyThemes).map(([id, title]) =>
+          `<option value="${id}"${id === story.theme ? ' selected' : ''}>${title}</option>`).join('')}</select></label>
+        ${area('objective', 'Objective', story.objective, 180)}
+        ${area('ending', 'Ending', story.ending, 240)}
+        ${field('label', 'New revision name', 'Story edit · ' + randomUUID().slice(0, 8), 80)}
+        <button class="action">Save and play revision</button></section></div>
+    </form></section>`, 'studio');
+}
 
 export function ideaPage({ project, brief, scope, models, permitted, team, phone, starter, missionDispatch }) {
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
