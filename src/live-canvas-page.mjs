@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { noteLimit } from './live-canvas.mjs';
 import { briefLimit } from './studio-store.mjs';
-import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress,
+import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
   canvasQuestionLink, canvasReplyPlanLink } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
@@ -18,6 +18,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
       <time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></div>
     ${post.note_revision ? `<a class="lc-reference" href="${base}/canvas?note=${id}">${e(post.note_label)}${post.note_ms === null ? '' : ' · ' + stamp(post.note_ms)}</a>` : ''}
     ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
+    ${planningEvidence(base, post)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     <div class="lc-tools">
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
@@ -46,6 +47,23 @@ export function liveCanvasFeed(projectId, { recent }, missions, permissions) {
       <span>${e(missionProgress(item))}</span></li>`).join('') ||
       '<li class="lc-empty">Draft a mission from a message to give the team its first assignment.</li>'
   };
+}
+
+export function workingPanel(projectId, working, selectedId) {
+  if (!working || !selectedId) return '';
+  const base = projectPath(projectId);
+  const { current, previous, pinned, latest } = working;
+  const here = current.id === selectedId;
+  const status = pinned ? 'Working version' : 'Following latest';
+  const link = `<a href="${base}/canvas?revision=${e(current.id)}">Open ${e(current.label)}</a>`;
+  return `<div class="lc-version" data-version-key="${e(working.key)}">
+    <div><strong>${status}</strong> · ${here ? e(current.label) : link}
+      <small>${pinned ? 'Canvas opens here across devices.' : 'Keep a version to reopen it after the next build.'}
+        <a href="${base}#working-version" ${open}>Project history ↗</a></small></div>
+    ${!pinned || !here ? workingChoice(base, working, 'keep', selectedId, 'Keep this version') : ''}
+    ${previous && previous.id !== selectedId ? workingChoice(base, working, 'restore', previous.id, 'Restore ' + previous.label) : ''}
+    ${pinned ? workingChoice(base, working, 'follow', latest.id, 'Follow latest') : ''}
+  </div>`;
 }
 
 function preview(base, { selected, screening, view, track, note }) {
@@ -87,11 +105,13 @@ export function liveCanvasPage(project, settings) {
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
-            <a data-latest href="${base}/canvas" ${current ? 'hidden' : ''}>Open latest</a>
+            <a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>
             <a class="lc-jump" href="#lc-chat">Chat ↓</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
+          ${selected ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
+            <p role="status" data-working-status></p>` : ''}
           ${selected ? `<div class="lc-options">
             ${variants.length > 1 ? `<form class="lc-select" action="${base}/canvas">
               <input type="hidden" name="revision" value="${id}">

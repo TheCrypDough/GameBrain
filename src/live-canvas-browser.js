@@ -5,6 +5,7 @@ const unread = find('[data-unread]');
 const state = find('[data-state]');
 const result = find('[data-result]');
 const latest = find('[data-latest]');
+const working = find('[data-working]');
 const compose = find('[data-compose]');
 const capture = find('[data-capture-form]');
 const feedback = find('[data-player-status]');
@@ -62,7 +63,8 @@ async function refresh(own = false) {
     const src = player?.getAttribute('src');
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
-        ...(src && { 'X-Canvas-Screening': src.split('/')[2], 'X-Canvas-Revision': root.dataset.revision }) },
+        ...(working && { 'X-Canvas-Revision': root.dataset.revision }),
+        ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
     if (src && src === player.getAttribute('src') && response.headers.has('X-Canvas-Expired')) {
@@ -73,6 +75,11 @@ async function refresh(own = false) {
       const feed = await response.json();
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
+      if (working && feed.versionKey !== working.firstElementChild?.dataset.versionKey) {
+        working.innerHTML = feed.working;
+        const status = find('[data-working-status]');
+        if (status.dataset.saved && status.dataset.saved !== feed.versionKey) status.textContent = '';
+      }
       const versions = find('select[name="revision"]');
       if (feed.latest && versions && versions.options[0].value !== feed.latest.id) {
         const choice = versions.value;
@@ -126,10 +133,11 @@ root.addEventListener('submit', async event => {
   const form = event.target;
   const finding = form === capture;
   const brief = form === compose;
-  if (!finding && !brief && !form.matches('[data-leads]')) return;
+  const version = form.matches('[data-working-choice]');
+  if (!finding && !brief && !version && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = finding ? feedback : result;
+  const output = version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -147,6 +155,7 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
+      if (version) refresh();
       return;
     }
     if (brief || finding) {
@@ -158,6 +167,10 @@ root.addEventListener('submit', async event => {
       if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
       else if (data.revise) notice(output, 'Note saved.', '/prototype/' + data.id, 'Revise this game ↗');
       else notice(output, 'Posted to the project conversation.');
+    } else if (version) {
+      output.dataset.saved = data.key;
+      notice(output, data.pinned ? 'Working version saved.' : 'Canvas will follow the newest revision.');
+      if (running) await running;
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
     } else {

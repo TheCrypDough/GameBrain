@@ -204,6 +204,24 @@ async function noteOnGame(t, options, brief, settings = {}) {
   return { ...app, project, base, build, note, path: base + '/prototype/' + note, request };
 }
 
+test('Canvas questions give the specialist verified playtest summaries for the noted game', { skip: !executable }, async t => {
+  const { store, project, base, note, request, run, post, page, requests } = await noteOnGame(t,
+    { story }, 'Could the second decision be fairer?', { crew: 'team', phone: 'yes' });
+  const path = await post(base + '/conversation/question/brief/' + note, { scopeId: request.scopeId,
+    requestId: randomUUID(), 'role-qa-playtest-lead': 'yes', question: 'What has been checked?' });
+  const reports = store.browserQaJobs.list(project, request.sourceId);
+  const overview = await page(path);
+  for (const report of reports) assert.ok(overview.includes('#report-' + report.id));
+  await run(1);
+  const { canvasReference } = JSON.parse(requests.at(-1).messages[1].content);
+  assert.match(await page(base + '/canvas'), /victory passed · setbacks passed/u);
+  assert.match(requests.at(-1).messages[0].content, /only their recorded checks/u);
+  assert.equal(canvasReference.revisionId, request.sourceId);
+  assert.match(canvasReference.evidence, /Browser results · victory passed, setbacks passed/u);
+  assert.deepEqual(canvasReference.tests.map(test => [test.storyRun, test.outcome]), [['victory', 'passed'], ['setbacks', 'passed']]);
+  assert.ok(canvasReference.tests.every(test => !test.steps && !test.clip && test.passed > 0));
+});
+
 test('Canvas edits use the exact noted game, even with newer versions, and preserve every other decision', async t => {
   const ending = 'Three lights return to <shore>.';
   const decision = { ...story.turns[1], advance: 'Shield the lantern' };

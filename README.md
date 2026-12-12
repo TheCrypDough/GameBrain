@@ -14,6 +14,8 @@ Choose **Save a clip of the passing playtest** or [record a saved browser test](
 
 From a project, choose **[Open live Canvas](docs/first-release.md#live-canvas)** to play a build or watch a cut alongside the studio conversation. Mark a frame, send a note to the leads and compare their proposals while the selected version stays open.
 
+Use **[Keep this version](docs/first-release.md#keep-a-working-version)** to make a favorite game, film cut or other revision the private default across devices. Switch back to an earlier take or follow new builds at any time. The studio keeps every revision and its original evidence.
+
 - [GameBrain Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/1) tracks design decisions and their dependencies.
 - [Studio direction](docs/studio-direction.md) records the founder decisions for projects, teams, the personal host and the release workflow.
 - [Reference study](docs/reference-study.md) traces GameBrain's scope to observed Marker workflows and the other source projects.

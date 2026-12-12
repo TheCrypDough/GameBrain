@@ -112,7 +112,7 @@ import { announcementEditPage, announcementPage, artDirectionPage, artGeneration
 import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
-import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
+import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage } from './idea-page.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -138,7 +138,7 @@ const browserAssetScript = await readFile(new URL('./browser-asset-form.js', imp
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
-const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart))?$`);
+const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
@@ -1198,6 +1198,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
           back = `/studio/projects/${projectId}`;
+          if (operation === 'working') {
+            if (method !== 'POST') throw new StudioError('Choose a working version from Canvas.', 405);
+            const { operation: action, revisionId, expected } = await formData(request);
+            const working = store.canvasVersions.change(projectId, { action, revisionId, expected });
+            if (request.headers.accept === 'application/json') return canvasReply(response, { current: working.current, pinned: working.pinned, key: working.key });
+            return redirect(response, `${back}/canvas?revision=${working.current.id}`);
+          }
           if (operation === 'restart') {
             if (method !== 'POST') throw new StudioError('Restart from the Canvas.', 405);
             if (!webBuilds) throw new StudioError('The private player is unavailable.', 409);
@@ -1223,7 +1230,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
             prototypes: project.media === 'game'
           });
-          const latest = store.latestRevision(projectId);
+          const working = store.canvasVersions.state(projectId);
+          const latest = working?.latest;
           if (operation === 'feed') {
             const token = request.headers['x-canvas-screening'];
             if (token) {
@@ -1233,7 +1241,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 active.until = screeningClock() + active.duration;
               } else response.setHeader('X-Canvas-Expired', 'yes');
             }
-            const value = { ...feed, latest };
+            const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, request.headers['x-canvas-revision']) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
             response.setHeader('ETag', tag);
             if (request.headers['if-none-match'] === tag) {
@@ -1252,7 +1260,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             note = { revision_id: item.revision_id, clip_id: item.clip_id, source: 'preview', position_ms: item.frame_ms,
               body: item.title + '\n' + item.observed };
           }
-          const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? latest?.id;
+          const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, illustrated;
@@ -1277,7 +1285,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
-            variants, view, screening, track, flight, illustrated, note, latest }));
+            variants, view, screening, track, flight, illustrated, note, latest, working }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -1695,6 +1703,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'`);
           const scope = store.missions.scope(projectId);
           return page(response, comparisonPage(project, saved, variants, {
+            working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
             canPin: Boolean(reviewMedia && libraryFiles),

@@ -160,7 +160,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -1397,10 +1397,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return ids.map(id => repairResult(missionId, id, 'ollama')?.weatherPart);
   }
 
+  function planningReference(projectId, briefId) {
+    // Resolve once when drafting. A note on a particular build outranks the project's default.
+    const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
+    const working = !note && canvasVersions.state(projectId);
+    const revisionId = note?.revision_id ?? (working?.pinned && working.current.id);
+    if (!revisionId) return;
+    const item = db.prepare(`SELECT v.label, r.decision, b.build FROM revision v
+      LEFT JOIN review r ON r.revision_id = v.id LEFT JOIN revision_web_build b ON b.revision_id = v.id
+      WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+    if (!item) throw new StudioError('The selected Canvas version is unavailable.', 409);
+    const manifest = item.build && webBuildFingerprint(JSON.parse(item.build));
+    const tests = !manifest ? [] : browserReports.list(projectId, revisionId).filter(report =>
+      report.manifestSha256 === manifest).slice(0, 2).map(({ id, profile, storyRun, passed, outcome }) =>
+      ({ id, profile, ...(storyRun && { storyRun }), passed, outcome }));
+    const evidence = !item.decision && !tests.length ? 'No review or browser checks supplied for this version.' :
+      (item.decision ? 'Recorded review · ' + item.decision + '. ' : 'No review supplied. ') +
+      (tests.length ? 'Browser results · ' + tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(', ') + '.' :
+        'No browser checks supplied.');
+    return { revisionId, label: item.label, source: note ? 'Canvas note' : 'Working version', review: item.decision, tests, evidence };
+  }
+
   function canvasQuestionSource(projectId, kind, postId) {
     if (kind === 'brief') {
       const brief = projectBrief(projectId, postId);
-      return { kind, postId, briefId: postId, author: 'You', body: brief.body };
+      return { kind, postId, briefId: postId, author: 'You', body: brief.body, canvasReference: planningReference(projectId, postId) };
     }
     const row = kind === 'handoff' && db.prepare(`SELECT m.id, m.brief_id, m.goal, t.specialist, t.input, r.answer, c.role_id
       FROM mission_task t JOIN mission m ON m.id = t.mission_id JOIN mission_run r ON r.task_id = t.id
@@ -1411,6 +1432,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const input = JSON.parse(row.input);
     const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ?? specialistNamed(row.specialist)?.id;
     return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
+      canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference,
       ...(roleId && { roleId }), ...(input?.specialistWork?.canvasSource && { previousQuestion: row.goal }) };
   }
 
@@ -1556,6 +1578,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           canvasReplyPlan: { focus: goal, source: { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit } },
           leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+            canvasReference: source.canvasReference,
             ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
         const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
           instructions: 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
@@ -3006,6 +3029,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { title, media, description } = requireProject(projectId);
         const design = gameDesign.latest(projectId);
         const decisions = projectDecisions.context(projectId);
+        const canvasReference = !priorWork && !recipes ? planningReference(projectId, briefId) : undefined;
         const ownerContext = roundtable ? db.prepare(`
           SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
           ORDER BY rowid DESC LIMIT 3`
@@ -3033,7 +3057,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
               ...(priorWork && { productionDebrief: priorWork.snapshot, ...(index === 0 && { debriefRequest: priorWork.request }) }),
-              leadReview: { project: { title, media, description }, brief: priorWork?.snapshot.question ?? brief.body,
+              leadReview: { project: { title, media, description }, brief: priorWork?.snapshot.question ?? brief.body, canvasReference,
               ...(priorWork && brief && { originalBrief: brief.body }), ...(design && { gameDesign: design }),
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(matrix && { releaseCandidate: { engine: matrix.plans[0].portable.engine, version: matrix.plans[0].portable.version,
@@ -3407,6 +3431,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
+        canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference,
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,

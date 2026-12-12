@@ -16,6 +16,14 @@
 .lc-layout > *, .lc-select > *, .lc-select { min-width: 0; }
 .lc-player, .lc-thread, .lc-queue { border: 1px solid var(--rule); background: var(--panel); }
 .lc-toolbar, .lc-options { padding: 10px 14px; }
+.lc-version { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; font-size: .875rem; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.lc-version > div { flex: 1 1 220px; min-width: 0; }
+.lc-version strong { color: var(--accent); }
+.lc-version form, .lc-version button { min-width: 0; max-width: 100%; }
+.lc-version button { font-size: .84rem; min-height: 44px; padding: 8px 12px; white-space: normal; overflow-wrap: anywhere; }
+.lc-version form:first-of-type button { border-color: var(--accent); }
+.lc .lc-version small { color: var(--muted); margin-top: 3px; }
+.lc-version small a { display: inline-block; margin-left: 4px; }
 .lc-toolbar button:not(.quiet), .lc-tools button, .lc [data-mark], .lc [data-unread] {
   color: var(--mint); padding: 0; border: 0; background: transparent; min-height: 36px; font-weight: 550;
 }

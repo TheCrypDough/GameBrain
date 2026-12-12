@@ -48,6 +48,10 @@ A project-specific thread with one roster role. The thread keeps its own questio
 
 The project workspace where the brief, references, proposed work, current preview and review evidence can be seen together.
 
+### Working version
+
+The revision that a project opens on its private Canvas across devices. By default Canvas follows the latest revision. The creator can keep one version, return to a previous one or resume following new work. A choice leaves the source workspace, revision review and public release unchanged.
+
 ### Canvas note
 
 A project brief posted while reviewing one revision on the live Canvas. It identifies the player, preview, gameplay clip or review notes the creator had open. A creator can mark a playback position on video. The reference stays with that post when another revision arrives.

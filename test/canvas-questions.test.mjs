@@ -75,6 +75,10 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   const scope = { workspace, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
   const briefId = randomUUID();
   const brief = 'The archivist follows a light signal through the flooded stacks.';
+  const cut = store.addRevision(project, { label: 'Silent signal', url: 'https://example.test/signal', destination: 'external', notes: 'Original cue.' });
+  const nextCut = store.addRevision(project, { label: 'New signal', url: 'https://example.test/second', destination: 'external', notes: 'New cue.' });
+  const keep = revisionId => store.canvasVersions.change(project, { expected: store.canvasVersions.state(project).key, action: 'keep', revisionId });
+  keep(cut);
   const question = 'How should the first signal cue teach the route?';
   await post(base + '/conversation', { id: briefId, brief });
   const source = base + '/conversation/question/brief/' + briefId;
@@ -139,6 +143,9 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   assert.deepEqual(draft.canvasQuestion.recipients, ['NPC Writer', 'QA & Playtest Lead']);
   assert.equal(draft.canvasQuestion.source.postId, briefId);
   assert.equal(draft.canvasQuestion.source.body, brief);
+  assert.equal(draft.canvasReference.revisionId, cut);
+  assert.match(await (await send(missionPath)).text(), /Canvas version at planning time/u);
+  keep(nextCut);
   assert.equal(await worker.tick(), false);
   assert.equal(seen.length, 1);
   assert.equal((await send(`${missionPath}/tasks/${draft.tasks[0].id}/remove`, {})).status, 409);
@@ -150,11 +157,16 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   for (const { packet } of seen.slice(1)) {
     assert.equal(packet.missionGoal, question);
     assert.equal(packet.sourcePost.text, brief);
+    assert.equal(packet.canvasReference.revisionId, cut);
+    assert.equal(packet.canvasReference.source, 'Working version');
+    assert.equal(packet.canvasReference.evidence, 'No review or browser checks supplied for this version.');
     assert.equal(packet.priorHandoff, undefined);
     assert.deepEqual(packet.projectDecisions, [originalDecision]);
     assert.doesNotMatch(JSON.stringify(packet), /Private note|Private starting conversation/u);
   }
   const canvas = await (await send(base)).text();
+  assert.match(canvas, /Silent signal · No browser checks supplied/u);
+  assert.match(seen.at(-1).system, /No browser test results were supplied/u);
   assert.match(canvas, /Asked NPC Writer, QA &amp; Playtest Lead/u);
   assert.match(canvas, /Walk the route with sound muted/u);
   assert.match(canvas, /Let the archivist notice the signal first/u);
@@ -175,6 +187,7 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   assert.deepEqual(missions.details(project, second).tasks.map(task => task.run_state), ['failed', 'completed']);
   assert.equal(seen.at(-1).packet.sourcePost.text, qa.answer);
   assert.equal(seen.at(-1).packet.sourcePost.precedingQuestion, question);
+  assert.equal(seen.at(-1).packet.canvasReference.revisionId, cut);
   assert.equal(seen.at(-1).packet.missionGoal, followUp);
   assert.equal(seen.at(-1).packet.canvasBrief, brief);
 

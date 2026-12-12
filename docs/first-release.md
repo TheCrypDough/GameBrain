@@ -102,7 +102,17 @@ The current revision stays open when new work arrives. **Open latest** switches 
 
 Use **Record a Workbench finding** for a defect. A game can supply a frame through the capture protocol, or you can attach an image. Capturing a preview or gameplay frame saves its time and a screenshot. **Reopen footage on Canvas** goes back to that source even if the same revision has several clips. Playback positions are creator annotations. A browser can seek to a nearby decodable frame.
 
-Studio schema 76 adds references for Canvas notes and gameplay findings. Back up the database and managed assets together before upgrading. The [migration and browser checks](../test/live-canvas.test.mjs) cover a schema 75 project, two signed-in views, a new revision during play, captured video and clips, and a long session. The [recovery rehearsal](../test/studio-recovery.test.mjs) opens a note and reads its exact build after restoring a cold backup.
+#### Keep a working version
+
+Canvas follows the newest revision until you choose **Keep this version** under the player. You can also keep the baseline or candidate in a revision comparison. The next time you open the project’s Canvas on any device, it opens that version. A comparison verdict, revision acceptance, public listing and engine source files each have their own controls.
+
+- **Open latest** lets you try a newer build. It leaves your working version in place. Open tabs keep playing the selected revision and preserve unfinished notes.
+- **Restore** selects the preceding version as your working version. **Follow latest** resumes opening new builds as they arrive. If two devices submit conflicting choices, Studio rejects the stale one. Review the updated controls before retrying.
+- In the project’s **Canvas** section, expand **Recent working versions** to reopen one of the last ten choices. The full revision list remains under **Manage revisions**. Opening an older note or finding goes to its original revision.
+
+When you ask the leads or named specialists about a brief, an attached note determines the version. Otherwise an explicitly kept working version supplies the context. Mission review shows the version chosen at draft time, its review status and up to two recent browser results matching that exact build. A follow-up on a planning reply keeps its original reference. The planning agents receive summaries, without player access or video frames. A model can still make a mistaken claim. Use the linked reports to check it.
+
+Schema 77 adds the private working version history. [Back up Studio](../README.md#back-up-and-restore-studio) before upgrading. The [migration and two-screen checks](../test/live-canvas.test.mjs) cover schema 75 and 76 projects, stale changes, explicit references, comparison choices, play in progress, captured video and clips. The [recovery rehearsal](../test/studio-recovery.test.mjs) checks that the working version and a note reopen their exact saved build after a cold restore. [Specialist context tests](../test/canvas-questions.test.mjs) · [Matching playtest reports](../test/idea.test.mjs)
 
 On 12 December 2026, the local Qwen2.5 7B model in Ubuntu WSL ran the three lead roles on a test note about the visibility of a turn in Elliott Bay Relay. The Main Studio Agent proposed a pulsing light trail and a continuous glow. Windows Chrome played the private game and opened both proposals at 1440 and 390 CSS pixels. These are suggestions for a future revision. No visual change to the game was applied. Native Omarchy and physical phones remain unverified.
 
