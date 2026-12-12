@@ -155,24 +155,47 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   }
   const rayHeight = Math.max(waterLevel, geography?.elevation.max ?? 0,
     (geography?.city?.highestRoof ?? -Infinity) - origin.up) + 20;
+  const ground = tiles.filter(tile => tile.ground);
+  const relief = ground.length === 1 ? ground[0].meshes.map(mesh => mesh.geometry)
+    : ground.every(tile => tile.overview) ? ground.map(tile => tile.overview.geometry) : [];
 
   return {
-    origin, bounds, water,
+    origin, bounds, water, relief,
+    destination(x, z) {
+      point.set(x, z);
+      const required = tiles.filter(tile => tile.limits.containsPoint(point));
+      if (!required.some(tile => tile.ground)) return null;
+      for (const tile of required) {
+        if (tile.failed) { tile.failed = false; unavailable--; }
+      }
+      return required;
+    },
     height(x, z) {
       rayOrigin.set(x, rayHeight, z);
       ray.set(rayOrigin, down);
       return ray.intersectObjects([...colliders], false)[0]?.point.y ?? -Infinity;
     },
+    landingHeight(x, z, destination) {
+      const exact = this.height(x, z);
+      if (Number.isFinite(exact)) return exact;
+      // Float32 mesh edges may lie up to 5 mm inside their saved grid. Only move
+      // the fallback ray into the tile, leaving the requested camera position intact.
+      const { min, max } = destination.find(tile => tile.ground).limits;
+      const insideX = THREE.MathUtils.clamp(x, min.x + 0.01, max.x - 0.01);
+      const insideZ = THREE.MathUtils.clamp(z, min.y + 0.01, max.y - 0.01);
+      return this.height(insideX, insideZ);
+    },
     resident(x, z) {
       point.set(x, z);
       return !geography || tiles.some(tile => tile.ground && tile.node && tile.limits.containsPoint(point));
     },
-    stream(focus) {
+    stream(focus, destination = []) {
       point.set(focus.x, focus.z);
-      let next;
-      let nearestDistance = 580;
+      // Keep the current view resident until the new ground and any overlapping city chunks are ready.
+      let next = destination.find(tile => !tile.node && !tile.failed);
+      let nearestDistance = next ? 0 : 580;
       for (const tile of tiles) {
-        if (tile.keep || tile.failed) continue;
+        if (tile.keep || tile.failed || destination.includes(tile)) continue;
         const range = distance(tile.limits, point, nearest);
         if (tile.node && range > 770) {
           for (const mesh of tile.meshes) colliders.delete(mesh);
@@ -193,7 +216,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
           unavailable++;
         }).finally(() => { pending = false; });
       }
-      return { pending, unavailable };
+      return { pending, unavailable, failed: destination.some(tile => tile.failed), ready: destination.every(tile => tile.node) };
     },
     wind(profile, state) {
       const x = origin.east - state.windDriftEast;

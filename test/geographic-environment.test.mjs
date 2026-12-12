@@ -529,6 +529,17 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
         await game.getByRole('button', { name: 'Fly over' }).click();
         await game.getByRole('button', { name: 'Return to buoy' }).waitFor();
+        await game.getByRole('button', { name: 'Map', exact: true }).click();
+        const map = game.getByRole('dialog', { name: 'Flight map' });
+        await map.getByText('2800 × 1400 m').waitFor();
+        const relief = await map.getByRole('img').boundingBox();
+        assert.ok(Math.abs(relief.width - 2 * relief.height) < 1, 'An eastward extension keeps its 2:1 aspect ratio.');
+        const { east, north } = environment.geography.placement;
+        await map.getByLabel('East (m)').fill(String(1400 - east));
+        await map.getByLabel('North (m)').fill(String(-north));
+        await map.getByLabel('North (m)').press('Enter');
+        await map.waitFor({ state: 'hidden' });
+        await game.getByLabel('Player position').filter({ hasText: 'East ' + (1400 - east).toFixed(1) + ' m' }).waitFor();
         assert.deepEqual(errors, []);
         page.off('console', collect);
       }

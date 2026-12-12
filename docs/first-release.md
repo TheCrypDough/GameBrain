@@ -334,6 +334,10 @@ Open a saved environment in **Content Studio → Weather and water**. Enter a br
 
 Use the on-screen arrows or WASD to steer the buoy, and **Fly over** to explore adjoining terrain. The weather slider lets you replay a moment in the timeline. This player includes waves, rain, fog, wind-reactive groves, depth-tested storm clouds, and positional thunder when enabled. The Three.js player has its own buoy handling and plant meshes. It uses the same portable terrain, placement, weather and wave data as the Godot kit.
 
+Choose **Map** or press **M** to pause the scene and scout the landscape. The relief map uses the pinned terrain, with north at the top and a white diamond at launch. Tap a destination or enter east and north in metres from launch. **Fly here** moves the camera above the loaded terrain and buildings. **Return to buoy** brings you back. Close the map or press **Escape** to cancel. If a tile fails to load, you can retry or choose a different point without losing your place.
+
+The map uses the single terrain model or the combined overview in newer multi-tile kits. Its colours show relative height across the region. Rebuild older multi-tile kits to include the overview. [Flight map replay](../test/terrain.test.mjs)
+
 Use the existing private player to review, record findings, or download the browser ZIP. The normal acceptance gate applies before publication in Discover. The published player can record the first interaction against its campaign link. [Browser workflow tests](../test/environment.test.mjs) · [City and terrain workflow tests](../test/geographic-environment.test.mjs) · [Three.js renderer documentation](https://threejs.org/docs/pages/WebGLRenderer)
 
 ### Volumetric storms

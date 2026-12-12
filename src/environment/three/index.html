@@ -27,6 +27,7 @@
     <div class="timeline">
       <div class="actions">
         <button id="view-mode">Fly over</button>
+        <button id="map-open" aria-haspopup="dialog" aria-keyshortcuts="M" hidden>Map</button>
         <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>
         <button id="play" aria-pressed="true">Pause weather</button>
         <button id="reset">Reset</button>
@@ -35,5 +36,29 @@
       <details id="credits" hidden><summary>Credits</summary><p id="credit-text"></p><a id="terrain-credits" href="./terrain-credits.txt" hidden>Full terrain credits</a></details>
     </div>
   </section>
+  <dialog id="flight-map" aria-labelledby="map-title" aria-describedby="map-hint">
+    <div>
+      <div class="map-heading">
+        <h2 id="map-title">Flight map</h2>
+        <button type="button" id="map-close">Close</button>
+      </div>
+      <div class="map-scale"><span id="map-size"></span><span>↑ North</span></div>
+      <div id="map-surface">
+        <canvas id="relief" role="img" aria-label="Shaded terrain with north at the top"></canvas>
+        <span id="map-launch" aria-hidden="true"></span>
+        <span id="map-target" aria-hidden="true"></span>
+      </div>
+      <div class="map-scale map-key">
+        <span>Launch</span><span>Low <i></i> High</span>
+      </div>
+      <p id="map-hint">Tap the map or enter metres from launch. Use negative values for west and south.</p>
+      <div class="map-coordinates">
+        <label>East (m)<input id="map-east" type="number" step="any" required></label>
+        <label>North (m)<input id="map-north" type="number" step="any" required></label>
+      </div>
+      <p role="status" id="map-status"></p>
+      <button type="button" id="map-travel">Fly here</button>
+    </div>
+  </dialog>
 </body>
 </html>

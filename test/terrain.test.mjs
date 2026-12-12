@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Scene, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { landscape } from '../src/environment/three/landscape.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake } from '../src/google-earth.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
@@ -36,6 +39,26 @@ const template = { title: 'Harbor terrain', latitude: String(latitude), longitud
   span: '1000', samples: '65', verticalDatum: 'NAVD88', verticalOffset: '12', credit: 'Elevation project', rights: 'Public domain' };
 const usgsFields = { mode: 'usgs', title: 'USGS Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-500', south: '-500',
   span: '500', samples: '65', tileColumns: '2', tileRows: '2', verticalOffset: '0' };
+
+test('flight destinations keep exact decimal boundaries when float32 terrain edges round inward', async t => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -10.2, 7, -10.2, 10.2, 7, -10.2, -10.2, 7, 10.2, 10.2, 7, 10.2
+  ], 3));
+  geometry.setIndex([0, 2, 3, 0, 3, 1]);
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new Mesh(geometry) }));
+  const geography = { placement: { east: 0, north: 0, up: 0, span: 8 }, elevation: { max: 7 } };
+  const grid = { westMeters: -10.2, eastMeters: 10.2, southMeters: -10.2, northMeters: 10.2 };
+  const land = await landscape(new Scene(), geography, grid, null, 0);
+  assert.equal(land.relief.length, 1);
+  assert.equal(land.destination(10.201, 0), null);
+  for (const [x, z] of [[10.2, 0], [-10.2, 10.2], [10.2, -10.2]]) {
+    const tiles = land.destination(x, z);
+    assert.ok(land.stream(new Vector3(), tiles).ready);
+    assert.equal(land.height(x, z), -Infinity, 'Ordinary raycasts still use the original collision surface.');
+    assert.equal(land.landingHeight(x, z, tiles), 7);
+  }
+});
 
 function trackingBytes() {
   const lat = latitude * Math.PI / 180;
@@ -887,6 +910,8 @@ func verify() -> void:
         const player = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         try {
           await player.context().addCookies(await page.context().cookies(origin));
+          const playerErrors = [];
+          player.on('pageerror', error => playerErrors.push(error.message));
           await player.goto(origin + revision);
           const report = await player.frameLocator('iframe').locator('body').evaluate(async (_element, modelPath) => {
             const { Scene, Vector3 } = await import('three');
@@ -910,6 +935,54 @@ func verify() -> void:
             return [distantVisible, detailTakesOver, reduced.visible && !land.resident(remote.x, remote.z)];
           }, far.model);
           assert.deepEqual(report, [true, true, true]);
+          const view = player.frameLocator('iframe');
+          const map = view.getByRole('dialog', { name: 'Flight map' });
+          const position = view.getByLabel('Player position');
+          await view.getByLabel('Weather time').fill('12');
+          await view.getByRole('button', { name: 'Map', exact: true }).tap();
+          await map.waitFor();
+          const image = map.getByRole('img');
+          const relief = await image.evaluate(canvas => {
+            const { width, height } = canvas;
+            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            const colors = new Set();
+            for (let i = 0; i < pixels.length; i += 64) colors.add(pixels[i]);
+            return [width, height, colors.size, canvas.closest('dialog').scrollWidth <= canvas.closest('dialog').clientWidth];
+          });
+          assert.deepEqual(relief.slice(0, 2), [768, 768]);
+          assert.ok(relief[2] > 50 && relief[3], 'Shaded relief fits the phone dialog.');
+          const rect = await image.boundingBox();
+          await image.tap({ position: { x: rect.width / 8, y: rect.height / 8 } });
+          const east = map.getByLabel('East (m)');
+          const north = map.getByLabel('North (m)');
+          assert.ok(Math.abs(Number(await east.inputValue()) + 512) < 32);
+          assert.ok(Math.abs(Number(await north.inputValue()) - 3372.125) < 32);
+          assert.ok(await map.evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight), 'Map controls fit the phone player.');
+          await east.fill('-512');
+          await north.fill('3372.125');
+          const fly = map.getByRole('button', { name: 'Fly here' });
+          await player.route('**/' + far.model, route => route.abort(), { times: 1 });
+          await Promise.all([
+            player.waitForEvent('requestfailed', { predicate: request => request.url().endsWith('/' + far.model), timeout: 8000 }),
+            fly.tap()
+          ]);
+          await map.getByText(/Could not load the destination/u).waitFor();
+          await fly.tap();
+          await map.waitFor({ state: 'hidden' });
+          await position.filter({ hasText: /East -512\.0 m · North 3372\.1 m/u }).waitFor();
+          await view.getByLabel('Weather conditions').filter({ hasText: /12\.0 s/u }).waitFor();
+          await player.keyboard.press('m');
+          await map.waitFor();
+          await north.fill('5000');
+          await fly.click();
+          assert.equal(await north.evaluate(input => input.validity.rangeOverflow), true);
+          await north.fill('500');
+          await player.keyboard.press('Escape');
+          await map.waitFor({ state: 'hidden' });
+          await view.getByRole('button', { name: 'Return to buoy' }).click();
+          await position.filter({ hasText: /East -?0\.\d m · North -?0\.\d m/u }).waitFor();
+          assert.deepEqual(playerErrors, []);
+          t.diagnostic('Phone map reached the northwest tile after an interrupted load and returned to the buoy.');
         } finally { await player.close(); }
       }
       if (!godot) return;
