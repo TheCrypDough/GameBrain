@@ -105,7 +105,7 @@ export function liveCanvasPage(project, settings) {
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
-            <a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest</a>
+            <a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>
             <a class="lc-jump" href="#lc-chat">Chat ↓</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
           </div>

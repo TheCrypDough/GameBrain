@@ -231,7 +231,11 @@ test('Keep and restore across two screens preserve play and chat, including a co
   const desktop = await page(1350), phone = await page(390);
   const tap = async name => {
     const button = phone.getByRole('button', { name, exact: true });
-    await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    // Let the viewport paint the new scroll position before sending a touch past the game iframe.
+    await button.evaluate(async el => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     await button.tap();
   };
   await desktop.goto(origin + path);
@@ -239,6 +243,7 @@ test('Keep and restore across two screens preserve play and chat, including a co
   const player = desktop.frameLocator('iframe');
   await player.getByText('Signal').click();
   await desktop.locator('#lc-text').fill('Still composing');
+  await phone.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
   await tap('Keep this version');
   await phone.getByText('Working version saved.').waitFor();
   await desktop.locator('[data-working]').getByText('Open First light').waitFor();
