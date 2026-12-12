@@ -193,7 +193,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
       (referenceVersion.tests.length ? 'The listed browser results cover only their recorded checks. Do not infer visual or audio quality.' :
-        'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.');
+        'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.') +
+      ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
+      'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
+      'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.';
     const request = { digest: input.digest, structured: Boolean(weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [

@@ -1411,7 +1411,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const tests = !manifest ? [] : browserReports.list(projectId, revisionId).filter(report =>
       report.manifestSha256 === manifest).slice(0, 2).map(({ id, profile, storyRun, passed, outcome }) =>
       ({ id, profile, ...(storyRun && { storyRun }), passed, outcome }));
-    return { revisionId, label: item.label, source: note ? 'Canvas note' : 'Working version', review: item.decision, tests };
+    const evidence = !item.decision && !tests.length ? 'No review or browser checks supplied for this version.' :
+      (item.decision ? 'Recorded review · ' + item.decision + '. ' : 'No review supplied. ') +
+      (tests.length ? 'Browser results · ' + tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(', ') + '.' :
+        'No browser checks supplied.');
+    return { revisionId, label: item.label, source: note ? 'Canvas note' : 'Working version', review: item.decision, tests, evidence };
   }
 
   function canvasQuestionSource(projectId, kind, postId) {

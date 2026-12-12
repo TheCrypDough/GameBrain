@@ -217,6 +217,7 @@ test('Canvas questions give the specialist verified playtest summaries for the n
   assert.match(await page(base + '/canvas'), /victory passed · setbacks passed/u);
   assert.match(requests.at(-1).messages[0].content, /only their recorded checks/u);
   assert.equal(canvasReference.revisionId, request.sourceId);
+  assert.match(canvasReference.evidence, /Browser results · victory passed, setbacks passed/u);
   assert.deepEqual(canvasReference.tests.map(test => [test.storyRun, test.outcome]), [['victory', 'passed'], ['setbacks', 'passed']]);
   assert.ok(canvasReference.tests.every(test => !test.steps && !test.clip && test.passed > 0));
 });

@@ -159,6 +159,7 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
     assert.equal(packet.sourcePost.text, brief);
     assert.equal(packet.canvasReference.revisionId, cut);
     assert.equal(packet.canvasReference.source, 'Working version');
+    assert.equal(packet.canvasReference.evidence, 'No review or browser checks supplied for this version.');
     assert.equal(packet.priorHandoff, undefined);
     assert.deepEqual(packet.projectDecisions, [originalDecision]);
     assert.doesNotMatch(JSON.stringify(packet), /Private note|Private starting conversation/u);
