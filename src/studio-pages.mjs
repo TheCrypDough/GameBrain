@@ -3750,10 +3750,16 @@ export function musicPage(project, ready, cues, scope) {
 }
 
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], briefs = [], scopeId } = {}) {
+  { voices = [], references = [], briefs = [], scopeId, canPinTrailer } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
+  const trailerForm = render => canPinTrailer ? `<form method="post" action="${path}/trailer">
+    <input type="hidden" name="renderId" value="${e(render.id)}">
+    <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
+    <button class="quiet">Pin and use as announcement trailer</button>
+    <p class="muted">Keep this MP4 in Library and preview it in Marketing${render.captions ? ' with its ' + e(render.captions.label) + ' captions' : ''}. The saved announcement stays unchanged.</p>
+  </form>` : '';
   const audioOptions = Object.fromEntries(audioSources.map(audio => [audio.version_id, `${audio.title} · ${audio.label}`]));
   const narrationOptions = { '': 'No narration', ...audioOptions };
   if (narration && !narrationOptions[narration.version_id]) {
@@ -3835,8 +3841,10 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       ${storyboard ? `<a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>` : ''}
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
+      ${trailerForm(latest)}
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
-        `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a></li>`).join('')}</ul></details>` : ''}
+        `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a>
+          ${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
     </section>` : ''}`, 'studio');
 }
 
@@ -4024,7 +4032,7 @@ export function announcementPage(item, origin, { viewer, following, showTrailer,
       <p class="prose">${e(item.pitch)}</p>
       ${item.window && !item.has_released ? `<p>Target release window · ${e(item.window)}</p>` : ''}
       ${showTrailer && item.trailer ? `<h3>Trailer</h3><video class="review-video" controls playsinline preload="metadata"
-        aria-label="Project trailer" src="${path}/trailer/${e(item.trailer.id)}"></video>
+        aria-label="Project trailer" src="${path}/trailer/${e(item.trailer.id)}">${captionTrack(item.trailer.track, `${path}/trailer/${e(item.trailer.id)}/captions`)}</video>
         ${item.trailer.credit ? `<p>Credit · ${e(item.trailer.credit)}</p>` : ''}` : ''}
       ${item.release_id ? `<p><a class="action" href="${releasePath(item.release_id)}">View current release</a></p>` : ''}</section>
     <section class="panel"><h2>Follow this project</h2><p>Find its announcements and releases in your Following feed.</p>
@@ -4035,11 +4043,19 @@ export function announcementPage(item, origin, { viewer, following, showTrailer,
     ${campaign ? '<script src="/release-activity.js" defer></script>' : ''}`, 'discovery');
 }
 
-export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers, trailer) {
+export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers, trailer, incomingTrack) {
   const marketing = `${projectPath(project.id)}/marketing`;
   const path = `${marketing}/announcement`;
   const publicPath = announcementPath(project.id);
   const teaser = trailers.find(item => item.version_id === draft?.trailerId);
+  const incoming = trailer && trailers.find(item => item.version_id === trailer);
+  const incomingChange = incoming && incoming.version_id !== draft?.trailerId;
+  const preview = (asset, track, label) => `<figure class="announcement-preview">
+    <figcaption><strong>${e(asset.title)}</strong><br>${e(asset.label)}
+      ${track ? `<br>Captions · ${e(track.label)} (${e(track.language)})` : ''}</figcaption>
+    <video class="review-video" controls playsinline preload="metadata" aria-label="${label}"
+      src="${assetPath(asset.asset_id)}/versions/${e(asset.version_id)}/preview">${track ? captionTrack(track,
+        `${projectPath(project.id)}/content/renders/${e(track.renderId)}/captions`) : ''}</video></figure>`;
   const trailerMissing = draft?.trailerId && !teaser;
   const differs = JSON.stringify(draft) !== JSON.stringify(published);
   const versionInput = `<input type="hidden" name="version" value="${e(version)}">`;
@@ -4054,16 +4070,16 @@ export function announcementEditPage({ project, version, draft, published, follo
         <label>Target release window (optional)<input name="window" maxlength="${announcementLimits.window}" value="${e(draft?.window)}"></label>
         <label>Pinned trailer (optional)<select name="trailerId"><option value="">No trailer</option>
           ${options(Object.fromEntries(trailers.map(item => [item.version_id, `${item.title} · ${item.label}`])), trailer || draft?.trailerId)}</select></label>
-        ${trailer ? '<p class="notice">The selected clip is ready. Save the draft to review it before publication.</p>' : ''}
+        ${incomingChange ? `<p class="notice">Preview from Library. If you select another trailer, save the draft to review it.</p>
+          ${preview(incoming, incomingTrack, 'Incoming trailer')}` : ''}
         <button class="action">Save announcement draft</button></form></section>
     <section class="panel"><h2>Review saved announcement</h2>
       ${draft ? `<p class="prose">${e(draft.pitch)}</p>${draft.window ? `<p>Target release window · ${e(draft.window)}</p>` : ''}
-        ${teaser ? `<h3>Trailer</h3><video class="review-video" controls playsinline preload="metadata" aria-label="Draft trailer"
-          src="${assetPath(teaser.asset_id)}/versions/${e(teaser.version_id)}/preview"></video>
+        ${teaser ? `${preview(teaser, draft.trailerTrack, 'Draft trailer')}
           ${teaser.credit ? `<p>Credit · ${e(teaser.credit)}</p>` : ''}
           ${teaser.rights ? `<p>Usage rights · ${e(teaser.rights)}</p>` : ''}` : ''}
         ${trailerMissing ? '<p>Pin the selected trailer again or save a new trailer selection.</p>' : ''}
-        ${!trailerMissing && (!published || differs) ? `<form method="post" action="${path}/publish">${versionInput}
+        ${!incomingChange && !trailerMissing && (!published || differs) ? `<form method="post" action="${path}/publish">${versionInput}
           <button class="action">${published ? 'Publish announcement update' : 'Publish announcement'}</button></form>` : ''}`
         : '<p>Save a draft to review the public pitch and trailer.</p>'}
       ${published ? `<div class="review"><label>Published announcement link<input readonly value="${e(origin + publicPath)}"></label>

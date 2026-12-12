@@ -539,6 +539,24 @@ export function createContentStore(db, write, project, storyboards, library) {
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
       return db.prepare(`${completedRender} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
+    cutRender(projectId, cutId, renderId) {
+      const row = db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
+        AND json_extract(j.input, '$.cutId') = ?`).get(projectId, renderId, cutId);
+      if (!row) throw new StudioError('Choose a finished render from this cut.', 404);
+      return renderRecord(row);
+    },
+    // Only the original, pinned render in this project can supply a public caption track.
+    trailerTrack(projectId, versionId) {
+      const source = db.prepare(`SELECT j.id, json_extract(j.result, '$.captions') AS track ${completedTask}
+        JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
+        JOIN project_library_version p ON p.version_id = v.id AND p.project_id = m.project_id
+        ${finishedInProject} AND j.provider = 'ffmpeg' AND json_extract(j.input, '$.cutId') IS NOT NULL
+          AND v.id = ? AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
+      if (!source?.track) return null;
+      const track = JSON.parse(source.track);
+      verifyCaptions(track);
+      return { ...track, renderId: source.id };
+    },
     comparisonRenders(projectId, comparisonId) {
       return db.prepare(`${completedRender} AND json_extract(j.input, '$.comparisonVideo.id') = ?
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, comparisonId).map(renderRecord);
