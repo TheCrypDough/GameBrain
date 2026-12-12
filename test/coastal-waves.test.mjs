@@ -17,6 +17,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
@@ -132,8 +133,9 @@ test('Studio exports depth-aware surf and Godot matches the portable sampler fro
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
   const key = 'nearshore-studio-verification';
-  const server = createStudioServer({ store, accessKey: key, terrain, libraryFiles, environmentScratchRoot: scratchRoot });
-  let browser;
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const server = createStudioServer({ store, accessKey: key, terrain, libraryFiles, webBuilds, environmentScratchRoot: scratchRoot });
+  let browser, page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -143,9 +145,9 @@ test('Studio exports depth-aware surf and Godot matches the portable sampler fro
   const raster = join(root, 'sloping-shore.tif');
   const generate = `import math,numpy as n,rasterio as r,sys
 step=180/(math.pi*6371010)
-ground=((n.arange(200)[None,:]-100)*.14+(100-n.arange(200)[:,None])*.018-2).astype('float32')
-transform=r.transform.from_origin(-100.5*step,100.5*step,step,step)
-with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EPSG:4326',
+ground=((n.arange(300)[None,:]-150)*.14+(100-n.arange(200)[:,None])*.018-2).astype('float32')
+transform=r.transform.from_origin(-150.5*step,100.5*step,step,step)
+with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EPSG:4326',
  driver='GTiff',transform=transform) as d:
  d.write(ground,1)
 `;
@@ -164,20 +166,22 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
   const project = store.createProject({ title: 'Nearshore surf', media: 'game', creator: 'Studio', description: 'Sloping shore verification' });
   const content = `/studio/projects/${project}/content`;
   const elevation = new FormData();
-  const elevationFields = { title: 'Sloping seabed', latitude: '0', longitude: '0', west: '-48', south: '-48', span: '96', samples: '129',
+  const elevationFields = { title: 'Sloping seabed', latitude: '0', longitude: '0', west: '-132', south: '-48', span: '96', samples: '129',
+    tileColumns: '2', tileRows: '1',
     verticalDatum: 'Fixture still water', verticalOffset: '0', credit: 'Studio', rights: 'Test data' };
   for (const [name, value] of Object.entries(elevationFields)) elevation.set(name, value);
   elevation.set('elevation', new Blob([await readFile(raster)]), 'sloping-shore.tif');
-  await post(content + '/terrain', elevation);
-  const [tile] = store.library.pinnedTerrains(project);
+  const layout = await post(content + '/terrain', elevation);
+  const [west, east] = layout.searchParams.getAll('region');
+  const tile = store.library.pinnedTerrain(project, east);
   const path = content + '/environment';
   const fields = { title: 'Depth-aware surf build', terrainVersion: tile.id, timeline: JSON.stringify(profile), launchEast: '0', launchNorth: '0',
-    waterUp: '0', waterSpan: '64', coastalWaves: 'yes', regionalWater: 'yes' };
+    waterUp: '0', waterSpan: '64', coastalWaves: 'yes', regionalWater: 'yes', adjacentTerrain1: west };
   let result;
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + path + '?terrain=' + tile.id);
@@ -189,6 +193,8 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
     await page.getByLabel('Water patch width (m)').fill('64');
     await page.getByLabel('Depth-aware coastal waves').check();
     await page.getByLabel('Extend water across connected terrain').check();
+    await page.getByText('Extend the landscape').click();
+    await page.locator(`[data-landscape-tile="${west}"]`).check();
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
     await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -210,6 +216,33 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
   const coast = loadCoastalWaves(bytes, record);
   assert.ok(sampleCoastalWaves(coast, 12, 0)[0] > 0.2);
   assert.ok(sampleCoastalWaves(coast, 20, 0)[0] < 0);
+  assert.equal(region.width, 192);
+  if (page) {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
+    const revision = await post(path + '/' + build.id + '/browser', new URLSearchParams({ label: 'Cross the seam' }));
+    await page.goto(revision.href);
+    const game = page.frameLocator('iframe');
+    const position = game.getByLabel('Player position');
+    await game.getByLabel('Weather time').fill('0');
+    await game.locator('canvas[tabindex]').focus();
+    await page.keyboard.down('ArrowLeft');
+    await position.filter({ hasText: /East -4\d\./u }).waitFor({ timeout: 45_000 });
+    await page.keyboard.up('ArrowLeft');
+    t.diagnostic('Crossed the streamed seam at -36 m and reached ' + await position.textContent());
+    await game.getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.keyboard.down('ArrowRight');
+    await position.filter({ hasText: /East 12\./u }).waitFor({ timeout: 20_000 });
+    // Hold long enough to pass the dry shoreline if the depth and terrain checks fail.
+    await position.evaluate(async () => {
+      for (let i = 0; i < 65; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    await page.keyboard.up('ArrowRight');
+    assert.match(await position.textContent(), /East 1[23]\./u);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
   if (!godot) return;
   const engine = join(root, 'engine');
   await mkdir(engine);
@@ -237,6 +270,10 @@ func verify():
         for point in [Vector2(-41.5, -2.0), Vector2(-29.0, 0.0), Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
             samples.append([time, point.x, point.y, stage.sampler.water(state, point)])
     stage.holding = true
+    for frame in range(300):
+        await process_frame
+        if stage.terrain.terrain_count == 2:
+            break
     stage.float_body.position = Vector3(-40.0, 0.1, 0.0)
     for frame in range(100):
         await physics_frame
@@ -303,9 +340,9 @@ void fragment() {
     layer.add_child(rect)
     rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var values := []
-    for point in [Vector2(-41.5, -2.0), Vector2(-29.0, 0.0), Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
+    material.set_shader_parameter("water_focus", Vector2.ZERO)
+    for point in [Vector2(-108.0, 4.0), Vector2(-61.0, 0.0), Vector2(-41.5, -2.0), Vector2(-29.0, 0.0), Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
         material.set_shader_parameter("probe", point)
-        material.set_shader_parameter("water_focus", point)
         await process_frame
         await RenderingServer.frame_post_draw
         var pixel := root.get_texture().get_image().get_pixel(20, 20)
@@ -320,7 +357,9 @@ void fragment() {
     const pixels = JSON.parse(/^COAST_SHADER (.+)$/mu.exec(gpuOut)[1]);
     let maximumError = 0;
     for (const [east, north, height] of pixels) {
-      const expected = sampleWater(profile, waves, sampleEnvironment(profile, 8.5), east, north, coast, region);
+      const ratio = Math.max(0, Math.min(1, (Math.hypot(east, north) - 32) / 58));
+      const expected = sampleWater(profile, waves, sampleEnvironment(profile, 8.5), east, north, coast, region)
+        * (1 - ratio * ratio * (3 - 2 * ratio));
       const error = Math.abs(height - expected);
       maximumError = Math.max(maximumError, error);
       assert.ok(error < 0.0015, `Shader ${height}, portable ${expected} at (${east}, ${north}) m.`);
