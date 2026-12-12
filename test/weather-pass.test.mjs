@@ -29,6 +29,18 @@ const parts = [
 const profile = { ...environmentDefaults, storm: stormDefaults, cloth: { material: 'wool', width: 0.91, length: 1.02 } };
 const direction = 'Start glassy. Hide the skyline in a squall at 20 seconds with visibility of 18 m. End clear with a lingering swell.';
 
+test('relative directions see the original peaks and timing without sending a dense timeline to the model', () => {
+  const keyframes = Array.from({ length: 48 }, (_, at) => ({ ...profile.keyframes[0], at }));
+  keyframes[11].rain = 140;
+  keyframes[42].visibility = 15;
+  keyframes[37].windNorth = -41;
+  keyframes[12].waveHeight = 4;
+  keyframes[14].currentEast = -6;
+  const { scene } = weatherContext({ profile: { ...profile, keyframes } }, []);
+  assert.equal(scene.sourceBeatCount, 48);
+  assert.deepEqual(scene.sourceBeats.map(key => key.at), [0, 11, 12, 14, 37, 42, 47]);
+});
+
 test('only the assigned role can set each field, within simulation limits and in strict beat order', () => {
   const garment = { sceneVersion: randomUUID(), kitVersion: randomUUID(), kitSha256: 'a'.repeat(64) };
   const timeline = { title: 'Harbor', profile: { ...environmentDefaults, garment },
@@ -157,6 +169,7 @@ async function exercise(t, model) {
     assert.match(pageText, /Hide the skyline at &lt;20&gt;/u);
     assert.deepEqual(next, weatherProposal(saved, parts).profile);
     assert.deepEqual(seen.map(packet => packet.notes.length), [0, 1, 2]);
+    for (const packet of seen) assert.deepEqual(packet.scene.sourceBeats, profile.keyframes);
     assert.equal(seen[2].beats[1].windEast, -16);
     if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
       const { chromium } = await import('playwright-core');
