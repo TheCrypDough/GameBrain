@@ -252,6 +252,7 @@ async function playtest(chromium, executable, origin, plan) {
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
+    let observedText;
     const pixels = [];
     for (const step of plan.steps) {
       try {
@@ -265,13 +266,20 @@ async function playtest(chromium, executable, origin, plan) {
           if (!step.operation.startsWith('expect ')) logs.length = 0;
           await runStep(frame, step);
         }
-      } catch { break; }
+      } catch {
+        if (step.operation === 'expect text') {
+          const actual = await frame.locator(`css=${step.selector}`).textContent({ timeout: 300 }).catch(() => null);
+          if (actual !== null) observedText = actual.trim().slice(0, 160);
+        }
+        break;
+      }
       passed++;
       if (errors.length) break;
     }
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
-      total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }) };
+      total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }),
+      ...(observedText !== undefined && { observedText }) };
   }, observeGameLogs(origin, expectedLogs, logs));
 }
 
