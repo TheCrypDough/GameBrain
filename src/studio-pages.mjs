@@ -1722,12 +1722,13 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
     ${capture ? findingCaptureForm(capture.projectId, capture.revisionId, 'game') : ''}`, build ? 'studio' : 'discovery');
 }
 
-function findingCaptureForm(projectId, revisionId, medium) {
+function findingCaptureForm(projectId, revisionId, medium, clipId) {
   const path = projectPath(projectId);
   return `<section class="panel feedback finding-capture" id="capture-finding"><h2>Record a finding</h2>
     <form method="post" action="${path}/revisions/${e(revisionId)}/findings" enctype="multipart/form-data"
       data-capture-form data-image-limit="${maxScreenshotBytes}">
       <input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="frameMs" value="">
+      ${clipId ? `<input type="hidden" name="clipId" value="${e(clipId)}">` : ''}
       ${medium ? `<button type="button" class="quiet" data-capture hidden>${medium === 'video' ? 'Capture current video frame' : 'Capture current game view'}</button>` : ''}
       <label>Screenshot (optional)<input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>
       <p class="muted" role="status"></p><img class="library-preview" data-image-preview alt="Screenshot to attach" hidden>
@@ -1831,7 +1832,8 @@ export function findingPage(project, { item, missions, retests, candidates, base
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
-      ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p></div>
+      ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
+      ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
     <div class="detail-grid studio-grid"><section class="panel">
       ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}

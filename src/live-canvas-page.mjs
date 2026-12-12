@@ -8,7 +8,7 @@ const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
 const noteText = body => body.slice(body.indexOf('\n') + 1);
 
-function postRow(base, post, { leads, roundtable, scopeId }) {
+function postRow(base, post, { leads, roundtable, scopeId, mode }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
@@ -27,7 +27,8 @@ function postRow(base, post, { leads, roundtable, scopeId }) {
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
       ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
         <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">
-        <button>Ask studio leads</button>${roundtable ? '<button name="group" value="roundtable">Convene roundtable</button>' : ''}
+        <button>${mode === 'yolo' ? 'Run studio leads · Scoped YOLO' : 'Ask studio leads'}</button>
+        ${roundtable ? `<button name="group" value="roundtable">${mode === 'yolo' ? 'Run roundtable · Scoped YOLO' : 'Convene roundtable'}</button>` : ''}
       </form>` : ''}
     </div>
   </li>`;
@@ -76,13 +77,14 @@ export function liveCanvasPage(project, settings) {
         <nav aria-label="Studio tools"><a ${open} href="${base}/team">Team</a><a ${open} href="${base}/workbench">Workbench</a>
           <a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a></nav></header>
       <div class="lc-layout">
-        <section class="lc-player" aria-label="Revision preview">
+        <section id="lc-preview" class="lc-player" aria-label="Revision preview">
           <div class="lc-toolbar">
             ${selected ? `<form class="lc-select" action="${base}/canvas">
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
             <a data-latest href="${base}/canvas" ${current ? 'hidden' : ''}>Open latest</a>
+            <a class="lc-jump" href="#lc-chat">Chat ↓</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
@@ -101,10 +103,10 @@ export function liveCanvasPage(project, settings) {
           ${note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
           <p data-player-status role="status"></p>
           ${selected ? `<details class="lc-finding"><summary>Record a Workbench finding</summary>
-            ${findingCaptureForm(project.id, selected.id, screening ? 'game' : view.id === 'preview' ? 'video' : undefined)}</details>` : ''}
+            ${findingCaptureForm(project.id, selected.id, screening ? 'game' : timed ? 'video' : undefined, view.assetId && view.id)}</details>` : ''}
         </section>
         <section class="lc-thread" aria-labelledby="lc-chat">
-          <header><h2 id="lc-chat">Project conversation</h2><a ${open} href="${base}#conversation">History</a></header>
+          <header><h2 id="lc-chat">Project conversation</h2><a class="lc-jump" href="#lc-preview">Preview ↑</a><a ${open} href="${base}#conversation">History</a></header>
           <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">

@@ -1,7 +1,7 @@
 .shell { width: min(1540px, calc(100% - 64px)); }
 .header-inner { min-height: 58px; }
 .lc { --mint: #91e4c9; overflow-wrap: anywhere; }
-.lc [hidden] { display: none; }
+.lc [hidden], .lc-jump { display: none; }
 .lc h1 { font-size: clamp(1.7rem, 3vw, 2.6rem); letter-spacing: -.045em; line-height: 1.12; margin-top: 5px; }
 .lc h2 { font-size: 1rem; margin: 0; }
 .lc-title, .lc-thread header, .lc-queue header, .lc-by, .lc-send, .lc-options, .lc-toolbar, .lc-tools, .lc-tools form {
@@ -62,6 +62,7 @@
 .lc [data-result] a, .lc [data-player-status] a { color: var(--accent); }
 .lc-queue li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 15px; padding: 10px 0; }
 @media (max-width: 930px) {
+  .lc .lc-jump { display: inline-block; padding-block: 8px; color: var(--mint); text-decoration: none; }
   .shell { width: calc(100% - 28px); }
   .lc-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .lc-thread { position: static; max-height: none; grid-row: auto; }

@@ -59,10 +59,15 @@ async function refresh(own = false) {
   }
   if (document.hidden && !own) return;
   running = (async () => {
+    const src = player?.getAttribute('src');
     const response = await fetch(base + '/canvas/feed', {
-      headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }) },
+      headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
+        ...(src && { 'X-Canvas-Screening': src.split('/')[2], 'X-Canvas-Revision': root.dataset.revision }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
+    if (src && src === player.getAttribute('src') && response.headers.has('X-Canvas-Expired')) {
+      notice(feedback, 'The private player expired. Restart to open this build again.');
+    }
     if (response.status !== 304) {
       if (!response.ok) throw new Error();
       const feed = await response.json();
@@ -136,7 +141,9 @@ root.addEventListener('submit', async event => {
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
     } else {
-      notice(output, 'Mission drafted.', '/missions/' + data.id, 'Review mission ↗');
+      const ready = data.mode === 'yolo';
+      notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
+        ready ? 'Open mission ↗' : 'Review mission ↗');
     }
     refresh(brief);
   } catch {
@@ -173,9 +180,21 @@ if (video) {
   });
 }
 if (player) {
-  find('[data-restart]').addEventListener('click', () => {
-    player.src = player.getAttribute('src');
-    player.focus();
+  const restart = find('[data-restart]');
+  restart.addEventListener('click', async () => {
+    restart.disabled = true;
+    try {
+      const response = await fetch(base + '/canvas/restart', { method: 'POST', headers: { Accept: 'application/json' },
+        body: new URLSearchParams({ revisionId: root.dataset.revision }), redirect: 'error', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error();
+      player.src = (await response.json()).src;
+      player.focus();
+      notice(feedback, '');
+    } catch {
+      notice(feedback, 'Unable to restart. Check your connection or sign in again.');
+    } finally {
+      restart.disabled = false;
+    }
   });
   const expand = find('[data-expand]');
   expand.hidden = !document.fullscreenEnabled;

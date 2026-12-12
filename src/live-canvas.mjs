@@ -12,6 +12,10 @@ export const canvasNoteSchema = `
     CHECK((source = 'clip') = (clip_id IS NOT NULL)),
     CHECK(position_ms IS NULL OR source IN ('preview', 'clip'))
   ) STRICT;
+  CREATE TABLE gameplay_finding (
+    finding_id TEXT PRIMARY KEY REFERENCES workbench_finding(id),
+    clip_id TEXT NOT NULL REFERENCES library_gameplay(version_id)
+  ) STRICT;
   PRAGMA user_version = 76;
 `;
 

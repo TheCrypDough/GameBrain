@@ -11,7 +11,7 @@ export const maxScreenshotBytes = maxInspectionImageBytes;
 export async function findingForm(request) {
   const form = await readMultipartForm(request, { fileLimit: maxScreenshotBytes, wrongForm: 'Use the Workbench finding form.',
     tooLarge: 'Screenshots can be up to 4 MiB.', unreadable: 'The finding form could not be read.' });
-  const fields = Object.fromEntries(['id', 'title', 'observed', 'expected', 'frameMs'].map(key => [key, form.get(key)]));
+  const fields = Object.fromEntries(['id', 'title', 'observed', 'expected', 'frameMs', 'clipId'].map(key => [key, form.get(key)]));
   if (Object.values(fields).some(value => typeof value !== 'string' && value !== null)) {
     throw new StudioError('The finding fields must contain text.');
   }

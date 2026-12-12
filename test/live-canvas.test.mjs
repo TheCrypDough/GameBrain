@@ -26,7 +26,7 @@ const version = { label: 'First light', notes: 'Time the first pulse.', destinat
 const game = `<!doctype html><button>Signal</button><output>0</output>
   <script>document.querySelector('button').onclick = () => document.querySelector('output').value++</script>`;
 
-async function fixture(t, createRunner) {
+async function fixture(t, createRunner, screeningClock) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-live-canvas-'));
   const store = openStudio(join(root, 'studio.sqlite'));
   const originFiles = { sourceDirectory: root };
@@ -35,7 +35,7 @@ async function fixture(t, createRunner) {
   const libraryFiles = createLibraryFiles({ ...originFiles, storageDirectory: join(root, 'library') });
   const runner = createRunner?.(store) ?? { listAgents: async () => leadReviewTeam, validateTask() {} };
   const key = 'private-live-canvas-fixture';
-  const server = createStudioServer({ store, runner, webBuilds, reviewMedia, libraryFiles, accessKey: key,
+  const server = createStudioServer({ store, runner, webBuilds, reviewMedia, libraryFiles, accessKey: key, screeningClock,
     workbenchFiles: createWorkbenchFiles(join(root, 'workbench')) }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
@@ -124,7 +124,7 @@ test('upgrades an existing conversation and keeps historical notes with their or
   const revisionId = first.addRevision(project, { ...version, url: 'https://example.test/' });
   first.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE canvas_note; PRAGMA user_version = 75;');
+  prior.exec('DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
   prior.close();
   const second = openStudio(file);
   const id = randomUUID();
@@ -183,6 +183,41 @@ test('Canvas uses private screenings, validates note identity, scope and source,
   store.missions.saveScope(project, { ...scope, actions: ['plan', 'test'] });
   assert.equal((await request(base + '/missions/lead-review', { briefId: id, expectedScopeId })).status, 409);
   assert.equal(store.missions.list(project).length, 0);
+  const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  assert.match((await (await request(path + '/feed')).json()).posts, /Run studio leads · Scoped YOLO/u);
+  const ready = await (await request(base + '/missions/lead-review', { briefId: id, expectedScopeId: yolo })).json();
+  assert.equal(ready.mode, 'yolo');
+  assert.equal(store.missions.details(project, ready.id).state, 'ready');
+});
+
+test('only a matching signed-in Canvas can extend the private screening and restart after a long absence', async t => {
+  let now = Date.now();
+  const { path, project, other, request, build } = await fixture(t, undefined, () => now);
+  const revisionId = await build();
+  const html = await (await request(path)).text();
+  const [, url, token] = html.match(/src="(\/screen-assets\/([^/]+)\/)"/u);
+  const headers = { 'X-Canvas-Screening': token, 'X-Canvas-Revision': revisionId };
+  const initial = await request(path + '/feed', null, headers);
+  now += 14 * 60000;
+  const ping = await request(path + '/feed', null, { ...headers, 'If-None-Match': initial.headers.get('etag') });
+  assert.equal(ping.status, 304);
+  assert.equal(ping.headers.has('x-canvas-expired'), false);
+  now += 14 * 60000;
+  assert.equal(await (await request(url)).text(), game);
+  const different = await request('/studio/sign-in', { key: 'private-live-canvas-fixture' }, { Cookie: '' });
+  for (const [endpoint, options] of [[path, { ...headers, Cookie: different.headers.get('set-cookie').split(';')[0] }],
+    [path.replace(project, other), headers], [path, { ...headers, 'X-Canvas-Revision': randomUUID() }]]) {
+    const ignored = await request(endpoint + '/feed', null, options);
+    assert.equal(ignored.status, 200);
+    assert.equal(ignored.headers.get('x-canvas-expired'), 'yes');
+  }
+  now += 2 * 60000;
+  assert.equal((await request(url)).status, 404);
+  assert.equal((await request(path + '/feed', null, headers)).headers.get('x-canvas-expired'), 'yes');
+  assert.equal((await request(path.replace(project, other) + '/restart', { revisionId })).status, 404);
+  const next = await (await request(path + '/restart', { revisionId })).json();
+  assert.notEqual(next.src, url);
+  assert.equal(await (await request(next.src)).text(), game);
 });
 
 test('chat, findings, specialist drafts and new revisions leave an active game and a second device draft intact',
@@ -237,6 +272,9 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
     { inputSha256: data.sha256, durationSeconds: 3 }));
   const wrong = { id: randomUUID(), brief: 'Do not save', revisionId: take, source: 'clip', clipId: versionId };
   assert.equal((await request(path, wrong)).status, 409);
+  const badFinding = { id: randomUUID(), clipId: versionId, title: 'Cue', expected: 'One', observed: 'Two' };
+  assert.throws(() => store.workbench.add(project, take, badFinding, null), /Choose a saved source/u);
+  assert.throws(() => store.workbench.add(project, native, { ...badFinding, frameMs: '3001' }, {}), /Choose a time/u);
   assert.equal((await request(path, { ...wrong, revisionId: native, positionMs: '3001' })).status, 400);
   const phone = await page(390);
   for (const [id, ms] of [[take, 1250], [native, 0]]) {
@@ -257,7 +295,7 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
       return video && video.readyState > 0 && !video.seeking && Math.abs(time - video.currentTime) < .01;
     }, ms / 1000);
     assert.equal(await phone.locator('.lc').getAttribute('data-revision'), id);
-    if (id === take) {
+    {
       await phone.locator('.lc-finding summary').tap();
       await phone.getByText('Capture current video frame').tap();
       await phone.getByText('Screenshot attached to the draft finding.').waitFor();
@@ -268,7 +306,15 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
       await phone.getByText('Open finding ↗').waitFor();
       const finding = store.workbench.finding(project, store.workbench.list(project, id, 1).rows[0].id);
       assert.equal(finding.frame_ms, ms);
+      assert.equal(finding.clip_id, id === native ? versionId : null);
       assert.ok(finding.image);
+      await phone.goto(origin + path.replace(/canvas$/u, 'workbench/') + finding.id);
+      await phone.getByText('Reopen footage on Canvas').tap();
+      await phone.waitForFunction(time => {
+        const v = document.querySelector('video');
+        return v?.readyState && !v.seeking && Math.abs(time - v.currentTime) < .01;
+      }, ms / 1000);
+      if (id === native) assert.ok((await phone.locator('video').getAttribute('src')).includes(versionId));
     }
   }
 });
