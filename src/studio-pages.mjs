@@ -423,6 +423,9 @@ export function publicRelease(entry, origin, submitted, campaign,
       <a class="quiet" href="${path}/export">Download release details</a>
       ${entry.hasWebBuild && entry.hasWebDownload ? `<a class="quiet" href="${path}/download" data-release-activity="${path}/activity"
         data-campaign="${e(campaign)}" data-destination-key="browser-zip">Download browser ZIP</a>` : ''}
+      ${entry.offlineHtml && entry.hasWebDownload ? `<a class="quiet" href="${path}/download?format=html" data-release-activity="${path}/activity"
+        data-campaign="${e(campaign)}" data-destination-key="offline-html">Download offline HTML</a>
+        <p class="muted">Open the file in a WebGL 2 browser to play without a connection.</p>` : ''}
     </section></div>
     ${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2><ul class="index">${downloads.map(option => {
       const target = releasePath(option.id);
@@ -512,6 +515,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
       ${primary ? `<a class="action" href="${e(primary)}"${primary === entry.url ? ' rel="noreferrer" target="_blank"' : ''}>${e(releaseAction(entry, target))}</a>` : ''}
       ${androidMinimum(target)}
       ${entry.hasWebBuild && entry.hasWebDownload ? `<p><a href="${revision}/play/export">Download browser ZIP</a></p>` : ''}
+      ${entry.offlineHtml && entry.hasWebDownload ? `<p><a href="${revision}/play/export?format=html">Download offline HTML</a></p>` : ''}
     </section>
     <section class="panel"><h2>Publish to Discover</h2>
       ${status ? `<p>${e(status)}</p>` : ''}
@@ -1428,6 +1432,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
+      ${revision.browserBuild?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.hasPlayableFilm ? `<a class="quiet" href="${target}/teaser">Opening-scene teaser</a>` : ''}
@@ -1449,7 +1454,13 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
-    ${revision.browserBuild ? `<details><summary>${revision.browserBuild.tool === 'godot' || revision.browserBuild.godotWeb
+    ${revision.browserBuild?.source === 'environment' ? `<details><summary>Three.js ${e(revision.browserBuild.version)} build evidence</summary>
+      <p>${revision.browserBuild.offlineHtml ? 'Single-file HTML' : 'Standard build'} · <a href="${path}/content/environment?timeline=${e(revision.browserBuild.environmentVersion)}">Main environment</a></p>
+      <p>Environment kit SHA-256 <code class="preview-hash">${e(revision.browserBuild.kitSha256)}</code></p>
+      <p>Weather SHA-256 <code class="preview-hash">${e(revision.browserBuild.profileSha256)}</code></p>
+      ${revision.browserBuild.alternateWeather ? `<p><a href="${path}/content/environment?timeline=${e(revision.browserBuild.alternateWeather.versionId)}">Alternate weather</a>
+        · SHA-256 <code class="preview-hash">${e(revision.browserBuild.alternateWeather.profileSha256)}</code></p>` : ''}</details>`
+      : revision.browserBuild ? `<details><summary>${revision.browserBuild.tool === 'godot' || revision.browserBuild.godotWeb
       ? 'Godot' : e(revision.browserBuild.engine ?? 'Vite')} ${e(revision.browserBuild.version)} build evidence</summary>
       ${revision.browserBuild.networkBuild ? `<p>Build worker ${e(revision.browserBuild.networkBuild.worker)}</p>` : ''}
       ${revision.browserBuild.tool === 'godot' || revision.browserBuild.godotWeb
@@ -1481,7 +1492,9 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.hasWebBuild && revision.decision === 'accepted' && (!revision.held || revision.web_download) ?
       `<form method="post" action="${target}/web-download">
         <input type="hidden" name="visibility" value="${revision.web_download ? 'private' : 'public'}">
-        <button class="quiet">${revision.web_download ? 'Remove public browser ZIP' : 'Offer browser ZIP on Discover'}</button>
+        <button class="quiet">${revision.browserBuild?.offlineHtml
+          ? (revision.web_download ? 'Remove public ZIP and HTML' : 'Offer ZIP and offline HTML on Discover')
+          : (revision.web_download ? 'Remove public browser ZIP' : 'Offer browser ZIP on Discover')}</button>
       </form>` : ''}
     ${revision.publicDialogue || (publicDialogueConfigured && revision.npcCount && revision.hasWebBuild && revision.decision === 'accepted' && !revision.held) ?
       `<details><summary>Live characters on Discover</summary><form method="post" action="${target}/public-dialogue">
@@ -1601,12 +1614,13 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
+      ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
@@ -1617,7 +1631,7 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
       <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>
       <p class="muted">Local model ${e(characters.model)} · <code>${e(characters.digest.slice(0, 12))}</code></p></section>` : ''}
     ${build ? `<section class="panel feedback"><h2>Web build files</h2>
-      <p>${e(formatBytes.format(build.bytes))} bytes in ${e(build.files.length)} files.</p>
+      <p>${e(formatBytes.format(build.bytes))} bytes in ${e(build.files.length)} ${build.files.length === 1 ? 'file' : 'files'}.</p>
       <details><summary>View SHA-256 hashes</summary><ul class="artifact-list">${build.files.map(file =>
         `<li>${e(file.path)} · <code>${e(file.sha256)}</code></li>`).join('')}</ul></details>
     </section>` : ''}
@@ -3063,6 +3077,17 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
+        <label>Alternate weather<select name="alternateVersion">
+          <option value="">Only this take</option>
+          ${drafts.filter(item => item.id !== draft.id && item.profile.keyframes.at(-1).at === draft.profile.keyframes.at(-1).at)
+            .map(item => `<option value="${e(item.id)}">${e(item.title)} · ${item.id.slice(0, 8)}</option>`).join('')}
+        </select></label>
+        <p class="muted">Compare two takes in the same world. Only weather keyframes from the second timeline travel with the build. Both timelines must have the same duration.</p>
+        <label>Build format<select name="portable">
+          <option value="no">Standard · Separate files</option>
+          <option value="yes">Offline · Single HTML file</option>
+        </select></label>
+        <p class="muted">The offline edition packs the player, scenery and credits into one file. Open it in a WebGL 2 browser. The revision stays private until you publish it.</p>
         <button class="action">Build Three.js revision</button>
       </form>` : ''}</section>` : ''}
     <div class="detail-grid studio-grid environment-grid">

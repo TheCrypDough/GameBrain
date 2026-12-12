@@ -13,9 +13,17 @@
   <header>
     <h1 id="title">Environment</h1>
     <output id="conditions" aria-label="Weather conditions"></output>
+    <output id="sea" aria-label="Visibility and waves"></output>
     <output id="position" aria-label="Player position"></output>
     <output id="cloth-state" aria-label="Cape conditions" hidden></output>
     <p role="status" id="status">Loading landscape…</p>
+    <div id="takes" hidden>
+      <div class="take-controls" role="group" aria-label="Compare weather">
+        <button id="primary-take" aria-pressed="true">Main take</button>
+        <button id="other-take" aria-pressed="false">Alternate</button>
+      </div>
+      <div class="take-controls" id="cues" role="group" aria-label="Weather cues"></div>
+    </div>
   </header>
   <section class="controls" aria-label="Game controls">
     <div class="steer" role="group" aria-label="Movement">

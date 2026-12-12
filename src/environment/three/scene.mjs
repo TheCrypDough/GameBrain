@@ -12,10 +12,67 @@ const status = element('status');
 const controls = document.querySelectorAll('button, input');
 for (const control of controls) control.disabled = true;
 
+const embedded = Boolean(element('file:environment-build.json'));
+function embeddedFile(name) {
+  const source = element('file:' + name);
+  if (!source) throw new Error('Missing embedded file ' + name);
+  const encoded = source.textContent;
+  const chunks = [];
+  for (let start = 0; start < encoded.length; start += 65536) {
+    const data = atob(encoded.slice(start, start + 65536));
+    const bytes = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i);
+    chunks.push(bytes);
+  }
+  return new Blob(chunks, { type: name.endsWith('.png') ? 'image/png' : 'application/octet-stream' });
+}
+
+if (embedded) {
+  const models = new Map();
+  THREE.DefaultLoadingManager.setURLModifier(url => {
+    if (!url.endsWith('.glb')) return url;
+    const name = url.replace(/^\.\//u, '');
+    if (!models.has(name)) models.set(name, URL.createObjectURL(embeddedFile(name)));
+    return models.get(name);
+  });
+}
+
 async function read(name, type = 'json') {
-  const result = await fetch('./' + name);
+  const result = embedded ? new Response(embeddedFile(name)) : await fetch('./' + name);
   if (!result.ok) throw new Error('Could not load ' + name + '.');
   return result[type]();
+}
+
+function compareWeather(profile, other, time) {
+  const takes = [profile.keyframes, parseEnvironment(JSON.stringify({ ...profile, keyframes: other })).keyframes];
+  const buttons = [element('primary-take'), element('other-take')];
+  function choose(index) {
+    const keys = takes[index];
+    profile.keyframes = keys;
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    const peak = field => keys.reduce((a, b) => b[field] > a[field] ? b : a).at;
+    const end = keys.at(-1).at;
+    const cues = new Map([[0, 'Start']]);
+    if (peak('rain') > 0) cues.set(peak('rain'), 'Peak rain');
+    if (!cues.has(peak('waveHeight'))) cues.set(peak('waveHeight'), 'High waves');
+    if (cues.size < 3 && !cues.has(end)) cues.set(end, 'End');
+    element('cues').replaceChildren(...[...cues].sort(([a], [b]) => a - b).map(([at, label]) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.title = at + ' seconds';
+      button.addEventListener('click', () => {
+        time.value = at;
+        time.dispatchEvent(new Event('input'));
+      });
+      return button;
+    }));
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => {
+    choose(i);
+    time.dispatchEvent(new Event('input'));
+  }));
+  choose(0);
+  element('takes').hidden = false;
 }
 
 function createBuoy(wearer) {
@@ -156,6 +213,7 @@ async function start() {
   const slider = element('time');
   const play = element('play');
   slider.max = profile.keyframes.at(-1).at;
+  if (manifest.files['alternate-weather.json']) compareWeather(profile, await read('alternate-weather.json'), slider);
   element('title').textContent = manifest.title;
   document.title = manifest.title;
   const credits = [[manifest.credit, manifest.rights], ...(fitted?.[2].credits ?? []).map(({ title, credit, rights }) => [title, credit, rights])];
@@ -163,7 +221,9 @@ async function start() {
   if (credit || manifest.files['terrain-credits.txt']) {
     element('credits').hidden = false;
     element('credit-text').textContent = credit;
-    element('terrain-credits').hidden = !manifest.files['terrain-credits.txt'];
+    if (embedded && manifest.files['terrain-credits.txt']) {
+      element('credit-text').textContent += '\n' + await read('terrain-credits.txt', 'text');
+    } else element('terrain-credits').hidden = !manifest.files['terrain-credits.txt'];
   }
 
   function cameraView() {
@@ -347,6 +407,7 @@ async function start() {
     if (now - lastHud > 100) {
       const location = flying ? flight : boat.position;
       element('conditions').textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(0)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s`;
+      element('sea').textContent = `Visibility ${Math.round(state.visibility)} m · Waves ${state.waveHeight.toFixed(2)} m`;
       element('position').textContent = `East ${location.x.toFixed(1)} m · North ${(-location.z).toFixed(1)} m`;
       if (cloth) clothState.textContent = `${clothName} wetness ${Math.round(cloth.sim.wetness * 100)}%`;
       status.textContent = availability.unavailable ? `Unavailable terrain tiles: ${availability.unavailable}`

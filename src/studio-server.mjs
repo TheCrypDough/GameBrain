@@ -379,6 +379,8 @@ function releaseDelivery(store, release, origin, campaign) {
     ...(release.hasHostedVideo && { video: { url: `${watch}/media`, format: 'MP4' } }),
     ...(release.hasWebBuild && release.hasWebDownload &&
       { browserBuild: { url: `${origin}/releases/${release.id}/download`, format: 'ZIP' } }),
+    ...(release.hasWebBuild && release.hasWebDownload && release.offlineHtml &&
+      { offlineWorld: { url: `${origin}/releases/${release.id}/download?format=html`, format: 'HTML' } }),
     ...(release.hasHostedVideo && release.caption_language &&
       { captions: { url: `${watch}/captions`, format: 'WebVTT', language: release.caption_language } }) };
 }
@@ -935,7 +937,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
             liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
             experience: { endpoint: `${back}/experience`, campaign },
-            download: entry.hasWebDownload ? back + '/download' : null, playableFilm: Boolean(build.playableFilm) });
+            download: entry.hasWebDownload ? back + '/download' : null, offlineHtml: entry.offlineHtml, playableFilm: Boolean(build.playableFilm) });
         }
         if ((method === 'GET' || method === 'HEAD') && operation === 'download') {
           const entry = store.release(id);
@@ -950,7 +952,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'HEAD') throw new StudioError('Method not allowed for this download.', 405);
           if (entry.hasWebBuild && entry.hasWebDownload && webBuilds) {
             const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
-            return await downloadWebBuild(response, build, webBuilds);
+            return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           }
           throw new StudioError('This release has no hosted package.', 404);
         }
@@ -1280,7 +1282,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId, operation] = studioPlay;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
-          if (operation === 'export') return await downloadWebBuild(response, build, webBuilds);
+          if (operation === 'export') return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             back, backLabel: 'Revision review', build, download: path + '/export', playableFilm: Boolean(build.playableFilm),
@@ -2226,9 +2228,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (engine === 'browser') {
             if (method !== 'POST') throw new StudioError('Create the browser revision from its saved environment.', 405);
             if (!configured || !webBuilds) throw new StudioError('Environment browser builds are unavailable on this host.', 409);
-            const label = required((await formData(request)).label, 'Revision label', 80);
+            const fields = await formData(request);
+            const label = required(fields.label, 'Revision label', 80);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
-            const revision = await stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+            const alternate = fields.alternateVersion && store.library.pinnedEnvironment(projectId, fields.alternateVersion);
+            const portable = fields.portable === 'yes';
+            const revision = await stageThreeEnvironment({ selection, alternate, portable, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before creating the browser revision.', 401);
               }
@@ -2236,8 +2241,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
                 throw new StudioError('The pinned environment changed while the browser build was assembled.', 409);
               }
+              if (alternate && store.library.pinnedEnvironment(projectId, fields.alternateVersion).profile.sha256 !== alternate.profile.sha256) {
+                throw new StudioError('The alternate weather changed during assembly.', 409);
+              }
               return store.addRevision(projectId, { label, destination: 'browser',
-                notes: 'Three.js environment assembled from the pinned timeline and terrain kit.' }, null, null, build);
+                notes: (portable ? 'Offline HTML' : 'Three.js') + ' environment assembled from the pinned timeline and terrain kit.' +
+                  (alternate ? ' Alternate weather from ' + alternate.timeline.title + '.' : '') }, null, null, build);
             });
             return redirect(response, `${base}/revisions/${revision}/play`);
           }

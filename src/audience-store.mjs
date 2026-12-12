@@ -93,6 +93,7 @@ export function createAudienceStore(db, write, project, release, steamCampaigns)
   function checkDestination(entry, destination) {
     if (destination === 'primary') return;
     if (destination === 'browser-zip' && entry.hasWebBuild && entry.hasWebDownload) return;
+    if (destination === 'offline-html' && entry.hasWebBuild && entry.hasWebDownload && entry.offlineHtml) return;
     if (browserId.test(destination) && db.prepare(`SELECT 1 FROM release_target t
       WHERE t.release_id = ? AND t.target_release_id = ?`).get(entry.id, destination)) {
       release(destination);
@@ -113,7 +114,8 @@ export function createAudienceStore(db, write, project, release, steamCampaigns)
       WHERE r.project_id = ? GROUP BY d.release_id, d.destination_key, d.campaign_id`).all(projectId);
     for (const { release_id, destination_key, campaign_id, clicks, revision, destination, url, build_evidence } of rows) {
       const target = releaseTarget({ evidence: JSON.parse(build_evidence), destination, url });
-      const label = destination_key === 'browser-zip' ? 'Browser ZIP' : target?.label ?? primaryLabels[destination];
+      const label = destination_key === 'browser-zip' ? 'Browser ZIP' : destination_key === 'offline-html' ? 'Offline HTML'
+        : target?.label ?? primaryLabels[destination];
       const row = { key: destination_key, label, revision, clicks };
       if (!byRelease.has(release_id)) byRelease.set(release_id, new Map());
       const destinations = byRelease.get(release_id);
