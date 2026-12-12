@@ -6,6 +6,7 @@ import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
+import { courierDirection, courierFormat, courierGame, courierVersion, validateCourier } from './sky-courier.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
 export const modelTrialProviders = localModelProviders;
@@ -23,6 +24,11 @@ export function modelTrialInput(ref, brief) {
 }
 
 export function prototypeInput(ref, brief, style, checks) {
+  if (style === 'courier') {
+    const messages = [{ role: 'system', content: courierDirection }, { role: 'user', content:
+      'Owner’s idea:\n' + required(brief, 'Game idea', 1800) }];
+    return { ...ref, messages, format: courierFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, courierVersion };
+  }
   if (style === 'story') {
     const messages = [{ role: 'system', content: storyDirection }, { role: 'user', content:
       'Owner’s idea:\n' + required(brief, 'Game idea', 1800) }];
@@ -101,6 +107,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
   async function perform(job) {
     const trial = job.input;
     const backend = target(trial);
+    if (trial.courierVersion && trial.courierVersion !== courierVersion) throw new Error('The 3D courier changed. Draft a new flight.');
     if (trial.storyVersion && trial.storyVersion !== storyVersion) throw new Error('The illustrated player changed. Draft a new prototype.');
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
     const patch = trial.edit ? await readPrototypeEdit(webBuilds, trial) : trial.patch && await readPrototypePatch(webBuilds, trial);
@@ -111,10 +118,17 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
         structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
       if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
+      if (trial.courierVersion && !patch) {
+        if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
+          throw new Error('The developer did not return a complete flight.');
+        }
+        const courier = validateCourier(JSON.parse(completion.message.content));
+        return { html: await courierGame(courier), courier };
+      }
       if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);
       return patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     }
-    const { html, change } = await generate().catch(error => {
+    const { html, change, courier } = await generate().catch(error => {
       if (!(error instanceof UnchangedStory) || !trial.edit?.retryUnchanged) throw error;
       const [system, request] = messages;
       patch.evidence.unchangedPromptSha256 = hash(JSON.stringify(messages));
@@ -124,6 +138,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
+      ...(courier && { courierVersion, courier }),
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
       ...(patch && { [trial.edit ? 'edit' : 'repair']: patch.evidence }),
       ...(trial.storyVersion && { storyVersion: trial.storyVersion }) };

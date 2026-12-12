@@ -53,6 +53,7 @@ import { gameplayLimits } from './gameplay-footage.mjs';
 import { modelTrialProviders, sliceTrialPrompt } from './model-trial.mjs';
 import { moveLimits } from './agent-playtest.mjs';
 import { editTargets } from './prototype-edit.mjs';
+import { courierTargets } from './sky-courier.mjs';
 import { playerEvidence, playtestResult, suggestImprovement } from './playtest-learning.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
@@ -2008,6 +2009,8 @@ function storyLayoutHelp(base, report) {
 }
 
 function storyRunTitle(run) {
+  if (run === 'delivery') return 'Perfect delivery';
+  if (run === 'restart') return 'Missed gates and restart';
   if (run === 'victory') return 'Winning route';
   if (run === 'setbacks') return 'Mistakes and recovery';
   return '';
@@ -2032,7 +2035,7 @@ function playtestEvidence(evidence) {
   </details>`;
 }
 
-export function improvePlaytestPage(project, { run, scope, story, editable, eligible, models, candidates }) {
+export function improvePlaytestPage(project, { run, scope, story, courier, editable, eligible, models, candidates }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa/${e(run.id)}/improve`;
   const { player, revisionLabel, revisionId, profile, manifestSha256 } = run.plan;
@@ -2062,11 +2065,11 @@ export function improvePlaytestPage(project, { run, scope, story, editable, elig
   </section><section class="panel"><h2>Try one change</h2>
     ${models.length ? `<form method="post" action="${path}">${inputs()}
       <p>The Gameplay Designer and Playability Specialist will review this run. The developer will change a private copy of the tested version.</p>
-      <label>Change<select name="target">${options(editTargets(story, true), suggestion.target)}</select></label>
-      ${area('direction', 'Your direction', 700, suggestion.direction)}
+      <label>Change<select name="target">${options(courier ? courierTargets : editTargets(story, true), courier ? 'gates' : suggestion.target)}</select></label>
+      ${area('direction', 'Your direction', 700, courier ? 'Try a different six-gate route. Start with two gentle lane changes and finish with a sharp turn.' : suggestion.direction)}
       <label>Developer<select name="model">${options(Object.fromEntries(models.map(item => [item.id, item.label])), player.ref.id)}</select></label>
       ${story ? '<p>If the developer copies the original exactly, it gets one more try.</p>' : ''}
-      <p>${story ? 'Check both endings' : 'Check the first move and restart'} in phone emulation, then give the original player the same challenge with no memory of this run. Compare the outcomes before choosing a working version.</p>
+      <p>${story ? 'Check both endings' : courier ? 'Check two misses, restart and delivery' : 'Check the first move and restart'} in phone emulation, then give the original player the same challenge with no memory of this run. Compare the outcomes before choosing a working version.</p>
       <button class="action" name="action" value="edit">${automatic ? 'Queue revision and retest' : 'Review revision and retest'}</button>
     </form>` : !editable ? `<p>For imported games, send the run to the team, build the change in the source project and save a later browser revision to repeat the challenge.</p>
       <a href="${base}">Open project</a>` :
@@ -2103,7 +2106,7 @@ function playerAttempt(player, trace, image) {
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
   const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -2131,9 +2134,9 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
               <option value="arrows">Canvas · Arrow keys and Space</option>
             </select></label>
             <p>Canvas players track colored regions on the largest game canvas. ${visionPlayer ? 'Choose Vision to send that frame to your local vision model.' : 'The model receives colors and positions.'} Keys require a focusable canvas.</p>
-            <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"></label>
-            <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"></label>
-            <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"></label>
+            <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"${courier ? ' value="Choose Left, Center or Right to match the gold ring on each screen. Fly all six gates."' : ''}></label>
+            <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"${courier ? ' value="#status"' : ''}></label>
+            <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"${courier ? ' value="DELIVERED"' : ''}></label>
             <details><summary>How to set a pixel goal</summary><p>Measure x,y in CSS pixels from the top left of the canvas. Choose a spot that changes when you win. Use a six-digit hex color. Each RGB channel can differ by up to 12.</p></details>`}
           <label>Local player<select name="model">${options(Object.fromEntries(models.map(item => [item.id, item.label])), models[0].id)}</select></label>
           <label>Play on<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
@@ -2159,7 +2162,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
           'Set GAMEBRAIN_BROWSER_EXECUTABLE to Chrome or Chromium on the Studio host.'}</p>`}
       </section>` : ''}
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
-        <h4>${storyRunTitle(report.storyRun) || (report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
+        <h4>${storyRunTitle(report.storyRun ?? report.courierRun) || (report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.playerModel ? `<p>Independent replay · <a href="${base}/missions/${e(report.mission_id)}">See ${e(report.playerModel.model)}’s choices</a></p>` : ''}
         ${playtestFootage(base, report, scope, canRecord && scoped, canPin)}
@@ -2167,7 +2170,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         ${report.observedText !== undefined ? `<p>Observed text <code>${e(JSON.stringify(report.observedText))}</code></p>` : ''}
         ${report.layoutProblem ? `<p>${e(report.layoutProblem)}</p>` : ''}
         ${storyLayoutHelp(base, report)}
-        ${report.storyRun || report.playerModel ? `<details><summary>Review decisions and checks · contains answers</summary>
+        ${report.storyRun || report.courierRun || report.playerModel ? `<details><summary>Review decisions and checks · contains answers</summary>
           <ol>${report.steps.slice(0, report.passed + 1).map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>
         </details>` : ''}
         ${report.film?.originalCheck ? `<p>Original film check</p><p class="prose">${e(report.film.originalCheck)}</p>` : ''}
@@ -5180,7 +5183,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.artInspection ? `<p>Local vision model ${e(edit.artInspection.modelRef.model)} ·
       <code>${e(edit.artInspection.modelRef.digest.slice(0, 12))}</code></p>
       <p>Image SHA-256 <code class="preview-hash">${e(edit.artInspection.image.sha256)}</code></p>` : ''}
-    ${edit?.browserQa ? `<div class="review"><h4>${storyRunTitle(edit.browserQa.storyRun) || (edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps')}</h4>
+    ${edit?.browserQa ? `<div class="review"><h4>${storyRunTitle(edit.browserQa.storyRun ?? edit.browserQa.courierRun) || (edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps')}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${edit.browserQa.player ? playerAttempt(edit.browserQa.player, task.player_trace && JSON.parse(task.player_trace),
         `${project}/workbench/browser-qa/${e(task.delivery_id ?? '')}/inspection`) : ''}

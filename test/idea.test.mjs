@@ -21,6 +21,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame } from '../src/story-game.mjs';
+import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
 import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
@@ -111,6 +112,111 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
   return { root, store, origin, cookie, post, page, send, form, fields, worker, run, builds, requests, change: () => { digest = 'a'.repeat(64); },
     advance: ms => { clock += ms; } };
 }
+
+const courier = { title: 'Ember Post', delivery: 'Fly a miniature sun to the greenhouse.',
+  world: 'city', sky: 'polar', gates: ['left', 'center', 'right', 'left', 'right', 'center'],
+  ending: 'A single crocus opens beneath the glass.' };
+
+test('Sky courier constrains the route and keeps the model out of the game script', async () => {
+  for (const patch of [{ world: 'toString' }, { sky: 'midnight' }, { ending: '' }, { title: 4 },
+    { gates: Array(6).fill('left') }, { gates: courier.gates.slice(1) }, { gates: [...courier.gates.slice(1), 'up'] }]) {
+    assert.throws(() => validateCourier({ ...courier, ...patch }));
+  }
+  const title = '</script><script>throw 42</script>';
+  const game = await courierGame({ ...courier, title, code: 'runUntrusted()' });
+  assert.doesNotMatch(game, /<script>throw 42|runUntrusted\(\)/u);
+  assert.equal(JSON.parse(game.match(/id="route">(.+)<\/script>/u)[1]).title, title);
+  assert.match(game, /Three\.js[\s\S]+MIT License/u);
+});
+
+test('Sky courier team builds a private 3D game, checks missed gates and completes the recorded route',
+  { skip: !executable }, async t => {
+    const { store, fields, run, post, page, worker, builds, requests } = await studio(t, { story: courier,
+      pick(state) {
+        const lane = state.screen.join(' ').match(/Gold ring (left|center|right)/iu)?.[1];
+        assert.ok(lane, JSON.stringify(state.screen));
+        return { choice: state.choices.find(item => item.text.toLowerCase().endsWith(lane)).number };
+      }
+    });
+    const form = await page('/studio/idea?starter=sky');
+    assert.match(form, /value="courier" selected/u);
+    const options = { ...fields, title: courier.title, brief: form.match(/name="brief"[^>]*>([^<]+)</u)[1],
+      crew: 'team', style: 'courier', phone: 'yes', repairAttempts: '2', checks: 'tap #fake' };
+    const mission = await post('/studio/idea', options);
+    assert.equal(await post('/studio/idea', options), mission);
+    const [, , , project, , id] = mission.split('/');
+    const details = () => store.missions.details(project, id);
+    assert.equal(await worker.tick(), false);
+    assert.deepEqual(details().tasks.map(task => task.action), ['plan', 'plan', 'build', 'test', 'test']);
+    assert.match(await page(mission), /Missed gates and restart/u);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    await run(5);
+    const result = details();
+    assert.ok(result.complete, JSON.stringify(result.tasks.map(item => [item.answer, item.last_error])));
+    assert.equal(requests.length, 3);
+    assert.match(requests[2].messages[1].content, /Specialist handoff 1[\s\S]+Specialist handoff 2[\s\S]+Ember Post/u);
+    const revision = result.prototype.revisionId;
+    const { build } = store.revisionWebBuild(project, revision);
+    assert.equal(build.modelTrial.courierVersion, courierVersion);
+    assert.deepEqual(build.modelTrial.courier, courier);
+    assert.equal(repairablePrototype(build), false);
+    const html = await readFile(join(builds, build.id, 'index.html'), 'utf8');
+    assert.ok(html === await courierGame(courier));
+    const reports = store.browserQaJobs.list(project, revision);
+    assert.deepEqual(reports.map(r => [r.courierRun, r.outcome, r.passed]), [['delivery', 'passed', 15], ['restart', 'passed', 14]]);
+    assert.deepEqual(reports[0].steps.filter(s => s.operation === 'tap').map(s => s.selector), courier.gates.map(lane => '#' + lane));
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    const formHtml = await page(qa);
+    assert.match(formHtml, /value="DELIVERED"/u);
+    const play = await post(qa, { intent: 'player', revisionId: revision, requestId: randomUUID(), profile: 'phone',
+      model: 'studio', manifestSha256: webBuildFingerprint(build), scopeId: store.missions.scope(project).id,
+      control: 'buttons', limit: '7', objective: 'Fly six gates.', goalId: '#status', goalText: 'DELIVERED' });
+    const player = () => store.missions.details(project, play.split('/').at(-1));
+    await post(play + '/authorize', { mode: 'mission', reviewed: player().reviewKey });
+    await run(1);
+    const task = player().tasks[0];
+    assert.equal(task.browser_qa_outcome, 'passed', JSON.stringify([task.answer, task.last_error, task.player_trace]).slice(0, 640));
+    assert.equal(JSON.parse(task.player_trace).moves.length, 6);
+    assert.match(await page(qa + '/' + task.delivery_id + '/improve'), /value="gates" selected/u);
+    assert.equal(store.projects().find(item => item.id === project).release_id, null);
+  });
+
+test('Sky courier checks the exact source and limits the Canvas edit to the chosen flight setting', async t => {
+  const gates = ['center','center','right','center','left','right'];
+  const { store, fields, run, post, page, send, builds } = await studio(t, {
+    story: courier, patches: [{ gates, sky: 'sunrise' }, { gates: courier.gates }, { gates }]
+  });
+  const original = await post('/studio/idea', { ...fields, style: 'courier', action: 'yolo' });
+  await run(1);
+  const project = original.split('/')[3];
+  const base = '/studio/projects/' + project;
+  const revisionId = store.latestRevision(project).id;
+  const { build } = store.revisionWebBuild(project, revisionId);
+  const note = randomUUID();
+  await post(base + '/canvas', { id: note, brief: 'Start in the center.', revisionId, source: 'web' });
+  const path = base + '/prototype/' + note;
+  assert.match(await page(path), /Gate sequence/u);
+  const request = { style: 'courier', model: 'studio', crew: 'solo', action: 'yolo', scopeId: store.missions.scope(project).id,
+    sourceId: revisionId, sourceSha256: build.files[0].sha256, target: 'gates' };
+  for (const change of [{ style: 'custom' }, { sourceSha256: 'b'.repeat(64) }, { target: 'code' }]) {
+    assert.ok([400,409].includes((await send(path, { ...request, ...change, requestId: randomUUID() })).status));
+  }
+  for (const expected of [/only the selected/u, /unchanged/u, null]) {
+    const mission = await post(path, { ...request, requestId: randomUUID() });
+    await run(1);
+    const result = store.missions.details(project, mission.split('/').at(-1));
+    if (expected) {
+      assert.match(result.tasks[0].answer, expected);
+      assert.equal(store.latestRevision(project).id, revisionId);
+    } else {
+      assert.ok(result.complete, result.tasks[0].answer);
+      const { build: next } = store.revisionWebBuild(project, result.prototype.revisionId);
+      assert.deepEqual(next.modelTrial.courier, { ...courier, gates });
+      assert.equal(next.modelTrial.edit.sourceSha256, build.files[0].sha256);
+    }
+  }
+  assert.ok(await readFile(join(builds, build.id, 'index.html'), 'utf8') === await courierGame(courier));
+});
 
 test('Save a private idea without a model or any permissions', async t => {
   const { store, post, send, page, form, fields } = await studio(t, { offline: true });

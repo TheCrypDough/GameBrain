@@ -78,7 +78,8 @@ function observe({ goalId, story }) {
     size += text.length;
   }
   const feedback = story && label(document.getElementById('feedback'), 220);
-  return { status, lines, controls, ...(feedback && { feedback }) };
+  return { status, lines, controls, ...(goals[0]?.getAttribute('aria-busy') === 'true' && { busy: true }),
+    ...(feedback && { feedback }) };
 }
 
 async function screen(frame, settings) {
@@ -104,7 +105,7 @@ export async function checkPlayerStep(frame, step, guard) {
         ? current.status === step.playerCheck.before &&
           current.controls.some(control => control.selector === step.selector && control.text === step.playerCheck.button)
         : current.status === step.value;
-      if (matched) return;
+      if (matched && !current.busy) return;
       await wait(60);
     }
   } finally {
@@ -153,6 +154,7 @@ async function explore({ frame, errors }, { player, profile }, backends, guard, 
     signal.throwIfAborted();
     guard();
     if (errors.length) return stop('A browser error interrupted play.');
+    if (current.busy) return stop('The game is still updating the visible goal.');
     if (current.status === goalText) {
       if (!moves.length) return stop('The goal was already visible at the start.');
       steps.push({ operation: 'expect visible', selector: goalId },
@@ -184,7 +186,7 @@ async function explore({ frame, errors }, { player, profile }, backends, guard, 
     let after = await screen(frame, player);
     // Allow a deferred UI update, without sending another prompt about the old turn.
     const settleBy = performance.now() + 1200;
-    while (!story && JSON.stringify(after) === JSON.stringify(current) && performance.now() < settleBy) {
+    while (!story && (after.busy || JSON.stringify(after) === JSON.stringify(current)) && performance.now() < settleBy) {
       await wait(60, undefined, { signal });
       after = await screen(frame, player);
     }

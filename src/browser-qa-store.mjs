@@ -18,7 +18,7 @@ const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
     AND json_extract(j.result, '$.browserQa') IS NOT NULL`;
 const record = ({ report, steps, ...row }) => {
   const evidence = JSON.parse(report);
-  return { ...row, ...evidence, steps: evidence.storyRun || evidence.playerModel ? evidence.steps : JSON.parse(steps ?? '[]') };
+  return { ...row, ...evidence, steps: evidence.storyRun || evidence.playerModel || evidence.courierRun ? evidence.steps : JSON.parse(steps ?? '[]') };
 };
 
 export function createBrowserQaStore(db) {
