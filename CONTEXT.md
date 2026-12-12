@@ -144,6 +144,10 @@ A private record that Google Play published a revision’s version on a named te
 
 A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.
 
+### Browser prototype
+
+A private browser revision built from one game brief. One local model can handle the whole job. In team mode the Gameplay Designer and Playability Specialist first supply separate handoffs. The builder either writes a choice game for Studio’s illustrated player or supplies a complete HTML game. A saved build and a passed phone check are separate outcomes.
+
 ### Local model prototype trial
 
 A mission in which two identified local model installations independently use the same saved brief and generation prompt to produce browser prototypes for comparison.

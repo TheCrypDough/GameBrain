@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { required } from './studio-fields.mjs';
 
-const template = readFileSync(new URL('./story-game.html', import.meta.url), 'utf8');
+const template = readFileSync(new URL('./story-game.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const themes = ['harbor', 'garden', 'ridge', 'orbit'];
 const string = { type: 'string' };
 const record = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });

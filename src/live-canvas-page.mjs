@@ -47,9 +47,10 @@ export function liveCanvasFeed(projectId, { recent }, missions, permissions) {
 }
 
 function preview(base, { selected, screening, view, track, note }) {
-  if (!selected) return `<div class="lc-wait"><h2>Start with a brief</h2>
+  if (!selected) return `<div class="lc-wait"><div data-empty><h2>Start with a brief</h2>
     <p>Use the conversation to plan the first version or bring an existing build into the project.</p>
-    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a></div>`;
+    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a></div>
+    <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"
     sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
@@ -118,7 +119,8 @@ export function liveCanvasPage(project, settings) {
             <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
             <div class="lc-send">
               ${timed ? '<button type="button" data-mark>Mark time</button><input type="hidden" name="positionMs">' : ''}
-              <button class="action">Post to chat</button></div>
+              <button class="action">Post to chat</button>
+              ${selected && !timed && project.media === 'game' ? '<button class="quiet" name="standalone" value="yes">Post as new brief</button>' : ''}</div>
           </form>
           <p data-result role="status"></p>
         </section>

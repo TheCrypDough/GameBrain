@@ -4195,7 +4195,8 @@ export function audiencePage({ project, releases, links }, origin, announcement,
 }
 
 function missionProgress(mission) {
-  const state = mission.tasks && mission.completed === mission.tasks ? 'Completed'
+  const state = mission.prototype_problem === 2 ? 'Needs attention' : mission.prototype_problem === 1 ? 'Phone check failed'
+    : mission.tasks && mission.completed === mission.tasks ? 'Completed'
     : mission.roundtable_paused && mission.state === 'ready' ? 'Held by roundtable'
       : ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;

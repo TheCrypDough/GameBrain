@@ -3171,6 +3171,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return db.prepare(`
         SELECT m.id, m.title, m.state, m.scope_id, m.created_at, ${heldByRoundtable} AS roundtable_paused,
           (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
+          (SELECT max(CASE WHEN r.state IN ('failed','cancelled','interrupted','needs-evidence') THEN 2
+            WHEN r.state = 'completed' AND json_extract(j.result, '$.browserQa.outcome') = 'failed' THEN 1 ELSE 0 END)
+            FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+            LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa'
+            WHERE t.mission_id = m.id AND json_extract(t.input,'$.prototype') IS NOT NULL) AS prototype_problem,
           (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
         FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?

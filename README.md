@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. The experimental custom code option lets the model write the whole game. With Chromium configured, Studio can check a move and restart on an emulated phone.
+
 From a project, choose **[Open live Canvas](docs/first-release.md#live-canvas)** to play a build or watch a cut alongside the studio conversation. Mark a frame, send a note to the leads and compare their proposals while the selected version stays open.
 
 - [GameBrain Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/1) tracks design decisions and their dependencies.

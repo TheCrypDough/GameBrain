@@ -210,10 +210,16 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     const project = store.projects()[0].id;
     const reports = store.browserQaJobs.list(project, store.latestRevision(project).id);
     assert.equal(reports[0].outcome, 'passed');
+    await page.locator('#lc-text').fill('Explore an ice cave under the harbor.');
+    await page.getByText('Post as new brief').tap();
+    await page.locator('[data-result] a').waitFor();
+    const briefId = (await page.locator('[data-result] a').getAttribute('href')).split('/').at(-1);
+    assert.equal(store.projectBrief(project, briefId).body, 'Explore an ice cave under the harbor.');
+    assert.equal(await player.locator('#moves').textContent(), '3');
   });
 
 test('Failed phone QA records a finding and keeps the exact private build available for inspection', { skip: !executable }, async t => {
-  const { store, post, fields, run } = await studio(t, { html: game.replace('count.textContent = 0', 'count.textContent = 2') });
+  const { store, post, page, fields, run } = await studio(t, { html: game.replace('count.textContent = 0', 'count.textContent = 2') });
   const path = await post('/studio/idea', { ...fields, phone: 'yes', action: 'yolo' });
   const project = path.split('/')[3];
   await run(2);
@@ -221,6 +227,7 @@ test('Failed phone QA records a finding and keeps the exact private build availa
   const report = store.browserQaJobs.get(project, done.tasks[1].delivery_id);
   assert.equal(report.outcome, 'failed');
   assert.equal(report.passed, 4);
+  assert.match(await page('/studio/projects/' + project + '/canvas'), /Phone check failed/u);
   assert.equal(report.revisionId, done.prototype.revisionId);
   assert.equal(store.workbench.finding(project, report.finding_id).revision_id, report.revisionId);
   assert.equal(store.latestRevision(project).id, report.revisionId);

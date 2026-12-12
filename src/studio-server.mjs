@@ -1158,7 +1158,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
-            const id = store.postBrief(projectId, fields, fields.revisionId ? fields : undefined);
+            const standalone = project.media === 'game' && fields.standalone === 'yes';
+            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined);
             if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
             return redirect(response, `${back}#brief-${id}`);
           }
