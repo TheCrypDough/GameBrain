@@ -10,6 +10,8 @@ Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-ide
 
 For a 3D game, try [Ember Post](docs/first-release.md#fly-a-3d-courier-route). Send a miniature sun through a polar city. The team designs a route, builds a self-contained Three.js game and can check a perfect delivery or record it for a trailer.
 
+For your own rules, choose [Custom 3D · Three.js](docs/first-release.md#build-a-custom-threejs-game). Grow a flowering tree in **Rainwright**, fly a balloon between mountain beacons in **Windkeeper**, or describe a new scene. The local developer writes JavaScript. Test it in Studio, ask the team to change a rule on Canvas, and replay the same challenge before choosing a version.
+
 To iterate on a game, play it on Canvas, post your note and choose **[Revise this game](docs/first-release.md#revise-a-game-from-chat)**. Change one decision, story element or flight setting, or request one code change. Compare the result, play both versions and keep the one you like.
 
 Choose **Save a clip of the passing playtest** or [record a saved browser test](docs/first-release.md#record-a-playtest) from Workbench. Illustrated games can show the first move while keeping the ending hidden. From Canvas, [test both endings](docs/first-release.md#test-both-endings) again after editing the game. Review the footage from your phone, pin it to Library and open it as a cut or use it in a trailer draft. Recording requires Chromium and FFmpeg on the Studio host.

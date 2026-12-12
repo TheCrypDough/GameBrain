@@ -118,6 +118,8 @@ import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs'
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
 import { courierOf } from './sky-courier.mjs';
+import { isThreeGame, threeGame } from './three-game.mjs';
+import { threeStarters } from './three-starters.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
@@ -1113,6 +1115,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        const example = path.match(/^\/studio\/idea\/example\/([a-z]+)$/u);
+        if (example && Object.hasOwn(threeStarters, example[1])) {
+          if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
+          const html = await threeGame(threeStarters[example[1]].game);
+          response.setHeader('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+          return page(response, html);
+        }
         const storyEditor = path.match(storyEditorRoute);
         if (storyEditor && webBuilds) {
           const [, projectId, revisionId] = storyEditor;
@@ -1166,7 +1175,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
-          const style = choice(fields.style, { story: true, custom: true, courier: true }, 'prototype style');
+          const style = choice(fields.style, { story: true, custom: true, courier: true, three: true }, 'prototype style');
           if (!source && (fields.sourceId || fields.sourceSha256 || fields.target)) throw new StudioError('Choose a saved game note.', 409);
           if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
@@ -1177,7 +1186,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await mkdir(prototypeWorkspace, { recursive: true, mode: 0o700 });
             workspace = await resolveWorkspace(prototypeWorkspace);
           }
-          const customTest = style === 'custom' && fields.phone === 'yes';
+          const customTest = ['custom', 'three'].includes(style) && fields.phone === 'yes';
+          const checks = style === 'three' ? fields.threeChecks : fields.checks;
           const record = fields.phone === 'yes' && fields.record === 'yes';
           if (record && (!runner.playtestFootageConfigured || !reviewMedia)) {
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
@@ -1187,7 +1197,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
             record, opening: record && style === 'story' && openingClip(fields),
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
-            ...(customTest && fields.checks?.trim() && { checks: fields.checks.trim().replaceAll('\r\n', '\n') }),
+            ...(customTest && checks?.trim() && { checks: checks.trim().replaceAll('\r\n', '\n') }),
             phone: fields.phone === 'yes', ref, workspace };
           const validate = (task, input) => runner.validateTask(task, input);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before building.', 401);
@@ -1779,7 +1789,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const note = required(fields.direction, 'Improvement direction', 700);
               const ref = await runner.draftPrototype(fields.model);
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before editing.', 401);
-              const style = courierOf(build) ? 'courier' : story ? 'story' : 'custom';
+              const style = isThreeGame(build) ? 'three' : courierOf(build) ? 'courier' : story ? 'story' : 'custom';
               const edit = { source: { revisionId, label, build, story, note },
                 fields: { sourceId: revisionId, sourceSha256: build.files[0].sha256, style, target: fields.target } };
               id = store.missions.draftPrototype(projectId, null, { requestId, scopeId: scope.id, mode: scope.mode, ref,
@@ -1856,6 +1866,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
               courier: Boolean(courierOf(game)),
+              three: isThreeGame(game),
               storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
               playerFingerprint: game && project.media === 'game' && webBuildFingerprint(game),
               playerModels: runner.playerConfigured ? runner.modelTrialOptions : [],

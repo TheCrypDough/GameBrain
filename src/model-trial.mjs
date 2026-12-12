@@ -4,6 +4,8 @@ import { createLocalWorker } from './local-worker.mjs';
 import { localModelProviders, readLocalModelOptions } from './local-model-options.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
+import { threeDirection, threeFormat, threeGame, threeVersion } from './three-game.mjs';
+import { threeExample } from './three-starters.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
 import { courierDirection, courierFormat, courierGame, courierSeed, courierVersion, sceneryDirection, validateCourier } from './sky-courier.mjs';
@@ -24,6 +26,13 @@ export function modelTrialInput(ref, brief) {
 }
 
 export function prototypeInput(ref, brief, style, checks, scenery = {}) {
+  if (style === 'three') {
+    const idea = required(brief, 'Game idea', 1800);
+    const messages = [{ role: 'system', content: threeDirection + threeExample(idea) }, { role: 'user', content:
+      'Owner’s idea:\n' + idea +
+      (checks ? '\nChecks after restart. These are selectors, never button names. Implement the actual rules.\n' + checks : '') }];
+    return { ...ref, messages, format: threeFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, threeVersion };
+  }
   if (style === 'courier') {
     const messages = [{ role: 'system', content: courierDirection + sceneryDirection(scenery) }, { role: 'user', content:
       'Owner’s idea:\n' + required(brief, 'Game idea', 1800) }];
@@ -107,6 +116,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
   async function perform(job) {
     const trial = job.input;
     const backend = target(trial);
+    if (trial.threeVersion && trial.threeVersion !== threeVersion) throw new Error('The 3D player changed. Draft a new game.');
     if (trial.courierVersion && trial.courierVersion !== courierVersion) throw new Error('The 3D courier changed. Draft a new flight.');
     if (trial.storyVersion && trial.storyVersion !== storyVersion) throw new Error('The illustrated player changed. Draft a new prototype.');
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
@@ -118,10 +128,11 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
         structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
       if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
-      if (trial.courierVersion && !patch) {
+      if ((trial.threeVersion || trial.courierVersion) && !patch) {
         if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
-          throw new Error('The developer did not return a complete flight.');
+          throw new Error('The developer did not return a complete 3D game.');
         }
+        if (trial.threeVersion) return { html: await threeGame(JSON.parse(completion.message.content)) };
         const courier = validateCourier({ ...JSON.parse(completion.message.content), ...trial.scenery });
         return { html: await courierGame(courier), courier };
       }
@@ -138,6 +149,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
+      ...(trial.threeVersion && { threeVersion }),
       ...(courier && { courierVersion, courier, courierSeed: trial.edit?.courierSeed ?? courierSeed(courier.title) }),
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
       ...(patch && { [trial.edit ? 'edit' : 'repair']: patch.evidence }),

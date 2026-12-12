@@ -22,6 +22,8 @@ import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame } from '../src/story-game.mjs';
 import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
+import { changeThreeGame, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
+import { threeStarters } from '../src/three-starters.mjs';
 import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
@@ -112,6 +114,175 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
   return { root, store, origin, cookie, post, page, send, form, fields, worker, run, builds, requests, change: () => { digest = 'a'.repeat(64); },
     advance: ms => { clock += ms; } };
 }
+
+const customThree = { title: 'Aurora 🌙', goal: 'Slide left and light the moon.', palette: 'space',
+  left: 'West', action: 'Light', right: 'East',
+  setup: "const moon = g.ball(0,2,0,.6,0xffaa88); g.say('Turn left');",
+  onLeft: 'moon.position.x = -2;', onRight: 'moon.position.x = 2;',
+  onAction: "g.score(1); if (moon.position.x < 0) g.win('Lit!'); else g.lose('Miss');",
+  update: 'moon.position.y = 2 + .1 * Math.sin(t);', tap: 'moon.position.x = x;' };
+const twoPoints = { before: 'g.score(1)', after: 'g.score(2)', summary: 'Award two points.', check: 'Check the score.' };
+
+test('Custom Three.js validates the scene without running it and keeps the player out of patches', async () => {
+  for (const patch of [{ palette: 'constructor' }, { right: 'west' }, { setup: 'let x=;' }, { onLeft: '' },
+    { setup: 'window.location = "</ScRiPt>"' }, { setup: 'import("x")' }, { update: '/*<!--*/' }, { setup: 'let w; let w;' },
+    { setup: 'let s="' + 'x'.repeat(24576) + '";' }, { setup: '} function other(){' }]) {
+    await assert.rejects(threeGame({ ...customThree, ...patch }));
+  }
+  const html = await threeGame({ ...customThree, goal: '</script>', setup: "throw Error('never run on Studio');" });
+  const source = await threeSource(html);
+  assert.match(source, /Aurora 🌙/u);
+  assert.doesNotMatch(source, /<\/script>|WebGLRenderer/u);
+  assert.ok(html.includes('WebGLRenderer') && html.includes('MIT License'));
+  await assert.rejects(threeSource(html.replace('WebGLRenderer', 'Different')), /approved/u);
+  const file = { path: 'index.html', bytes: Buffer.byteLength(html), sha256: createHash('sha256').update(html).digest('hex') };
+  const change = patch => JSON.stringify({ ...twoPoints, ...patch });
+  await assert.rejects(changeThreeGame(file, source, change({ before: 'WebGLRenderer' })), /exactly once/u);
+  await assert.rejects(changeThreeGame(file, source, change({ after: '</script>' })), /boundaries/u);
+  const edited = await changeThreeGame(file, source, change());
+  assert.ok(edited.html === html.replace(twoPoints.before, twoPoints.after));
+  await assert.rejects(changeThreeGame(file, source, change(), [edited.change.resultHash]), /previously tried/u);
+});
+
+test('Custom Three.js Studio examples work without a model, require sign-in and follow the posted routes',
+  { skip: !executable }, async t => {
+    const { origin, cookie, send, page, requests } = await studio(t, { offline: true });
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable });
+    t.after(() => browser.close());
+    const p = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    const [name,value] = cookie.split('=');
+    await p.context().addCookies([{ name, value, url: origin }]);
+    p.setDefaultTimeout(6000);
+    for (const [id, { game, route }] of Object.entries(threeStarters)) {
+      const path = '/studio/idea/example/' + id;
+      assert.ok((await page('/studio/idea?starter=' + id)).includes('href="' + path + '"'));
+      assert.equal((await fetch(origin + path, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+      assert.equal((await send(path, {})).status, 405);
+      const response = await p.goto(origin + path);
+      assert.match(response.headers()['content-security-policy'], /sandbox allow-scripts;/u);
+      assert.equal(await p.title(), game.title);
+      for (const key of id === 'rain' ? ['a', 'a'] : ['Space']) await p.keyboard.press(key);
+      assert.equal(await p.textContent('#result'), 'Lost');
+      await p.keyboard.press('r');
+      assert.equal(await p.textContent('#result'), 'Ready');
+      for (const item of route.split('\n')) {
+        if (item.startsWith('tap ')) await p.tap(item.slice(4));
+        else assert.equal(await p.textContent('#scene'), item.split(' | ')[1]);
+      }
+      assert.equal(await p.textContent('#score'), '2');
+      assert.equal(await p.textContent('#result'), 'Won');
+    }
+    assert.deepEqual(requests, []);
+  });
+
+test('Custom Three.js team creates a game, loses, restarts and wins, then revises the same scene from Canvas',
+  { skip: !executable }, async t => {
+    const { store, fields, run, post, page, send, worker, requests, builds } = await studio(t, {
+      story: customThree, patches: [twoPoints] });
+    for (const starter of ['rain','wind']) assert.match(await page('/studio/idea?starter=' + starter), /value="three" selected/u);
+    const checks = 'tap #action\nexpect text #result | Lost\ntap #reset\ntap #left\ntap #action\nexpect text #result | Won';
+    const path = await post('/studio/idea', { ...fields, title: customThree.title, brief: customThree.goal,
+      crew: 'team', style: 'three', phone: 'yes', threeChecks: checks, checks: 'tap #unused' });
+    const [, , , project, , id] = path.split('/');
+    const details = () => store.missions.details(project, id);
+    assert.equal(await worker.tick(), false);
+    assert.deepEqual(details().tasks.map(task => task.action), ['plan', 'plan', 'build', 'test']);
+    await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    await run(4);
+    assert.ok(details().complete, JSON.stringify(details().tasks.map(task => task.answer)));
+    assert.match(requests[2].messages[1].content, /Specialist handoff 1[\s\S]+Specialist handoff 2[\s\S]+Slide left/u);
+    const revisionId = details().prototype.revisionId;
+    const { build } = store.revisionWebBuild(project, revisionId);
+    assert.equal(build.modelTrial.threeVersion, threeVersion);
+    assert.ok(repairablePrototype(build));
+    const read = build => readFile(join(builds, build.id, 'index.html'), 'utf8');
+    const original = await read(build);
+    assert.ok(original === await threeGame(customThree));
+    const [report] = store.browserQaJobs.list(project, revisionId);
+    assert.equal(report.outcome, 'passed', JSON.stringify([report.errors, report.firstFailed, report.layoutProblem]));
+    assert.equal(report.passed, 14);
+    const base = '/studio/projects/' + project;
+    const qa = await page(base + '/workbench/browser-qa');
+    assert.match(qa, /value="#result"/u);
+    assert.match(qa, /value="Won"/u);
+    const note = randomUUID();
+    await post(base + '/canvas', { id: note, brief: 'Make each light worth two points.', revisionId, source: 'web' });
+    const revise = base + '/prototype/' + note;
+    assert.match(await page(revise), /name="style" value="three"/u);
+    const request = { requestId: randomUUID(), style: 'three', model: 'studio', crew: 'solo', action: 'mission',
+      scopeId: store.missions.scope(project).id, sourceId: revisionId, sourceSha256: build.files[0].sha256, target: 'code',
+      phone: 'yes', threeChecks: 'tap #left\ntap #action\nexpect text #score | 2' };
+    assert.equal((await send(revise, { ...request, style: 'custom' })).status, 409);
+    const edit = await post(revise, request);
+    const revised = () => store.missions.details(project, edit.split('/').at(-1));
+    await post(edit + '/authorize', { mode: 'mission', reviewed: revised().reviewKey });
+    await run(2);
+    assert.equal(revised().tasks.at(-1).browser_qa_outcome, 'passed', JSON.stringify(revised().tasks.map(t => t.answer)));
+    const copy = store.revisionWebBuild(project, revised().prototype.revisionId).build;
+    assert.ok(await read(copy) === original.replace(twoPoints.before, twoPoints.after));
+    assert.ok(await read(build) === original);
+    assert.match(await page(edit), /Inspect game logic on line/u);
+    assert.doesNotMatch(requests.at(-1).messages[1].content, /WebGLRenderer/u);
+  });
+
+test('Custom Three.js animated sets survive a blind playtest, team edit and independent replay',
+  { skip: !executable }, async t => {
+    const story = { ...customThree, title: 'Rain over the pass', left: 'Rain', action: 'Rise', right: 'Bloom',
+      goal: 'Rain then rise.', setup: "g.island.water=0; g.say('Rain');", update: '', tap: '',
+      onLeft: "g.island.water=1; g.island.leaves=1; g.say('Rise');", onRight: "g.island.flowers=true;",
+      onAction: "g.flight.height=1; if(g.island.water) g.win('Clear'); else g.lose('Dry');" };
+    const { store, fields, run, post, requests } = await studio(t, { story, patches: [
+      { before: 'Rain then rise.', after: 'Rain once, then rise.', summary: 'Clarify the order.', check: 'Play again.' }
+    ], pick: state => ({ choice: state.choices.find(c => c.text === (state.previous.length ? 'Rise' : 'Rain')).number }) });
+    const path = await post('/studio/idea', { ...fields, style: 'three', crew: 'team', action: 'yolo', phone: 'yes',
+      threeChecks: 'tap #left\nexpect text #scene | Rain · 1 leaf\ntap #right\nexpect text #scene | Rain · In bloom\n' +
+        'tap #action\nexpect text #scene | Rain · In bloom / Center · Level 1 · Beacon West' });
+    const project = path.split('/')[3];
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    await run(4);
+    const revisionId = details(path).prototype.revisionId;
+    assert.equal(details(path).tasks.at(-1).browser_qa_outcome, 'passed', details(path).tasks.at(-1).answer);
+    const { build } = store.revisionWebBuild(project, revisionId);
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    const ref = { scopeId: store.missions.scope(project).id, manifestSha256: webBuildFingerprint(build), model: 'studio' };
+    const play = await post(qa, { ...ref, intent: 'player', revisionId, requestId: randomUUID(), profile: 'phone',
+      control: 'buttons', limit: '3', objective: 'Follow the visible goal.', goalId: '#result', goalText: 'Won' });
+    await run(1);
+    const first = details(play).tasks[0];
+    assert.equal(first.browser_qa_outcome, 'passed', first.answer);
+    const edit = await post(qa + '/' + first.delivery_id + '/improve', { ...ref, requestId: randomUUID(),
+      action: 'edit', target: 'code', direction: 'Tell the player exactly how often to rain.' });
+    await run(5);
+    const after = details(edit);
+    assert.deepEqual(after.tasks.slice(-2).map(t => t.browser_qa_outcome), ['passed', 'passed']);
+    assert.equal(store.revisionWebBuild(project, after.prototype.revisionId).build.modelTrial.threeVersion, threeVersion);
+    const freshPlayer = JSON.parse(requests.at(-2).messages[1].content);
+    assert.deepEqual(freshPlayer.previous, []);
+    assert.match(freshPlayer.screen.join(' '), /Rain once, then rise/u);
+  });
+
+test('Custom Three.js automatic repair repeats the failed gameplay sequence on a new private build',
+  { skip: !executable }, async t => {
+    const { store, fields, run, post, requests } = await studio(t, { story: customThree, patches: [twoPoints] });
+    const path = await post('/studio/idea', { ...fields, style: 'three', action: 'yolo', phone: 'yes',
+      repairAttempts: '1', threeChecks: 'tap #left\ntap #action\nexpect text #score | 2' });
+    const [, , , project, , id] = path.split('/');
+    await run(4);
+    const mission = store.missions.details(project, id);
+    const [bad, good] = mission.tasks.filter(t => t.action === 'test').map(t => store.browserQaJobs.get(project, t.delivery_id));
+    assert.equal(bad.outcome, 'failed');
+    assert.equal(bad.observedText, '1');
+    assert.equal(good.outcome, 'passed');
+    assert.deepEqual(good.steps, bad.steps);
+    assert.notEqual(good.revisionId, bad.revisionId);
+    const copy = store.revisionWebBuild(project, good.revisionId).build;
+    assert.equal(copy.modelTrial.repair.revisionId, bad.revisionId);
+    assert.equal(copy.modelTrial.threeVersion, threeVersion);
+    assert.equal(requests.length, 2);
+    assert.match(requests[1].messages[1].content, /g.score\(1\)/u);
+    assert.doesNotMatch(requests[1].messages[1].content, /WebGLRenderer/u);
+  });
 
 const courier = { title: 'Ember Post', delivery: 'Fly a miniature sun to the greenhouse.',
   world: 'city', sky: 'polar', gates: ['left', 'center', 'right', 'left', 'right', 'center'],

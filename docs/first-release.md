@@ -32,6 +32,7 @@ Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or
 | --- | --- |
 | Illustrated choices | The model writes three to six decisions, clues, button labels, setbacks and an ending. The Studio player illustrates the harbor, garden, ridge or orbit. Choose with touch or A and B. Two mistakes end the run. Press R to restart. |
 | 3D sky courier | The model designs a six-gate flight. The bundled Three.js player draws the world, steers the plane and scores ring crossings. [Try Ember Post](#fly-a-3d-courier-route). |
+| Custom 3D | The developer writes the scene and rules in JavaScript. Studio supplies the Three.js renderer, three buttons, score and restart. [Try Rainwright or Windkeeper](#build-a-custom-threejs-game). |
 | Custom code | The model writes a self-contained HTML game. This is experimental. Models can miss controls, return incomplete code or generate a game that fails its checks. |
 | Solo developer | The chosen build model receives the brief directly. |
 | Studio team | The Gameplay Designer proposes a loop. The Playability Specialist reads that proposal. The developer receives up to 1,100 characters from each handoff with the original brief. |
@@ -45,6 +46,27 @@ For an unconfigured project the first build creates a local execution scope usin
 Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, **Playtest on an emulated phone** runs Chromium at 390 × 844. A failed check saves the final frame and a Workbench finding. Custom code starts with the first move and restart. Illustrated games get two playtests.
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
+#### Build a custom Three.js game
+
+Choose **Start from an idea → Rainwright** or **Windkeeper**. **Play example** opens a Studio-authored version in another tab, even without a local model. Playing the example creates no project. Keeping the name Rainwright or Windkeeper in a custom 3D brief includes that example as a starting point for the developer. The model’s version can differ from the example.
+
+With a local model, leave phone testing on. Open **Extra gameplay checks** to see the intended winning path. Change those steps if you change the rules. Choose **Review mission** to inspect the team’s assignments, or use your project’s scoped YOLO mode. Each game needs a browser with WebGL 2.
+
+| Starter | Try this first | Then try to win |
+| --- | --- | --- |
+| Rainwright | Rain twice should flood the island. | Rain, Sun, Rain, Sun, Bloom. Look for two points and flowers on the tree. |
+| Windkeeper | Rise in the center before moving west. | West, Rise, East, Rise. Look for a level-two balloon at the center beacon and two points. |
+
+For a new game select **Custom 3D · Three.js**. Describe the main object, where it starts, what each button does and when the player wins or loses. For example, build an observatory where two buttons rotate a brass telescope and a third takes a picture. Ask for a clue as the telescope approaches a comet. Touch the three buttons or use A, W, D or the arrow keys. Space activates the middle button. R restarts. A game can also respond to held buttons or taps in the scene.
+
+The [player](../src/three-game/player.mjs) handles the camera, lights, animation, counters and restart. The model can use meshes and Three.js objects directly. Two optional [animated sets](../src/three-game/scenery.mjs) respond to the model’s game state. Water, leaves and flowers control the island. Lane, height and target control the balloon and beacon. Rain, wind and falling snow are visual effects for these sets.
+
+Studio asks for a scene setup, three button handlers and optional animation and tap code. It parses the program as text, limits the editable source to 24 KiB, and packages it alongside a locally bundled renderer in one offline HTML file. The model code runs in the game frame. **Treat generated JavaScript as untrusted.** Review the game in the isolated Studio player and inspect the `game-source` script before opening the export on its own or distributing it. Parsing and passing a playtest do not establish safety or prove every game rule.
+
+The phone test checks touch targets for all three buttons and restart, presses the middle button and checks the move counter before and after restart. Add up to eight steps after reset. Use `tap #left`, `tap #action` or `tap #right` and check `#score`, `#scene` (animated set state), `#status` (clue) or `#result`. For example, the last step can be `expect text #result | Won`. The two starter routes also check the set state and total score. You can record a passing run or opt into [bounded repairs](#repair-a-generated-game). A syntax error that prevents a build has no playable revision to repair.
+
+On Canvas, post a note about the version you tried and choose **Revise this game**. The developer gets only the editable game source for a single text replacement. Studio checks the saved file and renderer, then saves a separate revision. Earlier exports stay playable. Editing or repairing a build from another renderer version may require a new build. To test how understandable a game is, use the Workbench agent player with `#result` and `Won`. A recorded run can guide a further edit and fresh playtest. [Build, revision and replay tests](../test/idea.test.mjs)
 
 #### Fly a 3D courier route
 

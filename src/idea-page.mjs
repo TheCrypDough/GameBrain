@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
+import { isThreeGame } from './three-game.mjs';
+import { threeStarters } from './three-starters.mjs';
 import { editTargets, storyPart } from './prototype-edit.mjs';
 import { courierOf, courierPart, courierSkies, courierTargets, courierWorlds } from './sky-courier.mjs';
 
 const starters = {
+  ...Object.fromEntries(Object.entries(threeStarters).map(([key, { game, brief }]) => [key, [game.title, brief]])),
   sky: ['Ember Post', 'Build a 3D air courier game called Ember Post. Fly a tiny sun through polar night over a frozen city to light the last greenhouse. Choose the city world and polar sky. Six gates in this order, left, center, right, left, right, center. End with the first crocus opening under the glass.'],
   tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
   garden: ['Under glass', 'Grow a miniature terrarium under a cracked glass dome. Water adds two drops, sunlight consumes one. Grow three leaves without flooding the roots at five drops. Show the changing plant and water line.'],
@@ -55,7 +58,7 @@ function revisionFields(source) {
   const courier = courierOf(build);
   return `<input type="hidden" name="sourceId" value="${e(revisionId)}">
     <input type="hidden" name="sourceSha256" value="${e(build.files[0].sha256)}">
-    <input type="hidden" name="style" value="${courier ? 'courier' : story ? 'story' : 'custom'}">
+    <input type="hidden" name="style" value="${isThreeGame(build) ? 'three' : courier ? 'courier' : story ? 'story' : 'custom'}">
     ${story || courier ? `<fieldset class="edit-targets"><legend>What should change?</legend>
       <p class="muted">Choose one part to see it here. The rest of the game stays as written.</p>
       <div>${Object.entries(courier ? courierTargets : editTargets(story)).map(([id, label]) => `
@@ -63,7 +66,7 @@ function revisionFields(source) {
         <div class="edit-before" id="part-${id}"><h3>Current ${label.toLowerCase()}</h3>${courier ? e(courierPart(courier, id)) : currentPart(story, id)}</div>`).join('')}</div>
     </fieldset>` :
       `<input type="hidden" name="target" value="code">
-      <p>The developer reads this game’s HTML and replaces one matching passage. Review the code change before sharing.</p>`}`;
+      <p>The developer reads ${isThreeGame(build) ? 'the 3D scene and game rules' : 'this game’s HTML'} and replaces one matching passage. Review the code change before sharing.</p>`}`;
 }
 
 export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
@@ -71,6 +74,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
+  const route = !project && Object.hasOwn(threeStarters, starter) ? threeStarters[starter].route : '';
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
   const build = models.length > 0 && permitted;
@@ -95,6 +99,8 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
             <div class="row"><span class="muted">Try a starter</span>
               ${Object.entries(starters).map(([key, [name]]) => `<a class="quiet" href="?starter=${key}"${starter === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
             </div>
+            ${route ? `<p><a class="open" href="/studio/idea/example/${starter}" target="_blank" rel="noopener">Play ${e(title)} example ↗</a></p>
+              <p class="muted">Try the Studio example in a new tab. No model needed. Keep its name in your 3D brief to give the developer the working example as a starting point.</p>` : ''}
             <label>Private Canvas brief<textarea name="brief" rows="6" maxlength="1800" required
               placeholder="A lighthouse keeper sends coded flashes to guide ships through a storm…">${e(prompt)}</textarea></label>
             <p class="muted">Your brief stays in Studio. Review the generated game before sharing it.</p>
@@ -113,6 +119,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
             !permitted ? `<p>Allow Build for Local model prototype trial in the <a href="${base}/missions">project scope</a>.</p>` : `
             ${source ? '' : `<label>Game style<select name="style"><option value="story">Illustrated choices</option>
               <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
+              <option value="three"${['rain', 'wind'].includes(starter) ? ' selected' : ''}>Custom 3D · Three.js</option>
               <option value="custom">Custom code · experimental</option></select></label>
             <p class="idea-story muted">Play through 3–6 illustrated decisions.</p>
             <div class="idea-courier">
@@ -120,6 +127,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
             </div>
             <p class="idea-code muted">Let the model write the game and controls from scratch.</p>`}
+            <p class="idea-three muted">The developer codes your scene and rules. Studio supplies three buttons, keyboard controls, score and restart. Requires WebGL 2. Review experimental code before opening it outside Studio.</p>
             <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
             <label>Creative team<select name="crew">
               ${team ? '<option value="team">Studio team</option>' : ''}
@@ -133,14 +141,18 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
                 ${storyClipField}
                 <p class="muted">Private, silent MP4 of the game only. Studio pauses briefly before each input for the camera. Up to 25 seconds.</p></div>` : ''}
               <div class="idea-repair">
-                <p>Test one move and restart. Studio checks that both buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
+                <p>Test one move and restart. Studio checks that the buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
                 <label>If the check fails<select name="repairAttempts"><option value="">Record a finding only</option>
                   <option value="1">Try one repair</option><option value="2">Try up to two repairs</option>
                   <option value="3">Try up to three repairs</option></select></label>
                 <p class="muted">Each repair uses the same model to patch a private copy and replay the same checks. Repairs can start for 15 minutes after the mission is queued.</p>
+                ${route ? '<p class="idea-three">This starter includes a winning route, scene and score checks. Edit the steps below if you change the rules.</p>' : ''}
                 <details><summary>Extra gameplay checks</summary>
-                  <p>After reset, try a sequence from your brief. Use up to 9 more steps, one per line.</p>
-                  <label>Additional steps<textarea name="checks" rows="4" maxlength="2000"
+                  <p class="idea-code">After reset, try a sequence from your brief. Use up to 9 more steps, one per line.</p>
+                  <div class="idea-three"><p>After reset, use up to 8 more steps, one per line. Tap <code>#left</code>, <code>#action</code> or <code>#right</code>. Check <code>#score</code>, <code>#scene</code>, <code>#status</code> or <code>#result</code> (Won or Lost).</p>
+                    <label>3D gameplay steps<textarea name="threeChecks" rows="${route ? 8 : 4}" maxlength="2000"
+                      placeholder="tap #left&#10;tap #action&#10;expect text #result | Won">${route && e(route + '\nexpect text #score | 2\nexpect text #result | Won')}</textarea></label></div>
+                  <label class="idea-code">Additional steps<textarea name="checks" rows="4" maxlength="2000"
                     placeholder="tap #action&#10;tap #action&#10;expect text #moves | 2"></textarea></label>
                 </details>
               </div>` :

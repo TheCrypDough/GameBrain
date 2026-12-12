@@ -3,6 +3,7 @@ import { readPrototypeHtml, repairablePrototype, replacePrototypeHtml } from './
 import { sourceChangeFormat } from './source-changes.mjs';
 import { isStoryBuild, readStory, storyDirection, storyFormat, storyGame, storyVersion, validateStory } from './story-game.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
+import { changeThreeGame, isThreeGame, threePatchDirection, threeSource, threeVersion } from './three-game.mjs';
 import { courierFormat, courierGame, courierOf, courierPart, courierTargets, courierVersion, validateCourier } from './sky-courier.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -37,9 +38,10 @@ export function prototypeEditInput(ref, source, fields, checks) {
   const { revisionId, build, story } = source;
   const { id, files, bytes } = build;
   const courier = courierOf(build);
+  const three = isThreeGame(build);
   const targets = courier ? courierTargets : editTargets(story, Boolean(source.playtest));
   const target = choice(fields.target, targets, 'part of the game to edit');
-  if (fields.sourceId !== revisionId || fields.sourceSha256 !== files[0].sha256 || fields.style !== (courier ? 'courier' : story ? 'story' : 'custom')) {
+  if (fields.sourceId !== revisionId || fields.sourceSha256 !== files[0].sha256 || fields.style !== (three ? 'three' : courier ? 'courier' : story ? 'story' : 'custom')) {
     throw new StudioError('Reopen the note and review the source game again.', 409);
   }
   if (courier) {
@@ -60,7 +62,7 @@ export function prototypeEditInput(ref, source, fields, checks) {
   const turn = storyFormat.properties.turns.items;
   const format = story ? { type: 'object', additionalProperties: false, required: [key],
     properties: { [key]: decision ? turn : key === 'scene' ? turn.properties.scene : storyFormat.properties[key] } } : sourceChangeFormat;
-  const direction = story && source.playtest ?
+  const direction = three ? threePatchDirection : story && source.playtest ?
     `Revise only ${label} of the saved story. Return a DIFFERENT ${key} in the requested JSON. No markup. ` +
     (key === 'scene' ? 'Write a new scene under 165 characters. Give a sensory clue before the player acts. ' +
       'Imply why the mistake is dangerous. Never tell the player which button to press. The buttons and setback are fixed.' :
@@ -78,7 +80,7 @@ export function prototypeEditInput(ref, source, fields, checks) {
       (story && source.playtest ? `Current ${label} to replace:\n${JSON.stringify(storyPart(story, target))}\n` : '') +
       `Edit only: ${label}\nOwner’s note:\n${source.note}` + (checks ? '\nPlaytest steps:\n' + checks : '') }];
   return { ...ref, messages, format, prototype: true, promptSha256: hash(JSON.stringify(messages)),
-    ...(story && { storyVersion }), edit: { revisionId, target, label, ...(story && source.playtest && { retryUnchanged: true }), document: { id, files, bytes,
+    ...(three && { threeVersion }), ...(story && { storyVersion }), edit: { revisionId, target, label, ...(story && source.playtest && { retryUnchanged: true }), document: { id, files, bytes,
       ...(story && { storyEdit: { storyVersion: build.storyEdit?.storyVersion ?? build.modelTrial.storyVersion } }) } } };
 }
 
@@ -134,7 +136,8 @@ export async function readPrototypeEdit(webBuilds, trial) {
     throw new Error('This revision uses a different illustrated player. Save a current version with Edit decisions first.');
   }
   choice(target, editTargets(story, trial.edit.retryUnchanged), 'part of the game to edit');
-  const source = story ? JSON.stringify(story) : await readPrototypeHtml(webBuilds, document);
+  const html = !story && await readPrototypeHtml(webBuilds, document);
+  const source = story ? JSON.stringify(story) : trial.threeVersion ? await threeSource(html) : html;
   const [system, request] = trial.messages;
   const messages = [system, { role: 'user', content: 'Saved game:\n' + source + '\n\n' + request.content }];
   return { messages, evidence, apply(completion) {
@@ -142,6 +145,7 @@ export async function readPrototypeEdit(webBuilds, trial) {
       throw new Error('The developer did not return a complete edit.');
     }
     const answer = completion.message.content;
+    if (trial.threeVersion) return changeThreeGame(file, source, answer);
     return story ? changeStory(story, target, label, file, answer) : replacePrototypeHtml(file, source, answer);
   } };
 }

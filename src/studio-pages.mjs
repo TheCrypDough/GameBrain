@@ -2106,7 +2106,7 @@ function playerAttempt(player, trace, image) {
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
   const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -2134,9 +2134,9 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
               <option value="arrows">Canvas · Arrow keys and Space</option>
             </select></label>
             <p>Canvas players track colored regions on the largest game canvas. ${visionPlayer ? 'Choose Vision to send that frame to your local vision model.' : 'The model receives colors and positions.'} Keys require a focusable canvas.</p>
-            <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"${courier ? ' value="Choose Left, Center or Right to match the gold ring on each screen. Fly all six gates."' : ''}></label>
-            <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"${courier ? ' value="#status"' : ''}></label>
-            <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"${courier ? ' value="DELIVERED"' : ''}></label>
+            <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"${courier ? ' value="Choose Left, Center or Right to match the gold ring on each screen. Fly all six gates."' : three ? ' value="Follow the visible goal using the three game buttons. Avoid restarting."' : ''}></label>
+            <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"${courier ? ' value="#status"' : three ? ' value="#result"' : ''}></label>
+            <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"${courier ? ' value="DELIVERED"' : three ? ' value="Won"' : ''}></label>
             <details><summary>How to set a pixel goal</summary><p>Measure x,y in CSS pixels from the top left of the canvas. Choose a spot that changes when you win. Use a six-digit hex color. Each RGB channel can differ by up to 12.</p></details>`}
           <label>Local player<select name="model">${options(Object.fromEntries(models.map(item => [item.id, item.label])), models[0].id)}</select></label>
           <label>Play on<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
@@ -5075,7 +5075,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p><a href="${project}/canvas?revision=${e(source.revisionId)}">Play source revision</a>
         ${source.reportId ? ` · <a href="${browserReportLink(project, source.revisionId, source.reportId)}">Failed test</a>` : ''}</p>
       <p class="muted">Source SHA-256 <code class="preview-hash">${e(source.document.files[0].sha256)}</code></p>
-      ${patch ? `<details${source.target && !patch.line ? ' open' : ''}><summary>${patch.line ? 'Inspect replacement on line ' + e(patch.line) : 'Compare story change'}</summary>
+      ${patch ? `<details${source.target && !patch.line ? ' open' : ''}><summary>${patch.line ? (patch.sourceName ? 'Inspect game logic on line ' : 'Inspect replacement on line ') + e(patch.line) : 'Compare story change'}</summary>
         <h4>Before</h4><pre class="prose">${e(patch.before)}</pre>
         <h4>After</h4><pre class="prose">${e(patch.after)}</pre>
         <p>Result SHA-256 <code class="preview-hash">${e(patch.resultHash)}</code></p></details>` : ''}

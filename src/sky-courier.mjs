@@ -1,16 +1,8 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { threePlayer } from './three-player.mjs';
 import { choice, required } from './studio-fields.mjs';
 
-const source = path => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const template = source('./courier/index.html');
-const course = source('./courier/course.mjs');
-const three = new URL(import.meta.resolve('three'));
-const license = readFileSync(new URL('../LICENSE', three), 'utf8');
-const digest = createHash('sha256').update(template).update(course);
-for (const file of [three, new URL('./three.core.js', three)]) digest.update(readFileSync(file));
-export const courierVersion = digest.digest('hex');
+const player = threePlayer(new URL('./courier/index.html', import.meta.url), new URL('./courier/course.mjs', import.meta.url));
+export const courierVersion = player.version;
 
 export const courierSkies = { sunset: 'Sunset', polar: 'Polar night', sunrise: 'Sunrise' };
 export const courierWorlds = { islands: 'Islands', city: 'City', glacier: 'Glacier' };
@@ -53,21 +45,6 @@ export function validateCourier(input) {
     ending: required(input.ending, 'Ending', 160) };
 }
 
-// Inline the local engine once. No module fetches, external textures or model-authored script.
-let engine;
-async function bundleEngine() {
-  const { rollup } = await import('@rollup/wasm-node');
-  const entry = fileURLToPath(new URL('./courier/course.mjs', import.meta.url));
-  const bundle = await rollup({ input: entry, plugins: [{ name: 'courier',
-    resolveId(id) { if (id === 'three') return fileURLToPath(three); },
-    load(id) { if (id === entry) return course; }
-  }] });
-  try {
-    const { output: [{ code }] } = await bundle.generate({ format: 'iife', compact: true });
-    return `<script>/* Three.js\n${license} */\n${code.replace(/<\/script/giu, '<\\/script')}</script>`;
-  } finally { await bundle.close(); }
-}
-
 // A title gives a new game a repeatable skyline. Later edits keep the number only.
 export function courierSeed(title) {
   let seed = 13589;
@@ -78,9 +55,7 @@ export function courierSeed(title) {
 export async function courierGame(input, seed = courierSeed(input.title)) {
   if (!Number.isInteger(seed) || seed < 1 || seed >= 2147483647) throw new Error('Invalid courier scenery seed.');
   const json = JSON.stringify({ ...validateCourier(input), seed }).replaceAll('<', '\\u003c');
-  engine ??= bundleEngine().catch(error => { engine = undefined; throw error; });
-  const script = await engine;
-  return template.replace('<!-- engine -->', () => script).replace('<!-- route -->', () => json);
+  return (await player.html()).replace('<!-- route -->', () => json);
 }
 
 export const courierRuns = {

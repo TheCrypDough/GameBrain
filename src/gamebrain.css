@@ -124,7 +124,9 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .idea-form:has([name=phone]:not(:checked)) .idea-check ~ :is(.idea-story,.idea-courier),
 .idea-form:not(:has([name=style] option[value=story]:checked, input[name=style][value=story])) .idea-story,
 .idea-form:not(:has([name=style] option[value=courier]:checked, input[name=style][value=courier])) .idea-courier,
-.idea-form:not(:has([name=style] option[value=custom]:checked, input[name=style][value=custom])) :is(.idea-repair,.idea-code) { display:none; }
+.idea-form:not(:has([name=style] option[value=three]:checked, input[name=style][value=three])) .idea-three,
+.idea-form:not(:has([name=style] option[value=custom]:checked, input[name=style][value=custom])) .idea-code,
+.idea-form:not(:has([name=style] option:is([value=custom],[value=three]):checked, input[name=style]:is([value=custom],[value=three]))) .idea-repair { display:none; }
 .idea-record { margin-bottom: 16px; }
 .idea-form:has([name=phone]:not(:checked)) .idea-repair { display: none; }
 .idea-repair details { margin-top: 12px; }

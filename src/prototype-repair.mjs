@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { browserQaStep, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { repairAttempts, repairFeedback, repairMinutes } from './browser-repair.mjs';
 import { sourceChangeFormat, sourceChangeProposal } from './source-changes.mjs';
+import { changeThreeGame, isThreeGame, threePatchDirection, threeSource, threeVersion } from './three-game.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
 
 export const maxPrototypeBytes = 32 * 1024;
@@ -45,8 +46,9 @@ export function prototypeRepairLimits(attempts, minutes) {
 
 export function repairablePrototype(build) {
   const [file] = build?.files ?? [];
-  return Boolean(build?.modelTrial?.digest && !build.modelTrial.storyVersion && build.files?.length === 1 &&
-    file?.path === 'index.html' && file.bytes > 0 && file.bytes <= maxPrototypeBytes);
+  return Boolean(build?.modelTrial?.digest && !build.modelTrial.storyVersion && !build.modelTrial.courierVersion && build.files?.length === 1 &&
+    file?.path === 'index.html' && file.bytes > 0 && (build.modelTrial.threeVersion ?
+      isThreeGame(build) && file.bytes <= 4 * 1024 * 1024 : file.bytes <= maxPrototypeBytes));
 }
 
 export function canRepairPrototype(scope, developerId) {
@@ -57,10 +59,12 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
   if (!repairablePrototype(build) || !replay.steps?.length || report.outcome !== 'failed') {
     throw new StudioError('Choose a failed browser test on a generated custom-code prototype.', 409);
   }
-  const touch = ['size', 'overflow'].includes(report.layoutIssue) && ['#action', '#reset'].includes(report.firstFailed?.selector);
+  const three = isThreeGame(build);
+  const touch = !three && ['size', 'overflow'].includes(report.layoutIssue) && ['#action', '#reset'].includes(report.firstFailed?.selector);
   const stack = touch && report.layoutIssue === 'overflow';
-  const messages = [{ role: 'system', content: touch ? touchInstruction : instruction }, { role: 'user', content:
-    'index.html\n{{source}}\n\nRecorded failure\n' + JSON.stringify({
+  const messages = [{ role: 'system', content: three ? threePatchDirection + ' Fix the recorded failure without hardcoding a check.' :
+    touch ? touchInstruction : instruction }, { role: 'user', content:
+    (three ? 'Game logic' : 'index.html') + '\n{{source}}\n\nRecorded failure\n' + JSON.stringify({
       objective, profile: replay.profile, steps: replay.steps.map(browserQaStep), failure: repairFeedback(report),
       ...(report.observedText !== undefined && { observedText: report.observedText }),
       ...(report.layoutProblem && { layoutProblem: report.layoutProblem }), priorAttempts: tried
@@ -72,6 +76,7 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
   const format = stack ? { ...touchFormat, properties: { ...touchFormat.properties, layout: { type: 'string', enum: ['stack'] } } } :
     touch ? touchFormat : sourceChangeFormat;
   return { ...ref, messages, format, prototype: true, promptSha256: hash(JSON.stringify(messages)),
+    ...(three && { threeVersion }),
     patch: { document, reportId: report.id, revisionId: report.revisionId, attempt, touch, stack, tried: tried.map(item => item.sourceSha256) } };
 }
 
@@ -97,7 +102,8 @@ export function replacePrototypeHtml(file, source, answer, tried = []) {
 export async function readPrototypePatch(webBuilds, trial) {
   const { document, tried, reportId, revisionId, attempt } = trial.patch;
   const [file] = document.files;
-  const source = await readPrototypeHtml(webBuilds, document);
+  const html = await readPrototypeHtml(webBuilds, document);
+  const source = trial.threeVersion ? await threeSource(html) : html;
   const [system, request] = trial.messages;
   const messages = [system, { role: 'user', content: request.content.replace('{{source}}', () => source) }];
   const evidence = { sourceSha256: file.sha256, reportId, revisionId, attempt, basePromptSha256: trial.promptSha256 };
@@ -106,6 +112,6 @@ export async function readPrototypePatch(webBuilds, trial) {
       throw new Error('The repair model did not return a complete replacement.');
     }
     const answer = trial.patch.touch ? touchReplacement(source, completion.message.content, trial.patch.stack) : completion.message.content;
-    return replacePrototypeHtml(file, source, answer, tried);
+    return trial.threeVersion ? changeThreeGame(file, source, answer, tried) : replacePrototypeHtml(file, source, answer, tried);
   } };
 }
