@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -261,6 +263,13 @@ test('new revisions automatically reach the council under the saved execution mo
     async complete({ messages, format }) {
       const payload = JSON.parse(messages[1].content);
       packets.push({ payload, format });
+      if (payload.assignments && payload.evidence.flightSimulation) {
+        const assignment = payload.assignments.find(item => item.agentId === producer).number;
+        const plan = { recommendation: 1, rationale: 'Start with the timing comparison.',
+          steering: { assignment, measure: 'missed beacons', tradeoff: 'Needs two control sessions.' },
+          timing: { assignment, measure: 'finish rate', tradeoff: 'Adds another timed run.' } };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(plan) } };
+      }
       const option = (agentId, action, title) => ({ title, goal: 'Verify the scene with a repeatable check.', tradeoff: 'One review pass.',
         tasks: [{ assignment: payload.assignments.find(item => item.agentId === agentId).number, action,
           instructions: 'Describe or execute one check of the saved revision.' }] });
@@ -275,7 +284,9 @@ test('new revisions automatically reach the council under the saved execution mo
   const reviewNewRevision = createAutomaticRevisionReview(reviewOptions);
   const worker = createMissionWorker({ missions, runner, reviewNewRevision, clock: () => at });
   const accessKey = 'automatic-council-test-key';
-  const app = createStudioServer({ store, accessKey, runner, webBuilds, reviewMedia }).listen(0, '127.0.0.1');
+  const app = createStudioServer({ store, accessKey, runner, webBuilds, reviewMedia,
+    libraryFiles: createLibraryFiles({ storageDirectory: join(workspace, 'library') }),
+    environmentScratchRoot: join(workspace, 'scratch') }).listen(0, '127.0.0.1');
   t.after(async () => {
     await worker.stop();
     await runner.stop();
@@ -387,4 +398,40 @@ test('new revisions automatically reach the council under the saved execution mo
   const proposal = await post(`${filmBase}/missions/${filmReview.id}/tasks/${finished.tasks[2].id}/proposal`, { option: '0' });
   assert.equal(missions.details(film, proposal.split('/').at(-1)).state, 'draft');
   assert.equal((await send(`${filmBase}/revisions/${movieRevision}/publish`, {})).status, 409);
+
+  await t.test('both judges and the improvement council receive the flight simulation without rating permissions', async () => {
+    await post(base + '/missions/scope', { ...form, mode: 'yolo' });
+    const path = base + '/content/environment';
+    const saved = await post(path, { title: 'Breakwater', timeline: JSON.stringify(environmentDefaults) });
+    const version = new URL(saved, origin).searchParams.get('timeline');
+    const play = await post(path + '/' + version + '/browser', { label: 'Test course', flightGame: 'yes', courseTitle: 'Relay',
+      courseGates: '[[3,0],[3,8],[12,8],[12,0]]', coursePace: 'expert', portable: 'yes' });
+    const revisionId = play.split('/').at(-2);
+    packets.length = 0;
+    for (let step = 0; step < 6; step++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      at += 4000;
+    }
+    const [council] = missions.revisionCouncils(game, revisionId);
+    const session = missions.details(game, council.id);
+    assert.ok(session.complete, JSON.stringify(session.tasks.map(task => task.answer)));
+    const proposed = JSON.parse(session.tasks[2].lead_proposal);
+    assert.match(proposed.options[0].title, /Compare 21 s with 28 s/u);
+    assert.match(proposed.options[1].title, /single-key and eight-direction/u);
+    assert.equal(proposed.options[1].tasks[0].action, 'plan');
+    assert.equal(packets.length, 3);
+    const { flightSimulation, artifacts } = packets[0].payload.evidence;
+    assert.equal(flightSimulation.manifestSha256, artifacts[0].sha256);
+    assert.equal(flightSimulation.results.length, 2);
+    assert.equal(flightSimulation.results[1].reached, 4);
+    for (const request of packets) assert.deepEqual(request.payload.evidence.flightSimulation, flightSimulation);
+    for (const judge of packets.slice(0, 2)) {
+      for (const rating of Object.values(judge.format.properties)) assert.deepEqual(rating.properties.assessment.enum, ['unrated']);
+    }
+    const html = await (await send(base + '/missions/' + council.id)).text();
+    assert.match(html, /Simulated flight runs/u);
+    assert.ok(html.includes(`href="${base}/revisions/${revisionId}/flight"`));
+    assert.equal(store.catalog().length, 0);
+  });
 });

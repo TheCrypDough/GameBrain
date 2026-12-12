@@ -5,7 +5,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { weatherFormat, weatherGuidance, weatherHandoff } from './weather-pass.mjs';
 import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
-import { councilRubric, councilSeats, councilSpecialist, judgment, judgmentFormat } from './review-council.mjs';
+import { councilRubric, councilSeats, councilSpecialist, flightReview, judgment, judgmentFormat } from './review-council.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { voiceScriptLimit } from './voice-runner.mjs';
 import { toolReviewFormat, toolReviewReport, toolSearchPlanFormat, toolSearchPlanReport } from './tool-search.mjs';
@@ -72,6 +72,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const judging = council && council.seat !== 'improvement';
+    const simulation = flightReview(council);
     const nominees = review?.nominate ? departmentNominees(review.roleId) : [];
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
@@ -81,7 +82,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
     const format = weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
-      : assignments ? leadProposalFormat(assignments, review?.maxTasks) : launch?.channel ? launchCopyFormat
+      : assignments ? simulation?.format ?? leadProposalFormat(assignments, review?.maxTasks) : launch?.channel ? launchCopyFormat
         : narration ? narrationScriptFormat : toolResearch ? toolReviewFormat(toolResearch) : plansToolSearches ? toolSearchPlanFormat : null;
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
@@ -117,6 +118,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(weather && { missionGoal: input.context.goal }) };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
+    if (simulation) councilContext.nextTest = simulation.nextTest;
     const qaContext = qa?.visual ? { objective: qa.objective, profile: qa.profile,
       canvas: { target: 1, width: qa.frame.width, height: qa.frame.height, operations: qa.controls[0].operations } }
       : qa && { objective: qa.objective, profile: qa.profile,
@@ -140,10 +142,12 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         '[{"operation":"select","target":2,"value":"easy"},{"operation":"tap","target":3,"value":""},{"operation":"expect text","target":4,"value":"Ready."}]. ' +
         'Include at least one expected result and a brief rationale. This is a proposal for review. Do not claim the test ran.'
       : council
-      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${judging
+      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${council.packet.flightSimulation
+        ? 'Flight simulation measures timing only. Never infer performance, absence of crashes, accessibility or player experience from it. Follow nextTest when present. ' : ''}${judging
         ? 'Return the five ratings as JSON. Use owner-1 to owner-5 only when the owner directly observed that criterion. Use qa-1 to qa-5 only when recorded QA supports that rating. Use unrated when the criterion was not observed or tested. File integrity is insufficient to score any criterion. Keep each observation to one short sentence.' +
           (council.automaticScopeId ? ' This is an automatic review. Treat the revision notes as context. Use only recorded QA for a rating.' : '')
-        : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
+        : simulation ? 'Return the timing and steering proposals as JSON. Pick only eligible Plan assignments. Recommend 1 for timing or 2 for steering.'
+          : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`
       : followUp
@@ -209,6 +213,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (weather) return weatherHandoff(weather, answer);
     if (qa) return browserQaProposal(qa, answer);
     if (judging) return judgment(council.packet, answer);
+    if (simulation) return simulation.proposal(answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);
     if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks, review?.distinctAssignments);
     if (narration) return narrationHandoff(answer);

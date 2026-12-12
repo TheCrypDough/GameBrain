@@ -72,6 +72,7 @@ import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrai
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
+import { flightPaces } from './flight-rehearsal.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { clothMaterials, environmentSourceLimit } from './environment-sampler.mjs';
 
@@ -1615,12 +1616,84 @@ export function gameplayPage(project, revision, clips, configured) {
       <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, flightProjects, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+function flightOutcome(result) {
+  if (result.finished) return `${result.time.toFixed(2)} s · ${result.spare.toFixed(2)} s left`;
+  return `Missed beacon ${result.missed} · ${result.closestMetres.toFixed(1)} m closest` +
+    (result.extraSeconds !== undefined ? ` · needed ${result.extraSeconds.toFixed(2)} s more` : '');
+}
+
+export function flightReportPage({ course, runs, summary, chart, path = '', fingerprint, parent, configured, offline }) {
+  const base = path.slice(0, -'/flight'.length);
+  const current = summary.options.find(option => option.pace === course.pace);
+  const replay = { gates: course.gates, bounds: course.bounds, tracks: runs.map(run => run.track) };
+  const editable = configured && !offline;
+  const content = `<div class="flight-report">
+    ${offline ? '' : `<div class="row"><a href="${e(base)}/play">← Play this revision</a>
+      <a href="${e(base)}/council">Review council</a>
+      <a href="${e(path)}?format=html" download>Download replay</a></div>`}
+    <header>
+      <div><p class="kicker">GameBrain / Flight test</p><h1>${e(course.title)}</h1>
+        <p>${course.gates.length} beacons · ${formatBytes.format(Math.round(course.distance))} m · ${current.label} · ${course.seconds} s limit</p></div>
+      <div class="flight-count"><strong>${current.finishes} / ${runs.length}</strong>simulated finishes</div>
+    </header>
+    ${!offline && parent ? `<p class="flight-history">Time allowance changed from ${parent.seconds} s to ${course.seconds} s.
+      <a href="${e(base.slice(0, base.lastIndexOf('/')))}/${e(parent.revisionId)}/flight">Compare with the ${flightPaces[parent.pace]} test</a></p>` : ''}
+    <section class="flight-stage" aria-label="Course replay" data-replay="${e(JSON.stringify(replay))}">
+      <div class="flight-plot">
+        <div class="row"><h2>Flight paths</h2>
+          ${runs.length === 4 ? `<select aria-label="Replay weather"><option value="0">Main weather</option>
+            <option value="2">Alternate weather</option></select>` : '<span>Main weather</span>'}</div>
+        ${chart ? `<img hidden alt="" src="data:image/png;base64,${chart.png}">` : ''}
+        <canvas aria-label="North-up route with numbered beacons and two simulated flight paths"></canvas>
+        <div class="flight-time">
+          <button type="button" class="action">Replay</button>
+          <input aria-label="Replay time in seconds" type="range" min="0" step=".01" max="${course.seconds}" value="0">
+          <output></output>
+        </div>
+      </div>
+      <div class="flight-scores">
+        <h2>Run results</h2>
+        ${runs.map(({ result, splits }, i) => `<details class="flight-score" data-run="${i}">
+          <summary><span>${result.take} · ${result.steering}</span>
+          <strong class="${result.finished ? '' : 'flight-miss'}">${e(flightOutcome(result))}</strong></summary>
+          ${splits.length ? `<p>Beacon times in seconds</p><ol>${splits.map(time => `<li>${time.toFixed(2)}</li>`).join('')}</ol>` : '<p>No beacons reached.</p>'}
+        </details>`).join('')}
+      </div>
+    </section>
+    ${chart?.credits ? `<p class="flight-credit">${e(chart.credits)}</p>` : ''}
+    <section class="flight-forecast"><h2>Time allowance</h2>
+      <p>${e(summary.focus)} ${e(summary.advice)}</p>
+      ${editable ? `<form method="post" action="${e(path)}"><input type="hidden" name="fingerprint" value="${e(fingerprint)}">` : ''}
+      <div class="flight-options">${summary.options.map(option => `<div ${option === current ? 'class="flight-current"' : ''}>
+        <h3>${option.label} · ${option.seconds} s</h3>
+        <p>${option.finishes} of ${runs.length} finish${option.spare !== null ? ` · ${option.spare.toFixed(2)} s minimum spare` : ''}</p>
+        ${option === current ? '<strong>Current limit</strong>' : editable ?
+          `<button class="quiet" type="submit" name="pace" value="${option.pace}">Save ${option.label} revision</button>` : ''}
+      </div>`).join('')}</div>
+      ${editable ? `<label>New revision label<input name="label" value="${e(course.title + ' · timing pass')}" maxlength="80" required></label>
+        <p>This rebuilds with the current Studio player and the same route and weather. Keep the original world pinned. The new revision stays private.</p></form>` : ''}
+    </section>
+    <footer>${e(summary.method)} Each pilot turns toward the next beacon. These runs test steering and timing only.
+      Check graphics, input devices and difficulty with human players.
+      <details><summary>Test fingerprints (SHA-256)</summary><p>Browser manifest · <code>${e(fingerprint)}</code></p>
+        <p>Player rules · <code>${e(summary.flightRuleSha256)}</code></p>
+        <p>Simulator · <code>${e(summary.simulatorSha256)}</code></p></details>
+    </footer>
+  </div>`;
+  if (!offline) return layout('Flight test', content + '<script type="module" src="/environment/flight-replay.js"></script>', 'studio');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+    <title>${e(course.title)} · Flight test</title><style>${offline.stylesheet}</style></head>
+    <body><main class="shell">${content}</main><script>${offline.script}</script></body></html>`;
+}
+
+export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, flightProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
+      ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
       ${download && flightProjects ? `<section aria-label="Editable flight projects">
         <h2>Continue in another engine</h2>
@@ -4504,6 +4577,12 @@ function councilEvidence(packet, base) {
     <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
     ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
+    ${packet.flightSimulationUnavailable ? `<p>Simulation unavailable. ${e(packet.flightSimulationUnavailable)}</p>` : ''}
+    ${packet.flightSimulation ? `<h4>Simulated flight runs</h4>
+      <p>${e(packet.flightSimulation.method)}</p>
+      <ul>${packet.flightSimulation.results.map(run => `<li>${e(run.take)} · ${e(run.steering)} · ${e(flightOutcome(run))}</li>`).join('')}</ul>
+      <p>${e(packet.flightSimulation.advice)}</p>
+      <a href="${base}/revisions/${e(packet.revision.id)}/flight">Replay flight test</a>` : ''}
     ${packet.qa?.desktopStartup?.length ? `<h4>Desktop startup checks</h4>${councilDesktopReports(packet.qa.desktopStartup, base)}` : ''}
     ${packet.qa?.browser?.length ? `<ul>${packet.qa.browser.map(check => `<li>Browser QA ${e(check.outcome)} · ${check.passed} of ${check.total} steps</li>`).join('')}</ul>` : ''}</details>`;
 }

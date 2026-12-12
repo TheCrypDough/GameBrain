@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import { flightInputs, hasFlightCourse } from './flight-source.mjs';
+import { rehearseFlight } from './flight-rehearsal.mjs';
+import { checkFlightRuntime, FlightRuntimeMismatch } from './flight-runtime.mjs';
+import { leadProposal } from './lead-review.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -62,6 +66,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = automatic ? null : required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
+  let flightSimulation, flightSimulationUnavailable;
   let browser = [];
   let desktopStartup = [];
   let androidStartup = [];
@@ -80,6 +85,17 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     await webBuilds.verify(build);
     const sha256 = webBuildFingerprint(build);
     artifacts.push({ kind: 'Saved web build manifest', sha256, bytes: build.bytes, verifiedNow: true });
+    if (hasFlightCourse(build)) {
+      try {
+        await checkFlightRuntime(build, webBuilds);
+        const { summary } = await rehearseFlight(await flightInputs(build, webBuilds));
+        flightSimulation = { manifestSha256: sha256, ...summary };
+      } catch (error) {
+        // An intact older player can still have useful owner observations and recorded QA.
+        if (!(error instanceof FlightRuntimeMismatch)) throw error;
+        flightSimulationUnavailable = error.message;
+      }
+    }
     browser = (source.browserTests ?? []).filter(test => test.manifestSha256 === sha256).map(test => ({
       profile: test.profile, outcome: test.outcome, passed: test.passed, total: test.total, browserVersion: test.browserVersion,
       verifiedAssertions: test.steps.slice(0, test.passed).filter(step => step.operation.startsWith('expect ')).slice(0, 4),
@@ -120,6 +136,9 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     observations: notes,
     ...(automatic && { revisionNotes: source.revisionNotes }),
     artifacts,
+    // A rule simulation can guide the next playtest but never unlocks a stability rating.
+    ...(flightSimulation && { flightSimulation }),
+    ...(flightSimulationUnavailable && { flightSimulationUnavailable }),
     findings: source.findings,
     ...(source.comparisons?.length && { creatorComparisons: source.comparisons }),
     qa: {
@@ -149,6 +168,51 @@ function allowedAssessments(packet, criterion) {
 }
 
 const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
+
+// For a simulation alone, give the council two controlled experiments. Studio supplies the
+// independent variables. The model picks the priority, planning owners, measures and tradeoffs.
+export function flightReview(council) {
+  const flight = council?.packet?.flightSimulation;
+  if (!flight || council.packet.observations || Object.keys(council.packet.qa).length ||
+      council.packet.findings?.length || council.packet.creatorComparisons?.length || council.audienceNotes?.length) return;
+  if (council.seat !== 'improvement') {
+    const angle = council.seat === 'experience' ? 'Ask about decisions at a particular beacon, including single-key steering.'
+      : 'Ask for repeatable checks with a stopwatch and recorded inputs for each weather take.';
+    return { nextTest: `Only simulated timing was measured. ${flight.focus} Ask a short human playtest question for each unrated observation. ${angle} Never report absence of issues.` };
+  }
+  const planners = council.assignments.filter(assignment => assignment.actions.includes('plan'));
+  if (!planners.length) return;
+  const other = flight.options.find(option => option.pace === flight.suggestedPace && option.pace !== flight.pace)
+    ?? flight.options.filter(option => option.pace !== flight.pace)
+      .sort((a, b) => Math.abs(a.seconds - flight.seconds) - Math.abs(b.seconds - flight.seconds))[0];
+  const timing = `Compare ${flight.seconds} s with ${other.seconds} s using single-key steering`;
+  const steering = `Compare single-key and eight-direction steering at ${flight.seconds} s`;
+  const measures = ['finish rate', 'time to each beacon', 'missed beacons', 'remaining time at finish'];
+  const experiment = object({
+    assignment: { type: 'integer', enum: planners.map(item => item.number) },
+    measure: { type: 'string', enum: measures },
+    tradeoff: { type: 'string', minLength: 1, maxLength: 200 }
+  });
+  return {
+    nextTest: `${flight.focus} Plan two human playtests. 1. ${timing}. 2. ${steering}. Recommend one and explain why in a short sentence. Select one planner, a measure and a tradeoff for each test. No performance or human evidence is available.`,
+    format: object({ recommendation: { type: 'integer', enum: [1, 2] }, rationale: { type: 'string', minLength: 1, maxLength: 200 },
+      timing: experiment, steering: experiment }),
+    proposal(answer) {
+      let result;
+      try { result = JSON.parse(answer); } catch { /* Check the response shape below. */ }
+      const options = [timing, steering].map((title, i) => {
+        const plan = i === 0 ? result?.timing : result?.steering;
+        if (!measures.includes(plan?.measure)) throw new Error('Choose a supported flight test measure.');
+        const weather = flight.results.some(run => run.take === 'Alternate') ? 'each weather take separately' : 'the main weather take';
+        return { title, goal: `${title}. Measure ${plan.measure} with human players on the same course.`,
+          tradeoff: plan.tradeoff, tasks: [{ action: 'plan', assignment: plan.assignment,
+            instructions: `Plan a human playtest for ${weather}. ${title}. Keep the route fixed. Record ${plan.measure} for both conditions and define an acceptance threshold before testing.` }] };
+      });
+      return leadProposal(planners, JSON.stringify({ recommendation: result.recommendation, rationale: result.rationale, options }), 'Improvement Council');
+    }
+  };
+}
+
 export function judgmentFormat(packet) {
   return object(Object.fromEntries(Object.entries(councilRubric).map(([key, label]) => [key, object({
     assessment: { description: label, type: 'string', enum: [...allowedAssessments(packet, key).keys()] },
