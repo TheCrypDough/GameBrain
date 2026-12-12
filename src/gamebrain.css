@@ -114,6 +114,7 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .player-moves li::marker { color: var(--accent); }
 .player-moves li > span { display: block; font-size: .82rem; font-weight: 600; color: var(--accent); }
 .player-moves li > p { margin: 4px 0; }
+.player-sheet { display: block; width: 100%; height: auto; margin: 14px 0; }
 #story-checks button { width: 100%; }
 .idea-repair { padding: 16px 0; border-block: 1px solid var(--rule); margin-bottom: 16px; }
 .idea-form:has([name=phone]:not(:checked)) .idea-record { display: none; }

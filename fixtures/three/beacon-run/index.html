@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon Run · Gull Passage</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100svh;display:grid;grid-template-rows:auto 1fr auto;background:#0a1b30;color:#f4ebdc;font:16px system-ui,sans-serif}
+header,footer{padding:16px clamp(16px,4vw,52px);display:flex;align-items:center;justify-content:space-between;gap:16px}
+small,#status{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:#9edbd6}
+h1{margin:1px 0 0;font:normal clamp(25px,4vw,38px)/1.12 Georgia,serif}
+#status{color:#ffdc83;letter-spacing:.02em;font-size:14px}
+main{min-height:0;position:relative;background:linear-gradient(#122544 0%,#404878 26%,#de8193 45%,#feb583 58%,#254870 62%)}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+canvas:focus-visible{outline:2px solid #ffdb79;outline-offset:-3px}
+footer{font-size:15px;line-height:1.4}
+button{border:1px solid #486179;background:none;color:#c1e4ea;padding:12px;font:inherit;border-radius:4px;cursor:pointer}
+button:hover{border-color:#ffdc83}
+</style>
+<header><div><small>GULL PASSAGE</small><h1>Beacon Run</h1></div><output id="status">First light</output></header>
+<main><canvas aria-label="Choose the yellow beacon. Press 1 for left, 2 for middle or 3 for right." tabindex="0"></canvas></main>
+<footer><span role="status" id="message">Follow the yellow light. Violet marks the reef.</span><button>Restart</button></footer>
+<!-- build -->
+</html>
