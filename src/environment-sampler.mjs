@@ -196,7 +196,38 @@ export function sampleCoastalWaves({ data, samples, span }, east, north) {
   return [channel(0), channel(1), channel(2), channel(3), channel(0, gainOffset), channel(1, gainOffset), channel(2, gainOffset)];
 }
 
-export function sampleWater(profile, waves, state, east, north, coast) {
+export function loadRegionalWater(bytes, record) {
+  const { columns, rows, west, south, width, length } = record;
+  if (record.schema !== 1 || record.file !== 'regional-water.bin' ||
+      ![columns, rows].every(n => Number.isInteger(n) && n >= 2 && n <= 2048) ||
+      ![west, south, width, length].every(Number.isFinite) || west >= 0 || south >= 0 || west + width <= 0 || south + length <= 0 ||
+      bytes.byteLength !== columns * rows * 4) throw new Error('Invalid regional water field.');
+  return { columns, rows, west, south, width, length, data: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
+}
+
+export function sampleRegionalDepth({ columns, rows, west, south, width, length, data }, east, north) {
+  const x = (east - west) / width * (columns - 1), y = (north - south) / length * (rows - 1);
+  if (x < 0 || x > columns - 1 || y < 0 || y > rows - 1) return 0;
+  const left = Math.floor(x), bottom = Math.floor(y);
+  const right = Math.min(left + 1, columns - 1), top = Math.min(bottom + 1, rows - 1);
+  const at = (column, row) => data.getFloat32((row * columns + column) * 4, true);
+  return interpolate(interpolate(at(left, bottom), at(right, bottom), x - left),
+    interpolate(at(left, top), at(right, top), x - left), y - bottom);
+}
+
+export function sampleWater(profile, waves, state, east, north, coast, region) {
+  if (region) {
+    const depth = sampleRegionalDepth(region, east, north);
+    if (depth <= 0) return profile.waterLevel;
+    const t = coast ? between((Math.max(Math.abs(east), Math.abs(north)) / coast.span - 0.4) * 10, 0, 1) : 1;
+    const near = t < 1 ? waveLevel(profile, waves, state, east, north, coast, depth) : 0;
+    if (!t) return near;
+    return interpolate(near, waveLevel(profile, waves, state, east, north, null, depth), t * t * (3 - 2 * t));
+  }
+  return waveLevel(profile, waves, state, east, north, coast);
+}
+
+function waveLevel(profile, waves, state, east, north, coast, depth = Infinity) {
   let elevation = profile.waterLevel;
   let amplitudeTotal = 0;
   const bed = coast && sampleCoastalWaves(coast, east, north);
@@ -208,8 +239,9 @@ export function sampleWater(profile, waves, state, east, north, coast) {
     elevation += amplitude * Math.sin(phase);
   }
   // Limit peak-to-trough height to 0.78 times local depth. A dry sample has zero displacement.
-  if (bed && amplitudeTotal > 0) {
-    return profile.waterLevel + (elevation - profile.waterLevel) * Math.min(1, Math.max(0, bed[0]) * 0.39 / amplitudeTotal);
+  if (bed) depth = Math.min(depth, bed[0]);
+  if (Number.isFinite(depth) && amplitudeTotal > 0) {
+    return profile.waterLevel + (elevation - profile.waterLevel) * Math.min(1, Math.max(0, depth) * 0.39 / amplitudeTotal);
   }
   return elevation;
 }

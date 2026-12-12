@@ -8,6 +8,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { buildCoastalWaveField } from './coastal-wave-field.mjs';
+import { buildRegionalWater } from './regional-water.mjs';
 import { flightMap } from './terrain-flight-map.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
@@ -37,7 +38,8 @@ export function environmentPlacement(fields) {
   const adjacentTerrain = [...legacy, ...selected].sort();
   if (fields.coastalWaves !== undefined && fields.coastalWaves !== 'yes') throw new StudioError('Coastal waves must be enabled with the terrain controls.');
   if (fields.woodland !== undefined && fields.woodland !== 'yes') throw new StudioError('Woodland must be enabled with the terrain controls.');
-  if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length && !fields.coastalWaves && !fields.woodland) return null;
+  if (fields.regionalWater !== undefined && fields.regionalWater !== 'yes') throw new StudioError('Regional water must be enabled with the terrain controls.');
+  if (!fields.terrainVersion && !fields.cityVersion && !adjacentTerrain.length && !fields.coastalWaves && !fields.woodland && !fields.regionalWater) return null;
   if (!terrainVersions.test(fields.terrainVersion)) throw new StudioError('Choose a pinned geographic terrain tile.');
   if (fields.cityVersion && !terrainVersions.test(fields.cityVersion)) throw new StudioError('Choose a pinned city district.');
   if (adjacentTerrain.length >= maxLandscapeTiles) throw new StudioError(`A landscape can include up to ${maxLandscapeTiles} terrain tiles.`);
@@ -49,6 +51,7 @@ export function environmentPlacement(fields) {
   return { terrainVersion: fields.terrainVersion, ...(fields.cityVersion && { cityVersion: fields.cityVersion }),
     ...(adjacentTerrain.length && { adjacentTerrain }),
     ...(fields.coastalWaves && { coastalWaves: true }),
+    ...(fields.regionalWater && { regionalWater: true }),
     ...(fields.woodland && { woodland: true }),
     east: automatic ? null : metres(fields.launchEast, 'Launch east', -50_000, 50_000),
     north: automatic ? null : metres(fields.launchNorth, 'Launch north', -50_000, 50_000),
@@ -341,6 +344,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   }
   const chosen = { ...placement, east, north };
   const coastal = placement.coastalWaves && buildCoastalWaveField(profile, chosen, height);
+  const regional = placement.regionalWater && buildRegionalWater(bounds, chosen, water, height);
   const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings);
   const extras = {};
   const neighbors = tiles.slice(1).map((tile, index) => {
@@ -361,10 +365,11 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const canopy = placement.woodland && buildFoliage(tiles.map((tile, index) => ({
     tile, model: index === 0 ? primaryModel : neighbors[index - 1].model
   })), water, profile.seed, buildings);
-  const map = flightMap(bounds, terrainSamples, buildings);
+  const map = flightMap(bounds, terrainSamples, buildings, regional?.depthAt);
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), flightMap: map.record,
     ...(district && { city: district.city }),
     ...(coastal && { coastalWaves: coastal.record }),
+    ...(regional && { regionalWater: regional.record }),
     ...(canopy && { foliage: { ...canopy.record, primaryGrid: receipt.grid } }),
     ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors, overview: overview.record } }),
     elevation: { min: Math.min(...tiles.map(tile => tile.receipt.heightmap.elevationMinimumMeters)) - up,
@@ -378,6 +383,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
     [map.record.file]: map.bytes,
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     ...(coastal && { [coastal.record.file]: coastal.bytes }),
+    ...(regional && { [regional.record.file]: regional.bytes }),
     ...(canopy && { [canopy.record.file]: canopy.bytes }),
     ...(overview && { [overview.record.file]: overview.bytes }),
     ...(notices && { [terrainCreditsFile]: notices }),

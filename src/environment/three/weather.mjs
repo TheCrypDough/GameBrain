@@ -161,10 +161,18 @@ function waveTextures(coast) {
   });
 }
 
-function waterSurface(scene, size, profile, waves, coast) {
+function waterSurface(scene, size, profile, waves, coast, region) {
   const spacing = coast ? 0.30 : 0.57;
   const segments = length => Math.max(48, Math.min(512, Math.ceil(length / spacing)));
-  const surface = new THREE.PlaneGeometry(size.x, size.y, segments(size.x), segments(size.y)).rotateX(-Math.PI / 2);
+  const surface = (region ? new THREE.PlaneGeometry(2, 2, 320, 320)
+    : new THREE.PlaneGeometry(size.x, size.y, segments(size.x), segments(size.y))).rotateX(-Math.PI / 2);
+  let bed = null;
+  if (region) {
+    const depths = new Float32Array(region.columns * region.rows);
+    for (let i = 0; i < depths.length; i++) depths[i] = region.data.getFloat32(i * 4, true);
+    bed = new THREE.DataTexture(depths, region.columns, region.rows, THREE.RedFormat, THREE.FloatType);
+    bed.needsUpdate = true;
+  }
   const [phase, gain] = waveTextures(coast);
   const uniforms = {
     time_seconds: { value: 0 }, wave_height: { value: 0 }, wind_chop: { value: 0 }, rainfall: { value: 0 },
@@ -172,17 +180,26 @@ function waterSurface(scene, size, profile, waves, coast) {
     phase_offsets: { value: new THREE.Vector3(...waves.map(band => band.phase)) },
     shares: { value: new THREE.Vector3(...waves.map(band => band.share)) },
     coastal_phase: { value: phase }, coastal_gain: { value: gain },
+    regional_bed: { value: bed }, water_focus: { value: new THREE.Vector2() },
+    hull_motion: { value: new THREE.Vector4() },
+    water_rect: { value: region ? new THREE.Vector4(region.west, region.south, region.width, region.length) : new THREE.Vector4() },
     coastal_span: { value: coast?.span ?? 1 }, coastal_width: { value: coast?.samples ?? 1 }
   };
   for (const [index, band] of waves.entries()) {
     uniforms[['wave_a', 'wave_b', 'wave_c'][index]] = { value: new THREE.Vector4(band.east, band.north, band.waveNumber, band.radiansPerSecond) };
   }
   const material = new THREE.MeshStandardMaterial({ color: 0x217276, roughness: 0.38, metalness: 0.14, flatShading: true });
-  material.customProgramCacheKey = () => coast ? 'coastal' : 'open-water';
+  material.customProgramCacheKey = () => 'water-' + Boolean(region) + '-' + Boolean(coast);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `
+    const shared = `
       #define GAMEBRAIN_FLOAT_NEAREST
+      const bool regional_enabled = ${Boolean(region)};
+      const bool coastal_enabled = ${Boolean(coast)};
+      uniform sampler2D regional_bed;
+      uniform vec2 water_focus;
+      uniform vec4 water_rect, hull_motion;
+      varying vec2 water_position;
       uniform float time_seconds, wave_height, wind_chop, coastal_span, coastal_width;
       uniform vec2 water_drift;
       uniform vec3 phase_offsets, shares;
@@ -190,33 +207,49 @@ function waterSurface(scene, size, profile, waves, coast) {
       uniform sampler2D coastal_phase, coastal_gain;
       varying vec3 wave_data;
       ${waveSurface}
-      ${shader.vertexShader}`.replace('#include <begin_vertex>', `
+      `;
+    shader.vertexShader = shared + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec2 point = vec2(position.x, -position.z);
+      if (regional_enabled) {
+        point = regional_point(point);
+        transformed.xz = vec2(point.x, -point.y);
+      }
+      water_position = point;
       vec3 amplitudes = (wave_height * shares + vec3(0.0,0.0,wind_chop)) * 0.5;
-      ${coast ? 'wave_data = coastal_surface(point, amplitudes);' : `
+      ${coast || region ? 'wave_data = mapped_surface(point, amplitudes);' : `
         wave_data = vec3(wave(wave_a, phase_offsets.x, amplitudes.x, point).x
           + wave(wave_b, phase_offsets.y, amplitudes.y, point).x
           + wave(wave_c, phase_offsets.z, amplitudes.z, point).x, 1.0, 0.0);`}
       transformed.y += wave_data.x;
       wave_data.x /= max(wave_height * 0.5, 0.01);
       `);
-    shader.fragmentShader = 'varying vec3 wave_data; uniform float rainfall, wave_height;\n' + shader.fragmentShader;
+    shader.fragmentShader = shared + 'uniform float rainfall;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      ${coast ? 'if (wave_data.y <= 0.0) discard;' : ''}
+      if (regional_enabled) {
+        float bed_depth = regional_depth(water_position);
+        if (bed_depth <= 0.0) discard;
+        diffuseColor.rgb = regional_color(diffuseColor.rgb, water_position, bed_depth, wave_data.x);
+      } else if (coastal_enabled && wave_data.y <= 0.0) discard;
       float foam = smoothstep(0.72, 1.0, wave_data.x) * clamp(wave_height * 0.45, 0.0, 0.75)
         + wave_data.z * smoothstep(-0.16, 0.14, wave_data.x) * 0.8;
+      if (regional_enabled) foam *= smoothstep(0.0, 1.2, wave_height) * water_noise(water_position * 1.9 - water_drift);
       diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(rainfall / 190.0, 0.35)), vec3(0.57, 0.82, 0.82), clamp(foam, 0.0, 1.0));
       `);
   };
   const sea = new THREE.Mesh(surface, material);
   sea.name = 'Water surface';
   sea.position.y = profile.waterLevel;
+  if (region) sea.frustumCulled = false;
   surface.computeBoundingSphere();
   surface.boundingSphere.radius += 6;
   scene.add(sea);
-  return state => {
+  return (state, focus, buoy, velocity) => {
+    if (region) {
+      uniforms.water_focus.value.set(focus.x, -focus.z);
+      uniforms.hull_motion.value.set(buoy.x, -buoy.z, velocity.x - state.currentEast, -velocity.y - state.currentNorth);
+    }
     uniforms.time_seconds.value = state.time;
     uniforms.wave_height.value = state.waveHeight;
     uniforms.wind_chop.value = state.windChop;
@@ -225,7 +258,7 @@ function waterSurface(scene, size, profile, waves, coast) {
   };
 }
 
-export function weather(renderer, scene, profile, landscape, coast) {
+export function weather(renderer, scene, profile, landscape, coast, region) {
   const origin = landscape.origin;
   const sky = new THREE.Color();
   const sun = new THREE.DirectionalLight(0xfff1d9, 2.7);
@@ -234,7 +267,7 @@ export function weather(renderer, scene, profile, landscape, coast) {
   scene.fog = new THREE.Fog(0x9db8c0, 20, 300);
   const landSize = landscape.water.getSize(new THREE.Vector2());
   const waves = environmentWaves(profile.seed, origin.east, origin.north);
-  const updateSurface = waterSurface(scene, landSize, profile, waves, coast);
+  const updateSurface = waterSurface(scene, landSize, profile, waves, coast, region);
   const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.034, 0.49, 0.034),
     new THREE.MeshBasicMaterial({ color: 0xaec6d6 }), 160);
   const random = randomStream(profile.seed);
@@ -253,10 +286,10 @@ export function weather(renderer, scene, profile, landscape, coast) {
   let waterState;
 
   function waveAt(east, north) {
-    return sampleWater(profile, waves, waterState, east, north, coast);
+    return sampleWater(profile, waves, waterState, east, north, coast, region);
   }
 
-  function update(state, camera, running) {
+  function update(state, camera, running, focus, buoy, velocity) {
     waterState = state;
     const wet = cap(state.rain / 46);
     sky.set(0xa9bfc4).lerp(new THREE.Color(0x4b656e), wet);
@@ -265,7 +298,7 @@ export function weather(renderer, scene, profile, landscape, coast) {
     scene.fog.near = state.visibility * 0.13;
     scene.fog.far = state.visibility * 1.6;
     sun.intensity = 2.7 - wet * 1.76;
-    updateSurface(state);
+    updateSurface(state, focus, buoy, velocity);
     rain.count = Math.round(drops.length * wet);
     const center = camera.position;
     for (let i = 0; i < rain.count; i++) {

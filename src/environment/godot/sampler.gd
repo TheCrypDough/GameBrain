@@ -13,6 +13,8 @@ var wind_origin_north: float
 var coastal_phase: Image
 var coastal_gain: Image
 var coastal_span := 0.0
+var regional_bed: Image
+var water_rect := Rect2()
 
 func _init(source: Dictionary, origin_east: float = 0.0, origin_north: float = 0.0) -> void:
 	profile = source
@@ -99,25 +101,61 @@ func load_coastal_waves(record: Dictionary) -> bool:
 	coastal_span = span
 	return true
 
-func field_sample(raster: Image, point: Vector2) -> Color:
-	var last := raster.get_width() - 1
-	var at := (point / coastal_span + Vector2(0.5, 0.5)).clamp(Vector2.ZERO, Vector2.ONE) * float(last)
+func load_regional_water(record: Dictionary) -> bool:
+	const PATH := "res://regional-water.bin"
+	var columns := int(record.get("columns", 0))
+	var rows := int(record.get("rows", 0))
+	if int(record.get("schema", 0)) != 1 or record.get("file") != "regional-water.bin" \
+			or columns < 2 or columns > 2048 or rows < 2 or rows > 2048:
+		return false
+	water_rect = Rect2(float(record.west), float(record.south), float(record.width), float(record.length))
+	if not water_rect.is_finite() or not water_rect.has_point(Vector2.ZERO):
+		return false
+	var bytes := FileAccess.get_file_as_bytes(PATH)
+	if bytes.size() != columns * rows * 4 or FileAccess.get_sha256(PATH) != record.get("sha256", ""):
+		return false
+	regional_bed = Image.create_from_data(columns, rows, false, Image.FORMAT_RF, bytes)
+	return true
+
+func field_sample(raster: Image, uv: Vector2) -> Color:
+	var last := raster.get_size() - Vector2i.ONE
+	var at := uv.clamp(Vector2.ZERO, Vector2.ONE) * Vector2(last)
 	var left := floori(at.x)
 	var bottom := floori(at.y)
-	var right := mini(left + 1, last)
-	var top := mini(bottom + 1, last)
+	var right := mini(left + 1, last.x)
+	var top := mini(bottom + 1, last.y)
 	var low := raster.get_pixel(left, bottom).lerp(raster.get_pixel(right, bottom), at.x - left)
 	var high := raster.get_pixel(left, top).lerp(raster.get_pixel(right, top), at.x - left)
 	return low.lerp(high, at.y - bottom)
 
+func regional_depth(point: Vector2) -> float:
+	var uv := (point - water_rect.position) / water_rect.size
+	if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+		return 0.0
+	return field_sample(regional_bed, uv).r
+
 func water(state: Dictionary, east_north: Vector2) -> float:
+	if not regional_bed:
+		return wave_level(state, east_north, coastal_phase != null, INF)
+	var depth := regional_depth(east_north)
+	if depth <= 0.0:
+		return float(profile.waterLevel)
+	var blend := smoothstep(0.4, 0.5, maxf(absf(east_north.x), absf(east_north.y)) / coastal_span) if coastal_phase else 1.0
+	if blend >= 1.0:
+		return wave_level(state, east_north, false, depth)
+	var shore := wave_level(state, east_north, true, depth)
+	return shore if blend <= 0.0 else lerpf(shore, wave_level(state, east_north, false, depth), blend)
+
+func wave_level(state: Dictionary, east_north: Vector2, coastal: bool, depth: float) -> float:
 	var elevation := float(profile.waterLevel)
 	var amplitude_total := 0.0
 	var offsets := Color(0.0, 0.0, 0.0, 0.0)
 	var shoaling := Color(1.0, 1.0, 1.0, 1.0)
-	if coastal_phase:
-		offsets = field_sample(coastal_phase, east_north)
-		shoaling = field_sample(coastal_gain, east_north)
+	if coastal:
+		var uv := east_north / coastal_span + Vector2(0.5, 0.5)
+		offsets = field_sample(coastal_phase, uv)
+		shoaling = field_sample(coastal_gain, uv)
+		depth = minf(depth, offsets.r)
 	for i in range(waves.size()):
 		var wave := waves[i]
 		var direction: Vector2 = wave.direction
@@ -126,7 +164,7 @@ func water(state: Dictionary, east_north: Vector2) -> float:
 		var amplitude: float = (float(state.wave_height) * float(wave.share) + (float(state.wind_chop) if i == 2 else 0.0)) * shoaling[i] * 0.5
 		amplitude_total += amplitude
 		elevation += amplitude * sin(phase)
-	if coastal_phase and amplitude_total > 0.0:
-		var limit_factor := minf(1.0, maxf(0.0, offsets.r) * 0.39 / amplitude_total)
+	if is_finite(depth) and amplitude_total > 0.0:
+		var limit_factor := minf(1.0, maxf(0.0, depth) * 0.39 / amplitude_total)
 		return float(profile.waterLevel) + (elevation - float(profile.waterLevel)) * limit_factor
 	return elevation

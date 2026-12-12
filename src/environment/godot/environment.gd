@@ -66,6 +66,7 @@ var reeds: Array[Reed] = []
 var hud: Label
 var view_camera: Camera3D
 var buoy_view := Transform3D.IDENTITY
+var previous_water_position := Vector2.ZERO
 var flyover := false
 var inspect_cape := false
 var flight_height := 48.0
@@ -95,6 +96,12 @@ func _ready() -> void:
 		var span := float(geography.placement.span)
 		water_bounds = Rect2(-span * 0.5, -span * 0.5, span, span)
 		sampler = Sampler.new(source, float(geography.placement.east), float(geography.placement.north))
+		if geography.has("regionalWater") and not sampler.load_regional_water(geography.regionalWater):
+			push_error("The pinned regional water field is missing or differs from the geography record.")
+			sampler = null
+			set_physics_process(false)
+			set_process(false)
+			return
 		if geography.has("coastalWaves") and (float(geography.coastalWaves.get("span", 0.0)) != span \
 				or not sampler.load_coastal_waves(geography.coastalWaves)):
 			push_error("The pinned coastal wave field is missing or differs from the geography record.")
@@ -213,6 +220,8 @@ func setup_view() -> void:
 	if terrain:
 		var scale_factor := clampf(water_bounds.size.x / 56.0, 0.85, 4.0)
 		view_camera.position = Vector3(24.0 * scale_factor, water_level + 22.0 * scale_factor, 29.0 * scale_factor)
+		if sampler.regional_bed:
+			view_camera.position = Vector3(6.0, water_level + 7.0, 11.0)
 		view_camera.look_at(Vector3(0.0, water_level, 0.0))
 		view_camera.far = 6000.0
 	buoy_view = view_camera.transform
@@ -253,7 +262,12 @@ func setup_water() -> void:
 	plane.size = water_bounds.size
 	plane.subdivide_width = 111
 	plane.subdivide_depth = 67
-	if terrain:
+	if sampler.regional_bed:
+		water_bounds = terrain.landscape_bounds
+		plane.size = Vector2(2.0, 2.0)
+		plane.subdivide_width = 319
+		plane.subdivide_depth = 319
+	elif terrain:
 		var mesh_spacing := 0.30 if sampler.coastal_phase else 0.57
 		var subdivisions := clampi(ceili(water_bounds.size.x / mesh_spacing), 48, 512) - 1
 		plane.subdivide_width = subdivisions
@@ -274,6 +288,12 @@ func setup_water() -> void:
 		water_material.set_shader_parameter("coastal_span", sampler.coastal_span)
 		water_material.set_shader_parameter("coastal_width", float(sampler.coastal_phase.get_width()))
 	var surface := mesh_object(self, plane, water_material, Vector3(0.0, water_level, 0.0))
+	if sampler.regional_bed:
+		var rect := sampler.water_rect
+		water_material.set_shader_parameter("regional_enabled", true)
+		water_material.set_shader_parameter("regional_bed", ImageTexture.create_from_image(sampler.regional_bed))
+		water_material.set_shader_parameter("water_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+		surface.custom_aabb = AABB(Vector3(rect.position.x, -6.0, -rect.end.y), Vector3(rect.size.x, 12.0, rect.size.y))
 	surface.extra_cull_margin = 3.6
 
 func setup_buoy(wearer: bool) -> void:
@@ -371,6 +391,10 @@ func _physics_process(delta: float) -> void:
 		clock += delta
 	if flyover:
 		update_flight(delta)
+	if sampler.regional_bed:
+		keep_buoy_on_water()
+		if not flyover and not inspect_cape:
+			follow_buoy()
 	update_environment(delta)
 	apply_buoyancy(delta)
 
@@ -384,7 +408,20 @@ func _process(_delta: float) -> void:
 			and atmosphere.fog_density >= 1.0 and atmosphere.fog_depth_end > 0.0:
 			# The buoy camera can stop at the fully obscured part of the authored fog.
 			view_depth = minf(view_depth, atmosphere.fog_depth_end)
-		terrain.update_visible_tiles(focus, camera_view_radius(view_depth), destination)
+		var buoy := Vector2(float_body.position.x, float_body.position.z) if sampler.regional_bed else Vector2.INF
+		terrain.update_visible_tiles(focus, camera_view_radius(view_depth), destination, buoy)
+
+func follow_buoy() -> void:
+	view_camera.position = buoy_view.origin + Vector3(float_body.position.x, 0.0, float_body.position.z)
+
+func keep_buoy_on_water() -> void:
+	var point := Vector2(float_body.position.x, float_body.position.z)
+	if water_bounds.grow(-1.25).has_point(point) and terrain.loaded_at(point) \
+			and sampler.regional_depth(Vector2(point.x, -point.y)) > 0.0:
+		previous_water_position = point
+		return
+	float_body.position = Vector3(previous_water_position.x, float_body.position.y, previous_water_position.y)
+	float_body.linear_velocity = Vector3.UP * float_body.linear_velocity.y
 
 func open_map() -> void:
 	if not paused_motion.is_empty():
@@ -438,6 +475,8 @@ func return_to_buoy() -> void:
 	flyover = false
 	inspect_cape = false
 	view_camera.transform = buoy_view
+	if sampler.regional_bed:
+		follow_buoy()
 	if flight_map:
 		flight_map.back.hide()
 
@@ -515,6 +554,7 @@ func restart() -> void:
 		reed.reset_bend()
 
 func reset_buoy() -> void:
+	previous_water_position = Vector2.ZERO
 	float_body.global_transform = Transform3D(Basis.IDENTITY, launch_position())
 	float_body.linear_velocity = Vector3.ZERO
 	float_body.angular_velocity = Vector3.ZERO
@@ -554,6 +594,11 @@ func update_environment(delta: float) -> void:
 	water_material.set_shader_parameter("wind_chop", conditions.wind_chop)
 	water_material.set_shader_parameter("water_drift", conditions.drift)
 	water_material.set_shader_parameter("rainfall", rain)
+	if sampler.regional_bed:
+		var centre := view_camera.position if flyover else float_body.position
+		water_material.set_shader_parameter("water_focus", Vector2(centre.x, -centre.z))
+		var travel := Vector2(float_body.linear_velocity.x, -float_body.linear_velocity.z) - Vector2(conditions.current)
+		water_material.set_shader_parameter("hull_motion", Vector4(float_body.position.x, -float_body.position.z, travel.x, travel.y))
 	if terrain and terrain.foliage:
 		terrain.foliage.update_wind(conditions, sampler.wind_origin_east, sampler.wind_origin_north, int(sampler.profile.seed))
 	animate_reeds(conditions, delta)
@@ -613,6 +658,8 @@ func animate_rain(wind: Vector2, wet: float) -> void:
 	var orientation := Basis(Quaternion(Vector3.DOWN, drift.normalized()))
 	var rain_area := Vector2(120.0, 120.0) if flyover else (water_bounds.size - Vector2(4.0, 2.0)).min(Vector2(120.0, 120.0))
 	rain_node.position = view_camera.position + Vector3(0.0, -18.0, -25.0) if flyover else Vector3(0.0, water_level, 0.0)
+	if sampler.regional_bed and not flyover:
+		rain_node.position += Vector3(float_body.position.x, 0.0, float_body.position.z)
 	for i in range(rain_mesh.visible_instance_count):
 		var seed_point := rain_seeds[i]
 		var point := Vector3(
@@ -630,6 +677,8 @@ func apply_buoyancy(delta: float) -> void:
 		if not water_bounds.has_point(Vector2(point.x, point.z)):
 			continue
 		var east_north := Vector2(point.x, -point.z)
+		if sampler.regional_bed and (sampler.regional_depth(east_north) <= 0.0 or not is_finite(terrain.ground_at(point.x, point.z))):
+			continue
 		var surface := sampler.water(conditions, east_north)
 		var depth := surface - point.y
 		if depth <= 0.0 or (terrain and terrain.ground_at(point.x, point.z) >= surface):

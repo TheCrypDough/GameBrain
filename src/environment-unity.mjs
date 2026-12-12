@@ -22,7 +22,7 @@ export function unityFittingData(fitting) {
 export async function stageUnityEnvironment({ selection, libraryFiles, scratchRoot }, use) {
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
     const project = Object.fromEntries(Object.keys(files).map(name => [
-      data + (name === 'coastal-waves.bin' || name === 'body-motion.bin' ? name.replace(/\.bin$/u, '.bytes') : name), join(directory, name)
+      data + name.replace(/\.bin$/u, '.bytes'), join(directory, name)
     ]));
     const layout = await environmentLayout(selection, directory);
     if (selection.timeline.profile.garment) {

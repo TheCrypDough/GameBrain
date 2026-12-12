@@ -9,12 +9,15 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { buildCoastalWaveField, coastalWaveFile } from '../src/coastal-wave-field.mjs';
+import { buildRegionalWater } from '../src/regional-water.mjs';
+import { loadRegionalWater, sampleRegionalDepth } from '../src/environment-sampler.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
@@ -26,6 +29,54 @@ const profile = { ...environmentDefaults, seed: 0, keyframes: environmentDefault
   ...frame, waveHeight: index === 0 ? 1.4 : frame.waveHeight
 })) };
 const placement = { east: 0, north: 0, up: 0, span: 64 };
+
+test('regional water follows the launch basin, blocks dry ridges and never wraps rows or cuts corners', () => {
+  const bounds = { westMeters: -64, eastMeters: 96, southMeters: -36, northMeters: 44, metersPerSample: 2 };
+  const origin = { east: -14, north: 16 };
+  const ground = (east, north) => east === 0 || (east === -2 && north !== 8) || (east === 2 && north === 8)
+    ? 12 : 6 + north / 32;
+  const { bytes, record, depthAt } = buildRegionalWater(bounds, origin, 10, ground);
+  assert.equal(record.columns, 81);
+  assert.equal(record.rows, 41);
+  assert.deepEqual(buildRegionalWater(bounds, origin, 10, ground).bytes, bytes);
+  assert.equal(depthAt(-14, 15), 4 - 15 / 32);
+  assert.equal(depthAt(-64, -36), 4 + 36 / 32);
+  assert.equal(depthAt(-10, 44), 4 - 44 / 32);
+  assert.equal(depthAt(-65, -36), 0);
+  assert.equal(depthAt(96, 44), 0);
+  assert.equal(depthAt(0, 8), -2);
+  assert.equal(depthAt(4, 8), 0);
+  const diagonal = buildRegionalWater(bounds, origin, 10, (x, y) => (x <= -14 && y <= 16) || (x > -14 && y > 16) ? 5 : 12);
+  assert.equal(diagonal.depthAt(-12, 18), 0);
+  const channel = buildRegionalWater(bounds, origin, 10, (x, y) => y === 8 ? 5 : ground(x, y));
+  assert.ok(channel.depthAt(96, 44) > 0);
+  assert.throws(() => buildRegionalWater(bounds, origin, 10, () => 11), /cannot resolve/u);
+  assert.throws(() => buildRegionalWater(bounds, origin, 10, () => NaN), /beyond/u);
+  assert.throws(() => loadRegionalWater(bytes.subarray(4), record), /Invalid/u);
+  assert.throws(() => loadRegionalWater(bytes, { ...record, columns: 2049 }), /Invalid/u);
+});
+
+test('waves cross the coastal boundary continuously and obey regional depth outside the launch patch', () => {
+  const bounds = { westMeters: -120, eastMeters: 120, southMeters: -60, northMeters: 60, metersPerSample: 2 };
+  const ground = east => east < 60 ? -1 : east < 100 ? -0.25 : 5;
+  const field = buildRegionalWater(bounds, placement, 0, ground);
+  const region = loadRegionalWater(field.bytes, field.record);
+  const patch = buildCoastalWaveField(profile, placement, ground);
+  const coast = loadCoastalWaves(patch.bytes, patch.record);
+  const waves = environmentWaves(profile.seed);
+  assert.equal(sampleRegionalDepth(region, 80, 0), 0.25);
+  let motion = 0;
+  for (let t = 0; t < 10; t += 0.125) {
+    const state = sampleEnvironment(profile, t);
+    const level = east => sampleWater(profile, waves, state, east, 0, coast, region);
+    for (const edge of [25.6, 32]) assert.ok(Math.abs(level(edge - 1e-5) - level(edge + 1e-5)) < 1e-4);
+    assert.equal(level(110), 0);
+    assert.equal(level(80), sampleWater(profile, waves, state, 80, 0, null, region));
+    assert.ok(Math.abs(level(80)) <= 0.39 * 0.25);
+    motion = Math.max(motion, Math.abs(level(80)));
+  }
+  assert.ok(motion > 0.03);
+});
 
 test('coastal waves follow finite-depth dispersion, conserve the offshore result, and cap shallow crests', () => {
   const waves = environmentWaves(profile.seed);
@@ -82,8 +133,9 @@ test('Studio exports depth-aware surf and Godot matches the portable sampler fro
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
   const terrain = createTerrainIntake({ python, blender, scratchRoot, libraryFiles, loadCamera: store.library.pinnedEarthCamera });
   const key = 'nearshore-studio-verification';
-  const server = createStudioServer({ store, accessKey: key, terrain, libraryFiles, environmentScratchRoot: scratchRoot });
-  let browser;
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web-builds') });
+  const server = createStudioServer({ store, accessKey: key, terrain, libraryFiles, webBuilds, environmentScratchRoot: scratchRoot });
+  let browser, page;
   t.after(async () => {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
@@ -93,9 +145,9 @@ test('Studio exports depth-aware surf and Godot matches the portable sampler fro
   const raster = join(root, 'sloping-shore.tif');
   const generate = `import math,numpy as n,rasterio as r,sys
 step=180/(math.pi*6371010)
-ground=((n.arange(200)[None,:]-100)*.14+(100-n.arange(200)[:,None])*.018-2).astype('float32')
-transform=r.transform.from_origin(-100.5*step,100.5*step,step,step)
-with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EPSG:4326',
+ground=((n.arange(300)[None,:]-150)*.14+(100-n.arange(200)[:,None])*.018-2).astype('float32')
+transform=r.transform.from_origin(-150.5*step,100.5*step,step,step)
+with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EPSG:4326',
  driver='GTiff',transform=transform) as d:
  d.write(ground,1)
 `;
@@ -114,20 +166,22 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
   const project = store.createProject({ title: 'Nearshore surf', media: 'game', creator: 'Studio', description: 'Sloping shore verification' });
   const content = `/studio/projects/${project}/content`;
   const elevation = new FormData();
-  const elevationFields = { title: 'Sloping seabed', latitude: '0', longitude: '0', west: '-48', south: '-48', span: '96', samples: '129',
+  const elevationFields = { title: 'Sloping seabed', latitude: '0', longitude: '0', west: '-132', south: '-48', span: '96', samples: '129',
+    tileColumns: '2', tileRows: '1',
     verticalDatum: 'Fixture still water', verticalOffset: '0', credit: 'Studio', rights: 'Test data' };
   for (const [name, value] of Object.entries(elevationFields)) elevation.set(name, value);
   elevation.set('elevation', new Blob([await readFile(raster)]), 'sloping-shore.tif');
-  await post(content + '/terrain', elevation);
-  const [tile] = store.library.pinnedTerrains(project);
+  const layout = await post(content + '/terrain', elevation);
+  const [west, east] = layout.searchParams.getAll('region');
+  const tile = store.library.pinnedTerrain(project, east);
   const path = content + '/environment';
   const fields = { title: 'Depth-aware surf build', terrainVersion: tile.id, timeline: JSON.stringify(profile), launchEast: '0', launchNorth: '0',
-    waterUp: '0', waterSpan: '64', coastalWaves: 'yes' };
+    waterUp: '0', waterSpan: '64', coastalWaves: 'yes', regionalWater: 'yes', adjacentTerrain1: west };
   let result;
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + path + '?terrain=' + tile.id);
@@ -138,10 +192,14 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
     await page.getByLabel('Launch north (m)').fill('0');
     await page.getByLabel('Water patch width (m)').fill('64');
     await page.getByLabel('Depth-aware coastal waves').check();
+    await page.getByLabel('Extend water across connected terrain').check();
+    await page.getByText('Extend the landscape').click();
+    await page.locator(`[data-landscape-tile="${west}"]`).check();
     await page.getByRole('button', { name: 'Save environment and build kit' }).click();
     await page.getByRole('link', { name: 'Download Godot project' }).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.equal(await page.getByLabel('Depth-aware coastal waves').isChecked(), true);
+    assert.equal(await page.getByLabel('Extend water across connected terrain').isChecked(), true);
     result = new URL(page.url());
   } else result = await post(path, new URLSearchParams(fields));
   const build = store.library.environment(project, result.searchParams.get('timeline'));
@@ -154,9 +212,37 @@ with r.open(sys.argv[1],'w',width=200,height=200,count=1,dtype='float32',crs='EP
   const record = build.geography.coastalWaves;
   assert.equal(createHash('sha256').update(bytes).digest('hex'), record.sha256);
   assert.equal(JSON.parse(kit.get('environment-kit.json')).runtimeSha256[coastalWaveFile], record.sha256);
+  const region = loadRegionalWater(kit.get('regional-water.bin'), build.geography.regionalWater);
   const coast = loadCoastalWaves(bytes, record);
   assert.ok(sampleCoastalWaves(coast, 12, 0)[0] > 0.2);
   assert.ok(sampleCoastalWaves(coast, 20, 0)[0] < 0);
+  assert.equal(region.width, 192);
+  if (page) {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
+    const revision = await post(path + '/' + build.id + '/browser', new URLSearchParams({ label: 'Cross the seam' }));
+    await page.goto(revision.href);
+    const game = page.frameLocator('iframe');
+    const position = game.getByLabel('Player position');
+    await game.getByLabel('Weather time').fill('0');
+    await game.locator('canvas[tabindex]').focus();
+    await page.keyboard.down('ArrowLeft');
+    await position.filter({ hasText: /East -4\d\./u }).waitFor({ timeout: 45_000 });
+    await page.keyboard.up('ArrowLeft');
+    t.diagnostic('Crossed the streamed seam at -36 m and reached ' + await position.textContent());
+    await game.getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.keyboard.down('ArrowRight');
+    await position.filter({ hasText: /East 12\./u }).waitFor({ timeout: 20_000 });
+    // Hold long enough to pass the dry shoreline if the depth and terrain checks fail.
+    await position.evaluate(async () => {
+      for (let i = 0; i < 65; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    await page.keyboard.up('ArrowRight');
+    assert.match(await position.textContent(), /East 1[23]\./u);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
   if (!godot) return;
   const engine = join(root, 'engine');
   await mkdir(engine);
@@ -175,14 +261,28 @@ func _initialize():
 func verify():
     var stage = load("res://environment.tscn").instantiate()
     root.add_child(stage)
-    if stage.sampler == null or stage.sampler.coastal_phase == null:
+    if stage.sampler == null or stage.sampler.coastal_phase == null or stage.sampler.regional_bed == null:
         quit(1)
         return
     var samples := []
     for time in [0.0, 8.5, 15.0, 36.0]:
         var state = stage.sampler.sample(time)
-        for point in [Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
+        for point in [Vector2(-41.5, -2.0), Vector2(-29.0, 0.0), Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
             samples.append([time, point.x, point.y, stage.sampler.water(state, point)])
+    stage.holding = true
+    for frame in range(300):
+        await process_frame
+        if stage.terrain.terrain_count == 2:
+            break
+    stage.float_body.position = Vector3(-40.0, 0.1, 0.0)
+    for frame in range(100):
+        await physics_frame
+    var pos: Vector3 = stage.float_body.position
+    var focus: Vector2 = stage.water_material.get_shader_parameter("water_focus")
+    if pos.x > -35.0 or absf(pos.y) > 1.5 or absf(focus.x - pos.x) > 0.1 or absf(stage.view_camera.position.x - stage.buoy_view.origin.x - pos.x) > 0.1:
+        printerr("The buoy lost support or the camera outside the launch patch.")
+        quit(1)
+        return
     print("COAST_SAMPLES " + JSON.stringify(samples))
     quit()
 `);
@@ -191,7 +291,7 @@ func verify():
   const output = JSON.parse(/^COAST_SAMPLES (.+)$/mu.exec(stdout)[1]);
   const waves = environmentWaves(profile.seed);
   for (const [time, east, north, height] of output) {
-    const expected = sampleWater(profile, waves, sampleEnvironment(profile, time), east, north, coast);
+    const expected = sampleWater(profile, waves, sampleEnvironment(profile, time), east, north, coast, region);
     assert.ok(Math.abs(height - expected) < 0.0003, `Godot ${height}, portable ${expected} at (${east}, ${north}) m and ${time} s.`);
   }
   const smoke = await run(godot, ['--headless', '--main-pack', pack, '--script', join(engine, 'smoke.gd')], opts);
@@ -221,7 +321,7 @@ func verify():
 uniform vec2 probe;
 void fragment() {
     vec3 amplitudes = (wave_height * shares + vec3(0.0, 0.0, wind_chop)) * 0.5;
-    float height = coastal_surface(probe, amplitudes).x;
+    float height = mapped_surface(probe, amplitudes).x;
     float code = floor(clamp((height + 8.0) / 16.0, 0.0, 1.0) * 65535.0 + 0.5);
     COLOR = vec4(floor(code / 256.0) / 255.0, mod(code, 256.0) / 255.0, 0.0, 1.0);
 }
@@ -229,6 +329,7 @@ void fragment() {
     var material := ShaderMaterial.new()
     material.shader = shader
     for item in ["wave_height", "wind_chop", "shares", "wave_a", "wave_b", "wave_c", "phase_offsets",
+            "regional_enabled", "regional_bed", "water_rect", "coastal_enabled",
             "time_seconds", "water_drift", "coastal_span", "coastal_width", "coastal_phase", "coastal_gain"]:
         material.set_shader_parameter(item, stage.water_material.get_shader_parameter(item))
     var layer := CanvasLayer.new()
@@ -239,7 +340,8 @@ void fragment() {
     layer.add_child(rect)
     rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var values := []
-    for point in [Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
+    material.set_shader_parameter("water_focus", Vector2.ZERO)
+    for point in [Vector2(-108.0, 4.0), Vector2(-61.0, 0.0), Vector2(-41.5, -2.0), Vector2(-29.0, 0.0), Vector2(-25.0, -4.25), Vector2.ZERO, Vector2(12.37, 3.1), Vector2(20.0, -2.0)]:
         material.set_shader_parameter("probe", point)
         await process_frame
         await RenderingServer.frame_post_draw
@@ -255,7 +357,9 @@ void fragment() {
     const pixels = JSON.parse(/^COAST_SHADER (.+)$/mu.exec(gpuOut)[1]);
     let maximumError = 0;
     for (const [east, north, height] of pixels) {
-      const expected = sampleWater(profile, waves, sampleEnvironment(profile, 8.5), east, north, coast);
+      const ratio = Math.max(0, Math.min(1, (Math.hypot(east, north) - 32) / 58));
+      const expected = sampleWater(profile, waves, sampleEnvironment(profile, 8.5), east, north, coast, region)
+        * (1 - ratio * ratio * (3 - 2 * ratio));
       const error = Math.abs(height - expected);
       maximumError = Math.max(maximumError, error);
       assert.ok(error < 0.0015, `Shader ${height}, portable ${expected} at (${east}, ${north}) m.`);

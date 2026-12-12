@@ -54,7 +54,7 @@ function roofMask(buildings, width, height, west, north, dx, dy) {
 const ramp = [[22, 76, 97], [98, 169, 138], [225, 201, 145], [255, 247, 228]];
 const breaks = [0, .57, .9, 1];
 
-export function flightMap(bounds, samples, buildings) {
+export function flightMap(bounds, samples, buildings, depthAt) {
   const { westMeters: west, northMeters: north } = bounds;
   const spanX = bounds.eastMeters - west, spanY = north - bounds.southMeters;
   const scale = 768 / Math.max(spanX, spanY);
@@ -80,6 +80,11 @@ export function flightMap(bounds, samples, buildings) {
     if (roofs[i]) {
       const interior = roofs[l] && roofs[r] && roofs[t] && roofs[b];
       pixels.writeUIntBE(interior ? 0xf8eee1 : 0x203739, at, 3);
+      continue;
+    }
+    const depth = depthAt?.(west + (x + .5) * dx, north - (y + .5) * dy);
+    if (depth > 0) {
+      pixels.writeUIntBE(depth < 1 ? 0x52d6d1 : depth < 4 ? 0x188cba : 0x105385, at, 3);
       continue;
     }
     const z = Math.max(0, Math.min(1, (elevations[i] - low) / range));

@@ -31,6 +31,7 @@ function sourceFiles(geography, profile) {
   if (geography.landscape?.overview) files.set(overviewFilename, 4 * mib);
   for (const chunk of geography.city?.chunks ?? []) files.set(chunk.model, 64 * mib);
   if (geography.coastalWaves) files.set('coastal-waves.bin', mib);
+  if (geography.regionalWater) files.set('regional-water.bin', 16 * mib);
   if (geography.foliage) files.set('foliage.json', 3 * mib);
   return files;
 }
@@ -71,6 +72,9 @@ async function importEnvironment(archivePath, target, selection) {
   if (selection.timeline.geography) {
     const geography = JSON.parse(await readFile(join(target, 'geography.json'), 'utf8'));
     if (!isDeepStrictEqual(geography, selection.timeline.geography)) throw new Error('Geography differs');
+    if (geography.regionalWater && received.get('regional-water.bin') !== geography.regionalWater.sha256) {
+      throw new Error('Regional water field differs');
+    }
   }
   for (const [name, hash] of received) {
     if (name === 'environment.json' || name === 'environment-kit.json') continue;

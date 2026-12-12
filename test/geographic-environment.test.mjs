@@ -114,6 +114,8 @@ test('coastal placement validates a selected tile and distinguishes explicit and
 
 test('depth-aware waves are an explicit setting tied to pinned terrain', () => {
   assert.equal(environmentPlacement({ ...trialPlacement, coastalWaves: 'yes' }).coastalWaves, true);
+  assert.throws(() => environmentPlacement({ regionalWater: 'yes' }), /pinned geographic terrain/u);
+  assert.throws(() => environmentPlacement({ ...trialPlacement, regionalWater: 'false' }), /Regional water/u);
   assert.throws(() => environmentPlacement({ coastalWaves: 'yes' }), /pinned geographic terrain/u);
   assert.throws(() => environmentPlacement({ ...trialPlacement, coastalWaves: 'unknown' }), /Coastal waves/u);
 });
@@ -427,7 +429,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
     const [district] = store.library.cities(project);
     const count = useRealCity ? 79 : 2;
     assert.equal(district.receipt.summary.placed, count);
-    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district', woodland: 'yes',
+    const districtFields = { cityVersion: district.id, terrainVersion: cityTile.id, title: 'Storm over the district', woodland: 'yes', regionalWater: 'yes',
       adjacentTerrain1: cityNeighbor.id };
     const mismatched = await send(path, form({ ...districtFields, terrainVersion: tile.id }));
     assert.equal(mismatched.status, 409);
@@ -453,6 +455,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       await page.getByLabel('Still-water elevation (m Up)').fill('2');
       await page.getByLabel('Volumetric clouds').check();
       await setCape(page);
+      await page.getByLabel('Extend water across connected terrain').check();
       await page.getByLabel('Generate wind-reactive woodland').check();
       await page.getByText('Extend the landscape').click();
       await page.locator(`[data-landscape-tile="${cityNeighbor.id}"]`).check();
@@ -478,6 +481,9 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       return readKit(Buffer.from(await response.arrayBuffer()));
     }
     const combined = await bundle(environment.kit_asset, environment.kit_version);
+    assert.equal(environment.geography.regionalWater.width, 2800);
+    assert.equal(environment.geography.regionalWater.length, 1400);
+    assert.equal(hash(combined.get('regional-water.bin')), environment.geography.regionalWater.sha256);
     const cityKit = await bundle(district.kit_asset, district.kit_version);
     assert.equal(combined.has('terrain.glb'), false);
     assert.deepEqual(combined.get('district.glb'), cityKit.get('district.glb'));
@@ -514,7 +520,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         ? ['terrain.glb', ...environment.geography.city.chunks.map(chunk => chunk.model)]
         : ['district.glb'];
       const sourceFiles = [...models, ...environment.geography.landscape.neighbors.map(tile => tile.model),
-        'terrain.json', 'geography.json', 'foliage.json', 'flight-map.png'];
+        'terrain.json', 'geography.json', 'foliage.json', 'flight-map.png', 'regional-water.bin'];
       assert.ok(sourceFiles.every(name => combined.has(name)));
       if (useRealCity) assert.ok(environment.geography.foliage.count > 0);
       for (const name of sourceFiles) assert.equal(build.provenance.files[name], hash(combined.get(name)), name);
@@ -558,6 +564,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       assert.equal(hash(stageBytes), receipt.convertedSha256);
       assert.deepEqual(unity.get(folder + 'environment.json'), combined.get('environment.json'));
       assert.deepEqual(unity.get(folder + 'geography.json'), combined.get('geography.json'));
+      assert.deepEqual(unity.get(folder + 'regional-water.bytes'), combined.get('regional-water.bin'));
       assert.equal(stage.storm, true);
       for (const tile of stage.tiles) {
         assert.ok(combined.has(tile.model));
@@ -584,7 +591,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       const stageBytes = unreal.get(folder + 'scene.json');
       const stage = JSON.parse(stageBytes);
       assert.equal(hash(stageBytes), receipt.convertedSha256);
-      for (const name of ['environment.json', 'geography.json', 'foliage.json']) {
+      for (const name of ['environment.json', 'geography.json', 'foliage.json', 'regional-water.bin']) {
         assert.deepEqual(unreal.get(folder + name), combined.get(name));
       }
       for (const tile of stage.tiles) {
