@@ -52,7 +52,7 @@ function accessorLayout(dataset, accessor, elementBytes) {
   return { offset: viewStart + accessorStart, stride };
 }
 
-export async function terrainMeshEdges(glb, grid) {
+export async function terrainMeshEdges(glb, grid, visitVertex) {
   const dataset = await meshSignatures(glb);
   const [{ position, signature }] = dataset.meshes;
   if (dataset.meshes.length !== 1 || position.componentType !== 5126 ||
@@ -82,6 +82,7 @@ export async function terrainMeshEdges(glb, grid) {
     if (col === grid.columns - 1) retain(edges.east, row, height);
     if (row === 0) retain(edges.north, col, height);
     if (row === grid.rows - 1) retain(edges.south, col, height);
+    visitVertex?.(row, col, east, height, -north);
   }
   if (Object.values(edges).some(edge => !edge.every(Number.isFinite))) throw new Error('A terrain mesh edge is incomplete.');
   return edges;

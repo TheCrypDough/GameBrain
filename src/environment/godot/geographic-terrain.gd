@@ -47,6 +47,8 @@ func load_terrain(geography: Dictionary) -> bool:
 			tiles.append(describe_tile("res://" + str(neighbor.model), neighbor.grid, water, {}))
 		for chunk in city_chunks:
 			tiles.append(describe_tile("res://" + str(chunk.model), chunk.bounds, water, {}, int(chunk.buildings)))
+		if landscape.has("overview") and not mount_overview(landscape.overview):
+			push_warning("Terrain overview unavailable. Detailed tiles will still load on approach.")
 		for tile in tiles:
 			if tile.keep and not install_tile(tile, read_tile(tile.path)):
 				return false
@@ -83,6 +85,41 @@ func install_tile(tile: Dictionary, content: Node) -> bool:
 	if not model:
 		return false
 	tile.node = model
+	if tile.has("overview"):
+		tile.overview.hide()
+	return true
+
+func mount_overview(record: Dictionary) -> bool:
+	var model := read_tile("res://" + str(record.get("file", "")))
+	if not model is Node3D:
+		if model:
+			model.free()
+		return false
+	var names := {}
+	var used := {}
+	for entry in record.get("tiles", []):
+		var path := "res://" + str(entry.model)
+		var mesh := model.find_child(str(entry.node), true, false) as MeshInstance3D
+		if not mesh or names.has(path) or used.has(mesh):
+			model.free()
+			return false
+		names[path] = mesh
+		used[mesh] = true
+	var grounds := 0
+	for tile in tiles:
+		if not tile.grounds:
+			continue
+		grounds += 1
+		if not names.has(tile.path):
+			model.free()
+			return false
+	if names.size() != grounds:
+		model.free()
+		return false
+	for tile in tiles:
+		if tile.grounds:
+			tile.overview = names[tile.path]
+	add_child(model)
 	return true
 
 func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0, path := "") -> Node3D:
@@ -142,8 +179,11 @@ func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
 		var distance := distance_to_tile(bounds, focus)
 		if tile.has("node"):
 			if distance > release:
+				tile.node.hide()
 				tile.node.queue_free()
 				tile.erase("node")
+				if tile.has("overview"):
+					tile.overview.show()
 				terrain_count -= int(tile.grounds)
 				building_count -= int(tile.buildings)
 		elif distance <= nearest_distance:

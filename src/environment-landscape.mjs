@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { terrainMeshEdges } from './environment-district.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { overviewGrid } from './terrain-overview.mjs';
 
 export const maxLandscapeTiles = 16;
 export const companionFieldPrefix = 'companion-';
 const tolerance = 1e-7;
 
-export async function composeLandscape(tiles) {
+export async function composeLandscape(tiles, { overview = false } = {}) {
   const { receipt: origin } = tiles[0];
   const reference = origin.grid;
   const step = reference.metersPerSample;
@@ -38,10 +39,14 @@ export async function composeLandscape(tiles) {
   const columns = Math.max(...[...cells.values()].map(cell => cell.x)) + 1;
   const rows = Math.max(...[...cells.values()].map(cell => cell.y)) + 1;
   if (columns * rows !== cells.size) throw new StudioError('Fill every cell in the rectangular terrain layout.', 409);
+  const preview = [];
   try {
     for (const cell of cells.values()) {
       const mesh = await readFile(cell.tile.files['terrain.glb']);
-      cell.edges = await terrainMeshEdges(mesh, cell.tile.receipt.grid);
+      const grid = cell.tile.receipt.grid;
+      const reduced = overview && overviewGrid(grid);
+      cell.edges = await terrainMeshEdges(mesh, grid, reduced ? reduced.visit : undefined);
+      if (reduced) preview.push(reduced.mesh());
     }
   } catch {
     throw new StudioError('A saved terrain mesh does not match its elevation grid.', 409);
@@ -68,7 +73,7 @@ export async function composeLandscape(tiles) {
     return east + width >= westMeters - tolerance && east - width <= eastMeters + tolerance &&
       north + length >= southMeters - tolerance && north - length <= northMeters + tolerance;
   }
-  return { bounds, samples: {
+  return { bounds, preview, samples: {
     height(east, north) {
       return tiles.find(tile => overlaps(tile, east, north, 0, 0))?.samples.height(east, north) ?? NaN;
     },

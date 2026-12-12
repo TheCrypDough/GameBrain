@@ -34,6 +34,20 @@ namespace GameBrain.EnvironmentKit
         public bool mapped, storm, fittedOperator;
         public TileData[] tiles;
         public PlantData[] plants;
+        public OverviewData overview;
+    }
+
+    [Serializable]
+    public sealed class OverviewData
+    {
+        public string file;
+        public OverviewTile[] tiles;
+    }
+
+    [Serializable]
+    public sealed class OverviewTile
+    {
+        public string model, node;
     }
 
     [Serializable]

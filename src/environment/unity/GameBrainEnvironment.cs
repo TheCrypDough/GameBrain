@@ -14,6 +14,7 @@ namespace GameBrain.EnvironmentKit
         public Camera view;
         public Light sun;
         public Transform[] tiles;
+        public GameObject[] overviewTiles;
 
         private EnvironmentProfile profile;
         private SceneData layout;
@@ -396,6 +397,8 @@ namespace GameBrain.EnvironmentKit
                 float reach = tiles[i].gameObject.activeSelf ? 770 : 580;
                 bool visible = tile.keep || east * east + north * north < reach * reach;
                 if (tiles[i].gameObject.activeSelf != visible) tiles[i].gameObject.SetActive(visible);
+                if (overviewTiles != null && i < overviewTiles.Length && overviewTiles[i] != null && overviewTiles[i].activeSelf == visible)
+                    overviewTiles[i].SetActive(!visible);
             }
         }
 

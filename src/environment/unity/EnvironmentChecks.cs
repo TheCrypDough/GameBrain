@@ -42,6 +42,15 @@ namespace GameBrain.EnvironmentKit.Tests
                 Assert.That(waves, Is.Not.Null);
                 Assert.That(waves.bytes.Length, Is.EqualTo(layout.coastalSamples * layout.coastalSamples * 32));
             }
+            if (!string.IsNullOrEmpty(layout.overview?.file))
+            {
+                var sourceOverview = AssetDatabase.LoadAssetAtPath<GameObject>(Data + layout.overview.file);
+                Assert.That(sourceOverview, Is.Not.Null);
+                var meshes = sourceOverview.GetComponentsInChildren<MeshFilter>(true);
+                Assert.That(meshes.Length, Is.EqualTo(layout.overview.tiles.Length));
+                foreach (var tile in layout.overview.tiles)
+                    Assert.That(System.Array.Exists(meshes, mesh => mesh.gameObject.name == tile.node), Is.True, tile.model);
+            }
         }
 
         [Test]

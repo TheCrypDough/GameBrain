@@ -87,6 +87,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   const localBounds = bounds => box(bounds.westMeters - origin.east, origin.north - bounds.northMeters,
     bounds.eastMeters - origin.east, origin.north - bounds.southMeters);
   const bounds = geography ? localBounds(geography.landscape?.bounds ?? grid) : water.clone().expandByScalar(4);
+  const offset = new THREE.Vector3(-origin.east, -origin.up, origin.north);
   const tiles = [];
   const loader = new GLTFLoader();
   const colliders = new Set();
@@ -108,7 +109,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   async function load(tile) {
     const { scene: model } = await loader.loadAsync('./' + tile.path);
     const root = new THREE.Group();
-    root.position.set(-origin.east, -origin.up, origin.north);
+    root.position.copy(offset);
     root.add(model);
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
@@ -122,12 +123,28 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     scene.add(root);
     root.updateMatrixWorld(true);
     tile.node = root;
+    if (tile.overview) tile.overview.visible = false;
+  }
+
+  async function loadOverview(record) {
+    const { scene: model } = await loader.loadAsync('./' + record.file);
+    const bindings = record.tiles.map(({ model: path, node }) => [tiles.find(tile => tile.ground && tile.path === path), model.getObjectByName(node)]);
+    if (bindings.length !== tiles.filter(tile => tile.ground).length || new Set(bindings.map(([tile]) => tile)).size !== bindings.length ||
+        new Set(bindings.map(([, mesh]) => mesh)).size !== bindings.length || bindings.some(([tile, mesh]) => !tile || !mesh?.isMesh)) {
+      disposeScene(model);
+      throw new Error('The terrain overview does not match the saved landscape.');
+    }
+    for (const [tile, mesh] of bindings) tile.overview = mesh;
+    model.position.copy(offset);
+    scene.add(model);
   }
 
   if (geography) {
     tiles.push(describe(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', grid, true));
     for (const neighbor of geography.landscape?.neighbors ?? []) tiles.push(describe(neighbor.model, neighbor.grid, true));
     for (const chunk of geography.city?.chunks ?? []) tiles.push(describe(chunk.model, chunk.bounds, false));
+    const overview = geography.landscape?.overview;
+    if (overview) await loadOverview(overview).catch(error => console.warn('Terrain overview unavailable. ' + error.message));
     for (const tile of tiles.filter(tile => tile.keep)) await load(tile);
   } else {
     const sand = new THREE.Mesh(new THREE.BoxGeometry(55.8, 0.85, 5), new THREE.MeshStandardMaterial({ color: 0x99896c }));
@@ -162,6 +179,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
           tile.meshes.length = 0;
           disposeScene(tile.node);
           tile.node = null;
+          if (tile.overview) tile.overview.visible = true;
         }
         if (!tile.node && range < nearestDistance) {
           next = tile;

@@ -6,6 +6,8 @@ Press Play to steer with WASD, use **F** to fly over the terrain, or use the on-
 
 If the saved environment uses a fitted operator, the garment and sampled body move with the buoy. Wind at the buoy, boat motion and rain drive live cloth against the body and deck. Press **C** or use **Inspect garment** for a close view. The source fitting, garment GLB, motion and credits are included alongside the converted Unity fitting data. The **FittedMeshes** folder holds readable mesh assets created during assembly.
 
+Multi-tile projects include a distant terrain overview. The scene pairs its visual meshes with the detailed terrain so the original terrain and collision take over as the camera approaches. The overview uses the original terrain samples along every shared edge.
+
 For GameBrain desktop work, extract this ZIP into a project workspace and select that workspace for the existing Unity **Test then build** workflow. The supplied Edit Mode suite checks the timeline, mesh importer and shader assets. The desktop build recipe assembles the scene when needed and respects an existing edited scene. The worker builds on its approved source copy and returns a private player candidate for review.
 
 The JSON receipt at the project root records the original Library timeline and kit, portable input hashes, converted scene data hash, editor version and glTF importer version. Source attribution is available from **Credits** in the player and from the included environment records.
