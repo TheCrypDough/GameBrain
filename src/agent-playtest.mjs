@@ -13,15 +13,36 @@ export function playerSettings({ ref, objective, goalId, goalText, limit, retry 
 
 // Runs in the private game frame. Only collect rendered text, never markup, input values or game data.
 function observe({ goalId, story }) {
-  function reachable(element, box) {
+  function reachable(element, box, text = false) {
     if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) return false;
     const { x, y, width, height } = box;
-    return width > 0 && height > 0 && element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    const visible = point => element.contains(document.elementFromPoint(point, y + height / 2));
+    return width > 0 && height > 0 && visible(x + width / 2) && (!text ||
+      (visible(x + Math.min(1, width / 2)) && visible(x + width - Math.min(1, width / 2))));
+  }
+  function fragment(node) {
+    const element = node.parentElement;
+    if (!element || element.closest('script,style,template,noscript,textarea,select,[contenteditable],[hidden]')) return '';
+    const text = node.textContent;
+    if (!text.trim()) return '';
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const boxes = range.getClientRects();
+    if (!boxes.length || !Array.from(boxes).every(box => reachable(element, box, true))) return '';
+    const style = getComputedStyle(element);
+    if (style.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || parseFloat(style.fontSize) < 1) return '';
+    return style.textTransform === 'uppercase' ? text.toUpperCase() : style.textTransform === 'lowercase' ? text.toLowerCase() : text;
   }
   function label(element, max = 160) {
     if (!element || !reachable(element, element.getBoundingClientRect())) return '';
-    const text = element.innerText?.trim();
-    return text && text.length <= max && !/[\u0000-\u001f\u007f]/u.test(text) ? text : '';
+    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = '';
+    for (let i = 0; nodes.nextNode(); i++) {
+      if (i >= 64) return '';
+      text += fragment(nodes.currentNode);
+    }
+    text = text.trim().replace(/\s+/gu, ' ');
+    return text.length <= max ? text : '';
   }
   const controls = [];
   for (const button of Array.from(document.querySelectorAll('button[id]')).slice(0, 128)) {
@@ -38,13 +59,10 @@ function observe({ goalId, story }) {
   const lines = [];
   let size = 0;
   for (let i = 0; i < 512 && size < 1600 && nodes.nextNode(); i++) {
-    const node = nodes.currentNode, element = node.parentElement;
-    if (!element || element.closest('button,script,style,template,noscript,textarea,select,[contenteditable],[hidden]')) continue;
-    const text = node.textContent.trim().slice(0, 300);
+    const node = nodes.currentNode;
+    if (node.parentElement?.closest('button')) continue;
+    const text = fragment(node).trim().slice(0, 300);
     if (!text) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    if (!reachable(element, range.getBoundingClientRect())) continue;
     lines.push(text);
     size += text.length;
   }
@@ -54,20 +72,28 @@ function observe({ goalId, story }) {
 
 async function screen(frame, settings) {
   const { goalId, story } = settings;
-  return frame.evaluate(observe, { goalId, story });
+  const result = await frame.evaluate(observe, { goalId, story });
+  if (result.controls.length > 12 || result.controls.some(item => !/^#[A-Za-z_][A-Za-z0-9_-]{0,79}$/u.test(item.selector))) {
+    throw new Error('The game did not expose stable button IDs.');
+  }
+  return result;
 }
 
 // Recheck the actual enabled button just before replay input, including in later recording missions.
 export async function checkPlayerStep(frame, step) {
   const abort = new AbortController();
   try {
-    const current = await Promise.race([screen(frame, step.playerCheck),
-      wait(3500, null, { signal: abort.signal }).then(() => { throw new Error('Player check timed out.'); })]);
-    const matched = step.playerCheck.button
-      ? current.status === step.playerCheck.before &&
-        current.controls.some(control => control.selector === step.selector && control.text === step.playerCheck.button)
-      : current.status === step.value;
-    if (!matched) throw new Error('The visible control or goal changed during replay.');
+    const deadline = wait(3500, null, { signal: abort.signal });
+    while (true) {
+      const current = await Promise.race([screen(frame, step.playerCheck), deadline]);
+      if (!current) throw new Error('The visible control or goal changed during replay.');
+      const matched = step.playerCheck.button
+        ? current.status === step.playerCheck.before &&
+          current.controls.some(control => control.selector === step.selector && control.text === step.playerCheck.button)
+        : current.status === step.value;
+      if (matched) return;
+      await wait(60);
+    }
   } finally {
     abort.abort();
   }
@@ -139,7 +165,13 @@ async function explore({ frame, errors }, { player, profile }, backends, guard, 
     steps.push({ operation: 'expect text', selector: picked.selector, value: picked.text, playerCheck },
       { operation, selector: picked.selector, playerCheck });
     await wait(150, undefined, { signal });
-    const after = await screen(frame, player);
+    let after = await screen(frame, player);
+    // Allow a deferred UI update, without sending another prompt about the old turn.
+    const settleBy = performance.now() + 1200;
+    while (!story && JSON.stringify(after) === JSON.stringify(current) && performance.now() < settleBy) {
+      await wait(60, undefined, { signal });
+      after = await screen(frame, player);
+    }
     moves.push({ screen: current.lines, options: current.controls.map(item => item.text),
       before: current.status, picked: picked.text, status: after.status, feedback: after.feedback });
     current = after;

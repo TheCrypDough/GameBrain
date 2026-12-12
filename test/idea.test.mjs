@@ -51,7 +51,7 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
       if (installed) return installed.complete(request);
       if (request.format?.properties?.choice) {
         const state = JSON.parse(request.messages.at(-1).content);
-        return { complete: true, message: { role: 'assistant', content: JSON.stringify(pick(state)) } };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(await pick(state)) } };
       }
       const repair = request.format?.properties?.before || request.format?.properties?.layout ||
         (request.prototype && request.format?.required?.length === 1 && !request.format.properties.html);
@@ -315,11 +315,39 @@ test('Agent player stops when paused mid-decision and refuses approval under a r
   assert.equal(calls, 1);
 });
 
+test('Agent player waits for approval and discards a choice after the control changes', { skip: !executable }, async t => {
+  let calls = 0;
+  const { store, project, qa, fields, worker, post, run, task } = await playerGame(t, {
+    html: game.replace('</script>', 'setInterval(() => document.querySelector("#action").textContent = "Row " + performance.now(), 80);</script>'),
+    async pick() {
+      calls++;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      return { choice: 1 };
+    }
+  });
+  const current = store.missions.scope(project);
+  store.missions.saveScope(project, { workspace: current.workspace, mode: 'mission', agentIds: current.agents, actions: current.actions });
+  const path = await post(qa, { ...fields, scopeId: store.missions.scope(project).id, objective: 'Row once', goalId: '#moves', goalText: '1' });
+  assert.equal(await worker.tick(), false);
+  assert.equal(calls, 0);
+  const reviewed = store.missions.details(project, path.split('/').at(-1)).reviewKey;
+  await post(path + '/authorize', { mode: 'mission', reviewed });
+  await run(1);
+  assert.equal(calls, 1);
+  const trace = JSON.parse(task(path).player_trace);
+  assert.match(trace.reason, /screen changed/u);
+  assert.equal(trace.moves.length, 0);
+  assert.equal(task(path).browser_qa_outcome, null);
+});
+
 const playerModel = process.env.GAMEBRAIN_TEST_LIVE_PLAYER_MODEL;
 async function customPlayer(t, live) {
   const seen = [];
   const { qa, fields, task, run, send, post, reports, page } = await playerGame(t, {
-    html: game.replace('<body>', '<body><p hidden>Hidden clue</p><button disabled id="skip">Skip</button><p style="opacity:0">Invisible</p>'),
+    html: game.replace('<body>', '<body><p hidden>Hidden clue</p><button disabled id="skip">Skip</button><p style="opacity:0">Invisible</p>')
+      .replace('>Row</button>', '>Row<span style="opacity:0">Hidden button hint</span></button>')
+      .replace('>0</output>', '>0<span style="position:fixed;left:-900px">Hidden score</span></output>')
+      .replace('count.textContent = Number(count.textContent) + 1', 'setTimeout(() => count.textContent = Number(count.firstChild.data) + 1, 225)'),
     repairModel: live, pick(state) { seen.push(state); return { choice: 1 }; }
   });
   assert.match(await page(qa), /Exact winning text/u);
@@ -333,7 +361,7 @@ async function customPlayer(t, live) {
   assert.equal(reports()[0].steps.filter(step => step.operation === 'click').length, 3);
   if (live) return t.diagnostic(live + ' · ' + result.player_trace);
   assert.deepEqual(seen.map(state => state.status), ['0', '1', '2']);
-  assert.doesNotMatch(JSON.stringify(seen), /Hidden clue|Invisible|Skip|#action/u);
+  assert.doesNotMatch(JSON.stringify(seen), /Hidden|Invisible|Skip|#action/u);
   const limited = await post(qa, { ...test, goalText: '4', requestId: randomUUID() });
   await run(1);
   assert.match(task(limited).player_trace, /Move limit reached/u);

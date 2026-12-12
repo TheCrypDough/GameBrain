@@ -313,7 +313,7 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
         }
       } catch {
         if (step.operation === 'expect touch') layoutProblem = 'No single visible control matched the touch target.';
-        if (step.operation === 'expect text') {
+        if (step.operation === 'expect text' && !step.playerCheck) {
           const actual = await frame.locator(`css=${step.selector}`).textContent({ timeout: 300 }).catch(() => null);
           if (actual !== null) observedText = actual.trim().slice(0, 160);
         }
