@@ -90,12 +90,12 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const consultationContext = consultation && { project: consultation.project, ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions };
     const reference = work?.reference && await loadReference(work.reference);
-    const workContext = work && { project: work.project, ...guideContext, canvasBrief: work.brief, missionGoal: input.context.goal,
+    const workContext = work && { ...(weather && { weather }), project: work.project, ...guideContext, canvasBrief: work.brief,
+      ...(!weather && { missionGoal: input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, text: canvasSource.body, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousQuestion && { precedingQuestion: canvasSource.previousQuestion }) } }),
       ...(work.gameDesign && { gameDesign: work.gameDesign }),
       ...(work.storyboard && { storyboard: work.storyboard }),
-      ...(weather && { weather }),
       ...(toolResearch && { toolResearch: { ...toolResearch, candidates: toolResearch.candidates.map((candidate, index) => ({ number: index + 1, ...candidate })) } }),
       ...(art && { image: { title: art.image.title, version: art.image.label }, ownerDecision: art.ownerDecision }),
       ...(work.artReview && { imageReview: { specialist: work.artReview.specialist, report: work.artReview.answer } }),
@@ -112,7 +112,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           earlierReportsOmitted: followUp.steamReportsOmitted } }) } }),
       ...(announcementReview && { campaignEvidence: { ...announcementReview,
         campaigns: announcementReview.campaigns.map(({ label, visits, follows }) => ({ label, visits, follows })) } }),
-      priorHandoff: input.context.previousReport, instructions: input.context.instructions };
+      priorHandoff: input.context.previousReport, instructions: input.context.instructions,
+      // Put the owner's new cues after the original scene so a local model doesn't simply repeat the source.
+      ...(weather && { missionGoal: input.context.goal }) };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
     const qaContext = qa?.visual ? { objective: qa.objective, profile: qa.profile,

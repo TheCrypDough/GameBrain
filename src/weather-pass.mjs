@@ -20,8 +20,12 @@ const maxChanges = duration => Math.min(5, Math.floor(duration * 10 + 1e-8) - 1)
 
 export function weatherFormat({ stage, duration, beats }) {
   const { fields } = weatherTeam[stage];
-  if (!stage) return object({ opening: numbers(fields), changes: { type: 'array', minItems: 0,
-    maxItems: maxChanges(duration), items: numbers(['at', ...fields]) }, ending: numbers(fields), note });
+  if (!stage) {
+    const change = numbers(['at', ...fields]);
+    change.properties.at = { type: 'number', minimum: 0.1, maximum: Math.max(0.1, duration - 0.1) };
+    return object({ opening: numbers(fields), changes: { type: 'array', minItems: 0,
+      maxItems: maxChanges(duration), items: change }, ending: numbers(fields), note });
+  }
   return object({ frames: { type: 'array', minItems: beats.length, maxItems: beats.length, items: numbers(fields) }, note });
 }
 
@@ -77,6 +81,15 @@ function checkedBeats({ stage, duration, beats }, part) {
 export function weatherHandoff(context, answer) {
   let weatherPart;
   try { weatherPart = JSON.parse(answer); } catch { /* reported by the structural checks */ }
+  // Some local decoders echo the opening or ending in changes despite the schema.
+  // Accept only an exact redundant edge. Conflicts and repeated interior times still fail.
+  const changes = weatherPart?.changes;
+  if (!context.stage && Array.isArray(changes) && changes.length <= maxChanges(context.duration)) {
+    const repeats = (frame, time, edge) => exact(frame, ['at', 'rain', 'visibility']) && frame.at === time
+      && frame.rain === edge?.rain && frame.visibility === edge?.visibility;
+    if (repeats(changes[0], 0, weatherPart.opening)) changes.shift();
+    if (repeats(changes.at(-1), context.duration, weatherPart.ending)) changes.pop();
+  }
   const beats = checkedBeats(context, weatherPart);
   const { fields } = weatherTeam[context.stage];
   const lines = beats.map(beat => `${beat.at} s · ${fields.map(key => key + ' ' + beat[key]).join(' · ')}`);

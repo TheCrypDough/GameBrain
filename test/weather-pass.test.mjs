@@ -52,11 +52,15 @@ test('only the assigned role can set each field, within simulation limits and in
   const water = weatherContext(timeline, parts.slice(0, 2));
   assert.deepEqual(water.beats[1], { ...parts[0].changes[0], ...parts[1].frames[1] });
   assert.deepEqual(weatherProposal(timeline, parts).profile.garment, garment);
+  const echoes = { ...parts[0], changes: [{ ...calm, at: 0 }, ...parts[0].changes, { ...calm, at: 50 }] };
+  assert.deepEqual(weatherHandoff(weather, JSON.stringify(echoes)).data.weatherPart, parts[0]);
   assert.throws(() => weatherProposal(timeline, parts.slice(0, 2)), /Incomplete/u);
   for (const [context, bad] of [[weather, null], [weather, { ...parts[0], note: '  ' }],
     [weather, { ...parts[0], opening: { ...calm, gust: 1 } }], [weather, { ...parts[0], changes: [{ ...calm, at: 0.01 }] }],
     [weather, { ...parts[0], changes: [{ ...calm, at: 3 }, { ...calm, at: 2 }] }],
-    [weather, { ...parts[0], changes: [{ ...calm, at: 50 }] }], [wind, { ...parts[1], frames: [breeze] }],
+    [weather, { ...parts[0], changes: [{ ...calm, rain: 1, at: 50 }] }], [wind, { ...parts[1], frames: [breeze] }],
+    [weather, { ...parts[0], changes: [{ ...calm, at: 0, gust: 1 }] }],
+    [weather, { ...parts[0], changes: [{ ...calm, at: 3 }, { ...calm, at: 3 }] }],
     [wind, { ...parts[1], frames: [breeze, { ...breeze, gust: '2' }, breeze] }],
     [water, { ...parts[2], frames: [swell, { ...swell, waveHeight: 6.01 }, swell] }],
     [water, { ...parts[2], frames: [swell, { ...swell, at: 8 }, swell] }]]) {
@@ -164,6 +168,8 @@ async function exercise(t, model) {
   let updated;
   if (model) {
     t.diagnostic(JSON.stringify(next.keyframes));
+    assert.equal(next.keyframes.find(frame => frame.at === 20)?.visibility, 18,
+      'The live model missed the requested 18 m visibility at 20 seconds.');
     updated = await post(path, { title: 'Live pass', timeline: JSON.stringify(next) });
   } else {
     assert.match(pageText, /Hide the skyline at &lt;20&gt;/u);
