@@ -33,7 +33,7 @@ import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
 import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
-import { canvasNoteSchema, createCanvasReader, noteLimit } from './live-canvas.mjs';
+import { canvasNoteSchema, canvasVersionSchema, createCanvasReader, createCanvasVersions, noteLimit } from './live-canvas.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
@@ -268,7 +268,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 76) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 77) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -348,6 +348,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 73) db.exec(geographicEnvironmentSchema);
       if (version <= 74) db.exec(nedoRuntimeSchema);
       if (version <= 75) db.exec(canvasNoteSchema);
+      if (version <= 76) db.exec(canvasVersionSchema);
     });
   } catch (error) {
     db.close();
@@ -596,6 +597,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   }
 
   const canvas = createCanvasReader(db, revision);
+  const canvasVersions = createCanvasVersions(db, write, revision);
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -624,7 +626,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const content = createContentStore(db, write, project, storyboards, library);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
@@ -1003,9 +1005,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     canvasNote: canvas.note,
     canvasSources: canvas.sources,
-    latestRevision(projectId) {
-      return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(projectId);
-    },
+    canvasVersions,
+    latestRevision: canvasVersions.latest,
     postBrief(projectId, { id, brief }, view) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
@@ -1035,11 +1036,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
-          NULL AS canvas_recipients, NULL AS canvas_question_mission
+          NULL AS canvas_recipients, NULL AS canvas_question_mission, NULL AS canvas_reference
         FROM project_brief WHERE project_id = ?
         UNION ALL
         SELECT m.id, m.goal, m.created_at, 'question', 'You', m.id, m.title,
-          NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id
+          NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id, NULL
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND json_type(t.input, '$.canvasQuestion.recipients') = 'array'
         UNION ALL
@@ -1047,7 +1048,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           'handoff', t.specialist, m.id, m.title, json_extract(j.result, '$.leadProposal'), c.role_id, c.id,
           (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id),
           CASE WHEN json_extract(t.input, '$.roundtableRequestId') IS NOT NULL THEN r.last_error END, NULL, NULL,
-          CASE WHEN json_type(t.input, '$.canvasQuestion') = 'object' THEN m.id END
+          CASE WHEN json_type(t.input, '$.canvasQuestion') = 'object' THEN m.id END,
+          coalesce(json_extract(t.input, '$.specialistWork.canvasSource.canvasReference'), json_extract(t.input, '$.leadReview.canvasReference'))
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id
@@ -1069,6 +1071,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         JOIN release child ON child.id = d.target_release_id WHERE l.project_id = ?`).all(id).map(row => row.revision_id);
       return {
         project: saved,
+        workingHistory: canvasVersions.history(id),
         creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`
           SELECT v.*, w.decision, w.reviewer, w.evidence, w.created_at AS reviewed_at, m.title AS mission_title, d.id AS listing_draft_id,

@@ -84,6 +84,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     release = store.publish(project, revision);
     pendingRevision = store.addRevision(project, { label: 'Next station release', destination: 'external',
       url: 'https://example.test/station-next', notes: 'Still in production.' });
+    store.canvasVersions.change(project, { action: 'keep', expected: store.canvasVersions.state(project).key, revisionId: revision });
     const draft = store.listingPreview(project, pendingRevision, []);
     store.saveListingDraft(project, pendingRevision, [], { expectedDraftId: '', draftReviewKey: draft.reviewKey });
     store.addFeedback(release, 'Original private audience note.');
@@ -210,6 +211,8 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.equal(await (await get(document)).text(), gdd);
   assert.match(await (await get(`/studio/projects/${project}/revisions/${revision}/play`)).text(), /Recovery build/u);
   const liveCanvas = await (await get(`/studio/projects/${project}/canvas?note=${canvasNote}`)).text();
+  const defaultCanvas = await (await get(`/studio/projects/${project}/canvas`)).text();
+  assert.ok(defaultCanvas.includes(`data-revision="${revision}"`) && defaultCanvas.includes('Restore Next station release'));
   assert.ok(liveCanvas.includes(`data-revision="${revision}"`) && liveCanvas.includes('Restore the original signal timing.'));
   const privatePlayer = liveCanvas.match(/src="(\/screen-assets\/[^"]+)"/u)[1];
   assert.equal(await (await get(privatePlayer)).text(), web);

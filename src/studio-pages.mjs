@@ -1156,7 +1156,23 @@ export function comparisonIndex(project, revisions, history) {
     </section></div>`, 'studio');
 }
 
-function comparisonVariant(base, variant, role) {
+export function planningEvidence(base, post) {
+  if (!post.canvas_reference) return '';
+  const { tests, label } = JSON.parse(post.canvas_reference);
+  const results = tests.length ? tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(' · ') :
+    'No browser checks supplied';
+  return `<p class="muted">Planning reply · <a href="${base}/missions/${e(post.mission_id)}#canvas-evidence">${e(label)} · ${e(results)}</a></p>`;
+}
+
+export function workingChoice(base, working, action, revisionId, label) {
+  return `<form method="post" data-working-choice action="${base}/canvas/working">
+    <input type="hidden" name="expected" value="${e(working.key)}">
+    <input type="hidden" name="revisionId" value="${e(revisionId)}">
+    <input type="hidden" name="operation" value="${action}">
+    <button class="quiet">${e(label)}</button></form>`;
+}
+
+function comparisonVariant(base, variant, role, working) {
   const revision = `${base}/revisions/${e(variant.id)}`;
   return `<section class="panel comparison-version">
     <h2>${role} <span class="muted">· ${e(variant.label)}</span></h2>
@@ -1171,6 +1187,9 @@ function comparisonVariant(base, variant, role) {
       ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
       ${variant.url ? `<a class="quiet" href="${e(variant.url)}" target="_blank" rel="noreferrer">Open destination ↗</a>` : ''}
       <a class="quiet" href="${base}#revision-${e(variant.id)}">Revision evidence</a>
+      ${working ? working.pinned && working.current.id === variant.id
+        ? `<a href="${base}/canvas?revision=${e(variant.id)}">Open working version</a>`
+        : workingChoice(base, working, 'keep', variant.id, 'Keep ' + role.toLowerCase() + ' on Canvas') : ''}
     </div>
     <p class="prose">${e(variant.notes)}</p>
     ${variant.build ? `<p class="muted">Web manifest SHA-256 <code class="preview-hash">${webBuildFingerprint(variant.build)}</code></p>` : ''}
@@ -1299,7 +1318,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
-    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline')}${comparisonVariant(base, candidate, 'Candidate')}</div>
+    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working)}</div>
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
@@ -2233,7 +2252,18 @@ export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
     </section><section class="panel"><h2>Record a decision</h2>${decisionForm(path)}</section></div>`, 'studio');
 }
 
-function projectCanvas(path, conversation, missions, revision, { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
+function workingHistoryPanel(path, history) {
+  if (!history.length) return '';
+  const link = (id, label) => `<a href="${path}/canvas?revision=${e(id)}">${e(label)}</a>`;
+  return `<details class="review" id="working-history"><summary>Recent working versions</summary>
+    <p class="muted">Private Canvas choices across your devices. Public releases and engine files stay unchanged.</p>
+    <ol>${history.map(change => `<li><time datetime="${e(change.created_at)}">${e(formatPostTime.format(new Date(change.created_at)))}</time>
+      · ${({ keep: 'Kept', restore: 'Restored', follow: 'Followed latest' })[change.action]}
+      ${link(change.revision_id, change.label)}${change.from_id !== change.revision_id ? ' · Previously ' + link(change.from_id, change.from_label) : ''}</li>`).join('')}</ol>
+    </details>`;
+}
+
+function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts, releaseRoundtable, hasFilmScreeningDraft }) {
   const { recent, page, hasOlder } = conversation;
@@ -2258,6 +2288,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           ${post.canvas_recipients ? `<p class="muted">Asked ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
           ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
           ${post.note_revision ? `<a href="${path}/canvas?note=${e(post.id)}">Reopen ${e(post.note_label)}${post.note_ms === null ? '' : ' at ' + (post.note_ms / 1000).toFixed(3) + ' s'}</a>` : ''}
+          ${planningEvidence(path, post)}
           <p class="prose">${e(post.note_revision ? post.body.slice(post.body.indexOf('\n') + 1) : post.body)}</p>
           ${post.kind === 'question' ? '' : `<a class="quiet" href="${canvasQuestionLink(path, post.kind, post.id)}">${handoff ? 'Ask about this reply' : 'Ask specialists about this brief'}</a>`}
           ${handoff && !post.lead_proposal ? `<a class="quiet" href="${canvasReplyPlanLink(path, post.id)}">Plan from this reply</a>` : ''}
@@ -2335,12 +2366,13 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
       ${leadReviewConfigured ? '' : `<p><a href="${path}/missions?agents=1#scope">Configure studio lead review</a></p>`}
     </section>
     <aside class="canvas-side" aria-label="Project work">
-      <section class="panel"><h3>Latest revision</h3>
+      <section class="panel" id="working-version"><h3>${pinned ? 'Working version' : 'Latest revision'}</h3>
         ${revision ? `<p><strong>${e(revision.label)}</strong> · ${e(revisionStatus(revision))}</p>
           ${automaticCouncilLink(path, revision.automaticCouncil)}
-          ${revision.hasWebBuild ? `<p><a href="${path}/revisions/${e(revision.id)}/play">Play latest web build</a></p>` : ''}
+          ${revision.hasWebBuild ? `<p><a href="${path}/revisions/${e(revision.id)}/play">${pinned ? 'Play working version' : 'Play latest web build'}</a></p>` : ''}
           ${revision.hasPreview ? `<p><a href="${path}/revisions/${e(revision.id)}/preview">Watch private preview</a></p>` : ''}
-          ${revision.url ? `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open latest revision ↗</a></p>` : ''}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
+          ${revision.url ? `<p><a rel="noreferrer" target="_blank" href="${e(revision.url)}">${pinned ? 'Open working version' : 'Open latest revision'} ↗</a></p>` : ''}` : '<p class="muted">Add a build, cut or deliverable for review.</p>'}
+        ${workingHistoryPanel(path, workingHistory)}
         <p><a href="#revisions">Manage revisions</a></p>
         ${hasFilmScreeningDraft ? `<p><a href="${path}/content/playable-film#screen-saved-film">Screen saved film</a></p>` : ''}</section>
       <section class="panel"><h3>Missions</h3>
@@ -2405,7 +2437,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
         <p>${e(item.reason)}</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function projectPage({ project, creatorProfileId, revisions, listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
+export function projectPage({ project, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
@@ -2416,6 +2448,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
+  const pinned = workingHistory.length > 0 && workingHistory[0].action !== 'follow';
+  const workingRevision = pinned ? revisions.find(item => item.id === workingHistory[0].revision_id) : revisions[0];
   const nativeSelected = godotBuilds.some(build => build.id === selectedNativeBuild);
   const portableSelected = portableResults.find(run => run.id === selectedPortableResult);
   const testedReport = portableSelected?.evidence.testedEditor?.id;
@@ -2442,7 +2476,7 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
       <input type="hidden" name="expectedRestoreId" value="${e(lastRestoreId)}">
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
-    ${projectCanvas(path, conversation, missions, revisions[0], { leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
+    ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
       gameProject: project.media === 'game',
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
@@ -5281,6 +5315,12 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
         <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}
       ${mission.productionDebrief ? `<details><summary>Source production evidence</summary>${debriefEvidence(project, mission.productionDebrief)}</details>` : ''}
+      ${mission.canvasReference ? `<div class="review" id="canvas-evidence"><h3>Canvas version at planning time</h3>
+        <p>${e(mission.canvasReference.source)} · <a href="${projectPath(project.id)}/canvas?revision=${e(mission.canvasReference.revisionId)}">${e(mission.canvasReference.label)}</a>
+          · ${e(mission.canvasReference.review ?? 'Unreviewed')}</p>
+        ${mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
+        ${mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
+        </div>` : ''}
       ${mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>

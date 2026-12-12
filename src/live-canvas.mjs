@@ -1,4 +1,5 @@
-import { StudioError } from './studio-fields.mjs';
+import { randomUUID } from 'node:crypto';
+import { choice, StudioError } from './studio-fields.mjs';
 
 // The brief remains readable by every existing specialist. Only this relation can
 // make a link back to a specific player, clip or time in the private project.
@@ -20,6 +21,65 @@ export const canvasNoteSchema = `
 `;
 
 export const noteLimit = 1500;
+
+// The private working version is a choice among immutable revisions. The
+// release listing, execution scope and source workspace have separate owners.
+export const canvasVersionSchema = `
+  CREATE TABLE canvas_version_change (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    project_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('keep', 'restore', 'follow')),
+    from_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (project_id, from_id) REFERENCES revision(project_id, id),
+    FOREIGN KEY (project_id, revision_id) REFERENCES revision(project_id, id)
+  ) STRICT;
+  CREATE INDEX canvas_version_history ON canvas_version_change(project_id, sequence DESC);
+  PRAGMA user_version = 77;
+`;
+
+export function createCanvasVersions(db, write, revision) {
+  function latest(projectId) {
+    return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(projectId);
+  }
+
+  function history(projectId, limit = 10) {
+    return db.prepare(`SELECT c.id, c.action, c.created_at, c.from_id, prior.label AS from_label, c.revision_id, chosen.label
+      FROM canvas_version_change c JOIN revision prior ON prior.id = c.from_id JOIN revision chosen ON chosen.id = c.revision_id
+      WHERE c.project_id = ? ORDER BY c.sequence DESC LIMIT ?`).all(projectId, limit);
+  }
+
+  function state(projectId) {
+    const newest = latest(projectId);
+    if (!newest) return null;
+    const [last] = history(projectId, 1);
+    const pinned = Boolean(last && last.action !== 'follow');
+    const current = pinned ? { id: last.revision_id, label: last.label } : { ...newest };
+    const previous = last && last.from_id !== current.id ? { id: last.from_id, label: last.from_label } : null;
+    // Include the newest ID because following it can change the target without an explicit choice.
+    return { current, pinned, previous, latest: { ...newest }, key: (last?.id ?? 'initial') + '.' + newest.id };
+  }
+
+  function change(projectId, { action, revisionId, expected }) {
+    return write(() => {
+      choice(action, { keep: true, restore: true, follow: true }, 'working version action');
+      const saved = state(projectId);
+      if (!saved || expected !== saved.key) throw new StudioError('The project changed. Check the working version again.', 409);
+      const target = action === 'keep' ? revision(projectId, revisionId ?? '') :
+        action === 'restore' ? saved.previous : saved.latest;
+      if (!target || target.id !== revisionId || (action === 'follow' ? !saved.pinned : saved.pinned && target.id === saved.current.id)) {
+        throw new StudioError('Choose a different working version.', 409);
+      }
+      db.prepare(`INSERT INTO canvas_version_change (id, project_id, action, from_id, revision_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(randomUUID(), projectId, action, saved.current.id, target.id, new Date().toISOString());
+      return state(projectId);
+    });
+  }
+
+  return { latest, state, change, history };
+}
 
 export function createCanvasReader(db, revision) {
   function note(projectId, briefId) {

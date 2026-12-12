@@ -125,7 +125,7 @@ test('upgrades an existing conversation and keeps historical notes with their or
   const revisionId = first.addRevision(project, { ...version, url: 'https://example.test/' });
   first.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
+  prior.exec('DROP TABLE canvas_version_change; DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
   prior.close();
   const second = openStudio(file);
   const id = randomUUID();
@@ -136,6 +136,131 @@ test('upgrades an existing conversation and keeps historical notes with their or
     assert.equal(restored.canvasNote(project, id).revision_id, revisionId);
     assert.equal(restored.conversation(project).recent.find(x => x.body === 'Old post.').note_revision, null);
   } finally { restored.close(); }
+});
+
+test('Schema 76 gains a private working version without changing a review, listing or note', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gamebrain-versions-'));
+  const file = join(dir, 'studio.sqlite');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let store = openStudio(file);
+  const project = store.createProject(who);
+  const first = store.addRevision(project, { ...version, url: 'https://example.test/' });
+  store.review(project, first, { reviewer: 'Studio', decision: 'accepted', evidence: 'Test build opened.' });
+  const release = store.publish(project, first);
+  const note = store.postBrief(project, { id: randomUUID(), brief: 'Change the timing.' }, { revisionId: first, source: 'revision' });
+  const second = store.addRevision(project, { ...version, label: 'Console build', destination: 'download', url: 'https://example.test/second' });
+  store.close();
+  const prior = new DatabaseSync(file);
+  prior.exec('DROP TABLE canvas_version_change; PRAGMA user_version = 76;');
+  prior.close();
+  store = openStudio(file);
+  const initial = store.canvasVersions.state(project);
+  assert.equal(initial.current.id, second);
+  assert.equal(initial.pinned, false);
+  store.canvasVersions.change(project, { expected: initial.key, action: 'keep', revisionId: second });
+  const later = store.addRevision(project, { ...version, label: 'Film cut', destination: 'watch', url: 'https://example.test/film' });
+  store.close();
+  const restored = openStudio(file);
+  try {
+    const saved = restored.canvasVersions.state(project);
+    assert.equal(saved.latest.id, later);
+    assert.equal(saved.current.id, second);
+    assert.equal(saved.pinned, true);
+    assert.equal(restored.canvasNote(project, note).revision_id, first);
+    assert.equal(restored.projects()[0].release_id, release);
+    assert.equal(restored.projectDetails(project).revisions.find(item => item.id === second).decision, null);
+    assert.equal(restored.projectDetails(project).workingHistory.length, 1);
+  } finally { restored.close(); }
+});
+
+test('Working versions reject stale and cross-project choices and leave explicit targets intact', async t => {
+  const { store, project, other, path, base, request, build, root } = await fixture(t);
+  const change = path + '/working';
+  assert.equal((await request(change)).status, 405);
+  const first = await build();
+  const state = () => store.canvasVersions.state(project);
+  const keep = { revisionId: first, operation: 'keep', expected: state().key };
+  assert.equal((await request(change, keep, { Cookie: '' })).status, 401);
+  assert.equal((await request(change, keep, { Origin: 'https://example.test' })).status, 403);
+  const second = await build();
+  assert.equal((await request(change, keep)).status, 409);
+  keep.expected = state().key;
+  const otherId = store.addRevision(other, { ...version, url: 'https://example.test/' });
+  assert.equal((await request(change, { ...keep, revisionId: otherId })).status, 404);
+  assert.equal((await request(change, { ...keep, operation: 'restore' })).status, 409);
+  assert.equal((await request(change, { ...keep, operation: 'release' })).status, 400);
+  const headers = { 'X-Canvas-Revision': second };
+  const feed = await request(path + '/feed', null, headers);
+  assert.equal((await request(change, keep)).status, 200);
+  assert.equal((await request(change, { ...keep, revisionId: second })).status, 409);
+  assert.equal(state().current.id, first);
+  const updated = await request(path + '/feed', null, { ...headers, 'If-None-Match': feed.headers.get('etag') });
+  assert.equal(updated.status, 200);
+  assert.match((await updated.json()).working, /Open First light/u);
+  const note = store.postBrief(project, { id: randomUUID(), brief: 'Later build.' }, { revisionId: second, source: 'web' });
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
+    agentIds: leadReviewTeam.map(role => role.id), actions: ['plan'] });
+  const plan = await request(base + '/missions/lead-review', { briefId: note, expectedScopeId: scopeId });
+  assert.equal(plan.status, 201);
+  const draft = store.missions.details(project, (await plan.json()).id);
+  assert.equal(draft.canvasReference.source, 'Canvas note');
+  assert.equal(draft.canvasReference.revisionId, second);
+  assert.ok(draft.tasks.every(task => JSON.parse(task.input).leadReview.canvasReference.revisionId === second));
+  const selected = async suffix => (await (await request(path + suffix)).text()).match(/data-revision="([^"]+)"/u)[1];
+  assert.equal(await selected(''), first);
+  assert.equal(await selected('?note=' + note), second);
+  assert.equal(await selected('?revision=' + second), second);
+  assert.match(await (await request(base)).text(), /Play working version/u);
+  assert.equal((await request(change, { operation: 'restore', revisionId: second, expected: state().key })).status, 200);
+  assert.equal(await selected(''), second);
+  assert.equal((await request(change, keep)).status, 409);
+  const third = await build();
+  assert.equal(await selected(''), second);
+  assert.equal((await request(change, { operation: 'follow', revisionId: second, expected: state().key })).status, 409);
+  assert.equal((await request(change, { operation: 'follow', revisionId: third, expected: state().key })).status, 200);
+  assert.equal(await selected(''), third);
+  assert.deepEqual(store.canvasVersions.history(project).map(item => item.action), ['follow', 'restore', 'keep']);
+  assert.equal(store.projectDetails(project).revisions.length, 3);
+  assert.equal(store.missions.list(project).length, 1);
+  assert.equal(store.missions.list(project)[0].state, 'draft');
+});
+
+test('Keep and restore across two screens preserve play and chat, including a comparison choice', { skip: !chrome }, async t => {
+  const { store, project, base, origin, path, page, build } = await fixture(t);
+  const first = await build(), second = await build();
+  const desktop = await page(1350), phone = await page(390);
+  const tap = async name => {
+    const button = phone.getByRole('button', { name, exact: true });
+    await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await button.tap();
+  };
+  await desktop.goto(origin + path);
+  await phone.goto(origin + path + '?revision=' + first);
+  const player = desktop.frameLocator('iframe');
+  await player.getByText('Signal').click();
+  await desktop.locator('#lc-text').fill('Still composing');
+  await tap('Keep this version');
+  await phone.getByText('Working version saved.').waitFor();
+  await desktop.locator('[data-working]').getByText('Open First light').waitFor();
+  assert.equal(await player.locator('output').textContent(), '1');
+  assert.equal(await desktop.locator('#lc-text').inputValue(), 'Still composing');
+  await phone.goto(origin + path);
+  assert.equal(await phone.getByLabel('Project revision').inputValue(), first);
+  assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
+  await tap('Restore Next light 2');
+  await phone.locator('[data-working]').getByText('Open Next light 2').waitFor();
+  assert.equal(await phone.getByLabel('Project revision').inputValue(), first);
+  assert.equal(store.canvasVersions.state(project).current.id, second);
+  const comparison = store.comparisons.create(project, { id: randomUUID(), baseline: first, candidate: second, criterion: 'Signal timing' });
+  await phone.goto(origin + base + '/comparisons/' + comparison);
+  await tap('Keep baseline on Canvas');
+  await phone.waitForURL('**/canvas?revision=' + first);
+  assert.equal(store.comparisons.get(project, comparison).verdict, null);
+  assert.equal(store.canvasVersions.state(project).current.id, first);
+  await tap('Follow latest');
+  await phone.locator('[data-working]').getByText('Following latest').waitFor();
+  assert.equal(store.canvasVersions.state(project).pinned, false);
+  assert.equal(await player.locator('output').textContent(), '1');
 });
 
 test('Canvas uses private screenings, validates note identity, scope and source, and polls without issuing new players', async t => {
