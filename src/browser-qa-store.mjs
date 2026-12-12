@@ -1,10 +1,16 @@
 import { StudioError } from './studio-fields.mjs';
 
 const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
+  json_extract(j.input, '$.browserQa.recordOf') AS recorded_from,
+  clip.id AS clip_version, clip.asset_id AS clip_asset,
   json_extract(j.input, '$.browserQa.steps') AS steps, json_extract(j.result, '$.browserQa') AS report,
   COALESCE(f.finding_id, baseline.finding_id) AS finding_id
   FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+  LEFT JOIN library_gameplay g ON g.revision_id = json_extract(j.result, '$.browserQa.revisionId')
+    AND g.input_sha256 = json_extract(j.result, '$.browserQa.clip.inputSha256')
+  LEFT JOIN project_library_version pinned ON pinned.project_id = m.project_id AND pinned.version_id = g.version_id
+  LEFT JOIN library_version clip ON clip.id = pinned.version_id AND clip.sha256 = json_extract(j.result, '$.browserQa.clip.media.sha256')
   LEFT JOIN workbench_browser_finding f ON f.report_id = j.id
   LEFT JOIN workbench_browser_finding baseline ON baseline.report_id = json_extract(j.input, '$.browserQa.baselineReport')
     AND baseline.report_id = json_extract(t.input, '$.browserQa.baselineReport')

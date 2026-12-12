@@ -5,6 +5,7 @@ import { access, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { checkPlayableFilm } from './playable-film-checks.mjs';
@@ -267,11 +268,12 @@ async function touchProblem(frame, page, selector) {
   return reachable ? undefined : { message: 'The center of the touch target is covered or does not receive input.' };
 }
 
-async function playtest(chromium, executable, origin, plan) {
+async function playtest(chromium, executable, origin, plan, footage) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
+    const stopRecording = plan.record && await footage?.capture(page).catch(() => null);
     let observedText, layoutProblem, layoutIssue;
     const pixels = [];
     for (const step of plan.steps) {
@@ -288,7 +290,10 @@ async function playtest(chromium, executable, origin, plan) {
           if (result.color) pixels.push({ step: passed + 1, color: result.color });
           if (!result.matched) break;
         } else {
-          if (!step.operation.startsWith('expect ')) logs.length = 0;
+          if (!step.operation.startsWith('expect ')) {
+            if (plan.record) await wait(plan.pauseMs ?? 700);
+            logs.length = 0;
+          }
           await runStep(frame, step);
         }
       } catch {
@@ -302,15 +307,18 @@ async function playtest(chromium, executable, origin, plan) {
       passed++;
       if (errors.length) break;
     }
+    if (plan.record && passed === plan.steps.length && !errors.length) await wait(Math.max(1100, plan.pauseMs ?? 700));
+    const capture = stopRecording && await stopRecording().catch(() => null);
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
+      capture,
       total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }),
       ...(observedText !== undefined && { observedText }), ...(layoutProblem && { layoutProblem }),
       ...(layoutIssue && { layoutIssue }) };
   }, observeGameLogs(origin, expectedLogs, logs));
 }
 
-export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable }) {
+export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage }) {
   if (!isAbsolute(executable)) throw new Error('Set GAMEBRAIN_BROWSER_EXECUTABLE to the absolute path to Chromium or Chrome.');
   async function ready() {
     if (!(await stat(executable)).isFile()) return false;
@@ -323,6 +331,13 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     if (!target) throw new Error('The approved staged build was not available for retest.');
     const { build } = target;
     if (build.id !== plan.buildId || webBuildFingerprint(build) !== plan.manifestSha256) throw new Error('The approved browser revision changed. Draft a new playtest.');
+    if (plan.recordOf) {
+      const report = jobs.get(plan.projectId, plan.recordOf);
+      if (report.outcome !== 'passed' || report.revisionId !== plan.revisionId || report.manifestSha256 !== plan.manifestSha256 ||
+          report.profile !== plan.profile || !isDeepStrictEqual(report.steps, plan.steps)) {
+        throw new Error('The recording no longer matches its source playtest.');
+      }
+    }
     const baseline = plan.film && plan.baselineReport ? jobs.get(plan.projectId, plan.baselineReport) : null;
     if (baseline && (baseline.outcome !== 'failed' || !baseline.film?.failure || baseline.revisionId !== plan.baselineRevision ||
       (plan.originalFilmCheck !== undefined && plan.originalFilmCheck !== baseline.film.failure) ||
@@ -348,7 +363,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         return controls;
       }, observeGameLogs(server, expected, startupLogs)) : plan.film
         ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile, baseline?.film))
-        : await playtest(chromium, executable, server, plan);
+        : await playtest(chromium, executable, server, plan, footage);
     }
     finally { await server.stop(); }
     await webBuilds.verify(build);
@@ -362,9 +377,13 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       return { status: 'completed', answer: 'Observed ' + result.length + ' visible elements or controls in the saved build.',
         data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
     }
-    const { screenshot, ...evidence } = result;
+    const { screenshot, capture, ...evidence } = result;
     if (baseline) evidence.film.originalCheck = baseline.film.failure;
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
+    if (plan.record && evidence.outcome === 'passed') {
+      if (capture?.frames) evidence.clip = await footage.encode(capture).catch(() => null);
+      if (!evidence.clip) evidence.recordingError = capture?.error ?? 'No clip saved. Check Chromium, FFmpeg, ffprobe and available storage.';
+    }
     const firstFailed = plan.steps?.[evidence.passed];
     const checkName = plan.film ? 'Playable film QA' : 'Browser QA';
     const unit = plan.film ? 'scene and choice checks' : 'steps';
@@ -372,10 +391,12 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +
       (firstFailed ? `\nFirst unfinished step: ${browserQaStep(firstFailed)}` : '') +
       (evidence.layoutProblem ? `\n${evidence.layoutProblem}` : '') +
+      (evidence.clip ? '\nSaved a private silent MP4 of this playtest.' : '') +
+      (evidence.recordingError ? '\n' + evidence.recordingError : '') +
       (evidence.errors.length ? `\nBrowser error: ${evidence.errors[0]}` : '');
     return { status: 'completed', answer, data: { browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,
       profile: plan.profile, revisionId: plan.revisionId,
       manifestSha256: plan.manifestSha256 } } };
   }
-  return { ...createLocalWorker({ jobs, perform }), ready };
+  return { ...createLocalWorker({ jobs, perform }), ready, canRecord: Boolean(footage) };
 }

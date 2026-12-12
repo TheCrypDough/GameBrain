@@ -156,6 +156,10 @@ A mission in which two identified local model installations independently use th
 
 A recorded or uploaded clip normalized to a private video version in Library and linked to the revision the creator selected. It can supply a cut, comparison or release promotion.
 
+### Playtest recording
+
+A silent video of a passing browser check on a specific revision. The report keeps the video private until the creator chooses to pin a copy as gameplay footage. A recorded replay runs the same steps with deliberate pauses. It has its own result and a link to the earlier report.
+
 ### Build
 
 A specific playable or testable version of a project.

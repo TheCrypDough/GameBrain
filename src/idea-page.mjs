@@ -38,7 +38,7 @@ export function storyEditorPage(project, revisionId, label, build, story) {
     </form></section>`, 'studio');
 }
 
-export function ideaPage({ project, brief, scope, models, permitted, team, phone, starter, missionDispatch }) {
+export function ideaPage({ project, brief, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
@@ -84,6 +84,8 @@ export function ideaPage({ project, brief, scope, models, permitted, team, phone
             <p class="muted">${team ? 'Studio team adds a Gameplay Designer and Playability Specialist. Both send their plans to the developer. Solo goes straight to the build.' :
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
             ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Test a move and reset on an emulated phone</label>
+              ${canRecord ? `<div class="idea-record"><label class="idea-check"><input type="checkbox" name="record" value="yes">Save a clip of the passing playtest</label>
+                <p class="muted">Private, silent MP4 of the game only. Studio pauses briefly before each input for the camera. Up to 25 seconds.</p></div>` : ''}
               <div class="idea-repair">
                 <p>Studio checks that both buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
                 <label>If the check fails<select name="repairAttempts"><option value="">Record a finding only</option>

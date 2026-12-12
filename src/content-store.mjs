@@ -360,6 +360,22 @@ export function createContentStore(db, write, project, storyboards, library) {
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    fromPlaytest(projectId, report) {
+      return write(() => {
+        const pinned = db.prepare(footage).get(projectId, report.clip_version ?? '');
+        if (!pinned || pinned.sha256 !== report.clip.media.sha256) throw new StudioError('Pin this exact recording first.', 409);
+        const format = report.profile === 'phone' ? 'portrait' : 'landscape';
+        const end = Math.round(report.clip.durationSeconds * 1000);
+        const existing = db.prepare(`SELECT c.id FROM content_cut c JOIN content_clip x ON x.cut_id = c.id
+          WHERE c.project_id = ? AND c.format = ? AND x.version_id = ? AND x.start_ms = 0 AND x.end_ms = ?
+          AND (SELECT count(*) FROM content_clip WHERE cut_id = c.id) = 1 ORDER BY c.rowid DESC LIMIT 1`)
+          .get(projectId, format, pinned.id, end);
+        if (existing) return existing.id;
+        const id = create(projectId, { title: ('Gameplay · ' + report.title).slice(0, 100), format });
+        insertClip(id, pinned.id, 1, 0, end);
+        return id;
+      });
+    },
     fromStoryboard(projectId, boardId, version) {
       return write(() => {
         const storyboard = storyboards.get(projectId, boardId, version);

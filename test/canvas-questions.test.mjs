@@ -44,7 +44,7 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await runner.stop();
     store.close();
-    await rm(workspace, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;

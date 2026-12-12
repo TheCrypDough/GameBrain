@@ -8,7 +8,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
-import { browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
@@ -1948,7 +1948,31 @@ function browserQaStepFields({ optional = false, stepsField = 'plan' } = {}) {
         Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, retestFindings = [] }) {
+function playtestFootage(base, report, scope, canRecord, canPin) {
+  const path = `${base}/workbench/browser-qa/${e(report.id)}`;
+  const source = report.recorded_from ? `<p><a href="${browserReportLink(base, report.revisionId, report.recorded_from)}">Original playtest</a></p>` : '';
+  if (report.clip) {
+    const { media, width, height, durationSeconds } = report.clip;
+    return `${source}<video class="footage-preview" aria-label="Recorded playtest" src="${path}/clip" controls playsinline muted preload="none"></video>
+      <p>Private gameplay · ${width} × ${height} · ${durationSeconds.toFixed(2)} s · Silent</p>
+      <div class="row"><a href="${path}/clip" download="playtest.mp4">Download MP4</a>
+      ${report.clip_version ? `<a href="${assetPath(report.clip_asset)}#version-${e(report.clip_version)}">Pinned in Library</a>
+        <form method="post" action="${path}/cut"><input type="hidden" name="versionId" value="${e(report.clip_version)}">
+          <button class="quiet">Open as editable cut</button></form>
+        <a href="${base}/marketing/announcement?trailer=${e(report.clip_version)}">Use as announcement trailer</a>`
+        : canPin ? `<form method="post" action="${path}/pin"><input type="hidden" name="sha256" value="${e(media.sha256)}">
+          <button class="action">Pin clip to Library</button></form>` : ''}</div>`;
+  }
+  const warning = report.recordingError ? `<p class="notice">${e(report.recordingError)}</p>` : '';
+  if (!canRecord || !report.steps?.length || report.outcome !== 'passed') return source + warning;
+  return `${source}${warning}<form method="post" action="${path}/record">
+    <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+    <p>Replay the same checks and keep a silent MP4 of the game view on a pass, up to 25 seconds. Extra time between moves can affect gameplay.</p>
+    <label>Pause before each input<select name="pauseMs">${options(availableRecordingPauses(report.steps), '700')}</select></label>
+    <button class="quiet">${scope.mode === 'yolo' ? 'Queue recording' : 'Draft recording mission'}</button></form>`;
+}
+
+export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, retestFindings = [] }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
@@ -1963,6 +1987,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
         <h4>${report.film ? 'Playable film QA' : 'QA'} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
+        ${playtestFootage(base, report, scope, canRecord && scoped, canPin)}
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
         ${report.observedText !== undefined ? `<p>Observed text <code>${e(JSON.stringify(report.observedText))}</code></p>` : ''}
         ${report.layoutProblem ? `<p>${e(report.layoutProblem)}</p>` : ''}
@@ -3973,7 +3998,7 @@ export function announcementPage(item, origin, { viewer, following, showTrailer,
     ${campaign ? '<script src="/release-activity.js" defer></script>' : ''}`, 'discovery');
 }
 
-export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers) {
+export function announcementEditPage({ project, version, draft, published, followers }, origin, trailers, trailer) {
   const marketing = `${projectPath(project.id)}/marketing`;
   const path = `${marketing}/announcement`;
   const publicPath = announcementPath(project.id);
@@ -3991,7 +4016,8 @@ export function announcementEditPage({ project, version, draft, published, follo
         ${area('pitch', 'Public pitch', announcementLimits.pitch, draft?.pitch)}
         <label>Target release window (optional)<input name="window" maxlength="${announcementLimits.window}" value="${e(draft?.window)}"></label>
         <label>Pinned trailer (optional)<select name="trailerId"><option value="">No trailer</option>
-          ${options(Object.fromEntries(trailers.map(item => [item.version_id, `${item.title} · ${item.label}`])), draft?.trailerId)}</select></label>
+          ${options(Object.fromEntries(trailers.map(item => [item.version_id, `${item.title} · ${item.label}`])), trailer || draft?.trailerId)}</select></label>
+        ${trailer ? '<p class="notice">The selected clip is ready. Save the draft to review it before publication.</p>' : ''}
         <button class="action">Save announcement draft</button></form></section>
     <section class="panel"><h2>Review saved announcement</h2>
       ${draft ? `<p class="prose">${e(draft.pitch)}</p>${draft.window ? `<p>Target release window · ${e(draft.window)}</p>` : ''}
@@ -4948,6 +4974,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
       ${edit.browserQa.findingId ? `<p><a href="${project}/workbench/${e(edit.browserQa.findingId)}">Source Workbench finding</a></p>` : ''}
       ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
+      ${edit.browserQa.record ? `<p>Capture this game view only. Pause ${(edit.browserQa.pauseMs ?? 700) / 1000} seconds before each input, hold the ending for ${Math.max(1100, edit.browserQa.pauseMs ?? 700) / 1000} seconds and save a private silent MP4 on a pass. Limit 25 seconds.</p>
+        ${edit.browserQa.recordOf ? `<p><a href="${browserReportLink(project, edit.browserQa.revisionId, edit.browserQa.recordOf)}">Original playtest</a></p>` : ''}` : ''}
       ${task.browser_qa_frame ? `<a href="${project}/workbench/browser-qa/${e(task.delivery_id)}/inspection">Open captured canvas frame</a>` : ''}
       ${task.browser_qa_controls ? `<details><summary>Observed controls and status displays</summary>
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
@@ -4955,7 +4983,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
       ${edit.prototypeOnFailure ? `<p>On failure, the same local model may start up to ${edit.prototypeOnFailure.attempts} repairs within ${edit.prototypeOnFailure.minutes} minutes of queuing. Each changes one snippet in a private copy and reruns this test. No source workspace edits.</p>` : ''}
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
-      ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
+      ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">${task.browser_qa_clip ? 'Watch playtest and review report' : 'Open browser QA report'}</a>
         ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}

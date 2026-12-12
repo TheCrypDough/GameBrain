@@ -20,7 +20,8 @@ import { createWebBuilds } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-const ffmpeg = process.env.GAMEBRAIN_TEST_FFMPEG;
+const ffmpeg = process.env.GAMEBRAIN_TEST_FFMPEG === '1'
+  ? process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg' : process.env.GAMEBRAIN_TEST_FFMPEG;
 const who = { title: 'Night watch', creator: 'Test studio', media: 'game', description: 'Watch for a signal.' };
 const version = { label: 'First light', notes: 'Time the first pulse.', destination: 'browser' };
 const game = `<!doctype html><button>Signal</button><output>0</output>
