@@ -85,12 +85,13 @@ export function ideaPage({ project, brief, scope, models, permitted, team, phone
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
             ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Test a move and reset on an emulated phone</label>
               <div class="idea-repair">
+                <p>Studio checks that both buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
                 <label>If the check fails<select name="repairAttempts"><option value="">Record a finding only</option>
                   <option value="1">Try one repair</option><option value="2">Try up to two repairs</option>
                   <option value="3">Try up to three repairs</option></select></label>
                 <p class="muted">Each repair uses the same model to patch a private copy and replay the same checks. Repairs can start for 15 minutes after the mission is queued.</p>
                 <details><summary>Extra gameplay checks</summary>
-                  <p>After reset, try a sequence from your brief. Use up to 11 more steps, one per line.</p>
+                  <p>After reset, try a sequence from your brief. Use up to 9 more steps, one per line.</p>
                   <label>Additional steps<textarea name="checks" rows="4" maxlength="2000"
                     placeholder="tap #action&#10;tap #action&#10;expect text #moves | 2"></textarea></label>
                 </details>

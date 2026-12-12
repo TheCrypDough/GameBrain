@@ -1938,7 +1938,8 @@ function browserQaStepFields({ optional = false, stepsField = 'plan' } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
     ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
-      Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.</p>
+      Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.
+      On a phone, <code>expect touch #action</code> checks that the control is on screen, at least 44 × 44 CSS pixels and reachable at its center.</p>
     <details><summary>More steps</summary>
       <p>Use <code>click</code>, <code>press</code>, <code>select</code>, <code>expect text</code> or <code>expect value</code>.
         Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
@@ -1964,6 +1965,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
         ${report.observedText !== undefined ? `<p>Observed text <code>${e(JSON.stringify(report.observedText))}</code></p>` : ''}
+        ${report.layoutProblem ? `<p>${e(report.layoutProblem)}</p>` : ''}
         ${report.film?.originalCheck ? `<p>Original film check</p><p class="prose">${e(report.film.originalCheck)}</p>` : ''}
         ${report.film?.failure ? `<p>First unfinished check: ${e(report.film.failure)}</p>` : ''}
         ${report.film?.coverage.length ? `<details><summary>Checked scenes and choices</summary><ul>

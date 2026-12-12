@@ -7,7 +7,7 @@ export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
 const visualOperations = ['click', 'tap', 'press', 'expect pixel', 'expect log'];
-const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect hidden|expect pixel) (.+)$/u;
+const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect hidden|expect pixel|expect touch) (.+)$/u;
 const needsValue = new Set(['press', 'select', 'expect text', 'expect value', 'expect pixel']);
 const visibilityChecks = ['expect visible', 'expect hidden'];
 
@@ -54,7 +54,7 @@ export function browserQaPlan(input) {
       (needsValue.has(operation) && (!value || value.length > 200)) ||
       (operation === 'expect pixel' && !browserQaPixel(value)) ||
       (!needsValue.has(operation) && value !== undefined && !(cursor && /^\d{1,4},\d{1,4}$/u.test(value))) ||
-      (operation === 'tap' && profile !== 'phone')) {
+      (['tap', 'expect touch'].includes(operation) && profile !== 'phone')) {
       throw new StudioError(`Check the operation, selector and expected value on step ${index + 1}.`);
     }
     return { operation, selector, ...(value !== undefined && { value }) };

@@ -20,13 +20,13 @@ import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const executable = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const realModel = process.env.GAMEBRAIN_TEST_IDEA_MODEL;
-const game = `<!doctype html><html><body>
+const game = `<!doctype html><html><body><style>button{min-width:80px;min-height:48px}</style>
 <button id="action">Row</button><button id="reset">Restart</button><output id="moves">0</output>
 <script>const count = document.querySelector('#moves');
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel } = {}) {
+async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
@@ -40,7 +40,9 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
     async complete(request) {
       requests.push(request);
       if (installed) return installed.complete(request);
-      const content = request.format?.properties?.before ? JSON.stringify(patches.shift())
+      const repair = request.format?.properties?.before || request.format?.properties?.layout;
+      if (repair) await duringRepair?.();
+      const content = repair ? JSON.stringify(patches.shift())
         : request.prototype ? JSON.stringify(story ?? { html }) : 'Specialist handoff ' + requests.length;
       return { complete: true, message: { role: 'assistant', content } };
     } };
@@ -154,7 +156,7 @@ async function play(t, model) {
   if (executable) {
     const report = store.browserQaJobs.get(project, done.tasks.at(-1).delivery_id);
     assert.equal(report.outcome, 'passed');
-    assert.equal(report.passed, 5);
+    assert.equal(report.passed, model ? 5 : 7);
     assert.equal(report.manifestSha256, webBuildFingerprint(saved));
   }
   if (model) {
@@ -255,7 +257,7 @@ test('Failed phone QA records a finding and keeps the exact private build availa
   const done = store.missions.details(project, path.split('/').at(-1));
   const report = store.browserQaJobs.get(project, done.tasks[1].delivery_id);
   assert.equal(report.outcome, 'failed');
-  assert.equal(report.passed, 4);
+  assert.equal(report.passed, 6);
   assert.match(await page('/studio/projects/' + project + '/canvas'), /Phone check failed/u);
   assert.equal(report.revisionId, done.prototype.revisionId);
   assert.equal(store.workbench.finding(project, report.finding_id).revision_id, report.revisionId);
@@ -283,6 +285,46 @@ test('A prototype patch must be unique, complete and different from earlier vers
   assert.throws(() => apply({ ...resetPatch(2, 0), before: '</html>' }), /complete browser game/u);
   assert.throws(() => patch.apply({ complete: false }), /complete replacement/u);
 });
+
+test('Phone checks catch undersized, covered and offscreen controls before a tap can scroll them into view',
+  { skip: !executable }, async t => {
+    for (const [style, message] of [
+      ['#action{min-height:0;height:21px}', /44 × 44/u],
+      ['#action{position:absolute;left:410px}', /outside/u],
+      ['body:after{content:"";position:fixed;inset:0}', /covered/u]
+    ]) {
+      const { post, store, fields, run } = await studio(t, { html: game.replace('</style>', style + '</style>') });
+      const path = await post('/studio/idea', { ...fields, phone: 'yes', action: 'yolo', repairAttempts: '1' });
+      const [, , , project, , id] = path.split('/');
+      await run(2);
+      const mission = store.missions.details(project, id);
+      const report = store.browserQaJobs.get(project, mission.tasks[1].delivery_id);
+      assert.equal(report.passed, 0);
+      assert.deepEqual(report.firstFailed, { operation: 'expect touch', selector: '#action' });
+      assert.match(report.layoutProblem, message);
+      assert.match(mission.tasks[2].input, message);
+    }
+  });
+
+test('A phone layout repair accepts only bounded CSS choices and leaves the game script untouched',
+  { skip: !executable }, async t => {
+    const html = game.replace('min-height:48px', 'min-height:20px');
+    const proposal = { layout: 'controls', width: 88, height: 48, summary: 'Larger controls.', check: 'Tap both controls.',
+      before: 'count.textContent = 0', after: 'count.textContent = 7' };
+    const { store, post, fields, run, builds, requests } = await studio(t, { html, patches: [proposal] });
+    const path = await post('/studio/idea', { ...fields, phone: 'yes', action: 'yolo', repairAttempts: '1' });
+    const [, , , project, , id] = path.split('/');
+    await run(4);
+    const done = store.missions.details(project, id);
+    assert.equal(done.prototypeRepair.status, 'Passed');
+    assert.ok(requests[1].format.properties.layout);
+    const report = store.browserQaJobs.get(project, done.tasks.at(-1).delivery_id);
+    assert.equal(report.passed, 7);
+    const { build } = store.revisionWebBuild(project, report.revisionId);
+    const repaired = await readFile(join(builds, build.id, 'index.html'), 'utf8');
+    assert.ok(repaired.includes('min-height:48px!important'));
+    assert.equal(repaired.slice(repaired.indexOf('<script>')), html.slice(html.indexOf('<script>')));
+  });
 
 test('A phone creator can opt into repairs and a passing first build uses no retries',
   { skip: !executable }, async t => {
@@ -343,8 +385,8 @@ test('Approved custom game keeps the first failure, reviews each patch and repla
     const finding = first.workbenchFinding.finding_id;
     const baseline = store.workbench.baseline(project, finding);
     assert.equal(baseline.observedText, '2');
-    assert.equal(baseline.total, 8);
-    assert.equal(baseline.passed, 4);
+    assert.equal(baseline.total, 10);
+    assert.equal(baseline.passed, 6);
     await post(path + '/pause', {});
     assert.equal(await worker.tick(), false);
     await post(path + '/resume', {});
@@ -443,6 +485,26 @@ test('Scoped YOLO stops on the attempt limit and records a failed retest without
     assert.equal(mission.tasks.length, 4);
     assert.equal(store.workbench.list(project, '', 1).rows[0].last_result, 'browser-failed');
     assert.equal(store.workbench.list(project, '', 1).rows.length, 1);
+    assert.equal(await worker.tick(), false);
+  });
+
+test('Changing the original during a model turn prevents saving a repair or running a retest',
+  { skip: !executable }, async t => {
+    let source;
+    const { post, store, run, fields, worker, builds, requests } = await studio(t, {
+      html: badReset, patches: [resetPatch(2, 0)], duringRepair: () => writeFile(source, game)
+    });
+    const path = await post('/studio/idea', { ...fields, phone: 'yes', action: 'yolo', repairAttempts: '1' });
+    const [, , , project, , id] = path.split('/');
+    const details = () => store.missions.details(project, id);
+    await run(2);
+    const { build } = store.revisionWebBuild(project, details().prototype.revisionId);
+    source = join(builds, build.id, 'index.html');
+    await run(1);
+    assert.equal(requests.length, 2);
+    assert.equal(details().tasks[2].run_state, 'failed');
+    assert.match(details().tasks[2].answer, /changed/u);
+    assert.equal(store.projectDetails(project).revisions.length, 1);
     assert.equal(await worker.tick(), false);
   });
 

@@ -47,7 +47,11 @@ For an illustrated game, choose **Edit decisions** under the Canvas player to ad
 
 #### Repair a generated game
 
-Choose **Custom code**, leave the phone test checked and open **Extra gameplay checks**. The developer receives your checks with the brief. For a game where three rings bring a boat home, ask for a status label with ID `status` and the exact text `Home` when the player wins. Add up to eleven steps after the built-in restart, one per line.
+Choose **Custom code** and leave the phone test checked. Before the first tap, Studio runs `expect touch #action` and `expect touch #reset`. Each control must fit on screen, measure at least 44 × 44 CSS pixels and receive input at its center. These checks cover the buttons in their initial state. They cannot judge artwork, legibility or later screens.
+
+When the first action or restart button is too small or outside the screen, Studio limits the repair to CSS. The model picks button dimensions and a layout from fixed options. An offscreen button triggers a vertical layout. Studio never inserts the model's own code for these two layout failures.
+
+Open **Extra gameplay checks**. The developer receives your checks with the brief. For a game where three rings bring a boat home, ask for a status label with ID `status` and the exact text `Home` when the player wins. Add up to nine steps after the built-in restart, one per line.
 
 ```text
 tap #action

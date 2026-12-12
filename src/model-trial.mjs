@@ -34,11 +34,15 @@ export function prototypeInput(ref, brief, style, checks) {
       (checks ? '\n\nAdditional gameplay checks the owner will run after restart. Implement the matching controls and game behavior, never hardcode the test result:\n' + checks : '') +
       '\n\nRequired implementation: adapt this functional skeleton. Keep these exact ids, replace the comments with real game logic, and customize the labels. ' +
       'Use CSS gradients, shapes, motion and a detailed responsive scene. No canvas, timer, alert, or start screen. Fit a 390px phone.\n' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1"><h1>Title</h1><p>Goal</p><div id="scene"></div>' +
+      'Begin with <!doctype html> and end with </html>. Keep the first tap and restart logic. Stack the layout vertically. ' +
+      'Both buttons must fit on screen without scrolling and be at least 44 by 44 CSS pixels.\n' +
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Title</title><style>body{margin:0;text-align:center}button{min-width:88px;min-height:48px}#scene{height:32vh}/* style the scene */</style></head>' +
+      '<body><h1>Title</h1><p>Goal</p><div id="scene"></div>' +
       '<p id="status"></p>Moves <output id="moves">0</output><button id="action">Play</button><button id="reset">Restart</button>' +
       '<script>let turn=0;function render(){document.getElementById("moves").textContent=turn;/* draw state and win message */}' +
       'document.getElementById("action").onclick=()=>{turn++;/* perform one move */render()};' +
-      'document.getElementById("reset").onclick=()=>{turn=0;/* reset all state */render()};render();</script>' }
+      'document.getElementById("reset").onclick=()=>{turn=0;/* reset all state */render()};render();</script></body></html>' }
   ];
   return { ...ref, messages, format, promptSha256: hash(JSON.stringify(messages)), prototype: true };
 }
@@ -106,6 +110,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
+    if (patch) await webBuilds.verify(trial.patch.document);
     const { html, change } = patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),

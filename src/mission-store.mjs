@@ -1208,7 +1208,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (team) {
       for (const [roleId, instructions] of [
         ['gameplay-designer', style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
-          'Propose one small phone game loop for the brief. Specify the first tap, a meaningful choice, win and restart. Give the developer a concise handoff under 150 words.'],
+          'Propose one small phone game loop for the brief. Honor the owner’s controls and sequence exactly. The first tap on #action must increment #moves from 0 to 1. Describe the win and restart. Give the developer a concise handoff under 150 words.'],
         ['playability-specialist', style === 'story' ? 'Check each proposed decision against the brief. Give the builder a concise note on fairness, clue wording and consequences in under 100 words.' :
           'Read the gameplay handoff. Recommend legible feedback, touch controls and one recovery check for a 390px phone. Stay under 150 words.']
       ]) {
@@ -1223,7 +1223,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         '. Save it on Canvas for private review.' }, { modelTrial: prototypeInput(ref, brief.body, style, checks) });
     if (phone) {
       const plan = browserQaPlan({ profile: 'phone',
-        plan: 'expect text #moves | 0\ntap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
+        plan: (style === 'custom' ? 'expect touch #action\nexpect touch #reset\n' : '') +
+          'expect text #moves | 0\ntap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
       add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
       { browserQa: { ...plan, projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, source: 'prototype' },
