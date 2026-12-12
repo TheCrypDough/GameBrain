@@ -450,17 +450,18 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id
         WHERE g.revision_id = ? ORDER BY v.created_at DESC, v.rowid DESC LIMIT 30`).all(revisionId);
     },
-    saveGameplayFootage(projectId, revisionId, snapshot, { inputSha256, durationSeconds }) {
+    saveGameplayFootage(projectId, revisionId, snapshot, { inputSha256, durationSeconds, exactCopy = false }) {
       return write(() => {
         const savedRevision = revision(projectId, revisionId);
-        const previous = db.prepare(`SELECT v.asset_id AS assetId, v.id AS versionId
+        const previous = db.prepare(`SELECT v.asset_id AS assetId, v.id AS versionId, v.sha256
           FROM library_gameplay g JOIN library_version v ON v.id = g.version_id
           WHERE g.revision_id = ? AND g.input_sha256 = ?`).get(revisionId, inputSha256);
         if (previous) {
+          if (exactCopy && previous.sha256 !== snapshot.sha256) throw new StudioError('The saved clip differs from this playtest.', 409);
           pinVersion(projectId, previous.versionId);
-          return previous;
+          return { assetId: previous.assetId, versionId: previous.versionId };
         }
-        const saved = saveVersion(null, { title: 'Gameplay · ' + savedRevision.label, label: 'Studio footage',
+        const saved = saveVersion(null, { title: 'Gameplay · ' + savedRevision.label, label: exactCopy ? 'Playtest recording' : 'Studio footage',
           tool: 'GameBrain gameplay footage · FFmpeg' }, snapshot);
         db.prepare('INSERT INTO library_gameplay VALUES (?, ?, ?, ?)').run(revisionId, inputSha256, saved.versionId, durationSeconds);
         pinVersion(projectId, saved.versionId);

@@ -12,6 +12,7 @@ import { createModelTrial, modelTrialSpecialist } from '../src/model-trial.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createPlaytestFootage } from '../src/playtest-footage.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { prototypeRepairInput, readPrototypePatch, repairablePrototype } from '../src/prototype-repair.mjs';
@@ -64,6 +65,7 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   const accessKey = 'only-for-local-idea-testing';
   const server = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles, reviewMedia, libraryFiles,
+    gameplay: record && createGameplayIntake({ scratchRoot: join(root, 'scratch'), libraryFiles }),
     prototypeWorkspace: join(root, 'prototype-work') }).listen(0, '127.0.0.1');
   t.after(async () => {
     await runner.stop();
@@ -382,6 +384,15 @@ test('Only the passing repair supplies real gameplay footage, a private editable
     assert.match(await page(path), /Watch playtest and review report/u);
     assert.equal((await send(take + '/pin', { sha256: 'f'.repeat(64) })).status, 409);
     assert.equal(store.library.videoSources(project).length, 0);
+    // A creator can download and upload the same bytes before pinning. Uploads are transcoded.
+    const uploaded = await fetch(origin + base + '/revisions/' + passed.revisionId + '/gameplay', {
+      method: 'POST', headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'video/mp4' }, body: bytes
+    });
+    assert.equal(uploaded.status, 201, await uploaded.text());
+    const [normalized] = store.library.videoSources(project);
+    assert.notEqual(normalized.sha256, sha256);
+    assert.ok(!store.browserQaJobs.get(project, passed.id).clip_version);
+    assert.equal((await send(take + '/cut', { versionId: normalized.version_id })).status, 409);
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: executable });
     t.after(() => browser.close());
@@ -410,9 +421,9 @@ test('Only the passing repair supplies real gameplay footage, a private editable
     await phone.getByText('Pin clip to Library').tap();
     await phone.getByText('Pinned in Library').waitFor();
     assert.equal(await post(take + '/pin', { sha256 }), reportUrl);
-    const [version] = store.library.videoSources(project);
+    const version = store.library.videoSources(project).find(item => item.version_id !== normalized.version_id);
     assert.equal(version.sha256, sha256);
-    assert.equal(store.library.videoSources(project).length, 1);
+    assert.equal(store.library.videoSources(project).length, 2);
     assert.equal(store.library.gameplayFootage(project, failed.revisionId).length, 0);
     assert.equal(store.library.gameplayFootage(project, passed.revisionId)[0].version_id, version.version_id);
     await phone.getByText('Open as editable cut').tap();

@@ -1735,7 +1735,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (fields.sha256 !== media.sha256) throw new StudioError('Review the current clip first.', 409);
               await reviewMedia.withVerified(media, (handle, info) => libraryFiles.retainRender(handle, info, media, snapshot => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving footage.', 401);
-                return store.library.saveGameplayFootage(projectId, report.revisionId, snapshot, { inputSha256: media.sha256, durationSeconds });
+                return store.library.saveGameplayFootage(projectId, report.revisionId, snapshot, {
+                  inputSha256: report.clip.inputSha256, durationSeconds, exactCopy: true
+                });
               }, 'playtest.mp4'));
               return redirect(response, `${back}?revision=${report.revisionId}&report=${reportId}#report-${reportId}`);
             }

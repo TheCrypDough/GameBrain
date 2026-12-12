@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -84,7 +85,11 @@ export function createPlaytestFootage({ scratchRoot, reviewMedia, executable = p
           (await stat(output)).size >= gameplayLimits.bytes) {
         throw new Error(`Unexpected playtest video ${video.codec} ${video.width}×${video.height}, ${video.durationSeconds}s. Expected ${viewport.width}×${viewport.height}, ${seconds}s.`);
       }
-      return { media: await reviewMedia.retainRender(output), durationSeconds: video.durationSeconds, ...viewport };
+      const retained = await reviewMedia.retainRender(output);
+      // A raw pin and a normalized upload of the same MP4 have different outputs.
+      // Identify this operation by its exact-copy recipe, leaving upload hashes untouched.
+      const inputSha256 = createHash('sha256').update('playtest-copy-v1\0' + retained.sha256).digest('hex');
+      return { media: retained, inputSha256, durationSeconds: video.durationSeconds, ...viewport };
     } finally { await rm(scratch, { recursive: true, force: true }); }
   }
   return { capture, encode };
