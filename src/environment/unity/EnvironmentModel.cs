@@ -1,4 +1,5 @@
 using System;
+using System.Security.Cryptography;
 
 namespace GameBrain.EnvironmentKit
 {
@@ -30,6 +31,8 @@ namespace GameBrain.EnvironmentKit
         public string title, credit, rights;
         public double east, north, up, waterWidth, waterLength, west, south, right, top, highest;
         public int coastalSamples;
+        public int regionalColumns, regionalRows;
+        public string regionalSha256;
         public double coastalSpan;
         public bool mapped, storm, fittedOperator;
         public TileData[] tiles;
@@ -137,6 +140,52 @@ namespace GameBrain.EnvironmentKit
         }
     }
 
+    public sealed class RegionalField
+    {
+        public readonly int Columns, Rows;
+        public readonly double West, South, East, North;
+        public readonly float[] Depths;
+
+        public RegionalField(byte[] bytes, SceneData layout)
+        {
+            Columns = layout.regionalColumns;
+            Rows = layout.regionalRows;
+            West = layout.west;
+            South = layout.south;
+            East = layout.right;
+            North = layout.top;
+            if (Columns < 2 || Columns > 2048 || Rows < 2 || Rows > 2048 ||
+                !(West < 0 && South < 0 && East > 0 && North > 0) || double.IsInfinity(East - West + North - South) ||
+                bytes == null || bytes.Length != Columns * Rows * sizeof(float) || !BitConverter.IsLittleEndian)
+                throw new ArgumentException("Invalid regional water field.");
+            using (var sha = SHA256.Create())
+            {
+                var hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+                if (!string.Equals(hash, layout.regionalSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Regional water differs from the pinned terrain.");
+            }
+            Depths = new float[Columns * Rows];
+            Buffer.BlockCopy(bytes, 0, Depths, 0, bytes.Length);
+            foreach (float depth in Depths)
+                if (float.IsNaN(depth) || float.IsInfinity(depth)) throw new ArgumentException("Invalid regional depth.");
+            if (Depth(0, 0) < .69999) throw new ArgumentException("Regional water does not cover the launch point.");
+        }
+
+        public double Depth(double east, double north)
+        {
+            double x = (east - West) / (East - West) * (Columns - 1);
+            double y = (north - South) / (North - South) * (Rows - 1);
+            if (!(x >= 0 && x <= Columns - 1 && y >= 0 && y <= Rows - 1)) return 0;
+            int left = (int)x, bottom = (int)y, right = Math.Min(left + 1, Columns - 1), top = Math.Min(bottom + 1, Rows - 1);
+            double At(int row) => EnvironmentModel.Lerp(Depths[row * Columns + left], Depths[row * Columns + right], x - left);
+            return EnvironmentModel.Lerp(At(bottom), At(top), y - bottom);
+        }
+
+        public bool CanEnter(double east, double north, double ground, double level) =>
+            east >= West + .7 && east <= East - .7 && north >= South + .7 && north <= North - .7 &&
+            ground > double.NegativeInfinity && ground < level - .19 && Depth(east, north) > .19;
+    }
+
     public static class EnvironmentModel
     {
         public const double Tau = Math.PI * 2;
@@ -209,12 +258,25 @@ namespace GameBrain.EnvironmentKit
         }
 
         public static double Water(double waterLevel, Wave[] waves, WeatherState state, double east, double north,
-            CoastalField coast = null, double[] bed = null)
+            CoastalField coast = null, double[] bed = null, RegionalField region = null)
+        {
+            double depth = region?.Depth(east, north) ?? double.PositiveInfinity;
+            if (depth <= 0) return waterLevel;
+            double t = coast == null ? 1 : region == null ? 0 :
+                Clamp((Math.Max(Math.Abs(east), Math.Abs(north)) / coast.Span - .4) * 10, 0, 1);
+            double near = t < 1 ? Displacement(waves, state, east, north, coast, bed, depth) : 0;
+            double far = t > 0 ? Displacement(waves, state, east, north, null, null, depth) : 0;
+            return waterLevel + Lerp(near, far, t * t * (3 - 2 * t));
+        }
+
+        private static double Displacement(Wave[] waves, WeatherState state, double east, double north,
+            CoastalField coast, double[] bed, double depth)
         {
             if (coast != null)
             {
                 bed ??= new double[7];
                 coast.At(east, north, bed);
+                depth = Math.Min(depth, bed[0]);
             }
             double displacement = 0, total = 0;
             for (int i = 0; i < waves.Length; i++)
@@ -226,8 +288,8 @@ namespace GameBrain.EnvironmentKit
                 total += amplitude;
                 displacement += amplitude * Math.Sin(phase);
             }
-            if (coast != null && total > 0) displacement *= Math.Min(1, Math.Max(0, bed[0]) * .39 / total);
-            return waterLevel + displacement;
+            if (total > 0) displacement *= Math.Min(1, Math.Max(0, depth) * .39 / total);
+            return displacement;
         }
 
         public static double Cover(StormSettings storm, WeatherState state) => Lerp(storm.clearCoverage, 1, Clamp(state.Rain / 54, 0, 1));

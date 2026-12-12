@@ -37,6 +37,13 @@ export async function environmentLayout(selection, directory) {
       height: .52 + ((profile.seed + index * 293) % 997) / 997 * .92, yaw: 0 });
   }
   const bounds = layout?.bounds ?? grid;
+  const region = geography?.regionalWater;
+  if (region && (region.schema !== 1 || region.file !== 'regional-water.bin' ||
+      ![region.columns, region.rows].every(n => Number.isInteger(n) && n >= 2 && n <= 2048) ||
+      region.west !== bounds.westMeters - origin.east || region.south !== bounds.southMeters - origin.north ||
+      region.width !== bounds.eastMeters - bounds.westMeters || region.length !== bounds.northMeters - bounds.southMeters)) {
+    throw new Error('The regional water field does not match the selected terrain.');
+  }
   return {
     title, credit: selection.kit.credit ?? '', rights: selection.kit.rights ?? '',
     east: origin.east, north: origin.north, up: origin.up, mapped: Boolean(geography),
@@ -45,6 +52,7 @@ export async function environmentLayout(selection, directory) {
     right: bounds ? bounds.eastMeters - origin.east : 32, top: bounds ? bounds.northMeters - origin.north : 21,
     highest: Math.max(geography?.elevation.max ?? 0, geography?.city ? geography.city.highestRoof - origin.up : 0),
     coastalSamples: geography?.coastalWaves?.samples ?? 0, coastalSpan: geography?.coastalWaves?.span ?? 0,
+    ...(region && { regionalColumns: region.columns, regionalRows: region.rows, regionalSha256: region.sha256 }),
     storm: Boolean(profile.storm), tiles, plants, ...(layout?.overview && { overview: layout.overview })
   };
 }

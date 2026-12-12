@@ -36,6 +36,15 @@ namespace GameBrain.EnvironmentKit.Tests
                 Assert.That(prefab, Is.Not.Null, tile.model);
                 Assert.That(prefab.GetComponentsInChildren<MeshFilter>(true), Is.Not.Empty, tile.model);
             }
+            if (layout.regionalColumns != 0 || layout.regionalRows != 0)
+            {
+                var bytes = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "regional-water.bytes");
+                Assert.That(bytes, Is.Not.Null);
+                var region = new RegionalField(bytes.bytes, layout);
+                Assert.That(region.Depth(0, 0), Is.GreaterThanOrEqualTo(.69999));
+                Assert.That(region.Depth(layout.right + 1, 0), Is.Zero);
+                Assert.That(region.CanEnter(0, 0, double.NegativeInfinity, 0), Is.False);
+            }
             if (layout.coastalSamples > 0)
             {
                 var waves = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "coastal-waves.bytes");

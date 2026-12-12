@@ -3123,7 +3123,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
             </div>
             ${choices.length ? `<label><input type="checkbox" name="regionalWater" value="yes"${placement?.regionalWater ? ' checked' : ''}> Extend water across connected terrain</label>
-              <p class="muted">In Godot and Three.js, follow the shoreline from your launch across adjoining tiles. Patch width still sets the area for detailed coastal waves.</p>
+              <p class="muted">Follow the shoreline from your launch across adjoining tiles. Patch width still sets the area for detailed coastal waves. Unity and Unreal projects include regional water source for Editor testing.</p>
               <label><input type="checkbox" name="coastalWaves" value="yes"${placement?.coastalWaves ? ' checked' : ''}> Depth-aware coastal waves</label>
               <p class="muted">The export uses seabed depth to shorten waves and limit their height in shallow water. The timeline preview shows the offshore wave settings.</p>
               <label><input type="checkbox" name="woodland" value="yes"${placement?.woodland ? ' checked' : ''}> Generate wind-reactive woodland</label>` : ''}

@@ -73,6 +73,47 @@ def require_bounds(actual, expected, name):
                 raise ValueError(f"Imported geometry does not match the pinned world bounds of {name} on axis {axis}.")
 
 
+def regional_bytes(data, layout):
+    columns, rows = layout.get("regionalColumns", 0), layout.get("regionalRows", 0)
+    if not columns and not rows:
+        return None
+    if not (isinstance(columns, int) and 2 <= columns <= 2048 and isinstance(rows, int) and 2 <= rows <= 2048):
+        raise ValueError("Invalid regional water dimensions.")
+    path = data / "regional-water.bin"
+    if path.stat().st_size != columns * rows * 4:
+        raise ValueError("Incomplete regional water field.")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != layout["regionalSha256"]:
+        raise ValueError("Regional water differs from the pinned terrain.")
+    return raw
+
+
+DEPTH_WEIGHTS = tuple(n / 65793 for n in (65536, 256, 1))
+
+
+def write_regional_mask(path, layout, raw):
+    # Top-origin TGA. Row zero is the southern edge and the first UV row.
+    # Retain the sign of every sample, including exactly zero in isolated basins.
+    columns, rows = layout["regionalColumns"], layout["regionalRows"]
+    header = struct.pack("<BBB9xHHBB", 0, 0, 2, columns, rows, 24, 0x20)
+    # A single linear scale for the entire field preserves zero crossings
+    # between steep banks and deep water. RGB decoding commutes with filtering.
+    extent = 1.0
+    for (depth,) in struct.iter_unpack("<f", raw):
+        if not math.isfinite(depth):
+            raise ValueError("Invalid regional water sample.")
+        extent = max(extent, abs(depth))
+    rgb = bytearray(columns * rows * 3)
+    for index, (depth,) in enumerate(struct.iter_unpack("<f", raw)):
+        code = round(0xffffff * (.5 + .5 * depth / extent))
+        # Allow for single-precision rounding near the cutout threshold.
+        code = max(code, 0x800003) if depth > 0 else min(code, 0x7ffffc)
+        struct.pack_into("BBB", rgb, 3 * index, code & 255, (code >> 8) & 255, code >> 16)
+    with path.open("wb") as output:
+        output.write(header)
+        output.write(rgb)
+
+
 def assemble(unreal):
     project = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
     content = project / "Content"
@@ -88,6 +129,7 @@ def assemble(unreal):
         raise RuntimeError("Build the GameBrainEnvironmentEditor target before assembling the environment.")
 
     layout = json.loads((data / "scene.json").read_text(encoding="utf-8"))
+    regional = regional_bytes(data, layout)
     marker = json.loads((project / "Config" / "GameBrainEnvironmentBuild.json").read_text(encoding="utf-8"))
     fitting_hash = marker.get("fittingSha256")
     motion_hash = marker.get("motionSha256")
@@ -149,6 +191,33 @@ def assemble(unreal):
         return (tuple(min(vec(box.min)[i] for box in boxes) for i in range(3)),
                 tuple(max(vec(box.max)[i] for box in boxes) for i in range(3)))
 
+    def bind_shoreline(entry):
+        mask = project / "Saved" / "GameBrain" / "RegionalDepth.tga"
+        mask.parent.mkdir(parents=True, exist_ok=True)
+        write_regional_mask(mask, layout, regional)
+        texture = import_assets(mask, BASE + "/Materials", unreal.Texture2D)[0]
+        for key, value in (
+            ("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP),
+            ("srgb", False), ("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS),
+            ("filter", unreal.TextureFilter.TF_BILINEAR),
+            ("address_x", unreal.TextureAddress.TA_CLAMP), ("address_y", unreal.TextureAddress.TA_CLAMP)
+        ):
+            texture.set_editor_property(key, value)
+        if not assets.save_loaded_asset(texture):
+            raise RuntimeError("Could not save the connected water mask.")
+        entry.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        entry.set_editor_property("opacity_mask_clip_value", .5)
+        sample = mat.create_material_expression(entry, unreal.MaterialExpressionTextureSample, -820, -540)
+        sample.set_editor_property("texture", texture)
+        sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        weights = mat.create_material_expression(entry, unreal.MaterialExpressionConstant3Vector, -820, -230)
+        weights.set_editor_property("constant", unreal.LinearColor(*DEPTH_WEIGHTS, 1))
+        decoded = mat.create_material_expression(entry, unreal.MaterialExpressionDotProduct, -410, -330)
+        if not (mat.connect_material_expressions(sample, "", decoded, "A")
+                and mat.connect_material_expressions(weights, "", decoded, "B")
+                and mat.connect_material_property(decoded, "", unreal.MaterialProperty.MP_OPACITY_MASK)):
+            raise RuntimeError("Could not bind the connected water mask.")
+
     def material(name, color=None, *, roughness=.86, metallic=0, rain=False):
         path = BASE + "/Materials"
         loaded = assets.load_asset(path + "/" + name) if assets.does_asset_exist(path + "/" + name) else None
@@ -158,6 +227,8 @@ def assemble(unreal):
         if not entry:
             raise RuntimeError(f"Could not create {name}.")
         entry.set_editor_property("two_sided", name in ("Water", "Rain"))
+        if name == "Water" and regional is not None:
+            bind_shoreline(entry)
         if color:
             tint = mat.create_material_expression(entry, unreal.MaterialExpressionConstant3Vector, -350, 0)
             tint.set_editor_property("constant", unreal.LinearColor(*color, 1))
@@ -243,6 +314,8 @@ def assemble(unreal):
                 actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, offset, unreal.Rotator(yaw=yaw))
                 actor.set_actor_scale3d(unreal.Vector(*scale))
                 actor.static_mesh_component.set_static_mesh(mesh)
+                if regional is not None:
+                    actor.static_mesh_component.set_collision_profile_name("BlockAll")
                 actor.set_actor_label(mesh.get_name())
                 actor.set_folder_path("Pinned geography/" + path.stem)
                 placed.append(actor.get_actor_bounds(False))

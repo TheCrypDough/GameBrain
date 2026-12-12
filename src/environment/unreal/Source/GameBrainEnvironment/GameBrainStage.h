@@ -116,11 +116,13 @@ private:
 
     GameBrainWeather::Profile Profile;
     GameBrainWeather::Coast Coast;
+    GameBrainWeather::Region Basin;
+    GameBrainWeather::Vector WaterFocus{}, WakeVelocity{};
     std::array<GameBrainWeather::Wave, 3> Waves{};
     std::vector<std::array<double, 7>> WaterBed;
     GameBrainWeather::Strike Strike;
     TArray<FVector> Surface, SurfaceNormals, Drops;
-    TArray<FVector2D> NoUVs;
+    TArray<FVector2D> NoUVs, WaterUVs;
     TArray<FColor> SurfaceColors, DropColors;
     TArray<FProcMeshTangent> NoTangents;
     TArray<FTransform> CrownRest;
@@ -147,6 +149,7 @@ private:
     void MoveExplorer(AGameBrainExplorer& Explorer, APlayerController& Controller, const GameBrainWeather::State& Weather, double Step, bool Reset);
     void PoseVessel(FVector WaterPosition, const GameBrainWeather::State& Weather, double Step);
     double WaterAt(const GameBrainWeather::State& Weather, FVector Point) const;
+    bool CanNavigate(const FVector& Point) const;
     void UpdateWater(const GameBrainWeather::State& Weather);
     void UpdateRain(const GameBrainWeather::State& Weather, const FVector& Eye);
     void UpdatePlants(const GameBrainWeather::State& Weather, const FVector& Eye);

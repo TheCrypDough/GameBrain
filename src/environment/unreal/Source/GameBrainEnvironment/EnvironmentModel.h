@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace GameBrainWeather
@@ -57,6 +58,61 @@ struct Coast
 inline double lerp(double a, double b, double ratio)
 {
     return a + (b - a) * ratio;
+}
+
+struct Region
+{
+    int columns = 0, rows = 0;
+    double west = 0, south = 0, east = 0, north = 0;
+    std::vector<float> depths;
+
+    bool valid() const
+    {
+        return columns >= 2 && rows >= 2 && columns <= 2048 && rows <= 2048 &&
+            west < 0 && south < 0 && east > 0 && north > 0 && std::isfinite(east - west + north - south) &&
+            depths.size() == static_cast<std::size_t>(columns * rows);
+    }
+
+    double depth(double x, double y) const
+    {
+        if (!valid() || !(x >= west && x <= east && y >= south && y <= north)) return 0;
+        const double u = (x - west) / (east - west) * (columns - 1);
+        const double v = (y - south) / (north - south) * (rows - 1);
+        const int left = static_cast<int>(u), bottom = static_cast<int>(v);
+        const auto row = [&](int index) {
+            const int i = index * columns;
+            return lerp(depths[i + left], depths[i + std::min(columns - 1, left + 1)], u - left);
+        };
+        return lerp(row(bottom), row(std::min(rows - 1, bottom + 1)), v - bottom);
+    }
+
+    bool canEnter(double x, double y, double ground, double level) const
+    {
+        return x >= west + .7 && x <= east - .7 && y >= south + .7 && y <= north - .7 &&
+            std::isfinite(ground) && ground < level - .19 && depth(x, y) > .19;
+    }
+
+    // Signed unit grid. Keep the wave sampling dense around the moving observer.
+    static double axis(double grid, double focus, double low, double high)
+    {
+        const double centre = std::clamp(focus, low, high);
+        const double extent = std::abs((grid < 0 ? low : high) - centre);
+        const double dense = std::min(extent, 36.0);
+        const double t = std::max(std::abs(grid) - .58, 0.0) / .42;
+        return centre + grid * dense + std::copysign((extent - dense) * t * t * t * t, grid);
+    }
+
+    Vector uv(double x, double y) const
+    {
+        return { (.5 + (columns - 1) * (x - west) / (east - west)) / columns,
+            (.5 + (rows - 1) * (y - south) / (north - south)) / rows };
+    }
+};
+
+inline double smooth(double low, double high, double value)
+{
+    const double t = std::clamp((value - low) / (high - low), 0.0, 1.0);
+    return t * t * (3 - 2 * t);
 }
 
 inline State sample(const Profile& profile, double time)
@@ -137,7 +193,8 @@ inline std::array<double, 7> nearshore(const Coast& coast, double east, double n
 }
 
 inline double water(const Profile& profile, const std::array<Wave, 3>& bands, const State& state,
-    double east, double north, const std::array<double, 7>* bed = nullptr)
+    double east, double north, const std::array<double, 7>* bed = nullptr,
+    double depth = std::numeric_limits<double>::infinity())
 {
     double offset = 0, total = 0;
     for (int i = 0; i < 3; ++i)
@@ -149,7 +206,30 @@ inline double water(const Profile& profile, const std::array<Wave, 3>& bands, co
         total += amplitude;
         offset += amplitude * std::sin(phase);
     }
-    return profile.waterLevel + offset * (bed && total > 0 ? std::min(1.0, std::max(0.0, (*bed)[0]) * .39 / total) : 1);
+    if (bed) depth = std::min(depth, (*bed)[0]);
+    return profile.waterLevel + offset * (total > 0 ? std::min(1.0, std::max(0.0, depth) * .39 / total) : 1);
+}
+
+inline double regionalWater(const Profile& profile, const std::array<Wave, 3>& bands, const State& state,
+    double east, double north, const Coast& coast, double depth)
+{
+    if (depth <= 0) return profile.waterLevel;
+    const double blend = coast.valid() ? smooth(.4, .5, std::max(std::abs(east), std::abs(north)) / coast.span) : 1;
+    const double offshore = water(profile, bands, state, east, north, nullptr, depth);
+    if (blend >= 1) return offshore;
+    const auto bed = nearshore(coast, east, north);
+    return lerp(water(profile, bands, state, east, north, &bed, depth), offshore, blend);
+}
+
+inline double wake(Vector relative, Vector velocity)
+{
+    const double speed = std::hypot(velocity.east, velocity.north);
+    if (speed <= .34) return 0;
+    const double aft = -(relative.east * velocity.east + relative.north * velocity.north) / speed;
+    const double across = std::abs(relative.east * velocity.north - relative.north * velocity.east) / speed;
+    const double trail = std::abs(across - .54 - aft * .33);
+    return smooth(.34, 2.6, speed) * smooth(-.7, .4, aft) * (1 - smooth(0, std::min(24.0, speed * 3.7), aft))
+        * (1 - smooth(0, .37 + std::max(aft, 0.0) * .06, trail));
 }
 
 inline Strike strike(const Profile& profile, std::int64_t slot)

@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { environmentDefaults } from '../src/environment-kit.mjs';
+import { buildRegionalWater } from '../src/regional-water.mjs';
+import { loadRegionalWater, sampleRegionalDepth } from '../src/environment-sampler.mjs';
 import { environmentWaves, loadCoastalWaves, sampleEnvironment, sampleWater, sampleWind,
   stormDefaults, stormFlash, stormStrike } from '../src/environment-sampler.mjs';
 
@@ -26,7 +28,11 @@ test('the portable Unreal C++ runtime matches the Studio weather field', { skip:
   const coast = loadCoastalWaves(bytes, { schema: 1, samples: 2, span: 42 });
   const waves = environmentWaves(profile.seed, -322.75, 537.4);
   const cases = [-1, 0, 7.5, 15, 24.75, 50, 74.2].flatMap(time =>
-    [[-31.5, 14.5], [18.32, -.83], [3, 0]].map(position => [time, ...position]));
+    [[-31.5, 14.5], [18.32, -.83], [3, 0], [21, 0], [-80, 0], [72, 0], [-120, -40], [0, 41], [44, 0]].map(position => [time, ...position]));
+  const field = buildRegionalWater({ westMeters: -120, eastMeters: 80, southMeters: -40, northMeters: 40, metersPerSample: 2 },
+    { east: 0, north: 0 }, 0, (x, y) => x === 48 ? 1 : -Math.max(.12, 1 - x / 50 + y / 200));
+  const region = loadRegionalWater(field.bytes, field.record);
+  await writeFile(join(root, 'regional-water.bin'), field.bytes);
   const frames = profile.keyframes.map(frame => `{ ${['at', 'windEast', 'windNorth', 'gust', 'rain', 'visibility', 'waveHeight',
     'currentEast', 'currentNorth'].map(field => frame[field]).join(', ')} }`).join(',\n');
   const source = join(root, 'probe.cpp');
@@ -34,6 +40,7 @@ test('the portable Unreal C++ runtime matches the Studio weather field', { skip:
   await writeFile(source, `#include "EnvironmentModel.h"
 #include <iostream>
 #include <iomanip>
+#include <fstream>
 using namespace GameBrainWeather;
 int main()
 {
@@ -46,6 +53,24 @@ int main()
     profile.frames = { ${frames} };
     Coast coast{ 2, 42, { ${packed.map(v => `static_cast<float>(${v})`).join(', ')} } };
     if (!coast.valid()) return 1;
+    Region region{ 101, 41, -120, -40, 80, 40, {} };
+    region.depths.resize(region.columns * region.rows);
+    std::ifstream raw("regional-water.bin", std::ios::binary);
+    if (!raw.read(reinterpret_cast<char*>(region.depths.data()), 101 * 41 * 4) || !region.valid()) return 2;
+    if (!region.canEnter(-80, 0, -1, 0) || region.canEnter(72, 0, -1, 0) ||
+        region.canEnter(0, 0, -std::numeric_limits<double>::infinity(), 0) || region.canEnter(0, 0, 3, 0)) return 3;
+    const auto start = region.uv(-120, -40), end = region.uv(80, 40);
+    if (start.east != .5 / 101 || start.north != .5 / 41 || end.east != 100.5 / 101 || end.north != 40.5 / 41) return 4;
+    for (double focus : {-150., -30., 20., 80.}) {
+        double last = -121;
+        for (int i = -96; i <= 96; ++i) {
+            const double x = Region::axis(i / 96., focus, -120, 80);
+            if (x < last || x < -120.0001 || x > 80.0001 || (i == 0 && x != std::clamp(focus, -120., 80.))) return 5;
+            last = x;
+        }
+        if (std::abs(last - 80) > 1e-8) return 6;
+    }
+    if (wake({-3, 1.53}, {4, 0}) < .4 || wake({3, 1.53}, {4, 0}) != 0 || wake({-3, 1.53}, {}) != 0) return 7;
     const auto bands = waves(profile.seed, -322.75, 537.4);
     const double cases[][3] = { ${cases.map(values => `{ ${values.join(', ')} }`).join(', ')} };
     std::cout << std::setprecision(17);
@@ -56,9 +81,12 @@ int main()
         const auto bed = nearshore(coast, values[1], values[2]);
         const double coastal = water(profile, bands, local, values[1], values[2], &bed);
         const double deep = water(profile, bands, local, values[1], values[2]);
+        const double depth = region.depth(values[1], values[2]);
         std::cout << local.drift.east << ' ' << local.drift.north << ' ' << local.windDrift.east << ' '
             << local.windDrift.north << ' ' << local.rain << ' ' << local.visibility << ' ' << gust.east << ' '
-            << gust.north << ' ' << coastal << ' ' << deep << '\\n';
+            << gust.north << ' ' << coastal << ' ' << deep << ' ' << depth << ' '
+            << regionalWater(profile, bands, local, values[1], values[2], coast, depth) << ' '
+            << regionalWater(profile, bands, local, values[1], values[2], {}, depth) << '\\n';
     }
     for (int slot = 0; slot < 16; ++slot)
     {
@@ -85,7 +113,8 @@ int main()
     const wind = sampleWind(profile, state, east, north);
     compare(values[i], [state.driftEast, state.driftNorth, state.windDriftEast, state.windDriftNorth, state.rain,
       state.visibility, wind.east, wind.north, sampleWater(profile, waves, state, east, north, coast),
-      sampleWater(profile, waves, state, east, north)]);
+      sampleWater(profile, waves, state, east, north), sampleRegionalDepth(region, east, north),
+      sampleWater(profile, waves, state, east, north, coast, region), sampleWater(profile, waves, state, east, north, null, region)]);
   });
   values.slice(cases.length).forEach((row, i) => {
     const strike = stormStrike(profile, i);
@@ -93,6 +122,47 @@ int main()
       stormFlash(strike, strike.time + .16)] : Array(7).fill(0));
   });
   t.diagnostic(`${cases.length} local wind and water samples and 16 strike slots matched JavaScript.`);
+});
+
+test('Unreal shoreline import preserves south-first grid orientation, dry cells and the field checksum', {
+  skip: !python && 'Set a Python executable path.'
+}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-shore-mask-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL('../src/environment/unreal/AssembleEnvironment.py', import.meta.url));
+  await run(python, ['-B', '-c', `
+import hashlib, pathlib, runpy, struct, sys
+module = runpy.run_path(sys.argv[1])
+data = pathlib.Path(sys.argv[2])
+path = data / "regional-water.bin"
+mask = data / "depth.tga"
+values = [-8.0, -0.001, 0, .001, 20, -1, 1, -20, 0, .01, -1, 2]
+raw = struct.pack("<12f", *values)
+path.write_bytes(raw)
+layout = dict(regionalColumns=4, regionalRows=3, regionalSha256=hashlib.sha256(raw).hexdigest())
+assert module["regional_bytes"](data, {}) is None
+module["write_regional_mask"](mask, layout, module["regional_bytes"](data, layout))
+encoded = mask.read_bytes()
+assert len(encoded) == 18 + len(values) * 3
+assert struct.unpack_from("<HHBB", encoded, 12) == (4, 3, 24, 32)
+decoded = []
+for index, depth in enumerate(values):
+    b, g, r = struct.unpack_from("BBB", encoded, 18 + 3 * index)
+    value = sum(channel * weight / 255 for channel, weight in zip((r, g, b), module["DEPTH_WEIGHTS"])) - .5
+    assert (value > 0) == (depth > 0)
+    decoded.append(value)
+for i in (4, 5, 6, 9, 10):
+    expected = values[i] / (values[i] - values[i + 1])
+    actual = decoded[i] / (decoded[i] - decoded[i + 1])
+    assert abs(actual - expected) < .00001, (expected, actual)
+for damaged in [raw[:-4], b"ABCD" + raw[4:]]:
+    path.write_bytes(damaged)
+    try:
+        module["regional_bytes"](data, layout)
+        raise AssertionError("Damaged water field accepted")
+    except ValueError:
+        pass
+`, script, root]);
 });
 
 test('Unreal terrain calibration detects recentering and keeps the shared launch frame', {
