@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
-import { clothDefaults, stormDefaults } from '../src/environment-sampler.mjs';
+import { clothDefaults, stormDefaults, sampleEnvironment, sampleWind } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -300,7 +302,33 @@ test('design a course, fly it offline and count only finished flights on Discove
   assert.deepEqual(errors.filter(error => !(error.startsWith(origin + listing + '/experience ') && error.includes('503'))), []);
 });
 
-test('the private Godot export reuses the verified route, timeline and alternate take of either browser format', { timeout: 85_000 }, async t => {
+function flightTime(course, profile) {
+  const run = newFlight();
+  while (run.status === 'ready' || run.status === 'running') {
+    const [e, n] = course.gates[run.reached];
+    const wind = sampleWind(profile, sampleEnvironment(profile, run.elapsed), run.east, run.north);
+    const length = Math.hypot(e - run.east, n - run.north);
+    fly(course, run, { east: (e - run.east) / length, north: (n - run.north) / length }, wind, 0.05, () => true);
+  }
+  assert.equal(run.status, 'finished');
+  return run.elapsed;
+}
+
+async function flyPackedAlternate(executable, root, directory) {
+  const pack = join(root, 'trial.pck');
+  const probe = fileURLToPath(new URL('./fixtures/godot-flight.gd', import.meta.url));
+  const run = async args => {
+    const { stdout, stderr } = await promisify(execFile)(executable, ['--headless', ...args], { cwd: root, timeout: 30_000, windowsHide: true });
+    assert.doesNotMatch(stdout + stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+    return stdout;
+  };
+  await run(['--path', directory, '--import']);
+  await run(['--path', directory, '--export-pack', process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
+  const output = await run(['--main-pack', pack, '--script', probe]);
+  return JSON.parse(output.match(/FLIGHT_ALTERNATE (.+)/u)[1]);
+}
+
+test('the private Godot export reuses the verified route, timeline and alternate take of either browser format', { timeout: 120_000 }, async t => {
   const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
   const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
   const profile = structuredClone(environmentDefaults);
@@ -308,7 +336,7 @@ test('the private Godot export reuses the verified route, timeline and alternate
   const version = await save('Pier', profile);
   const alternateVersion = await save('Private alternate brief', environmentDefaults);
   const builder = path + '/' + version + '/browser';
-  const route = [[3, 0], [6, 0]];
+  const route = [[3, 0], [3, 8], [12, 8], [12, 0]];
   for (const portable of ['no', 'yes']) {
     const play = await post(builder, { label: 'Flight ' + portable, portable, flightGame: 'yes', courseTitle: 'Ferry ✦',
       coursePace: 'expert', courseGates: JSON.stringify(route), alternateVersion });
@@ -353,15 +381,19 @@ test('the private Godot export reuses the verified route, timeline and alternate
     if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT) {
       const result = await runGodotSmoke({ directory, entry: 'smoke.gd', executable: process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT });
       const native = JSON.parse(result.output.match(/GAMEBRAIN_FLIGHT (.+)/u)[1]);
-      const run = newFlight();
-      for (let i = 0; i < 100 && run.status !== 'finished'; i++) {
-        fly(course, run, { east: 1, north: 0 }, { east: 0, north: 0 }, 0.05, () => true);
-      }
       assert.equal(native.title, 'Ferry ✦');
       assert.equal(native.takes, 2);
-      assert.equal(native.beacons, 2);
+      assert.equal(native.beacons, route.length);
       assert.equal(native.result, 'finished');
-      assert.ok(Math.abs(native.elapsed - run.elapsed) < 1 / 90);
+      assert.ok(Math.abs(native.elapsed - flightTime(course, profile)) < 1 / 90);
+      if (portable === 'yes') {
+        const packed = await flyPackedAlternate(process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT, root, directory);
+        assert.equal(packed.beacons, route.length);
+        assert.equal(packed.result, 'finished');
+        assert.ok(Math.abs(packed.elapsed - flightTime(course, environmentDefaults)) < 1 / 90);
+        assert.ok(Math.abs(packed.elapsed - native.elapsed) > 0.1);
+        t.diagnostic(`Packed crosswind course finished in ${packed.elapsed.toFixed(3)} s`);
+      }
       t.diagnostic(`${result.version} completed ${portable === 'yes' ? 'embedded' : 'separate'} route in ${native.elapsed.toFixed(3)} s`);
     }
     const revision = play.slice(0, -5);

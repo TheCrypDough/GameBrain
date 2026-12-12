@@ -4,6 +4,10 @@ const Rules = preload("res://flight-rules.gd")
 const GOLD := Color("#ffcf70")
 const MINT := Color("#84f4dd")
 const INK := Color("#081f2b")
+const MOVES := {
+	Vector2.UP: [KEY_W, KEY_UP], Vector2.DOWN: [KEY_S, KEY_DOWN],
+	Vector2.LEFT: [KEY_A, KEY_LEFT], Vector2.RIGHT: [KEY_D, KEY_RIGHT]
+}
 
 class Radar extends Control:
 	var run: Rules
@@ -328,10 +332,12 @@ func _physics_process(delta: float) -> void:
 	if not racing:
 		super._physics_process(delta)
 		return
-	var input := nav_input()
+	var input := Vector2.ZERO
 	for button in arrows:
-		if button.button_pressed:
-			input += arrows[button]
+		var direction: Vector2 = arrows[button]
+		var keys: Array = MOVES[direction]
+		if button.button_pressed or Input.is_physical_key_pressed(keys[0]) or Input.is_physical_key_pressed(keys[1]):
+			input += direction
 	tick(Vector2(input.x, -input.y), delta)
 
 func tick(steer: Vector2, delta: float) -> void:
