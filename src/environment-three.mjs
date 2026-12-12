@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
+import { flightInputs } from './flight-source.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 import { portableWorld } from './portable-world.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -49,7 +51,31 @@ async function alternateTake(selection, alternate, libraryFiles) {
   return parseEnvironment(JSON.stringify({ ...original, keyframes: timeline.profile.keyframes })).keyframes;
 }
 
-export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course }, save) {
+export async function retimeFlight({ build, revisionId, pace, ...options }, save) {
+  const { selection, webBuilds } = options;
+  const source = build.provenance;
+  if (selection.timeline.id !== source.environmentVersion || selection.kit.id !== source.kitVersion ||
+      selection.kit.sha256 !== source.kitSha256 || selection.profile.sha256 !== source.profileSha256) {
+    throw new StudioError('Restore the original timeline and environment kit before rebuilding this course.', 409);
+  }
+  await webBuilds.verify(build);
+  const { course, payload } = await flightInputs(build, webBuilds, { timeline: selection.timeline });
+  if (pace === course.pace) throw new StudioError('Choose a different time allowance.');
+  const parent = { revisionId, pace: course.pace, seconds: course.seconds, fingerprint: webBuildFingerprint(build) };
+  return stageThreeEnvironment({ ...options, portable: Boolean(source.offlineHtml),
+    course: { title: course.title, gates: JSON.stringify(course.gates), pace },
+    frozenWeather: payload['alternate-weather.json'] }, candidate => {
+    for (const [name, hash] of Object.entries(source.files)) {
+      if (name !== 'flight-course.json' && candidate.provenance.files[name] !== hash) {
+        throw new StudioError('The rebuilt world differs from the saved flight game.', 409);
+      }
+    }
+    if (source.alternateWeather) candidate.provenance.alternateWeather = source.alternateWeather;
+    return save({ ...candidate, flightParent: parent });
+  });
+}
+
+export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, frozenWeather }, save) {
   let trial;
   if (course) {
     let gates;
@@ -72,8 +98,8 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
       files['flight-course.json'] = createHash('sha256').update(content).digest('hex');
       await writeFile(join(output, 'flight-course.json'), content);
     }
-    if (alternate) {
-      const content = JSON.stringify(await alternateTake(selection, alternate, libraryFiles)) + '\n';
+    if (alternate || frozenWeather) {
+      const content = frozenWeather ?? (JSON.stringify(await alternateTake(selection, alternate, libraryFiles)) + '\n');
       files['alternate-weather.json'] = createHash('sha256').update(content).digest('hex');
       await writeFile(join(output, 'alternate-weather.json'), content);
     }

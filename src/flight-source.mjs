@@ -10,7 +10,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 
 const route = 'flight-course.json';
 const alternate = 'alternate-weather.json';
-const maxBytes = 32 * 1024;
+const maxBytes = name => name === 'flight-map.png' ? 2 * 1024 * 1024 : name === 'geography.json' ? 1024 * 1024 : 32 * 1024;
 const sha = data => createHash('sha256').update(data).digest('hex');
 const mismatch = () => new StudioError('The saved flight course or its environment differs from the browser revision.', 409);
 
@@ -26,7 +26,7 @@ async function embeddedMembers(chunks, names) {
     const part = buffer.toString('latin1');
     for (const field of fields) {
       if (result[field.name]) continue;
-      let slice = field.carry + part;
+      let slice = field.started ? part : field.carry + part;
       if (!field.started) {
         const index = slice.indexOf(field.tag);
         if (index < 0) {
@@ -34,20 +34,38 @@ async function embeddedMembers(chunks, names) {
           continue;
         }
         field.started = true;
+        field.chunks = [];
+        field.length = 0;
         slice = slice.slice(index + field.tag.length);
       }
       const end = slice.indexOf('<');
-      if ((end < 0 ? slice.length : end) > maxBytes * 2) throw mismatch();
-      if (end < 0) field.carry = slice;
-      else result[field.name] = Buffer.from(slice.slice(0, end), 'base64');
+      const segment = end < 0 ? slice : slice.slice(0, end);
+      field.length += segment.length;
+      if (field.length > maxBytes(field.name) * 2) throw mismatch();
+      field.chunks.push(segment);
+      if (end >= 0) {
+        result[field.name] = Buffer.from(field.chunks.join(''), 'base64');
+        field.chunks = null;
+      }
     }
   }
   return result;
 }
 
-async function flightMembers(build, webBuilds, timeline) {
+// Callers check the entire manifest with webBuilds.verify before reading inputs.
+// A saved game can be rehearsed without the creator's current Library pins.
+export async function flightInputs(build, webBuilds, { timeline, map = false } = {}) {
+  if (!hasFlightCourse(build)) throw mismatch();
   const { provenance } = build;
   const names = provenance.files[alternate] ? [route, alternate] : [route];
+  if (!timeline) {
+    names.push('environment.json');
+    if (provenance.files['geography.json']) names.push('geography.json');
+    if (map && provenance.files['flight-map.png']) {
+      names.push('flight-map.png');
+      if (provenance.files['terrain-credits.txt']) names.push('terrain-credits.txt');
+    }
+  }
   const payload = {};
   if (provenance.offlineHtml) {
     const [file] = build.files;
@@ -56,7 +74,7 @@ async function flightMembers(build, webBuilds, timeline) {
   } else {
     for (const name of names) {
       const file = build.files.find(item => item.path === name);
-      if (!file || file.bytes > maxBytes) throw mismatch();
+      if (!file || file.bytes > maxBytes(name)) throw mismatch();
       const buffers = [];
       for await (const chunk of webBuilds.archiveChunks(build, file)) buffers.push(chunk);
       payload[name] = Buffer.concat(buffers);
@@ -64,17 +82,26 @@ async function flightMembers(build, webBuilds, timeline) {
   }
   try {
     for (const name of names) {
-      if (!payload[name] || payload[name].length > maxBytes || sha(payload[name]) !== provenance.files[name]) throw mismatch();
+      if (!payload[name] || payload[name].length > maxBytes(name) || sha(payload[name]) !== provenance.files[name]) throw mismatch();
     }
+    const geography = timeline ? timeline.geography : payload['geography.json'] && JSON.parse(payload['geography.json']);
+    const profile = timeline ? timeline.profile : parseEnvironment(payload['environment.json'].toString('utf8'));
+    const origin = geography ? geography.placement : { east: 0, north: 0 };
+    if (![origin.east, origin.north].every(Number.isFinite)) throw mismatch();
     const course = JSON.parse(payload[route]);
-    if (!isDeepStrictEqual(course, flightCourse(flightBounds(timeline.geography), course))) throw mismatch();
+    if (!isDeepStrictEqual(course, flightCourse(flightBounds(geography), course))) throw mismatch();
+    let second;
     if (payload[alternate]) {
       const keyframes = JSON.parse(payload[alternate]);
-      const take = parseEnvironment(JSON.stringify({ ...timeline.profile, keyframes }));
-      if (take.keyframes.at(-1).at !== timeline.profile.keyframes.at(-1).at) throw mismatch();
+      second = parseEnvironment(JSON.stringify({ ...profile, keyframes }));
+      if (second.keyframes.at(-1).at !== profile.keyframes.at(-1).at) throw mismatch();
     }
+    const chart = payload['flight-map.png'] && geography?.flightMap?.file === 'flight-map.png' ? {
+      png: payload['flight-map.png'].toString('base64'),
+      credits: [provenance.credit, provenance.rights, payload['terrain-credits.txt']?.toString('utf8')].filter(Boolean).join(' · ')
+    } : null;
+    return { payload, course, origin, profile, second, chart };
   } catch { throw mismatch(); }
-  return payload;
 }
 
 export async function withFlightSource({ build, webBuilds, selection, libraryFiles, scratchRoot }, use) {
@@ -84,14 +111,14 @@ export async function withFlightSource({ build, webBuilds, selection, libraryFil
       selection.kit.id !== provenance.kitVersion || selection.profile.sha256 !== provenance.profileSha256 ||
       selection.kit.sha256 !== provenance.kitSha256) throw mismatch();
   await webBuilds.verify(build);
-  const payload = await flightMembers(build, webBuilds, selection.timeline);
+  const { payload, course } = await flightInputs(build, webBuilds, { timeline: selection.timeline });
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
     for (const [name, hash] of Object.entries(files)) if (provenance.files[name] !== hash) throw mismatch();
     for (const [name, bytes] of Object.entries(payload)) {
       await writeFile(join(directory, name), bytes, { flag: 'wx', mode: 0o600 });
       files[name] = sha(bytes);
     }
-    const { title, pace, seconds, radius, speed, bounds, gates } = JSON.parse(payload[route]);
+    const { title, pace, seconds, radius, speed, bounds, gates } = course;
     // Unity's JsonUtility needs named fields for the coordinate pairs.
     const flight = { title, pace, seconds, radius, speed, ...bounds, gates: gates.map(([east, north]) => ({ east, north })),
       alternate: payload[alternate] ? JSON.parse(payload[alternate]) : [] };

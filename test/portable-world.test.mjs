@@ -16,9 +16,13 @@ import { unityEnvironmentVersion } from '../src/environment-unity.mjs';
 import { unrealEnvironmentStable, unrealEnvironmentPreview } from '../src/environment-unreal.mjs';
 import { clothDefaults, stormDefaults, sampleEnvironment, sampleWind } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
-import { createStudioServer } from '../src/studio-server.mjs';
+import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { openStudio } from '../src/studio-store.mjs';
-import { createWebBuilds } from '../src/web-build.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
+import { councilPacket, councilSpecialist } from '../src/review-council.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -108,6 +112,7 @@ test('a portable world carries the reviewed weather takes from the private playe
   assert.equal((await send(builder, buildFields)).status, 409);
   store.library.pin(id, selected.asset_id, second);
   const regular = await post(builder, { label: 'Standard edition' });
+  assert.equal((await send(regular.slice(0, -5) + '/flight')).status, 404);
   assert.equal((await send(regular + '/export?format=html')).status, 404);
   for (const format of formats) assert.equal((await send(regular + '/export?format=' + format)).status, 404);
   assert.doesNotMatch(await (await send(regular)).text(), /Editable flight projects/u);
@@ -230,6 +235,9 @@ test('design a course, fly it offline and count only finished flights on Discove
   const digest = build.provenance.files['flight-course.json'];
   assert.equal(build.files.find(item => item.path === 'flight-course.json').sha256, digest);
   const unity = await projectFiles(await send(regular + '/export?format=unity'));
+  const single = await (await send(regular.slice(0, -5) + '/flight')).text();
+  assert.match(single, /2 \/ 2/u);
+  assert.doesNotMatch(single, /Replay weather/u);
   const scene = JSON.parse(unity.get('Assets/GameBrain/EnvironmentData/scene.json'));
   assert.deepEqual(scene.flight.alternate, []);
   assert.equal(scene.flight.title, fields.courseTitle);
@@ -443,9 +451,169 @@ test('all private native exports preserve the route, timeline and alternate take
     await post(revision + '/web-download', { visibility: 'public' });
     await post(revision + '/publish', {});
     const listing = '/releases/' + store.catalog()[0].id;
-    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Editable flight projects/u);
+    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Editable flight projects|Test flight balance/u);
     for (const format of formats) assert.equal((await read(listing + '/download?format=' + format)).status, 404);
     await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'flight-course.json'), 'changed');
     for (const format of formats) assert.equal((await send(download(format))).status, 409);
+  }
+});
+
+async function crossing({ post, path, origin }) {
+  const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
+  const wind = structuredClone(environmentDefaults);
+  for (const k of wind.keyframes) Object.assign(k, { windEast: -45, windNorth: -37, gust: 5 });
+  const version = await save('Main', environmentDefaults);
+  const alternateVersion = await save('Director private notes', wind);
+  const gates = [[-13, 4], [-2, -7], [-21, 0], [3, 9], [-9, -8], [9, 4]];
+  return { version, alternateVersion, gates, wind };
+}
+
+const flightModel = process.env.GAMEBRAIN_TEST_FLIGHT_MODEL;
+test('an installed local council reads the crosswind results and proposes the next test', {
+  skip: !flightModel, timeout: 500_000
+}, async t => {
+  const studio = await worldStudio(t);
+  const { store, root, id, post, path, storageDirectory } = studio;
+  const { version, alternateVersion, gates } = await crossing(studio);
+  let now = Date.now();
+  const clock = () => now;
+  const localText = createOllamaRunner({ jobs: store.ollamaJobs, model: flightModel, clock });
+  const runner = createProductionRunner({ localText, openBot: { async listAgents() { return []; } } });
+  const webBuilds = createWebBuilds({ storageDirectory });
+  const reviewNewRevision = createAutomaticRevisionReview({ store, runner, webBuilds, clock });
+  const worker = createMissionWorker({ missions: store.missions, runner, reviewNewRevision, clock });
+  try {
+    store.missions.saveScope(id, { mode: 'yolo', workspace: root, automaticCouncil: true,
+      agentIds: [councilSpecialist.id, 'gamebrain-ollama-producer', 'gamebrain-ollama-design'], actions: ['plan'] });
+    const play = await post(path + '/' + version + '/browser', { label: 'Crosswind', flightGame: 'yes', courseTitle: 'Crosswind',
+      coursePace: 'expert', courseGates: JSON.stringify(gates), alternateVersion });
+    const revision = play.split('/').at(-2);
+    for (let i = 0; i < 6; i++) {
+      if (!await worker.tick()) break;
+      await runner.stop();
+      now += 4000;
+    }
+    const [review] = store.missions.revisionCouncils(id, revision);
+    assert.ok(review, JSON.stringify(store.missions.automaticCouncilStatus(id, revision)));
+    const result = store.missions.details(id, review.id);
+    assert.ok(result.complete, JSON.stringify(result.tasks.map(task => task.answer)));
+    assert.equal(result.tasks.length, 3);
+    for (const task of result.tasks.slice(0, 2)) {
+      assert.equal((task.answer.match(/Unrated/gu) ?? []).length, 5);
+      t.diagnostic(task.answer.slice(0, 180));
+    }
+    const advice = result.tasks[2].answer;
+    t.diagnostic(advice.slice(0, 900));
+    const plan = JSON.parse(result.tasks[2].lead_proposal);
+    for (const option of plan.options) t.diagnostic(option.goal + ' ' + option.tasks[0].instructions);
+    assert.match(advice, /(?:\b72\b|\b97\b|0\.67|beacon (?:6|six))/iu);
+    assert.deepEqual(store.catalog(), []);
+  } finally {
+    await worker.stop();
+    await runner.stop();
+  }
+});
+
+test('rehearse both weathers, change the time allowance and verify an independent revision', { timeout: 90_000 }, async t => {
+  const studio = await worldStudio(t);
+  const { id, path, root, other, post, send, read, store, origin, launch, storageDirectory, cookie } = studio;
+  const webBuilds = createWebBuilds({ storageDirectory });
+  const { version, alternateVersion, gates, wind } = await crossing(studio);
+  const alternate = store.library.pinnedEnvironment(id, alternateVersion);
+  const title = 'Night </h1><script>window.injected=true</script>';
+  const packet = revision => councilPacket(store.councilSource(id, revision), null, { webBuilds, automatic: true });
+  for (const portable of ['no', 'yes']) {
+    const play = await post(path + '/' + version + '/browser', { label: 'Crosswind ' + portable, portable,
+      flightGame: 'yes', courseTitle: title, coursePace: 'expert', courseGates: JSON.stringify(gates), alternateVersion });
+    const report = play.slice(0, -5) + '/flight';
+    const revision = play.split('/').at(-2);
+    const { build } = store.revisionWebBuild(id, revision);
+    const first = (await packet(revision)).flightSimulation;
+    const fingerprint = webBuildFingerprint(build);
+    assert.equal(first.manifestSha256, fingerprint);
+    assert.deepEqual(first.options.map(o => o.finishes), [3, 4, 4]);
+    assert.equal(first.results[3].missed, 6);
+    assert.equal(first.results[3].extraSeconds, .67);
+    assert.equal(first.seconds, 72);
+    assert.match(first.advice, /Try Standard/u);
+    const fields = { label: 'Retimed ' + portable, pace: 'normal', fingerprint };
+    assert.equal((await read(report)).headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(report, fields, false)).status, 401);
+    assert.equal((await send(report.replace(id, other))).status, 404);
+    assert.equal((await send(report.replace(id, other), fields)).status, 404);
+    assert.equal((await send(report, { ...fields, fingerprint: 'a'.repeat(64) })).status, 409);
+    for (const pace of ['expert', 'other', 'constructor']) {
+      assert.equal((await send(report, { ...fields, pace })).status, 400);
+    }
+    const pinned = store.library.pinnedEnvironment(id, version);
+    store.library.unpin(id, version);
+    store.library.unpin(id, alternateVersion);
+    assert.equal((await send(report, fields)).status, 409);
+    const replay = await send(report + '?format=html');
+    assert.match(replay.headers.get('content-disposition'), /attachment; filename="gamebrain-flight-report-.+\.html"/u);
+    const html = await replay.text();
+    assert.ok(html.includes(fingerprint));
+    for (const word of [title, 'Director private notes', '<form', '/studio/projects/', 'src="/environment/', version, id]) {
+      assert.ok(!html.includes(word), word);
+    }
+    assert.match(html, /Missed beacon 6/u);
+    store.library.pin(id, pinned.timeline.asset_id, version);
+    let next;
+    if (chrome && portable === 'yes') {
+      const browser = await launch();
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      page.setDefaultTimeout(8500);
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const file = join(root, 'report.html');
+      await writeFile(file, html);
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(file).href);
+      assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), title);
+      assert.equal(await page.evaluate(() => window.injected), undefined);
+      await page.getByRole('combobox').selectOption('2');
+      assert.equal(await page.getByRole('slider').inputValue(), '72');
+      await page.getByRole('button', { name: 'Replay' }).tap();
+      await page.getByRole('button', { name: 'Pause' }).tap();
+      assert.ok(Number(await page.getByRole('slider').inputValue()) < 10);
+      await page.locator('summary').filter({ hasText: 'Alternate · Single key' }).tap();
+      assert.equal(await page.locator('details[open] li').count(), 5);
+      await page.context().setOffline(false);
+      await page.goto(origin + play);
+      await page.getByRole('link', { name: 'Test flight balance' }).tap();
+      await page.getByRole('button', { name: 'Replay' }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByLabel('New revision label').fill(fields.label);
+      await page.getByRole('button', { name: 'Save Standard revision' }).tap();
+      await page.getByText('Time allowance changed from 72 s to 97 s.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Compare with the Expert test' }).getAttribute('href'), report);
+      next = new URL(page.url()).pathname;
+      assert.deepEqual(errors, []);
+    } else next = await post(report, { ...fields, courseGates: '[[1,1]]', alternateVersion: other });
+    store.library.pin(id, alternate.timeline.asset_id, alternateVersion);
+    const changedId = next.split('/').at(-2);
+    assert.notEqual(changedId, revision);
+    const updated = store.revisionWebBuild(id, changedId).build;
+    assert.equal(updated.flightParent.fingerprint, fingerprint);
+    assert.equal(updated.provenance.offlineHtml, build.provenance.offlineHtml);
+    assert.deepEqual(updated.provenance.alternateWeather, build.provenance.alternateWeather);
+    assert.notEqual(updated.provenance.files['flight-course.json'], build.provenance.files['flight-course.json']);
+    const after = (await packet(changedId)).flightSimulation;
+    assert.equal(after.seconds, 97);
+    assert.equal(after.results.filter(r => r.finished).length, 4);
+    assert.deepEqual((await packet(revision)).flightSimulation, first);
+    const godot = await projectFiles(await send(next.slice(0, -7) + '/play/export?format=godot'));
+    const retimed = JSON.parse(godot.get('flight-course.json'));
+    assert.deepEqual(retimed.gates, gates);
+    assert.equal(retimed.seconds, 97);
+    assert.deepEqual(JSON.parse(godot.get('alternate-weather.json')), wind.keyframes);
+    assert.deepEqual(store.catalog(), []);
+    await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'alternate-weather.json'), 'changed');
+    assert.equal((await send(report)).status, 409);
+    assert.equal((await send(report, fields)).status, 409);
+    await assert.rejects(packet(revision));
+    assert.equal((await send(next)).status, 200);
   }
 });

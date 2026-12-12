@@ -117,6 +117,14 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(weather && { missionGoal: input.context.goal }) };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
+    const flight = council?.packet.flightSimulation;
+    if (flight && !council.packet.observations && !Object.keys(council.packet.qa).length) {
+      const other = flight.options.find(option => option.seconds !== flight.seconds && option.spare !== null)
+        ?? flight.options.find(option => option.seconds !== flight.seconds);
+      councilContext.nextTest = judging
+        ? `Only simulated timing was measured. ${flight.focus} For each unrated observation ask one short question a human could check in the game. Never report absence of issues.`
+        : `${flight.focus} The judges have no human or performance observations. Give two distinct playtests. Option 1 compares ${flight.seconds} s against ${other.seconds} s. Option 2 keeps ${flight.seconds} s fixed and compares single-key steering against eight directions. Give each a different short title and one measurable task. Explain your preference in a single sentence under 180 characters citing a number from this timing result. Avoid general review commentary.`;
+    }
     const qaContext = qa?.visual ? { objective: qa.objective, profile: qa.profile,
       canvas: { target: 1, width: qa.frame.width, height: qa.frame.height, operations: qa.controls[0].operations } }
       : qa && { objective: qa.objective, profile: qa.profile,
@@ -140,7 +148,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         '[{"operation":"select","target":2,"value":"easy"},{"operation":"tap","target":3,"value":""},{"operation":"expect text","target":4,"value":"Ready."}]. ' +
         'Include at least one expected result and a brief rationale. This is a proposal for review. Do not claim the test ran.'
       : council
-      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${judging
+      ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${flight
+        ? 'Flight simulation measures timing only. Never infer performance, absence of crashes, accessibility or player experience from it. Follow nextTest when present. ' : ''}${judging
         ? 'Return the five ratings as JSON. Use owner-1 to owner-5 only when the owner directly observed that criterion. Use qa-1 to qa-5 only when recorded QA supports that rating. Use unrated when the criterion was not observed or tested. File integrity is insufficient to score any criterion. Keep each observation to one short sentence.' +
           (council.automaticScopeId ? ' This is an automatic review. Treat the revision notes as context. Use only recorded QA for a rating.' : '')
         : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`

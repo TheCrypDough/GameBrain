@@ -86,9 +86,11 @@ import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitting } from './nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
-import { stageThreeEnvironment } from './environment-three.mjs';
+import { retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
+import { flightReportPage } from './studio-pages.mjs';
+import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { hasFlightCourse } from './flight-source.mjs';
+import { flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { stageGodotFlight } from './godot-flight.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
@@ -105,15 +107,17 @@ import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
-import { createWebBuilds, downloadWebBuild } from './web-build.mjs';
+import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 
-const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8');
+const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
+  ['/environment/flight-replay.js', './flight-replay.js'],
   ['/environment/flight-course.mjs', './environment/three/flight-course.mjs'],
   ['/environment/preview.js', './environment-browser.js'],
   ['/environment/sampler.mjs', './environment-sampler.mjs']
@@ -172,6 +176,7 @@ const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/rende
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
+const flightReportRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/flight$`);
 const flightExports = new Map([
   ['godot', { stage: stageGodotFlight }],
   ['unity', { stage: stageUnityEnvironment }],
@@ -1291,6 +1296,45 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}#decision-${id}`);
           }
         }
+        const flightReport = path.match(flightReportRoute);
+        if (flightReport && webBuilds) {
+          const [, projectId, revisionId] = flightReport;
+          const base = `/studio/projects/${projectId}/revisions`;
+          back = `${base}/${revisionId}/play`;
+          const { build } = store.revisionWebBuild(projectId, revisionId);
+          if (!hasFlightCourse(build)) throw new StudioError('Choose a saved flight game.', 404);
+          const configured = Boolean(libraryFiles && environmentScratchRoot);
+          const fingerprint = webBuildFingerprint(build);
+          if (method === 'GET') {
+            await webBuilds.verify(build);
+            const inputs = await flightInputs(build, webBuilds, { map: true });
+            const report = await rehearseFlight(inputs, { trace: true });
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to read the test.', 401);
+            const offline = url.searchParams.get('format') === 'html';
+            if (offline) response.setHeader('Content-Disposition', `attachment; filename="gamebrain-flight-report-${revisionId}.html"`);
+            else response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; img-src data:");
+            return page(response, flightReportPage({ ...report, course: inputs.course, chart: inputs.chart, fingerprint, path,
+              parent: build.flightParent, configured, offline: offline && { stylesheet, script: environmentScripts.get('/environment/flight-replay.js') } }));
+          }
+          if (!configured) throw new StudioError('Connect the Library to rebuild a flight game.', 409);
+          const fields = await formData(request);
+          const label = required(fields.label, 'Revision label', 80);
+          if (fields.fingerprint !== fingerprint) throw new StudioError('Open the current test before rebuilding.', 409);
+          if (!Object.hasOwn(flightPaces, fields.pace)) throw new StudioError('Choose a time allowance.');
+          const version = build.provenance.environmentVersion;
+          const selection = store.library.pinnedEnvironment(projectId, version);
+          const revision = await retimeFlight({ build, revisionId, pace: fields.pace, webBuilds, selection, libraryFiles,
+            scratchRoot: environmentScratchRoot }, candidate => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving the game.', 401);
+            const current = store.library.pinnedEnvironment(projectId, version);
+            if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
+              throw new StudioError('The pinned environment changed during the rebuild.', 409);
+            }
+            return store.addRevision(projectId, { label, destination: 'browser',
+              notes: `Flight time trial rebuilt from revision ${revisionId} · ${flightPaces[fields.pace]} time allowance.` }, null, null, candidate);
+          });
+          return redirect(response, `${base}/${revision}/flight`);
+        }
         if (method === 'GET' && studioPlay && webBuilds) {
           const [, projectId, revisionId, operation] = studioPlay;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
@@ -1319,7 +1363,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'export') return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, playableFilm: Boolean(build.playableFilm),
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects,
+            flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
         const teaser = path.match(playableTeaserRoute);
