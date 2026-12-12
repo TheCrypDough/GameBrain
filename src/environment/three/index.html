@@ -25,6 +25,31 @@
       <div class="take-controls" id="cues" role="group" aria-label="Weather cues"></div>
     </div>
   </header>
+  <aside id="trial" hidden aria-label="Flight time trial">
+    <div id="trial-strip">
+      <div><small>Beacons</small><strong id="trial-count"></strong></div>
+      <div><small>Time left</small><strong id="trial-time"></strong></div>
+      <div><small>Speed</small><strong id="trial-speed"></strong></div>
+      <button id="trial-pause">Pause</button>
+    </div>
+    <div id="trial-direction"><span id="trial-arrow" aria-hidden="true">↑</span><span id="trial-range"></span></div>
+    <div id="trial-radar">
+      <canvas width="400" height="260" role="img" aria-label="Route map, north up"></canvas>
+      <div id="trial-wind"></div>
+    </div>
+    <div id="trial-message" role="status"></div>
+    <section id="trial-card">
+      <small id="trial-tag">Flight time trial</small>
+      <h2 id="trial-title"></h2>
+      <p id="trial-detail"></p>
+      <p id="trial-best"></p>
+      <div>
+        <button id="trial-go">Start flight</button>
+        <button id="trial-retry" hidden>Restart</button>
+        <button id="trial-exit">Explore world</button>
+      </div>
+    </section>
+  </aside>
   <section class="controls" aria-label="Game controls">
     <div class="steer" role="group" aria-label="Movement">
       <button data-direction="up" aria-label="Move forward">↑</button>
@@ -34,6 +59,7 @@
     </div>
     <div class="timeline">
       <div class="actions">
+        <button id="trial-enter" hidden>Flight time trial</button>
         <button id="view-mode">Fly over</button>
         <button id="map-open" aria-haspopup="dialog" aria-keyshortcuts="M" hidden>Map</button>
         <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>

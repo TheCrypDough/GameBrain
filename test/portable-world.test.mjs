@@ -16,7 +16,7 @@ import { createWebBuilds } from '../src/web-build.mjs';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-test('a portable world carries the reviewed weather takes from the private player through Discover and offline', { timeout: 80_000 }, async t => {
+async function worldStudio(t) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
@@ -49,6 +49,17 @@ test('a portable world carries the reviewed weather takes from the private playe
   const other = store.createProject({ ...fields, title: 'Other world' });
   const project = '/studio/projects/' + id;
   const path = project + '/content/environment';
+  async function launch() {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome });
+    return browser;
+  }
+  return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch };
+}
+
+test('a portable world carries the reviewed weather takes from the private player through Discover and offline', { timeout: 80_000 }, async t => {
+  const { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch } = await worldStudio(t);
+  let browser;
   const main = { ...environmentDefaults, storm: stormDefaults, cloth: clothDefaults };
   const alternate = structuredClone(environmentDefaults);
   Object.assign(alternate.keyframes[1], { at: 20, rain: 88, visibility: 18, waveHeight: 0.5 });
@@ -76,8 +87,7 @@ test('a portable world carries the reviewed weather takes from the private playe
   let play;
   const errors = [];
   if (chrome) {
-    const { chromium } = await import('playwright-core');
-    browser = await chromium.launch({ executablePath: chrome });
+    browser = await launch();
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(15_000);
     page.on('pageerror', error => errors.push(error.message));
@@ -93,6 +103,7 @@ test('a portable world carries the reviewed weather takes from the private playe
     play = new URL(page.url()).pathname;
     const view = page.frameLocator('iframe');
     await view.locator('#other-take').click();
+    assert.equal(await view.locator('#trial-enter').isVisible(), false);
     await view.getByRole('button', { name: 'Peak rain' }).click();
     await view.locator('#sea').filter({ hasText: /Visibility 18 m · Waves 0.50 m/u }).waitFor();
     await view.getByRole('button', { name: 'Main take' }).click();
@@ -173,4 +184,98 @@ test('a portable world carries the reviewed weather takes from the private playe
   await post(project + '/withdraw', { releaseId: release.id });
   assert.equal((await read(publicly)).status, 404);
   assert.equal((await send(download)).status, 200);
+});
+
+test('design a course, fly it offline and count only finished flights on Discover', { timeout: 80_000 }, async t => {
+  const { path, root, id, store, send, post, origin, cookie, launch } = await worldStudio(t);
+  const saved = await post(path, { title: 'Island', timeline: JSON.stringify(environmentDefaults) });
+  const version = new URL(saved, origin).searchParams.get('timeline');
+  const builder = path + '/' + version + '/browser';
+  const fields = { label: 'Trial', flightGame: 'yes', courseTitle: 'Dusk <pilot>', coursePace: 'easy',
+    courseGates: '[[3,0],[6,0]]', portable: 'yes' };
+  for (const invalid of [{ courseGates: '[' }, { courseGates: '[[3,0],[70,0]]' }, { coursePace: 'constructor' }]) {
+    assert.equal((await send(builder, { ...fields, ...invalid })).status, 400);
+  }
+  assert.equal((await send(path + '/' + version + '/course-map')).status, 404);
+  const regular = await post(builder, { ...fields, portable: 'no' });
+  const { build } = store.revisionWebBuild(id, regular.split('/').at(-2));
+  const digest = build.provenance.files['flight-course.json'];
+  assert.equal(build.files.find(item => item.path === 'flight-course.json').sha256, digest);
+  const browser = chrome && await launch();
+  const errors = [];
+  async function screen() {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    page.setDefaultTimeout(12_000);
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.location().url + ' ' + m.text().slice(0, 160)); });
+    return page;
+  }
+  let play;
+  if (browser) {
+    const page = await screen();
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + regular);
+    const privateGame = page.frameLocator('iframe');
+    await privateGame.locator('#trial-go').waitFor();
+    assert.equal(await privateGame.locator('#trial-title').textContent(), fields.courseTitle);
+    await page.goto(origin + path + '?timeline=' + version);
+    await page.getByLabel('Add a flight time trial').check();
+    await page.getByLabel('Course title').fill(fields.courseTitle);
+    await page.getByLabel('Time allowance').selectOption(fields.coursePace);
+    await page.locator('[data-course-clear]').click();
+    await page.locator('[data-course-editor] canvas').tap();
+    await page.locator('[data-course-add]').click();
+    const points = page.locator('[data-course-points] input');
+    for (const [index, coordinate] of ['3', '0', '6', '0'].entries()) await points.nth(index).fill(coordinate);
+    assert.match(await page.locator('[data-course-summary]').textContent(), /2 checkpoints · 6 m/u);
+    await page.getByLabel('Build format').selectOption('yes');
+    await page.getByRole('button', { name: 'Build Three.js revision' }).click();
+    await page.waitForURL(/\/play$/u);
+    play = new URL(page.url()).pathname;
+    await page.close();
+  } else play = await post(builder, fields);
+  assert.equal(store.revisionWebBuild(id, play.split('/').at(-2)).build.provenance.files['flight-course.json'], digest);
+  const revision = play.slice(0, -5);
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'Creator', evidence: 'Checked the route.' });
+  await post(revision + '/publish', {});
+  if (!browser) return;
+  const offline = await screen();
+  const file = join(root, 'game.html');
+  await writeFile(file, Buffer.from(await (await send(play + '/export?format=html')).arrayBuffer()));
+  await offline.context().setOffline(true);
+  offline.on('request', req => { if (/^https?:/u.test(req.url())) errors.push(req.url()); });
+  await offline.goto(pathToFileURL(file).href);
+  await offline.locator('#trial-go').tap();
+  const right = offline.locator('[data-direction="right"]');
+  const box = await right.boundingBox();
+  await offline.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await offline.mouse.down();
+  await offline.locator('#trial-title').filter({ hasText: 'Course complete' }).waitFor();
+  await offline.mouse.up();
+  assert.match(await offline.locator('#trial-best').textContent(), /Session best/u);
+  await offline.locator('#trial-exit').tap();
+  await offline.locator('#trial-enter').tap();
+  await offline.locator('#trial-go').tap();
+  await offline.locator('#trial-pause').tap();
+  await offline.locator('#trial-retry').tap();
+  await offline.locator('#trial-message').filter({ hasText: 'Steer' }).waitFor();
+  assert.equal(await offline.evaluate(() => document.documentElement.scrollWidth), 390);
+  await offline.close();
+  const listing = '/releases/' + store.catalog()[0].id;
+  const viewer = await screen();
+  const report = phase => viewer.waitForResponse(response => new URL(response.url()).pathname === listing + '/experience' &&
+    response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
+  await viewer.goto(origin + listing + '/play');
+  const game = viewer.frameLocator('iframe');
+  const audience = () => store.audience.projectReport(id).releases[0];
+  await Promise.all([report('start'), game.locator('#trial-go').click()]);
+  await viewer.keyboard.press('KeyM');
+  assert.equal(await game.locator('#flight-map').isVisible(), false);
+  assert.deepEqual([audience().starts, audience().completions], [1, 0]);
+  await Promise.all([report('complete'), viewer.keyboard.down('ArrowRight')]);
+  await viewer.keyboard.up('ArrowRight');
+  await game.locator('#trial-title').filter({ hasText: 'Course complete' }).waitFor();
+  assert.deepEqual([audience().starts, audience().completions], [1, 1]);
+  assert.deepEqual(errors, []);
 });

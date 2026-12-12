@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { dirname, join } from 'node:path';
 import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
 import { parseEnvironment } from './environment-sampler.mjs';
+import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { portableWorld } from './portable-world.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -48,16 +49,29 @@ async function alternateTake(selection, alternate, libraryFiles) {
   return parseEnvironment(JSON.stringify({ ...original, keyframes: timeline.profile.keyframes })).keyframes;
 }
 
-export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate }, save) {
+export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course }, save) {
+  let trial;
+  if (course) {
+    let gates;
+    try { gates = JSON.parse(course.gates); } catch { throw new StudioError('Enter a valid flight route.'); }
+    try { trial = flightCourse(flightBounds(selection.timeline.geography), { ...course, gates }); }
+    catch (error) { throw new StudioError(error.message); }
+  }
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ directory: output, files, scratch }) => {
     const modules = ['storm-clouds.mjs', 'water-surface.mjs'];
-    const version = await stageThreeFiles(output, [...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'flight-map.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs']
+    const version = await stageThreeFiles(output, [...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'flight-map.mjs', 'flight-course.mjs',
+      'flight-game.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs']
       .map(name => [new URL(name, template), name]), [new URL('./environment-sampler.mjs', import.meta.url), 'environment-sampler.mjs']], modules);
     await Promise.all(['storm-clouds', 'water-surface'].map(async name => {
       const field = await readFile(new URL(`./environment/godot/${name}.gdshaderinc`, import.meta.url), 'utf8');
       await writeFile(join(output, name + '.mjs'), `export default ${JSON.stringify(field)};\n`);
     }));
     const provenance = environmentProvenance(selection, 'three', version, files);
+    if (trial) {
+      const content = JSON.stringify(trial) + '\n';
+      files['flight-course.json'] = createHash('sha256').update(content).digest('hex');
+      await writeFile(join(output, 'flight-course.json'), content);
+    }
     if (alternate) {
       const content = JSON.stringify(await alternateTake(selection, alternate, libraryFiles)) + '\n';
       files['alternate-weather.json'] = createHash('sha256').update(content).digest('hex');

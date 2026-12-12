@@ -154,6 +154,13 @@ textarea { resize: vertical; }
 .environment-json { font-family: var(--mono); font-size: .86rem; }
 .environment-keyframes { border: 1px solid var(--rule); border-radius: 3px; margin: 0 0 12px; padding: 12px; min-inline-size: 0; }
 .environment-keyframes legend { padding-inline: 5px; }
+[data-course-editor] canvas { display: block; width: 100%; max-height: 48vh; cursor: crosshair; touch-action: manipulation; }
+[data-course-editor] .row { margin-bottom: 12px; }
+[data-course-points] { max-height: 270px; overflow-y: auto; }
+[data-course-points] > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-bottom: 10px; }
+[data-course-points] label { min-width: 0; margin: 0; }
+[data-course-points] input { min-width: 0; }
+[data-course-editor] .quiet { font-size: .85rem; padding-inline: 9px; }
 .environment-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 0 10px; }
 .landscape-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); max-block-size: 18rem; overflow: auto; }
 .landscape-options label { padding: 5px; overflow-wrap: anywhere; }

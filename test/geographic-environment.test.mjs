@@ -482,6 +482,12 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       return readKit(Buffer.from(await response.arrayBuffer()));
     }
     const combined = await bundle(environment.kit_asset, environment.kit_version);
+    const mapUrl = path + '/' + environment.id + '/course-map';
+    assert.equal((await fetch(origin + mapUrl, { redirect: 'manual' })).status, 401);
+    assert.equal((await send(mapUrl.replace(project, other))).status, 404);
+    const routeMap = await send(mapUrl);
+    assert.equal(routeMap.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await routeMap.arrayBuffer()), combined.get('flight-map.png'));
     assert.equal(environment.geography.regionalWater.width, 2800);
     assert.equal(environment.geography.regionalWater.length, 1400);
     assert.equal(hash(combined.get('regional-water.bin')), environment.geography.regionalWater.sha256);
