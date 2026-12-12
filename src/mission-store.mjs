@@ -43,6 +43,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, prototypeInput, prototypeWithHandoffs, sliceTrialInput } from './model-trial.mjs';
 import { canRepairPrototype, prototypeRepairInput, prototypeRepairLimits } from './prototype-repair.mjs';
+import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam } from './marketing-store.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
@@ -1178,15 +1179,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const brief = projectBrief(projectId, briefId);
+    const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
+    if (note?.revision_id !== edit?.source.revisionId) throw new StudioError('Reopen the saved game note.', 409);
+    const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks);
     if (onFailure && (!phone || style !== 'custom')) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
     if (checks && (!phone || style !== 'custom')) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
-      ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : [])])).digest('hex');
+      ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
+      ...(edit ? [trial.edit] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
     if (previous) {
       if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
@@ -1204,12 +1209,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       insertScope(projectId, required(workspace, 'Prototype workspace', 1024), mode, agents.sort(), actions.sort());
       current = scope(projectId);
     }
-    const id = create(projectId, { briefId, title: 'Build a browser prototype',
-      goal: 'Turn the private brief into one playable loop and save a private browser revision.' +
+    const id = create(projectId, { briefId, title: edit ? 'Revise the game · ' + trial.edit.label : 'Build a browser prototype',
+      goal: (edit ? `Apply the Canvas note to “${edit.source.label}”. Save the change as a new private revision and keep the original.` :
+        'Turn the private brief into one playable loop and save a private browser revision.') +
         (phone ? style === 'story' ? ' Test defeat, restart, recovery and the winning route in phone emulation.'
           : ' Check the first move and restart in phone emulation.' : '') +
         (limits ? ` On failure, allow up to ${limits.attempts} private repairs and retests within this mission.` : '') });
-    const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(), revisionLabel: 'Prototype · ' + id.slice(0, 8) };
+    const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(),
+      ...(edit && { sourceId: trial.edit.revisionId }), revisionLabel: (edit ? 'Game edit · ' : 'Prototype · ') + id.slice(0, 8) };
     let position = 0;
     function add(task, fields) {
       if (!current.agents.includes(task.agentId) || !current.actions.includes(task.action)) {
@@ -1220,21 +1227,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       insertTask(id, ++position, task, input);
     }
     if (team) {
-      for (const [roleId, instructions] of [
+      const focus = edit && `Focus on ${trial.edit.label}. Preserve the existing game outside that change.`;
+      for (const [roleId, instructions] of edit ? [
+        ['gameplay-designer', focus + ' Propose the smallest change that meets the owner’s note in under 100 words.'],
+        ['playability-specialist', focus + ' Review the plan. Give the developer a player-visible acceptance check in under 100 words.']
+      ] : [
         ['gameplay-designer', style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
           'Propose one small phone game loop for the brief. Honor the owner’s controls and sequence exactly. The first tap on #action must increment #moves from 0 to 1. Describe the win and restart. Give the developer a concise handoff under 150 words.'],
         ['playability-specialist', style === 'story' ? 'Check each proposed decision against the brief. Give the builder a concise note on fairness, clue wording and consequences in under 100 words.' :
           'Read the gameplay handoff. Recommend legible feedback, touch controls and one recovery check for a 390px phone. Stay under 150 words.']
       ]) {
         const role = findSpecialist(roleId);
-        add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions },
-          specialistWork(projectId, briefId, role, current));
+        const work = specialistWork(projectId, briefId, role, current);
+        if (edit) work.specialistWork.gameEdit = editReference(edit.source.story, trial.edit);
+        add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions }, work);
       }
     }
     add({ specialist: 'Browser game developer', agentId: modelTrialSpecialist.id, action: 'build',
-      instructions: (style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
+      instructions: (edit ? 'Revise the selected game (' + trial.edit.label + ')' :
+        style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
         ' from this brief' + (team ? ' and both specialist handoffs' : '') +
-        '. Save it on Canvas for private review.' }, { modelTrial: prototypeInput(ref, brief.body, style, checks) });
+        '. Save it on Canvas for private review.' }, { modelTrial: trial });
     if (phone && style === 'story') {
       addStoryTests(add, { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel,
         profile: 'phone', source: 'prototype' }, record, opening);
@@ -1265,12 +1278,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const build = result?.browserBuild;
     const expected = prototypePrompt(claim, input);
     const { revisionId, revisionLabel } = input.prototype;
-    const patch = expected?.patch;
-    const proof = build?.modelTrial?.repair;
+    const patch = expected?.edit ?? expected?.patch;
+    const proof = expected?.edit ? build?.modelTrial?.edit : build?.modelTrial?.repair;
     const verified = patch ? proof?.basePromptSha256 === expected.promptSha256 && proof.sourceSha256 === patch.document.files[0].sha256 &&
-      proof.reportId === patch.reportId && proof.revisionId === patch.revisionId && proof.attempt === patch.attempt &&
+      proof.revisionId === patch.revisionId && (expected.edit ? proof.target === patch.target && proof.revisionId === input.prototype.sourceId :
+        proof.reportId === patch.reportId && proof.attempt === patch.attempt) &&
       result.prototypeChange?.file?.sha256 === proof.sourceSha256 && result.prototypeChange.resultHash === build.files?.[0]?.sha256
-      : !proof && build?.modelTrial?.promptSha256 === expected?.promptSha256;
+      : !proof && !build?.modelTrial?.edit && build?.modelTrial?.promptSha256 === expected?.promptSha256;
     if (!expected || !build?.id || !verified || !['model', 'provider', 'digest', 'storyVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
         db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
@@ -1279,7 +1293,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
-      patch ? `Private repair ${patch.attempt}. Review the replay and game before release.` :
+      expected.edit ? `Private game edit · ${patch.label}. Review the change and playtest before release.` :
+        patch ? `Private repair ${patch.attempt}. Review the replay and game before release.` :
         'Generated browser prototype. Check gameplay and content before release.', now(), claim.mission_id);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
   }

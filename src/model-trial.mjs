@@ -5,6 +5,7 @@ import { localModelProviders, readLocalModelOptions } from './local-model-option
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
+import { readPrototypeEdit } from './prototype-edit.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
 export const modelTrialProviders = localModelProviders;
@@ -102,7 +103,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     const backend = target(trial);
     if (trial.storyVersion && trial.storyVersion !== storyVersion) throw new Error('The illustrated player changed. Draft a new prototype.');
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
-    const patch = trial.patch && await readPrototypePatch(webBuilds, trial);
+    const patch = trial.edit ? await readPrototypeEdit(webBuilds, trial) : trial.patch && await readPrototypePatch(webBuilds, trial);
     const messages = patch?.messages ?? trial.messages;
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
     const started = performance.now();
@@ -110,11 +111,11 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
-    if (patch) await webBuilds.verify(trial.patch.document);
+    if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);
     const { html, change } = patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
-      ...(patch && { repair: patch.evidence }),
+      ...(patch && { [trial.edit ? 'edit' : 'repair']: patch.evidence }),
       ...(trial.storyVersion && { storyVersion: trial.storyVersion }) };
     return webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build => ({
       status: 'completed',

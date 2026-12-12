@@ -49,7 +49,8 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
     async complete(request) {
       requests.push(request);
       if (installed) return installed.complete(request);
-      const repair = request.format?.properties?.before || request.format?.properties?.layout;
+      const repair = request.format?.properties?.before || request.format?.properties?.layout ||
+        (request.prototype && request.format?.required?.length === 1 && !request.format.properties.html);
       if (repair) await duringRepair?.();
       const content = repair ? JSON.stringify(patches.shift())
         : request.prototype ? JSON.stringify(story ?? { html }) : 'Specialist handoff ' + requests.length;
@@ -185,6 +186,157 @@ test('Installed Ollama builds Moon ferry from both studio handoffs', { skip: !re
 const story = { title: 'Moon Ferry', objective: 'Bring three lights home.', theme: 'harbor',
   turns: ['Foam marks the reef.', 'A gust hits the lantern.', 'The harbor lies due east.'].map((scene, i) =>
     ({ scene, advance: 'Safe course ' + i, mistake: 'Unsafe course ' + i, setback: 'Lost a light.' })), ending: 'Harbor lit' };
+
+async function noteOnGame(t, options, brief, settings = {}) {
+  const app = await studio(t, options);
+  const { store, fields, post, run } = app;
+  const style = options.story ? 'story' : 'custom';
+  const path = await post('/studio/idea', { ...fields, style, action: 'yolo', ...settings });
+  const project = path.split('/')[3];
+  const base = '/studio/projects/' + project;
+  await run(store.missions.details(project, path.split('/').at(-1)).tasks.length);
+  const sourceId = store.latestRevision(project).id;
+  const { build } = store.revisionWebBuild(project, sourceId);
+  const note = randomUUID();
+  await post(base + '/canvas', { id: note, brief, revisionId: sourceId, source: 'web' });
+  const request = { style, model: 'studio', crew: 'solo', action: 'yolo', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
+    sourceId, sourceSha256: build.files[0].sha256, target: options.story ? 'ending' : 'code' };
+  return { ...app, project, base, build, note, path: base + '/prototype/' + note, request };
+}
+
+test('Canvas edits use the exact noted game, even with newer versions, and preserve every other decision', async t => {
+  const ending = 'Three lights return to <shore>.';
+  const decision = { ...story.turns[1], advance: 'Shield the lantern' };
+  const { project, base, store, run, send, page, post, request, path, requests, builds, build } =
+    await noteOnGame(t, { story, patches: [{ decision }, { ending }] }, 'Bring the ferry home.', { crew: 'team' });
+  assert.match(await page(base), /Revise this game/u);
+  assert.match(await page(base + '/canvas'), /Revise this game/u);
+  assert.match(await page(path), /The harbor lies due east/u);
+  for (const changes of [{ target: 'turn4' }, { target: 'code' }, { style: 'custom' }, { sourceId: randomUUID() },
+    { sourceSha256: 'a'.repeat(64) }]) assert.ok([400, 409].includes((await send(path, { ...request, ...changes })).status));
+  const first = { ...request, crew: 'team', target: 'turn2' };
+  const mission = await post(path, first);
+  assert.equal(await post(path, first), mission);
+  assert.equal((await send(path, request)).status, 409);
+  await run(3);
+  const gameAt = async id => readFile(join(builds, store.revisionWebBuild(project, id).build.id, 'index.html'), 'utf8');
+  const changed = structuredClone(story);
+  changed.turns[1] = decision;
+  assert.equal(await gameAt(store.latestRevision(project).id), storyGame(changed));
+  const prompt = requests.at(-1).messages[1].content;
+  for (const advice of requests.slice(-3, -1)) assert.ok(advice.messages[1].content.includes('A gust hits the lantern.'));
+  assert.deepEqual(JSON.parse(prompt.split('\n')[1]), story);
+  assert.ok(prompt.includes('Specialist handoff') && prompt.includes('Decision 2'));
+  const path2 = await post(path, { ...request, requestId: randomUUID() });
+  await run(1);
+  const newId = store.latestRevision(project).id;
+  const { modelTrial } = store.revisionWebBuild(project, newId).build;
+  assert.equal(modelTrial.edit.revisionId, request.sourceId);
+  assert.equal(modelTrial.edit.sourceSha256, build.files[0].sha256);
+  assert.equal(await gameAt(newId), storyGame({ ...story, ending }));
+  assert.equal(await gameAt(request.sourceId), storyGame(story));
+  const history = await page(path2);
+  assert.match(history, /Compare story change/u);
+  assert.match(history, /Three lights return to &lt;shore&gt;/u);
+  assert.match(history, /Play original game/u);
+  assert.equal(store.projectDetails(project).revisions.length, 3);
+  assert.equal(store.projects()[0].release_id, null);
+});
+
+test('Canvas edit rejects unchanged results, extra fields and a file changed during generation', async t => {
+  let file;
+  const { store, run, project, build, builds, post, request, path, send, base, note } =
+    await noteOnGame(t, { story, patches: [{ ending: story.ending }, { ending: 'Moonrise', title: 'Other' }, { ending: 'Moonrise' }],
+      duringRepair: async () => { if (file) await writeFile(file, 'changed'); } }, 'Give it a new ending.');
+  const other = store.startIdea({ ...request, title: 'Another game', brief: 'A puzzle', description: 'Try it', creator: 'Tester' });
+  assert.equal((await send('/studio/projects/' + other.projectId + '/prototype/' + note)).status, 404);
+  const unsupported = randomUUID();
+  await post(base + '/canvas', { id: unsupported, source: 'revision', revisionId: request.sourceId, brief: 'A note' });
+  assert.equal((await send(base + '/prototype/' + unsupported, request)).status, 409);
+  for (const reason of [/unchanged/u, /selected part/u, /changed/u]) {
+    const target = await post(path, { ...request, requestId: randomUUID() });
+    if (reason.source === 'changed') file = join(builds, build.id, 'index.html');
+    await run(1);
+    const details = store.missions.details(project, target.split('/').at(-1));
+    assert.equal(details.tasks[0].run_state, 'failed');
+    assert.match(details.tasks[0].answer, reason);
+    assert.equal(store.projectDetails(project).revisions.length, 1);
+  }
+});
+
+test('Canvas edit changes one matching snippet in a generated HTML game and tests the private copy', async t => {
+  const patch = { before: '>Row</button>', after: '>Paddle</button>', summary: 'Rename the action.', check: 'Read the new label.' };
+  const phone = executable ? { phone: 'yes' } : {};
+  const { build, project, store, requests, builds, post, page, request, path, run } =
+    await noteOnGame(t, { patches: [patch] }, 'Rename Row to Paddle.', phone);
+  const mission = await post(path, { ...request, ...phone, ...(executable && { checks: 'expect text #action | Paddle' }) });
+  await run(executable ? 2 : 1);
+  assert.ok(requests.at(-1).messages[1].content.includes(game));
+  const latest = store.latestRevision(project);
+  const copy = store.revisionWebBuild(project, latest.id).build;
+  assert.equal(await readFile(join(builds, build.id, 'index.html'), 'utf8'), game);
+  assert.equal(await readFile(join(builds, copy.id, 'index.html'), 'utf8'), game.replace(patch.before, patch.after));
+  assert.match(await page(mission), /Inspect replacement on line/u);
+  if (executable) assert.equal(store.browserQaJobs.list(project, latest.id)[0].outcome, 'passed');
+});
+
+test('Installed Ollama edits only the ending of a saved game from a Canvas note', { skip: !realModel }, async t => {
+  const { project, store, run, post, request, path, builds } = await noteOnGame(t, { story, repairModel: realModel },
+    'End with the three lanterns reflecting in the water, in one short sentence.', executable ? { phone: 'yes' } : {});
+  const mission = await post(path, { ...request, model: 'developer', ...(executable && { phone: 'yes' }) });
+  await run(executable ? 3 : 1);
+  const details = store.missions.details(project, mission.split('/').at(-1));
+  assert.equal(details.complete, true, JSON.stringify(details.tasks.map(task => task.answer)));
+  const { build } = store.revisionWebBuild(project, details.prototype.revisionId);
+  const change = JSON.parse(details.tasks[0].prototype_change);
+  assert.notEqual(change.after, story.ending);
+  assert.equal(await readFile(join(builds, build.id, 'index.html'), 'utf8'), storyGame({ ...story, ending: change.after }));
+  t.diagnostic('New ending · ' + change.after);
+});
+
+test('Phone creator posts a note, reviews an edit mission, approves, then plays the tested revision', { skip: !executable }, async t => {
+  const ending = 'One lantern for every crossing.';
+  const { origin, cookie, run, store, post, fields, worker } = await studio(t, { story, patches: [{ ending }] });
+  const initial = await post('/studio/idea', { ...fields, style: 'story', phone: 'yes' });
+  const project = initial.split('/')[3];
+  const first = store.missions.details(project, initial.split('/').at(-1));
+  await post(initial + '/authorize', { mode: 'mission', reviewed: first.reviewKey });
+  await run(3);
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: executable });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  await page.goto(origin + '/studio/projects/' + project + '/canvas');
+  await page.locator('#lc-text').fill('Give each crossing a lantern in the last line.');
+  await page.getByText('Post to chat').tap();
+  const opened = page.waitForEvent('popup', { timeout: 6500 });
+  await page.locator('[data-result] a').tap({ timeout: 5500 });
+  const form = await opened;
+  form.setDefaultTimeout(6500);
+  await form.getByRole('radio', { name: 'Decision 2' }).check();
+  assert.equal(await form.locator('.edit-before:visible').count(), 1);
+  assert.match(await form.locator('.edit-before:visible').textContent(), /A gust hits the lantern/u);
+  await form.getByRole('radio', { name: 'Ending' }).check();
+  assert.match(await form.locator('.edit-before:visible').textContent(), /Harbor lit/u);
+  assert.equal(await form.locator('.idea-repair').isVisible(), false);
+  assert.equal(await form.evaluate(() => document.body.scrollWidth), 390);
+  await form.getByText('Review mission').tap();
+  await form.getByText('Play source revision').waitFor({ state: 'attached' });
+  assert.equal(await worker.tick(), false);
+  await form.getByText('Approve mission and queue work').tap();
+  await form.locator('form[action$="/pause"]').first().waitFor({ state: 'attached' });
+  await run(3);
+  await form.reload();
+  await form.getByText('Play on Canvas').tap();
+  const player = form.frameLocator('iframe.web-player');
+  for (let i = 0; i < 3; i++) await player.getByRole('button', { name: 'Safe course ' + i, exact: true }).tap();
+  assert.equal(await player.locator('#scene').textContent(), ending);
+  const reports = store.browserQaJobs.list(project, store.latestRevision(project).id);
+  assert.deepEqual(reports.map(r => [r.storyRun, r.outcome]), [['victory', 'passed'], ['setbacks', 'passed']]);
+  assert.ok(reports[0].steps.some(s => s.selector === '#scene' && s.value === ending));
+});
 
 test('Illustrated games reject broken choices and treat model output as inert data', () => {
   const hostile = '</script><script>alert(1)</script>$&';
@@ -605,6 +757,12 @@ test('Only the passing repair supplies real gameplay footage, a private editable
     assert.equal(store.library.videoSources(project).length, 2);
     assert.equal(store.library.gameplayFootage(project, failed.revisionId).length, 0);
     assert.equal(store.library.gameplayFootage(project, passed.revisionId)[0].version_id, version.version_id);
+    const clipNote = randomUUID();
+    await post(base + '/canvas', { id: clipNote, brief: 'Change the background to blue.', source: 'clip',
+      revisionId: passed.revisionId, clipId: version.version_id, positionMs: '150' });
+    const revisionForm = await page(base + '/prototype/' + clipNote);
+    assert.ok(revisionForm.includes('0.150 s') && revisionForm.includes(passed.revisionId));
+    assert.match(revisionForm, /target" value="code"/u);
     await phone.getByText('Open as editable cut').tap();
     await phone.waitForURL('**/content/cuts/*');
     const cut = store.content.details(project, new URL(phone.url()).pathname.split('/').at(-1));

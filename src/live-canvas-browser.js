@@ -156,6 +156,7 @@ root.addEventListener('submit', async event => {
     if (brief) {
       if (mark) clearMark();
       if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
+      else if (data.revise) notice(output, 'Note saved.', '/prototype/' + data.id, 'Revise this game ↗');
       else notice(output, 'Posted to the project conversation.');
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');

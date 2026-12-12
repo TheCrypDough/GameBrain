@@ -25,6 +25,8 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
       ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
       ${brief && prototypes && !post.note_revision ? `<a ${open} href="${base}/prototype/${id}">Build prototype</a>` : ''}
+      ${brief && prototypes && post.canRevise ?
+        `<a ${open} href="${base}/prototype/${id}">Revise this game</a>` : ''}
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
       ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
         <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">

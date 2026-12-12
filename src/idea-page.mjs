@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
+import { editTargets, storyPart } from './prototype-edit.mjs';
 
 const starters = {
   tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
@@ -38,7 +39,31 @@ export function storyEditorPage(project, revisionId, label, build, story) {
     </form></section>`, 'studio');
 }
 
-export function ideaPage({ project, brief, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
+function currentPart(story, id) {
+  if (id === 'theme') return e(storyThemes[story.theme]);
+  if (!id.startsWith('turn')) return e(story[id]);
+  const turn = storyPart(story, id);
+  return `${e(turn.scene)}<p><strong>Advance</strong> · ${e(turn.advance)}</p>
+    <p><strong>Misstep</strong> · ${e(turn.mistake)}</p>
+    <p class="muted">${e(turn.setback)}</p>`;
+}
+
+function revisionFields(source) {
+  const { story, build, revisionId } = source;
+  return `<input type="hidden" name="sourceId" value="${e(revisionId)}">
+    <input type="hidden" name="sourceSha256" value="${e(build.files[0].sha256)}">
+    <input type="hidden" name="style" value="${story ? 'story' : 'custom'}">
+    ${story ? `<fieldset class="edit-targets"><legend>What should change?</legend>
+      <p class="muted">Choose one part to see it here. The rest of the story stays as written.</p>
+      <div>${Object.entries(editTargets(story)).map(([id, label]) => `
+        <label><input type="radio" name="target" value="${id}" aria-describedby="part-${id}" required>${label}</label>
+        <div class="edit-before" id="part-${id}"><h3>Current ${label.toLowerCase()}</h3>${currentPart(story, id)}</div>`).join('')}</div>
+    </fieldset>` :
+      `<input type="hidden" name="target" value="code">
+      <p>The developer reads this game’s HTML and replaces one matching passage. Review the code change before sharing.</p>`}`;
+}
+
+export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
@@ -46,14 +71,20 @@ export function ideaPage({ project, brief, scope, models, permitted, team, phone
   return layout('Game prototype', `
     <section class="idea">
       <a class="back" href="${base}">← ${project ? e(project.title) : 'Studio'}</a>
-      <h1>${project ? 'Build a prototype' : 'Start from an idea'}</h1>
-      <p class="muted">${project ? 'Make a fresh browser revision from this brief. Earlier builds stay intact.' :
+      <h1>${source ? 'Revise this game' : project ? 'Build a prototype' : 'Start from an idea'}</h1>
+      <p class="muted">${source ? 'Apply your note to the game you played. Studio saves a private copy and keeps the original.' :
+        project ? 'Make a fresh browser revision from this brief. Earlier builds stay intact.' :
         'Describe one thing the player does, how the world responds and what it takes to win.'}</p>
       <form class="idea-form" method="post" action="${path}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
         <input type="hidden" name="scopeId" value="${e(scope?.id ?? '')}">
         <section class="idea-brief">
-          ${brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
+          ${source ? `<h2>Your Canvas note</h2><p class="prose">${e(source.note)}</p>
+            ${source.clip ? `<p class="muted">Gameplay clip${source.position === null ? '' : ' · ' + (source.position / 1000).toFixed(3) + ' s'}. The team uses your note and the game. It does not watch the clip.</p>` : ''}
+            <p><a class="open" href="${base}/canvas?note=${e(brief.id)}">Reopen ${e(source.label)}</a></p>
+            ${revisionFields(source)}
+            <details class="edit-hash"><summary>Source file · SHA-256</summary><code class="preview-hash">${e(source.build.files[0].sha256)}</code></details>` :
+          brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
             <p><a href="${base}/canvas#lc-chat">Write another brief on Canvas</a></p>` : `
             <div class="row"><span class="muted">Try a starter</span>
               ${Object.entries(starters).map(([key, [name]]) => `<a class="quiet" href="?starter=${key}"${starter === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
@@ -69,14 +100,14 @@ export function ideaPage({ project, brief, scope, models, permitted, team, phone
             <p class="muted">Title, credit and description can appear on a future listing. This project starts private.</p>`}
         </section>
         <section class="panel">
-          <h2>Browser prototype</h2>
+          <h2>${source ? 'Edit settings' : 'Browser prototype'}</h2>
           ${!missionDispatch ? '<p class="notice">Mission dispatch is held on this host.</p>' : ''}
           ${!models.length ? `<p>To build, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>
-            <p>Choose <strong>Build prototype</strong> beside the saved brief when ready.</p>` :
+            <p>Choose <strong>${source ? 'Revise this game' : 'Build prototype'}</strong> beside your message when ready.</p>` :
             !permitted ? `<p>Allow Build for Local model prototype trial in the <a href="${base}/missions">project scope</a>.</p>` : `
-            <label>Game style<select name="style"><option value="story">Illustrated choices</option>
+            ${source ? '' : `<label>Game style<select name="style"><option value="story">Illustrated choices</option>
               <option value="custom">Custom code · experimental</option></select></label>
-            <p class="muted">Play through 3–6 decisions in a Studio scene, or let the model write its own game and controls from scratch.</p>
+            <p class="muted">Play through 3–6 decisions in a Studio scene, or let the model write its own game and controls from scratch.</p>`}
             <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
             <label>Creative team<select name="crew">
               ${team ? '<option value="team">Studio team</option>' : ''}

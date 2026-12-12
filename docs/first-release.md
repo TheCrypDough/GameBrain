@@ -26,7 +26,7 @@ Studio groups work that needs creator attention and recorded active deliveries a
 
 Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
 
-**Save idea only** stores the project and brief without creating an execution scope or requesting generation. Later, choose **Build prototype** beside the brief. In a game’s live player, **Post as new brief** starts a fresh direction without tying it to a frame. **Post to chat** keeps its usual link to the current revision. Each build uses its selected brief. Include any changes you want to keep in the new brief.
+**Save idea only** stores the project and brief without creating an execution scope or requesting generation. Later, choose **Build prototype** beside the brief. In a game’s live player, **Post as new brief** starts a fresh direction. **Post to chat** ties a note to the game you’re playing so you can [revise that version](#revise-a-game-from-chat).
 
 | Choice | Result |
 | --- | --- |
@@ -44,6 +44,15 @@ For an unconfigured project the first build creates a local execution scope usin
 Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, **Playtest on an emulated phone** runs Chromium at 390 × 844. A failed check saves the final frame and a Workbench finding. Custom code starts with the first move and restart. Illustrated games get two playtests.
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
+#### Revise a game from chat
+
+1. Play a Studio-generated game on Canvas. Write a specific change, such as “Let the drowned bell answer the ferry’s whistle in the last line.” Choose **Post to chat**. A note on a saved gameplay clip works too. The team reads the note and uses the linked game. It does not analyze video frames.
+2. Choose **Revise this game** under the composer, in the conversation or in project history. For an illustrated game, choose **Ending** to preview its current text. You can also choose the title, objective, illustration theme or one decision with its moves and consequence. Only the part you choose can change. For custom code the developer can replace one unique passage in a Studio-generated single-file game up to 32 KiB.
+3. Choose a local model and team. The Gameplay Designer and Playability Specialist can advise the developer. Leave phone checks on to test the new revision. Review and approve the mission or run it under your current Scoped YOLO permissions. A plain chat post never authorizes a game edit.
+4. Open the mission to compare the original and replacement. **Play on Canvas** opens the new game. **Play original game** opens the version you annotated even if another build has since finished. **Try this note again** starts from that same original. To build on the new version, post a new note while playing it.
+
+Studio verifies the saved file before and after the developer’s turn. A changed source, invalid response or unchanged result leaves the game as it was. The editor creates a private revision. Project files and live releases stay untouched. A successful playtest checks behavior. Review the writing, game feel and any generated code yourself before release. [Coverage](../test/idea.test.mjs)
 
 #### Test both endings
 

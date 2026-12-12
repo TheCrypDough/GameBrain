@@ -34,6 +34,7 @@ import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
 import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
 import { canvasNoteSchema, createCanvasReader, noteLimit } from './live-canvas.mjs';
+import { editablePrototype } from './prototype-edit.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
 import { createMarketingStore, marketingSchema, pressMediaSchema } from './marketing-store.mjs';
@@ -1030,7 +1031,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
-          v.label AS note_label FROM (
+          v.label AS note_label, game.build AS note_build FROM (
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
@@ -1054,9 +1055,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
-        LEFT JOIN revision v ON v.id = n.revision_id ORDER BY posts.created_at DESC, posts.id DESC
+        LEFT JOIN revision v ON v.id = n.revision_id
+        LEFT JOIN revision_web_build game ON game.revision_id = v.id AND n.source IN ('web', 'clip')
+        ORDER BY posts.created_at DESC, posts.id DESC
       `).all(projectId, projectId, projectId, conversationPageSize + 1, offset);
-      return { page, recent: posts.slice(0, conversationPageSize).reverse(), hasOlder: posts.length > conversationPageSize };
+      const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) =>
+        note_build && editablePrototype(JSON.parse(note_build)) ? { ...post, canRevise: true } : post);
+      return { page, recent, hasOlder: posts.length > conversationPageSize };
     },
     projectDetails(id) {
       const saved = project(id);
