@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@google/genai": "3.7.0",
+    "@rollup/wasm-node": "4.59.0",
     "busboy": "1.6.0",
     "three": "0.187.0",
     "three-mesh-bvh": "0.10.0",

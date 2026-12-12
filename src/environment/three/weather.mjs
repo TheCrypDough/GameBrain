@@ -365,6 +365,8 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
     seek() {
       if (thunder) thunder.reset();
       played.clear();
+      strikes.clear();
+      slot = -1;
     }
   };
 }

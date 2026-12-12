@@ -32,7 +32,20 @@ const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.
 
 export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
 
-export async function downloadWebBuild(response, build, webBuilds) {
+export async function downloadWebBuild(response, build, webBuilds, format = null) {
+  if (format === 'html') {
+    const [asset] = build.files;
+    if (build.provenance?.offlineHtml !== true || build.provenance.source !== 'environment' ||
+        build.provenance.engine !== 'three' || build.files.length !== 1 || asset.path !== topPage) {
+      throw new StudioError('This revision has no single-file world.', 404);
+    }
+    await webBuilds.verify(build);
+    response.setHeader('Content-Type', 'application/octet-stream');
+    response.setHeader('Content-Disposition', `attachment; filename="gamebrain-world-${build.id}.html"`);
+    response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return await pipeline(Readable.from(webBuilds.archiveChunks(build, asset), { objectMode: false }), response);
+  }
   await webBuilds.verify(build);
   const archive = new ZipFile();
   const active = new Set();

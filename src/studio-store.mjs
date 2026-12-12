@@ -122,6 +122,7 @@ const readRelease = `
     ${currentRelease} AS current,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id = v.id) AS hasWebBuild,
     v.web_download AS hasWebDownload,
+    (SELECT json_extract(b.build, '$.provenance.offlineHtml') FROM revision_web_build b WHERE b.revision_id = v.id) AS offlineHtml,
     EXISTS(SELECT 1 FROM revision_preview b WHERE b.revision_id = v.id AND b.hosted = 1) AS hasHostedVideo,
     (json_extract(v.build_evidence, '$.hostedPackage') = 1) AS hasHostedPackage,
     CASE WHEN json_extract(v.build_evidence, '$.kind') = 'apple-distribution'
@@ -463,14 +464,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       ...item.target, revisionId: item.revisionId, revision: revision(projectId, item.revisionId).label,
       coverKey: releaseCovers.get(item.revisionId)?.reviewKey
     })).sort((a, b) => a.label.localeCompare(b.label));
-    const { webId, videoId, decision, held } = db.prepare(`SELECT
+    const { webId, videoId, decision, held, offlineHtml } = db.prepare(`SELECT
       (SELECT json_extract(b.build, '$.id') FROM revision_web_build b WHERE b.revision_id = v.id) AS webId,
+      (SELECT json_extract(b.build, '$.provenance.offlineHtml') FROM revision_web_build b WHERE b.revision_id = v.id) AS offlineHtml,
       (SELECT p.id FROM revision_preview p WHERE p.revision_id = v.id AND p.hosted = 1) AS videoId,
       (SELECT r.decision FROM review r WHERE r.revision_id = v.id) AS decision, ${activeHold('v.id')} IS NOT NULL AS held
       FROM revision v WHERE v.id = ?`).get(revisionId);
     const entry = {
       title, creator, media, description, revision: saved.label, destination: saved.destination, url: saved.url,
       releaseDetails: JSON.parse(saved.release_details), hasWebBuild: Boolean(webId),
+      ...(offlineHtml && { offlineHtml: true }),
       hasWebDownload: Boolean(saved.web_download), hasHostedVideo: Boolean(videoId), hasHostedPackage: Boolean(evidence?.hostedPackage)
     };
     const expectedReleaseId = current?.release_id ?? '';
