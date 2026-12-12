@@ -22,6 +22,20 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
 
+### Live Canvas
+
+Choose **Open live Canvas** in a project or **Open on Canvas** on a specific revision. Start with a brief if there is no revision yet. Otherwise, open the private browser player, a captioned preview, a saved gameplay clip or the revision notes. External destinations open separately. For a desktop or mobile build, use **Footage** to bring a recording into the project. A playable film uses its own saved browser player.
+
+The current revision stays open when new work arrives. **Open latest** switches to the new version. **Restart** starts the selected game over. On phones, **Chat** and **Preview** move between the player and conversation. A visible tab checks for new messages, specialist reports and the four most recent missions every four seconds. It renews only its own signed-in screening. After a long absence, restart an expired player to request fresh access.
+
+**Post to chat** saves a brief with the selected revision and source. For footage, choose **Mark time** to pause and attach the current position. Follow the link above a note to reopen its source. Agents receive the text and reference. A post by itself does not give them live access to the display. Automatic tool search follows the project's existing scope. Use **Ask studio leads** to draft a Producer, Creative Director and Main Studio Agent review. The roundtable includes the department heads. In Scoped YOLO, the corresponding **Run** buttons queue that review immediately. Review a returned proposal before choosing a follow-up. Publishing remains separate.
+
+Use **Record a Workbench finding** for a defect. A game can supply a frame through the capture protocol, or you can attach an image. Capturing a preview or gameplay frame saves its time and a screenshot. **Reopen footage on Canvas** goes back to that source even if the same revision has several clips. Playback positions are creator annotations. A browser can seek to a nearby decodable frame.
+
+Studio schema 76 adds references for Canvas notes and gameplay findings. Back up the database and managed assets together before upgrading. The [migration and browser checks](../test/live-canvas.test.mjs) cover a schema 75 project, two signed-in views, a new revision during play, captured video and clips, and a long session. The [recovery rehearsal](../test/studio-recovery.test.mjs) opens a note and reads its exact build after restoring a cold backup.
+
+On 12 December 2026, the local Qwen2.5 7B model in Ubuntu WSL ran the three lead roles on a test note about the visibility of a turn in Elliott Bay Relay. The Main Studio Agent proposed a pulsing light trail and a continuous glow. Windows Chrome played the private game and opened both proposals at 1440 and 390 CSS pixels. These are suggestions for a future revision. No visual change to the game was applied. Native Omarchy and physical phones remain unverified.
+
 ### Verified Studio backup and restore
 
 The recovery command uses SQLite's backup API and copies the files Studio manages. It records the schema version, SHA-256, size and executable flag in a manifest. Restore verifies the contents in a fresh directory. Studio blocks startup during an incomplete restore and holds mission dispatch after a completed restore until the operator enables it.

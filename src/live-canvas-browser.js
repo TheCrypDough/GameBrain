@@ -73,8 +73,19 @@ async function refresh(own = false) {
       const feed = await response.json();
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
+      const versions = find('select[name="revision"]');
+      if (feed.latest && versions && versions.options[0].value !== feed.latest.id) {
+        const choice = versions.value;
+        versions.options[0].text = versions.options[0].text.replace(/^Latest · /u, '');
+        const { id, label } = feed.latest;
+        versions.prepend(new Option(`Latest · ${label} · ${id.slice(0, 7)}`, id));
+        versions.value = choice;
+      }
       latest.hidden = !feed.latest || feed.latest.id === root.dataset.revision;
-      latest.textContent = feed.latest && feed.latest.id !== root.dataset.revision ? 'Open latest · ' + feed.latest.label : '';
+      if (!latest.hidden) {
+        latest.href = base + '/canvas?revision=' + encodeURIComponent(feed.latest.id);
+        latest.textContent = 'Open latest · ' + feed.latest.label;
+      }
       previous = feed;
       tag = response.headers.get('ETag');
     }

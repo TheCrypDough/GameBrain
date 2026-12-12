@@ -78,3 +78,6 @@
   .lc-tools a, .lc-tools button { display: inline-flex; min-height: 36px; align-items: center; }
   .header-inner { flex-wrap: wrap; padding-block: 5px; gap: 6px; }
 }
+@media (max-width: 675px) and (orientation: portrait) {
+  .lc-screen .web-player { height: clamp(536px, 65dvh, 680px); }
+}

@@ -230,9 +230,12 @@ test('chat, findings, specialist drafts and new revisions leave an active game a
   await desktop.goto(origin + base);
   await desktop.getByRole('link', { name: 'Open live Canvas' }).click();
   await phone.goto(origin + path);
+  assert.ok((await phone.locator('iframe').boundingBox()).height > 500);
   const player = desktop.frameLocator('iframe');
   await player.getByText('Signal').click();
   await phone.locator('#lc-text').fill('Draft on my phone');
+  await phone.getByText('Preview ↑').tap();
+  await phone.getByText('Chat ↓').tap();
   await desktop.locator('#lc-text').fill('Bring back the light after one second.');
   await desktop.getByText('Post to chat').click();
   await desktop.getByText('Ask studio leads').click();
@@ -251,8 +254,13 @@ test('chat, findings, specialist drafts and new revisions leave an active game a
   await desktop.getByText('Save to Workbench').click();
   await desktop.getByText('Open finding ↗').waitFor();
   assert.equal(store.workbench.list(project, revisionId, 1).rows.length, 1);
-  await build();
+  const nextVersion = await build();
   await desktop.locator('[data-latest]').waitFor();
+  const versions = desktop.getByLabel('Project revision');
+  assert.equal(await versions.inputValue(), revisionId);
+  assert.equal(await versions.locator('option').first().getAttribute('value'), nextVersion);
+  assert.equal(await versions.locator('option').filter({ hasText: 'Latest · ' }).count(), 1);
+  assert.equal(await desktop.locator('[data-latest]').getAttribute('href'), path + '?revision=' + nextVersion);
   assert.equal(await player.locator('output').textContent(), '1');
   assert.equal(await desktop.locator('.lc').getAttribute('data-revision'), revisionId);
   await desktop.getByText('Restart', { exact: true }).click();
