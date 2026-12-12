@@ -263,6 +263,13 @@ test('new revisions automatically reach the council under the saved execution mo
     async complete({ messages, format }) {
       const payload = JSON.parse(messages[1].content);
       packets.push({ payload, format });
+      if (payload.assignments && payload.evidence.flightSimulation) {
+        const assignment = payload.assignments.find(item => item.agentId === producer).number;
+        const plan = { recommendation: 1, rationale: 'Start with the timing comparison.',
+          steering: { assignment, measure: 'missed beacons', tradeoff: 'Needs two control sessions.' },
+          timing: { assignment, measure: 'finish rate', tradeoff: 'Adds another timed run.' } };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(plan) } };
+      }
       const option = (agentId, action, title) => ({ title, goal: 'Verify the scene with a repeatable check.', tradeoff: 'One review pass.',
         tasks: [{ assignment: payload.assignments.find(item => item.agentId === agentId).number, action,
           instructions: 'Describe or execute one check of the saved revision.' }] });
@@ -409,6 +416,10 @@ test('new revisions automatically reach the council under the saved execution mo
     const [council] = missions.revisionCouncils(game, revisionId);
     const session = missions.details(game, council.id);
     assert.ok(session.complete, JSON.stringify(session.tasks.map(task => task.answer)));
+    const proposed = JSON.parse(session.tasks[2].lead_proposal);
+    assert.match(proposed.options[0].title, /Compare 21 s with 28 s/u);
+    assert.match(proposed.options[1].title, /single-key and eight-direction/u);
+    assert.equal(proposed.options[1].tasks[0].action, 'plan');
     assert.equal(packets.length, 3);
     const { flightSimulation, artifacts } = packets[0].payload.evidence;
     assert.equal(flightSimulation.manifestSha256, artifacts[0].sha256);

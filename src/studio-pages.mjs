@@ -1675,7 +1675,9 @@ export function flightReportPage({ course, runs, summary, chart, path = '', fing
     </section>
     <footer>${e(summary.method)} Each pilot turns toward the next beacon. These runs test steering and timing only.
       Check graphics, input devices and difficulty with human players.
-      <details><summary>Browser manifest SHA-256</summary><code>${e(fingerprint)}</code></details>
+      <details><summary>Test fingerprints (SHA-256)</summary><p>Browser manifest · <code>${e(fingerprint)}</code></p>
+        <p>Player rules · <code>${e(summary.flightRuleSha256)}</code></p>
+        <p>Simulator · <code>${e(summary.simulatorSha256)}</code></p></details>
     </footer>
   </div>`;
   if (!offline) return layout('Flight test', content + '<script type="module" src="/environment/flight-replay.js"></script>', 'studio');

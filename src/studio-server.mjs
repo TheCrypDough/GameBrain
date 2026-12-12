@@ -89,6 +89,7 @@ import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
 import { flightReportPage } from './studio-pages.mjs';
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
+import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { stageGodotFlight } from './godot-flight.mjs';
@@ -1307,6 +1308,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const fingerprint = webBuildFingerprint(build);
           if (method === 'GET') {
             await webBuilds.verify(build);
+            await checkFlightRuntime(build, webBuilds);
             const inputs = await flightInputs(build, webBuilds, { map: true });
             const report = await rehearseFlight(inputs, { trace: true });
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to read the test.', 401);

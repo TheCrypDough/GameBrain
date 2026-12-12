@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { flightCourse, fly, newFlight } from './environment/three/flight-course.mjs';
 import { sampleEnvironment, sampleWind } from './environment-sampler.mjs';
+import { flightRuleSha256, simulatorSha256 } from './flight-runtime.mjs';
 
 export const flightPaces = { expert: 'Expert', normal: 'Standard', easy: 'Relaxed' };
 const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -81,15 +82,19 @@ export async function rehearseFlight({ course, profile, second, origin }, { trac
     : options.at(-1).spare !== null ? 'Relaxed fits every simulated run with less than 15% to spare on the slowest. Test the tightest turn with a player.'
     : 'Even Relaxed leaves an unfinished run. Check the approach to the missed beacon before raising the limit.';
   const results = runs.map(run => run.result);
-  const limiting = results.reduce((a, b) => a.reached !== b.reached ? (a.reached < b.reached ? a : b)
-    : (a.spare ?? -(a.extraSeconds ?? Infinity)) < (b.spare ?? -(b.extraSeconds ?? Infinity)) ? a : b);
+  const margin = result => result.spare ?? -(result.extraSeconds ?? Infinity);
+  const limiting = results.reduce((a, b) => {
+    if (a.reached !== b.reached) return a.reached < b.reached ? a : b;
+    return margin(a) < margin(b) ? a : b;
+  });
   const focus = `${limiting.take} weather, ${limiting.steering.toLowerCase()} input. ` + (limiting.finished
     ? `The slowest run finished in ${limiting.time} s with ${limiting.spare} s left.`
     : `The ${course.seconds} s limit expired before beacon ${limiting.missed}.` +
       (limiting.extraSeconds !== undefined ? ` Finishing took ${limiting.extraSeconds} s more.` : ''));
   return { runs, summary: {
+    flightRuleSha256, simulatorSha256,
     method: 'Studio flight rules at 20 Hz with all tiles loaded. Eight directions update every 150 ms, single-key steering every 500 ms.',
     pace: course.pace, seconds: course.seconds, beacons: course.gates.length,
-    results, options, focus, advice
+    results, options, focus, advice, suggestedPace: recommended?.pace ?? 'easy'
   } };
 }

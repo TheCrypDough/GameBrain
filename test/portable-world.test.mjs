@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -23,6 +23,7 @@ import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { councilPacket, councilSpecialist } from '../src/review-council.mjs';
+import { checkFlightRuntime, flightRuleSha256, simulatorSha256 } from '../src/flight-runtime.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -506,7 +507,10 @@ test('an installed local council reads the crosswind results and proposes the ne
     t.diagnostic(advice.slice(0, 900));
     const plan = JSON.parse(result.tasks[2].lead_proposal);
     for (const option of plan.options) t.diagnostic(option.goal + ' ' + option.tasks[0].instructions);
-    assert.match(advice, /(?:\b72\b|\b97\b|0\.67|beacon (?:6|six))/iu);
+    const proposals = JSON.stringify(plan.options);
+    assert.match(proposals, /\b72(?:s|[ -]second[s]?)?\b/iu);
+    assert.match(proposals, /\b97(?:s|[ -]second[s]?)?\b/iu);
+    assert.match(proposals, /single[ -]key/iu);
     assert.deepEqual(store.catalog(), []);
   } finally {
     await worker.stop();
@@ -531,6 +535,13 @@ test('rehearse both weathers, change the time allowance and verify an independen
     const first = (await packet(revision)).flightSimulation;
     const fingerprint = webBuildFingerprint(build);
     assert.equal(first.manifestSha256, fingerprint);
+    assert.equal(first.flightRuleSha256, flightRuleSha256);
+    assert.equal(first.simulatorSha256, simulatorSha256);
+    assert.deepEqual(build.flightRuntime, { rules: flightRuleSha256, manifest: fingerprint });
+    await assert.rejects(checkFlightRuntime({ ...build, flightRuntime: { rules: '0'.repeat(64), manifest: fingerprint } }, webBuilds),
+      /flight rules do not match/u);
+    const legacy = { ...build, flightRuntime: undefined };
+    await checkFlightRuntime(legacy, webBuilds);
     assert.deepEqual(first.options.map(o => o.finishes), [3, 4, 4]);
     assert.equal(first.results[3].missed, 6);
     assert.equal(first.results[3].extraSeconds, .67);
@@ -610,6 +621,20 @@ test('rehearse both weathers, change the time allowance and verify an independen
     assert.equal(retimed.seconds, 97);
     assert.deepEqual(JSON.parse(godot.get('alternate-weather.json')), wind.keyframes);
     assert.deepEqual(store.catalog(), []);
+    // A valid but different historical player must not receive the current simulator's score.
+    const file = portable === 'yes' ? 'index.html' : 'flight-course.mjs';
+    const location = join(storageDirectory, build.id, file);
+    const original = await readFile(location, 'utf8');
+    const modified = Buffer.from(original.replace('0.19 / Math.max(25', '0.29 / Math.max(25'));
+    assert.notEqual(modified.toString(), original);
+    await writeFile(location, modified);
+    const older = { ...legacy, files: legacy.files.map(asset => asset.path === file ?
+      { ...asset, sha256: digest(modified) } : asset) };
+    await webBuilds.verify(older);
+    await assert.rejects(councilPacket({ ...store.councilSource(id, revision), build: older }, null, { webBuilds, automatic: true }),
+      /flight rules do not match/u);
+    await assert.rejects(checkFlightRuntime({ ...older, flightRuntime: build.flightRuntime }, webBuilds), /flight rules do not match/u);
+    await writeFile(location, original);
     await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'alternate-weather.json'), 'changed');
     assert.equal((await send(report)).status, 409);
     assert.equal((await send(report, fields)).status, 409);

@@ -6,6 +6,7 @@ import { environmentProvenance, withPinnedEnvironment } from './environment-sour
 import { parseEnvironment } from './environment-sampler.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { flightInputs } from './flight-source.mjs';
+import { checkFlightRuntime, stagedFlightRules } from './flight-runtime.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { portableWorld } from './portable-world.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -59,6 +60,7 @@ export async function retimeFlight({ build, revisionId, pace, ...options }, save
     throw new StudioError('Restore the original timeline and environment kit before rebuilding this course.', 409);
   }
   await webBuilds.verify(build);
+  await checkFlightRuntime(build, webBuilds);
   const { course, payload } = await flightInputs(build, webBuilds, { timeline: selection.timeline });
   if (pace === course.pace) throw new StudioError('Choose a different time allowance.');
   const parent = { revisionId, pace: course.pace, seconds: course.seconds, fingerprint: webBuildFingerprint(build) };
@@ -93,6 +95,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
       await writeFile(join(output, name + '.mjs'), `export default ${JSON.stringify(field)};\n`);
     }));
     const provenance = environmentProvenance(selection, 'three', version, files);
+    const rules = trial && await stagedFlightRules(output);
     if (trial) {
       const content = JSON.stringify(trial) + '\n';
       files['flight-course.json'] = createHash('sha256').update(content).digest('hex');
@@ -108,6 +111,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     if (alternate) provenance.alternateWeather = { versionId: alternate.timeline.id, profileSha256: alternate.profile.sha256 };
     const directory = portable ? await portableWorld({ directory: output, scratch, modules,
       files: ['environment-build.json', ...Object.keys(files)] }) : output;
-    return await webBuilds.snapshot(directory, build => save({ ...build, provenance }));
+    return await webBuilds.snapshot(directory, build => save({ ...build, provenance,
+      ...(rules && { flightRuntime: { rules, manifest: webBuildFingerprint(build) } }) }));
   });
 }
