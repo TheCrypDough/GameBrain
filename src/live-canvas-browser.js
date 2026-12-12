@@ -85,6 +85,13 @@ async function refresh(own = false) {
       if (!latest.hidden) {
         latest.href = base + '/canvas?revision=' + encodeURIComponent(feed.latest.id);
         latest.textContent = 'Open latest · ' + feed.latest.label;
+        const first = find('[data-first]');
+        if (first) {
+          find('[data-empty]').hidden = true;
+          first.hidden = false;
+          first.href = latest.href;
+          first.textContent = 'Open ' + feed.latest.label;
+        }
       }
       previous = feed;
       tag = response.headers.get('ETag');
@@ -148,7 +155,8 @@ root.addEventListener('submit', async event => {
     }
     if (brief) {
       if (mark) clearMark();
-      notice(output, 'Posted to the project conversation.');
+      if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
+      else notice(output, 'Posted to the project conversation.');
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
     } else {

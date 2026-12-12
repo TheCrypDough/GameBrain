@@ -22,6 +22,31 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
 
+### Start from an idea
+
+Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
+
+**Save idea only** stores the project and brief without creating an execution scope or requesting generation. Later, choose **Build prototype** beside the brief. In a game’s live player, **Post as new brief** starts a fresh direction without tying it to a frame. **Post to chat** keeps its usual link to the current revision. Each build uses its selected brief. Include any changes you want to keep in the new brief.
+
+| Choice | Result |
+| --- | --- |
+| Illustrated choices | The model writes three to six decisions, clues, button labels, setbacks and an ending. The Studio player illustrates the harbor, garden, ridge or orbit. Choose with touch or A and B. Two mistakes end the run. Press R to restart. |
+| Custom code | The model writes a self-contained HTML game. This is experimental. Models can miss controls, return incomplete code or generate a game that fails its checks. |
+| Solo developer | The chosen build model receives the brief directly. |
+| Studio team | The Gameplay Designer proposes a loop. The Playability Specialist reads that proposal. The developer receives up to 1,100 characters from each handoff with the original brief. |
+| Review mission | Inspect the tasks and the build model before choosing **Approve mission and queue work**. |
+| Scoped YOLO | Queue immediately within the displayed scope. The setting persists for the project. A host-wide dispatch hold still applies. |
+
+Set one of `GAMEBRAIN_OMARCHY_MODEL`, `GAMEBRAIN_OLLAMA_MODEL` or `GAMEBRAIN_LM_STUDIO_MODEL` to use an installed local text model. When `GAMEBRAIN_TRIAL_MODELS` is configured, its entries supply the build selector. Team planning needs a running Studio text model. The separate comparison trial still needs two distinct installations.
+
+For an unconfigured project the first build creates a local execution scope using the empty `prototype-work` directory in Studio state. It allows Build for `gamebrain-model-trial`, plus specialist Plan and browser Test only when selected. A project with an existing scope keeps it. Update that scope in **Missions** to enable additional assignments. No publishing or project source editing is part of this mission.
+
+Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, the optional 390 × 844 Chromium check looks for a move counter at zero, taps the first action, expects one move, taps reset and expects zero. A failed check records the final frame and a Workbench finding. Check game logic, fairness and the ending yourself before release. A passing counter check covers only the first action and reset.
+
+For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
+The [idea tests](../test/idea.test.mjs) exercise approval, retries, changed scope and model identity, private revisions, failed playtests and phone-width play. Set `GAMEBRAIN_TEST_IDEA_MODEL` to an installed Ollama model to run the live team exercise. Set `GAMEBRAIN_TEST_IDEA_HTML` to a new file path to keep the exact generated example. The test refuses to overwrite an existing file.
+
 ### Live Canvas
 
 Choose **Open live Canvas** in a project or **Open on Canvas** on a specific revision. Start with a brief if there is no revision yet. Otherwise, open the private browser player, a captioned preview, a saved gameplay clip or the revision notes. External destinations open separately. For a desktop or mobile build, use **Footage** to bring a recording into the project. A playable film uses its own saved browser player.

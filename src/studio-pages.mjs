@@ -686,7 +686,8 @@ export function studioHome(overview, groups, missionDispatch = true) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
-      <div class="row"><a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
+      <div class="row"><a class="action" href="/studio/idea">Start from an idea</a>
+      <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
@@ -2190,6 +2191,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           </details>` : ''}
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
+            ${gameProject && !post.note_revision ? `<a href="${path}/prototype/${e(post.id)}">Build prototype</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
               <input type="hidden" name="briefId" value="${e(post.id)}">
@@ -4193,7 +4195,8 @@ export function audiencePage({ project, releases, links }, origin, announcement,
 }
 
 function missionProgress(mission) {
-  const state = mission.tasks && mission.completed === mission.tasks ? 'Completed'
+  const state = mission.prototype_problem === 2 ? 'Needs attention' : mission.prototype_problem === 1 ? 'Phone check failed'
+    : mission.tasks && mission.completed === mission.tasks ? 'Completed'
     : mission.roundtable_paused && mission.state === 'ready' ? 'Held by roundtable'
       : ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
   return `${state} · ${mission.completed} of ${mission.tasks} tasks complete`;
@@ -4811,7 +4814,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
-      <p class="muted">Prompt SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
+      <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
@@ -5197,6 +5200,9 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
+      ${mission.prototype ? `<div class="row">
+        <a class="action" href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
+        <a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">Build another version</a></div>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`
@@ -5303,7 +5309,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <form class="review" method="post" action="${path}/${paused ? 'resume' : 'pause'}">
         <button class="quiet">${paused ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
-      ${mission.complete && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+      ${mission.complete && !mission.prototype && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
       ${mission.canDebrief ? `<p><a href="${path}/debrief">Debrief this work</a></p>` : ''}
     </section></div>`, 'studio');
 }

@@ -155,7 +155,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Draft an Android startup check from a signed APK revision.');
     }
     if (agentId === modelTrialSpecialist.id && action && !input?.modelTrial) {
-      throw new StudioError('Choose two installed models from a Canvas brief to draft a trial.');
+      throw new StudioError('Choose Build prototype or Compare local models on a Canvas brief.');
     }
     if (agentId === portableSpecialist.id && action && (!input?.portable?.commands?.[action] || input.portable.unityDesktop ||
       input.portable.unrealDesktop)) {
@@ -246,6 +246,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
+    draftPrototype: modelTrial?.draftOne,
     draftModelTrial(baseline, candidate) {
       if (!modelTrial) throw new StudioError('Configure two local models for trials on the Studio host.', 409);
       return modelTrial.draft(baseline, candidate);

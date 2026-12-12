@@ -8,7 +8,7 @@ import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
-import { browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -39,7 +39,7 @@ import { googleImageSpecialist } from './google-image-runner.mjs';
 import { genieSpecialist, validateGeniePreview } from './genie-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
-import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, sliceTrialInput } from './model-trial.mjs';
+import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, prototypeInput, prototypeWithHandoffs, sliceTrialInput } from './model-trial.mjs';
 import { launchTeam } from './marketing-store.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
@@ -1148,6 +1148,107 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (recipe.captions) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(revisionId, JSON.stringify(recipe.captions));
   }
 
+  function insertScope(projectId, workspace, mode, agents, actions) {
+    const id = randomUUID();
+    db.prepare('UPDATE execution_scope SET active = 0 WHERE project_id = ? AND active = 1').run(projectId);
+    db.prepare('INSERT INTO execution_scope VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(id, projectId,
+      workspace, workspaceKey(workspace), mode, JSON.stringify(agents), JSON.stringify(actions), now());
+    return id;
+  }
+
+  function prototypeRequest(projectId, requestId) {
+    return db.prepare(`SELECT m.id, json_extract(t.input, '$.prototype.signature') AS signature
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND json_extract(t.input, '$.prototype.requestId') = ?`).get(projectId, requestId);
+  }
+
+  // The caller holds the transaction for the initial project, brief, scope and all tasks.
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style }, validateTask) {
+    if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
+    const brief = projectBrief(projectId, briefId);
+    const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style])).digest('hex');
+    const previous = prototypeRequest(projectId, requestId);
+    if (previous) {
+      if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
+      return previous.id;
+    }
+    let current = scope(projectId);
+    choice(mode, { mission: 1, yolo: 1 }, 'execution mode');
+    if ((current?.id ?? '') !== scopeId || (current && mode !== current.mode)) {
+      throw new StudioError('The execution scope changed. Review the prototype settings again.', 409);
+    }
+    if (!current) {
+      const agents = [modelTrialSpecialist.id], actions = ['build'];
+      if (team) { agents.push(specialistConsultant.id); actions.push('plan'); }
+      if (phone) { agents.push(browserQaSpecialist.id); actions.push('test'); }
+      insertScope(projectId, required(workspace, 'Prototype workspace', 1024), mode, agents.sort(), actions.sort());
+      current = scope(projectId);
+    }
+    const id = create(projectId, { briefId, title: 'Build a browser prototype',
+      goal: 'Turn the private brief into one playable loop and save a private browser revision.' +
+        (phone ? ' Check the first move and restart in phone emulation.' : '') });
+    const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(), revisionLabel: 'Prototype · ' + id.slice(0, 8) };
+    let position = 0;
+    function add(task, fields) {
+      if (!current.agents.includes(task.agentId) || !current.actions.includes(task.action)) {
+        throw new StudioError('This prototype needs additional agents or actions in the current project scope.', 409);
+      }
+      const input = { workspace: current.workspace, prototype: recipe, ...fields };
+      validateTask(task, input);
+      insertTask(id, ++position, task, input);
+    }
+    if (team) {
+      for (const [roleId, instructions] of [
+        ['gameplay-designer', style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
+          'Propose one small phone game loop for the brief. Specify the first tap, a meaningful choice, win and restart. Give the developer a concise handoff under 150 words.'],
+        ['playability-specialist', style === 'story' ? 'Check each proposed decision against the brief. Give the builder a concise note on fairness, clue wording and consequences in under 100 words.' :
+          'Read the gameplay handoff. Recommend legible feedback, touch controls and one recovery check for a 390px phone. Stay under 150 words.']
+      ]) {
+        const role = findSpecialist(roleId);
+        add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions },
+          specialistWork(projectId, briefId, role, current));
+      }
+    }
+    add({ specialist: 'Browser game developer', agentId: modelTrialSpecialist.id, action: 'build',
+      instructions: (style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
+        ' from this brief' + (team ? ' and both specialist handoffs' : '') +
+        '. Save it on Canvas for private review.' }, { modelTrial: prototypeInput(ref, brief.body, style) });
+    if (phone) {
+      const plan = browserQaPlan({ profile: 'phone',
+        plan: 'expect text #moves | 0\ntap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' });
+      add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
+      { browserQa: { ...plan, projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, source: 'prototype' } });
+    }
+    if (current.mode === 'yolo') startReady(id, current);
+    return id;
+  }
+
+  function prototypePrompt(claim, input) {
+    if (!input.prototype.team) return input.modelTrial;
+    const reports = db.prepare(`SELECT t.specialist, r.answer FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+      WHERE t.mission_id = ? AND t.position IN (1, 2) AND t.agent_id = ? AND r.state = 'completed' ORDER BY t.position`)
+      .all(claim.mission_id, specialistConsultant.id);
+    if (reports.length !== 2 || reports.some(report => !report.answer?.trim())) return null;
+    return prototypeWithHandoffs(input.modelTrial, reports);
+  }
+
+  function savePrototype(claim, input) {
+    const build = repairResult(claim.mission_id, claim.id, 'model-trial')?.browserBuild;
+    const expected = prototypePrompt(claim, input);
+    const { revisionId, revisionLabel } = input.prototype;
+    if (!expected || !build?.id || !['model', 'provider', 'digest', 'promptSha256', 'storyVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
+        db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+        .run('Could not verify this prototype against its model, handoffs and revision label.', claim.id);
+      return;
+    }
+    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
+      VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
+      'Generated browser prototype. Check gameplay and content before release.', now(), claim.mission_id);
+    db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
+  }
+
   function saveFilmScreening(claim, recipe) {
     const build = repairResult(claim.mission_id, claim.id, 'playable-film')?.browserBuild;
     const { revisionId, revisionLabel, graph, renders } = recipe;
@@ -1626,6 +1727,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     packageRepairSource,
     editorRepairSource,
     consultations,
+    prototypeRequest,
+    preparePrototype,
+    draftPrototype(projectId, briefId, settings, validateTask) {
+      return write(() => preparePrototype(projectId, briefId, settings, validateTask));
+    },
     saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false, automaticToolSearch = false }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
       const agentList = [...new Set(agentIds)].sort();
@@ -1650,10 +1756,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           && active.automaticToolSearch === automaticToolSearch
           && JSON.stringify(active.agents) === JSON.stringify(agentList)
           && JSON.stringify(active.actions) === JSON.stringify(actionList)) return active.id;
-        const id = randomUUID();
-        db.prepare('UPDATE execution_scope SET active = 0 WHERE project_id = ? AND active = 1').run(projectId);
-        db.prepare('INSERT INTO execution_scope VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(id, projectId,
-          workspacePath, workspaceKey(workspacePath), mode, JSON.stringify(agentList), JSON.stringify(actionList), now());
+        const id = insertScope(projectId, workspacePath, mode, agentList, actionList);
         if (automaticCouncil) db.prepare('INSERT INTO automatic_council_scope VALUES (?)').run(id);
         if (automaticToolSearch) db.prepare('INSERT INTO automatic_tool_search_scope VALUES (?)').run(id);
         return id;
@@ -3068,6 +3171,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return db.prepare(`
         SELECT m.id, m.title, m.state, m.scope_id, m.created_at, ${heldByRoundtable} AS roundtable_paused,
           (SELECT count(*) FROM mission_task t WHERE t.mission_id = m.id) AS tasks,
+          (SELECT max(CASE WHEN r.state IN ('failed','cancelled','interrupted','needs-evidence') THEN 2
+            WHEN r.state = 'completed' AND json_extract(j.result, '$.browserQa.outcome') = 'failed' THEN 1 ELSE 0 END)
+            FROM mission_task t JOIN mission_run r ON r.task_id = t.id
+            LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa'
+            WHERE t.mission_id = m.id AND json_extract(t.input,'$.prototype') IS NOT NULL) AS prototype_problem,
           (SELECT count(*) FROM mission_task t JOIN mission_run r ON r.task_id = t.id
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
         FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?
@@ -3116,6 +3224,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         weatherPass: firstInput?.weatherPass,
+        prototype: firstInput?.prototype && { ...firstInput.prototype, saved: Boolean(db.prepare(
+          'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),
         artDecision: artDirection.fromMission(projectId, missionId),
@@ -3229,6 +3339,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.prototype && input.prototype.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Draft a new prototype from this brief.', 409);
+          }
           if (input?.weatherPass) {
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
             weatherSource(projectId, input.weatherPass);
@@ -3445,6 +3558,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.prototype && input.modelTrial) {
+        input.modelTrial = prototypePrompt(claim, input);
+        if (!input.modelTrial) return { blockedReason: 'The prototype requires both specialist handoffs.' };
+      }
+      if (input?.prototype && input.browserQa) {
+        const { revisionId } = input.prototype;
+        const revision = db.prepare('SELECT mission_id FROM revision WHERE project_id = ? AND id = ?').get(claim.project_id, revisionId);
+        if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'This prototype has no verified revision to test.' };
+        Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, null, 'phone'));
+      }
       if (input?.weatherPass) {
         const pass = input.weatherPass;
         try {
@@ -3608,9 +3731,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const apkCheck = claim.agent_id === androidStartupSpecialist.id && claim.input && JSON.parse(claim.input).androidStartup;
       const film = claim.agent_id === ffmpegSpecialist.id && claim.input && JSON.parse(claim.input);
       const screening = claim.agent_id === filmAssemblySpecialist.id && claim.input && JSON.parse(claim.input).filmScreening;
+      const prototype = claim.agent_id === modelTrialSpecialist.id && claim.input && JSON.parse(claim.input);
       const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
       if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision &&
-        !screening && !launch?.channel &&
+        !screening && !prototype?.prototype && !launch?.channel &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
@@ -3629,6 +3753,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) saveFilmRevision(claim, film);
         else if (screening) saveFilmScreening(claim, screening);
+        else if (prototype?.prototype) savePrototype(claim, prototype);
         else if (launch?.channel) {
           const copy = repairResult(claim.mission_id, claim.id, 'ollama')?.launchCopy;
           if (copy) marketing.recordLaunchCopy(claim.project_id, launch.revision.id, claim.id, { ...copy, channel: launch.channel });
@@ -3637,7 +3762,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
-          if (['roundtable', 'portable-pipeline', 'film-screening'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
+          if (['roundtable', 'portable-pipeline', 'film-screening', 'prototype'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;

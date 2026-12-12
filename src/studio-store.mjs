@@ -775,6 +775,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, projectId, revisionLabel, notes, now(), missionId);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(candidate.build));
   }
+  function insertProject(input) {
+    const id = randomUUID();
+    const credit = required(input.creator, 'Creator name', 100);
+    db.prepare('INSERT INTO project VALUES (?, ?, ?, ?, ?, ?)').run(id,
+      required(input.title, 'Title', 120), choice(input.media, mediaTypes, 'format'),
+      credit, required(input.description, 'Description', 1600), now());
+    ensureCreatorProfile(db, credit);
+    return id;
+  }
+
   const creators = createCreatorStore(db, write, `SELECT 1 WHERE EXISTS (${catalogReleases} AND cp.id = profile.id)
     OR EXISTS (SELECT 1 FROM project_announcement a JOIN project p ON p.id = a.project_id
       WHERE p.creator = profile.name AND a.published IS NOT NULL)`);
@@ -963,14 +973,24 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     close: () => db.close(),
     studioOverview: filters => readStudioOverview(db, filters, { mediaTypes, activeHold }),
     createProject(input) {
-      const id = randomUUID();
-      const credit = required(input.creator, 'Creator name', 100);
+      return write(() => insertProject(input));
+    },
+    startIdea({ requestId, title, creator, description, brief }, build, validateTask) {
+      if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
+      const body = required(brief, 'Game idea', briefLimit);
       return write(() => {
-        db.prepare('INSERT INTO project VALUES (?, ?, ?, ?, ?, ?)').run(id,
-          required(input.title, 'Title', 120), choice(input.media, mediaTypes, 'format'),
-          credit, required(input.description, 'Description', 1600), now());
-        ensureCreatorProfile(db, credit);
-        return id;
+        const saved = db.prepare('SELECT project_id, body FROM project_brief WHERE id = ?').get(requestId);
+        if (saved) {
+          const current = project(saved.project_id);
+          if (saved.body !== body || current.title !== title?.trim() || current.creator !== creator?.trim() ||
+              current.description !== description?.trim() || Boolean(build) !== Boolean(missions.prototypeRequest(current.id, requestId))) {
+            throw new StudioError('This idea was already saved. Start another idea to change it.', 409);
+          }
+        }
+        const projectId = saved?.project_id ?? insertProject({ title, creator, description, media: 'game' });
+        if (!saved) db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, projectId, body, now());
+        const missionId = build && missions.preparePrototype(projectId, requestId, { ...build, requestId }, validateTask);
+        return { projectId, missionId };
       });
     },
     projects() {

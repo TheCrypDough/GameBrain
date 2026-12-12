@@ -11,6 +11,7 @@ const finishedMission = ` AND NOT EXISTS (
       WHERE other.mission_id = m.id AND (state.state IS NULL OR state.state <> 'completed')
     )
     AND json_extract(t.input, '$.browserCandidate') IS NULL
+    AND json_extract(t.input, '$.prototype') IS NULL
     AND json_extract(t.input, '$.repairBuild') IS NULL
     AND json_extract(t.input, '$.roundtableRevision') IS NULL
     AND json_extract(t.input, '$.appliedRevision') IS NULL
