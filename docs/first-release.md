@@ -60,13 +60,31 @@ Open the saved browser game on **Canvas → Let an agent play**. The same contro
 
 For illustrated games, the player tries to finish before losing both chances. Enable **Try once more after defeat** for one restart with memory of earlier moves and their visible consequences. The move limit applies to each attempt. Both share three minutes of exploration. The player receives the on-screen clues and numbered choices. It gets no solution, saved test steps or source files.
 
-For another turn-based HTML game, use visible text buttons with unique, simple IDs and a visible status element. For example, set the objective to “Row to the third buoy”, the ID to `#moves` and the exact displayed text to `3`. The player considers up to twelve enabled buttons. It cannot steer a 3D camera or interpret pixels. Use [visual canvas planning](#visual-canvas-planning) for pixel checks. Changing clocks or moving controls can interrupt a choice.
+For another turn-based HTML game, use visible text buttons with unique, simple IDs and a visible status element. For example, set the objective to “Row to the third buoy”, the ID to `#moves` and the exact displayed text to `3`. The player considers up to twelve enabled buttons. Changing clocks or moving controls can interrupt a choice. For WebGL and other rendered games, use [canvas controls](#play-a-rendered-canvas).
 
 The private mission shows the choices, clues and outcome. A loss or an unfinished attempt gives no QA verdict. If the player reaches the goal, a fresh browser replays that route without the model against the same verified build. Workbench saves the independent result and final frame. Optional recording saves a silent clip only if the replay passes. Check the clip for spoilers before sharing.
 
 On December 12, 2026, local Qwen2.5 7B under Ubuntu WSL reached a custom row counter in three clicks. On *Moon Ferry* in Chromium phone emulation it lost two chances on the first attempt, then crossed the reef, protected the lantern and followed the higher note. The second attempt took three moves. A fresh browser passed all eight replay steps and saved a private MP4. This covers text controls in a browser. Physical phones and native Omarchy remain unverified.
 
 For the optional live counter check, set `GAMEBRAIN_TEST_CHROMIUM` to Chromium and `GAMEBRAIN_TEST_LIVE_PLAYER_MODEL` to an installed Ollama model. Run `node --test --test-name-pattern="Installed local model plays" test/idea.test.mjs`. The model can lose. [Player tests](../test/idea.test.mjs)
+
+#### Play a rendered canvas
+
+Open **Let an agent play** on a saved browser game and select **Canvas · Tap color targets** or **Canvas · Arrow keys and Space**. Keep the largest game canvas entirely inside the viewport with a unique ID or a single canvas and no border. The player works best with distinct objects and deliberate turns. It does not support continuous camera control, held keys or native desktop players.
+
+Each decision uses a fresh Chromium screenshot of the canvas. Studio measures up to twelve colored regions and supplies their positions and colors to a local text model. Selecting **Vision** also sends the canvas PNG to a configured local `GAMEBRAIN_OLLAMA_VISION_MODEL`. The model selects one numbered action. Studio checks the target again before acting. An obstructed or changed target can stop the attempt without a verdict.
+
+Choose a goal the game can show independently. A visible status such as `#status` with the exact words `Safely moored` works on either viewport. For a canvas-only indicator, enter a position such as `20,20` measured in CSS pixels from the top left of the canvas, then a six-digit goal color such as `#22aa66`. Each RGB channel may differ by up to 12. Pick a location whose color reliably indicates success.
+
+Open the mission to see the sequence of game frames and selected moves. The final frame shows where the agent stopped. Only a win goes to independent replay. Open the report for the screenshot, optional clip and exact inputs. A failed replay can become a Workbench finding. A player’s missed objective alone is insufficient evidence of a defect.
+
+**Beacon Run** is an original [Three.js example](../fixtures/three/beacon-run/course.mjs). To build a self-contained offline game from the repository root, use Node with the project dependencies installed.
+
+```sh
+node --input-type=module -e "import {beaconRun} from './fixtures/three/beacon-run/build.mjs'; import {writeFile} from 'node:fs/promises'; await writeFile('Beacon-Run.html',await beaconRun(),{flag:'wx'})"
+```
+
+Import the file as a private browser game. Choose phone emulation, color targets, the goal above and the objective “Choose the yellow diamond beacon each time. Avoid purple. Only click yellow.” The [test](../test/visual-player.test.mjs) ran this course with Qwen2.5 7B under Ubuntu WSL. Three choices reached the harbor, then a fresh browser repeated them without a model. This run used measured colors. Direct PNG delivery was checked with a model fixture. To repeat the live check, set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_LIVE_PLAYER_MODEL` as above and run `node --test test/visual-player.test.mjs`.
 
 #### Test both endings
 

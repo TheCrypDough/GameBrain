@@ -2696,9 +2696,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const id = create(projectId, { title: 'Agent playtest · ' + target.revisionLabel,
           goal: 'Try to reach the on-screen goal, then verify any winning route in a fresh browser.' });
         insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-          instructions: 'Choose from visible buttons with the local model. Save the attempt privately and replay successful choices without the model.' },
+          instructions: (player.control ? 'Read the canvas after each move. ' : 'Choose from visible buttons with the local model. ') +
+            'Save the attempt privately and replay successful choices without the model.' },
         { workspace: current.workspace, playerRequest: { requestId, signature, scopeId },
-          browserQa: { ...target, player, record, ...(record && player.story && { pauseMs: 1800 }) } });
+          browserQa: { ...target, player, record, ...(record && (player.story || player.control) && { pauseMs: 1800 }) } });
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });

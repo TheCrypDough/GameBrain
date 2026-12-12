@@ -1808,6 +1808,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
               playerFingerprint: game && project.media === 'game' && webBuildFingerprint(game),
               playerModels: runner.playerConfigured ? runner.modelTrialOptions : [],
+              visionPlayer: runner.visionPlayer,
               canRecord: Boolean(runner.playtestFootageConfigured && reviewMedia), canPin: Boolean(libraryFiles && reviewMedia),
               filmRetest, configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas,
               scope: store.missions.scope(projectId), retestFindings }));
@@ -1817,11 +1818,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             if (fields.intent === 'player') {
               const record = fields.record === 'yes';
-              if (!runner.playerConfigured || project.media !== 'game' || !webBuilds ||
+              const vision = fields.model === '@vision';
+              if (!(vision ? runner.visionPlayer : runner.playerConfigured) || project.media !== 'game' || !webBuilds ||
                   (record && (!runner.playtestFootageConfigured || !reviewMedia))) {
                 throw new StudioError('Check local models, browser playtesting and recording settings on this host.', 409);
               }
-              const ref = await runner.draftPrototype(fields.model);
+              const ref = vision ? await runner.canvasQaModel().then(model => ({ ...model, id: '@vision' })).catch(() => null)
+                : await runner.draftPrototype(fields.model);
+              if (!ref) throw new StudioError('Check the installed local Ollama vision model.', 409);
               const id = store.missions.draftPlayer(projectId, { ...fields, ref, record });
               return redirect(response, `${base}/missions/${id}`);
             }
@@ -3273,6 +3277,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
+            if (details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               canSaveDocuments: Boolean(libraryFiles),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
@@ -4371,7 +4377,7 @@ async function start() {
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds, libraryFiles,
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
-    backends: prototypeBackends,
+    backends: prototypeBackends, visionBackend,
     footage: gameplay && createPlaytestFootage({ scratchRoot: join(directory, 'gameplay-work'), reviewMedia }),
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;

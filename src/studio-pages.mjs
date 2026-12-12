@@ -2011,7 +2011,7 @@ function storyRunTitle(run) {
   return '';
 }
 
-function playerAttempt(player, trace) {
+function playerAttempt(player, trace, image) {
   const history = moves => `<ol class="player-moves">${moves.map(move => `<li><strong>${e(move.picked)}</strong>
     ${move.status ? `<span>${e(move.status)}</span>` : ''}
     ${move.feedback ? `<p>${e(move.feedback)}</p>` : ''}
@@ -2019,13 +2019,16 @@ function playerAttempt(player, trace) {
       <p class="prose">${e(move.screen.join('\n'))}</p><p>${move.options.map(e).join(' · ')}</p>
     </details></li>`).join('')}</ol>`;
   return `<p>${e(player.ref.model)} · ${player.retry ? `One restart after defeat · Up to ${player.moves} moves per attempt` : `Up to ${player.moves} moves`} · Three minutes total</p>
-    <p>${e(player.objective)} Look for <strong>${e(player.goalText)}</strong> on <code>${e(player.goalId)}</code>.</p>
+    ${player.control ? `<p>${player.control === 'arrows' ? 'Arrow keys and Space' : 'Color targets'} · ${player.ref.id === '@vision' ? 'Local vision model receives game frames' : 'Local model receives measured colors and positions'}</p>` : ''}
+    <p>${e(player.objective)} Look for <strong>${e(player.goalText)}</strong> ${player.pixel ? 'within 12 per channel at pixel' : 'on'} <code>${e(player.goalId)}</code>.</p>
     <details><summary>Approved model digest</summary><code class="preview-hash">${e(player.ref.digest)}</code></details>
+    ${trace?.sheet ? `<a href="${image}"><img class="player-sheet" src="${image}" alt="Open game frames and moves in order"></a>` : ''}
     ${trace?.first ? `<details><summary>First attempt · Out of chances in ${trace.first.length} moves</summary>${history(trace.first)}</details>` : ''}
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, playerFingerprint, playerModels = [], retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+  const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
@@ -2039,24 +2042,30 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
       <button class="quiet">Open revision checks</button></form>
       ${playerFingerprint ? `<section id="agent-player" class="review">
         <h3>Let an agent play</h3>
-        <p>A local model reads the game text and chooses a visible button each turn. Follow its choices in the mission. A fresh browser must repeat the win for a pass.</p>
-        ${canPlan && playerModels.length ? `<form method="post" action="${path}">
+        <p>Follow a local model’s choices in the mission. A fresh browser must repeat the win for a pass.</p>
+        ${canPlan && models.length ? `<form method="post" action="${path}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="scopeId" value="${e(scope.id)}">
           <input type="hidden" name="revisionId" value="${e(selected.id)}">
           <input type="hidden" name="manifestSha256" value="${e(playerFingerprint)}">
           ${storyFingerprint ? '<p>Reach “COMPLETE” with at least one chance left. The player gets no answer key.</p>' : `
-            <p>Use a turn-based game with text buttons that have unique IDs. Pixel-only controls need a separate canvas test.</p>
+            <label>Controls<select name="control">
+              ${playerModels.length ? '<option value="buttons">Text buttons with IDs</option>' : ''}
+              <option value="targets">Canvas · Tap color targets</option>
+              <option value="arrows">Canvas · Arrow keys and Space</option>
+            </select></label>
+            <p>Canvas players track colored regions on the largest game canvas. ${visionPlayer ? 'Choose Vision to send that frame to your local vision model.' : 'The model receives colors and positions.'}</p>
             <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"></label>
-            <label>Status element ID<input name="goalId" required maxlength="81" placeholder="#score"></label>
-            <label>Exact winning text<input name="goalText" required maxlength="160" placeholder="3"></label>`}
-          <label>Local player<select name="model">${options(Object.fromEntries(playerModels.map(item => [item.id, item.label])), playerModels[0].id)}</select></label>
+            <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"></label>
+            <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"></label>
+            <details><summary>How to set a pixel goal</summary><p>Measure x,y in CSS pixels from the top left of the canvas. Choose a spot that changes when you win. Use a six-digit hex color. Each RGB channel can differ by up to 12.</p></details>`}
+          <label>Local player<select name="model">${options(Object.fromEntries(models.map(item => [item.id, item.label])), models[0].id)}</select></label>
           <label>Play on<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
           <label>Moves per attempt · Three minutes total<select name="limit">${options(moveLimits, '7')}</select></label>
           ${storyFingerprint ? '<label class="idea-check"><input type="checkbox" name="retry" value="yes">Try once more after defeat and remember earlier choices</label>' : ''}
           ${canRecord ? '<label class="idea-check"><input type="checkbox" name="record" value="yes">Save a private clip if the replay passes</label>' : ''}
           <button class="action" name="intent" value="player">${scope.mode === 'yolo' ? 'Queue agent playtest' : 'Review agent playtest'}</button>
-        </form>` : `<p>${!configured || !playerModels.length ? 'Configure a local player model and Chrome or Chromium on the Studio host.' :
+        </form>` : `<p>${!configured || !models.length ? 'Configure a local player model and Chrome or Chromium on the Studio host.' :
           `Allow Plan for local specialist conversations and Test for browser playtesting in <a href="${base}/missions">project scope</a>.`}</p>`}
       </section>` : ''}
       ${storyFingerprint ? `<section id="story-checks" class="review">
@@ -5094,7 +5103,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>Image SHA-256 <code class="preview-hash">${e(edit.artInspection.image.sha256)}</code></p>` : ''}
     ${edit?.browserQa ? `<div class="review"><h4>${storyRunTitle(edit.browserQa.storyRun) || (edit.browserQa.inspect ? 'Browser inspection' : edit.browserQa.film ? 'Playable film checks' : 'Browser playtest steps')}</h4>
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
-      ${edit.browserQa.player ? playerAttempt(edit.browserQa.player, task.player_trace && JSON.parse(task.player_trace)) : ''}
+      ${edit.browserQa.player ? playerAttempt(edit.browserQa.player, task.player_trace && JSON.parse(task.player_trace),
+        `${project}/workbench/browser-qa/${e(task.delivery_id ?? '')}/inspection`) : ''}
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
       ${edit.browserQa.originalFilmCheck ? `<p>Original film check</p><p class="prose">${e(edit.browserQa.originalFilmCheck)}</p>` : ''}
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`

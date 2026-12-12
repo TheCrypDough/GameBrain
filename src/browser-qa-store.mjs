@@ -58,11 +58,11 @@ export function createBrowserQaStore(db) {
     },
     inspectionFrame(projectId, id) {
       const row = db.prepare(`
-        SELECT json_extract(j.result, '$.browserQaInventory.frame.image') AS image
+        SELECT CASE WHEN json_extract(t.input, '$.browserQa.visual') = 1 THEN json_extract(j.result, '$.browserQaInventory.frame.image')
+          WHEN json_extract(t.input, '$.browserQa.player.control') IN ('targets', 'arrows') THEN json_extract(j.result, '$.playerTrace.sheet') END AS image
         FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
         JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
         WHERE m.project_id = ? AND j.id = ? AND j.provider = 'browser-qa' AND j.status = 'completed'
-          AND json_extract(t.input, '$.browserQa.visual') = 1
       `).get(projectId, id);
       if (!row?.image) throw new StudioError('Canvas inspection frame not found.', 404);
       return JSON.parse(row.image);

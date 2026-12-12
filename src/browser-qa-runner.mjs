@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { checkPlayerStep, playAsAgent } from './agent-playtest.mjs';
+import { inspectCanvas, verifyCanvasInput } from './canvas-player.mjs';
 import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { checkPlayableFilm } from './playable-film-checks.mjs';
 import { readStory } from './story-game.mjs';
@@ -77,7 +78,7 @@ async function runStep(frame, step, guard) {
       await locator[step.operation](x === undefined ? options : { ...options, position: { x, y } });
       break;
     }
-    case 'press': await locator.press(step.value, options); break;
+    case 'press': guard?.(); await locator.press(step.value, options); break;
     case 'select': await locator.selectOption(step.value, options); break;
     case 'expect visible': await locator.waitFor({ ...options, state: 'visible' }); break;
     case 'expect hidden': await locator.waitFor({ ...options, state: 'hidden' }); break;
@@ -126,32 +127,6 @@ async function inspectControls(frame, profile) {
   } finally {
     abort.abort();
   }
-}
-
-async function inspectCanvas(frame, page, profile) {
-  await frame.locator('canvas:visible').first().waitFor({ state: 'visible', timeout });
-  const selector = await frame.locator('canvas:visible').evaluateAll(canvases => {
-    const candidates = canvases.map(canvas => {
-      const { width, height } = canvas.getBoundingClientRect();
-      const id = /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/u.test(canvas.id) && document.querySelectorAll('#' + canvas.id).length === 1;
-      const selector = id ? '#' + canvas.id : document.querySelectorAll('canvas').length === 1 ? 'canvas' : null;
-      return { area: width * height, selector };
-    }).filter(canvas => canvas.selector).sort((left, right) => right.area - left.area);
-    return candidates[0]?.selector;
-  });
-  const box = selector && await frame.locator(selector).boundingBox({ timeout });
-  const viewport = page.viewportSize();
-  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > viewport.width || box.y + box.height > viewport.height ||
-      box.width < 1 || box.height < 1) {
-    throw new Error('The saved build did not show a complete canvas at this viewport. Try another profile or use manual steps.');
-  }
-  const width = Math.floor(box.width);
-  const height = Math.floor(box.height);
-  const screenshot = await page.screenshot({
-    clip: { x: Math.floor(box.x), y: Math.floor(box.y), width, height }, scale: 'css', type: 'png', timeout: 5000
-  });
-  const operations = ['click', 'press', 'expect pixel', 'expect log', ...(profile === 'phone' ? ['tap'] : [])];
-  return { controls: [{ number: 1, selector, kind: 'canvas', operations }], width, height, screenshot };
 }
 
 function scanControls(frame, useTouch) {
@@ -310,6 +285,7 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
             inputs++;
             logs.length = 0;
           }
+          if (step.canvasCheck) await verifyCanvasInput({ frame, page }, step, guard);
           await runStep(frame, step, guard);
         }
       } catch {
@@ -335,7 +311,9 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
   }, observeGameLogs(origin, expectedLogs, logs));
 }
 
-export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage, backends }) {
+export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage, backends, visionBackend }) {
+  const players = new Map(backends);
+  if (visionBackend) players.set('@vision', visionBackend);
   if (!isAbsolute(executable)) throw new Error('Set GAMEBRAIN_BROWSER_EXECUTABLE to the absolute path to Chromium or Chrome.');
   async function ready() {
     if (!(await stat(executable)).isFile()) return false;
@@ -369,18 +347,25 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     }
     const { chromium } = await import('playwright-core');
     const server = await servePlaytest(webBuilds, build);
-    let result, playerTrace;
+    let result, playerTrace, playerSheet;
+    async function saveSheet() {
+      if (playerSheet) playerTrace.sheet = await workbenchFiles.save(
+        new File([playerSheet], 'moves.jpg', { type: 'image/jpeg' }), saved => saved);
+    }
     const guard = plan.player && (() => jobs.checkPlayer(job));
     try {
       if (plan.player) {
         guard();
         const attempt = await usePlaytest(chromium, executable, server, plan.profile,
-          session => playAsAgent(session, plan, backends, guard));
+          session => playAsAgent(session, plan, players, guard));
         playerTrace = attempt.trace;
         await webBuilds.verify(build);
         guard();
-        if (!attempt.steps) return { status: 'completed', answer: playerTrace.reason + ' No QA verdict. Review the attempt in this mission.',
-          data: { playerTrace } };
+        playerSheet = attempt.sheet;
+        if (!attempt.steps) {
+          await saveSheet();
+          return { status: 'completed', answer: playerTrace.reason + ' No QA verdict. Review the attempt in this mission.', data: { playerTrace } };
+        }
         plan = { ...plan, steps: attempt.steps };
       }
       const startupLogs = [];
@@ -414,6 +399,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     const { screenshot, capture, ...evidence } = result;
     if (playerTrace) {
       guard();
+      await saveSheet();
       evidence.playerModel = plan.player.ref;
       evidence.steps = plan.steps;
     }
@@ -443,5 +429,6 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       profile: plan.profile, revisionId: plan.revisionId,
       manifestSha256: plan.manifestSha256 } } };
   }
-  return { ...createLocalWorker({ jobs, perform }), ready, canRecord: Boolean(footage), canPlay: Boolean(backends?.size) };
+  return { ...createLocalWorker({ jobs, perform }), ready, canRecord: Boolean(footage), canPlay: Boolean(players.size),
+    visionPlayer: visionBackend?.model };
 }
