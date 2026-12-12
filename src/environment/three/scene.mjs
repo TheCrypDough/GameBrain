@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadCoastalWaves, loadRegionalWater, parseEnvironment, sampleEnvironment, sampleRegionalDepth, sampleWind } from './environment-sampler.mjs';
 import { landscape } from './landscape.mjs';
 import { flightMap } from './flight-map.mjs';
+import { createFlightGame } from './flight-game.mjs';
 import { weather } from './weather.mjs';
 import { wearableCloth } from './live-cloth.mjs';
 import { garmentFittingObject } from './garment-fitting.mjs';
@@ -109,6 +110,7 @@ function wireControls(reset, switchMode, inspect, unlock) {
       event.preventDefault();
       keyboard.add(event.code);
     }
+    if (document.body.dataset.trial) return;
     if (event.code === 'KeyR' && !event.repeat) reset();
     if (event.code === 'KeyF' && !event.repeat) switchMode();
     if (event.code === 'KeyC' && !event.repeat) inspect();
@@ -155,6 +157,7 @@ function wireControls(reset, switchMode, inspect, unlock) {
 async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
+  const course = manifest.files['flight-course.json'] && await read('flight-course.json');
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
   const [grid, plantings, coastal, regional, clothModel, fitted, relief] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
@@ -332,10 +335,19 @@ async function start() {
   reset();
   resize();
   status.textContent = '';
+  const game = course && createFlightGame({
+    course, scene, land, camera, profile, conditions, motion, boat, relief, startExperience
+  });
 
   function step(now) {
-    const delta = then === undefined ? 0 : Math.min(0.05, (now - then) / 1000);
+    const interval = then === undefined ? 0 : Math.max(0, (now - then) / 1000);
+    const delta = Math.min(0.05, interval);
     then = now;
+    if (game?.active) {
+      game.step(interval);
+      requestAnimationFrame(step);
+      return;
+    }
     if (map.open) {
       navigate();
       requestAnimationFrame(step);

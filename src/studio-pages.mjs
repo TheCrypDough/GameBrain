@@ -71,6 +71,7 @@ import { liveFittingInputs } from './nedo-live-data.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
+import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { clothMaterials, environmentSourceLimit } from './environment-sampler.mjs';
 
@@ -2989,6 +2990,31 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
     </section></div>`, 'studio');
 }
 
+function courseEditor(path, draft) {
+  const bounds = flightBounds(draft.geography);
+  if (!bounds) return '<p>Rebuild the environment with a flight map to design a time trial.</p>';
+  return `<fieldset class="environment-keyframes" data-course-editor data-bounds="${e(JSON.stringify(bounds))}"
+      data-map="${draft.geography?.flightMap ? path + '/' + e(draft.id) + '/course-map' : ''}">
+    <legend>Gameplay</legend>
+    <label><input type="checkbox" name="flightGame" value="yes"> Add a flight time trial</label>
+    <div hidden data-course-settings>
+      <label>Course title<input name="courseTitle" maxlength="60" value="Sky Relay"></label>
+      <label>Time allowance<select name="coursePace"><option value="easy">Relaxed</option>
+        <option value="normal" selected>Standard</option><option value="expert">Expert</option></select></label>
+      <p>Fly through the numbered beacons in order. Weather affects steering. Players can leave the trial to explore.</p>
+      <p class="muted">North is up. Tap the map to add a checkpoint or edit its east and north coordinates in metres from launch.</p>
+      <canvas width="820" height="440" aria-label="Flight route with numbered checkpoints"></canvas>
+      <p class="muted" data-map-note></p>
+      <p role="status" data-course-summary></p>
+      <div class="row"><button type="button" class="quiet" data-course-clear>Clear route</button>
+        <button type="button" class="quiet" data-course-reset>Starter circuit</button></div>
+      <div data-course-points></div>
+      <button type="button" class="quiet" data-course-add>Add checkpoint</button>
+      <input type="hidden" name="courseGates" value="${e(JSON.stringify(starterGates(bounds)))}">
+    </div>
+  </fieldset>`;
+}
+
 function weatherDirection(base, draft, scope) {
   if (!scope) return `<p><a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to direct a weather pass.</p>`;
   return `<form method="post" action="${base}/content/environment/${e(draft.id)}/direct">
@@ -3077,6 +3103,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
+        ${courseEditor(path, draft)}
         <label>Alternate weather<select name="alternateVersion">
           <option value="">Only this take</option>
           ${drafts.filter(item => item.id !== draft.id && item.profile.keyframes.at(-1).at === draft.profile.keyframes.at(-1).at)
@@ -3204,7 +3231,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>
       </li>`).join('')}</ul>` : '<p class="empty">No environments saved yet.</p>'}
-    </section><script type="module" src="/environment/preview.js"></script>`, 'studio');
+    </section><script type="module" src="/environment/preview.js"></script>
+      <script type="module" src="/environment/flight-editor.js"></script>`, 'studio');
 }
 
 export function nedoPage(project, configured, runs, { recipes, garmentAssets, scope, simulations = [], liveBuilds, fittingExports } = {}) {

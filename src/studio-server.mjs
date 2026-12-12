@@ -87,6 +87,7 @@ import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitt
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
+import { withPinnedEnvironment } from './environment-source.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
@@ -110,6 +111,8 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
+  ['/environment/flight-editor.js', './flight-editor.js'],
+  ['/environment/flight-course.mjs', './environment/three/flight-course.mjs'],
   ['/environment/preview.js', './environment-browser.js'],
   ['/environment/sampler.mjs', './environment-sampler.mjs']
 ].map(async ([path, source]) => [path, await readFile(new URL(source, import.meta.url), 'utf8')])));
@@ -158,7 +161,7 @@ const googleEarthRoute = new RegExp(`^/studio/projects/(${uuid})/content/earth-c
 const terrainRoute = new RegExp(`^/studio/projects/(${uuid})/content/terrain$`);
 const cityRoute = new RegExp(`^/studio/projects/(${uuid})/content/city$`);
 const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:/(generate|generate-assets)|/([a-f0-9]{64})/(blend|cache|library)|/(${uuid})/(runtime|live|godot|unity|unreal))?$`);
-const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal|direct))?$`);
+const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal|direct|course-map))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
@@ -725,8 +728,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const studioPlay = path.match(studioPlayRoute);
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
+      const environmentTarget = path.match(environmentRoute);
       const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
-        || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
+        || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
         || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
@@ -2189,7 +2193,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path + '#nedo-' + saved.versionId);
           }
         }
-        const environmentTarget = path.match(environmentRoute);
         if (environmentTarget) {
           const [, projectId, versionId, engine] = environmentTarget;
           const project = store.project(projectId);
@@ -2197,6 +2200,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '/content/environment';
           const configured = Boolean(libraryFiles && environmentScratchRoot);
           if (versionId) back += '?timeline=' + versionId;
+          if (engine === 'course-map') {
+            if (!['GET', 'HEAD'].includes(method)) throw new StudioError('Open the course map from a saved environment.', 405);
+            if (!configured) throw new StudioError('Configure the Studio Library to open a course map.', 409);
+            const selection = store.library.pinnedEnvironment(projectId, versionId);
+            if (!selection.timeline.geography?.flightMap) throw new StudioError('This environment has no relief map.', 404);
+            const image = await withPinnedEnvironment({ selection, libraryFiles, scratchRoot: environmentScratchRoot },
+              ({ directory }) => readFile(join(directory, 'flight-map.png')));
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to open the map.', 401);
+            if (store.library.pinnedEnvironment(projectId, versionId).kit.sha256 !== selection.kit.sha256) {
+              throw new StudioError('Reopen the saved map.', 409);
+            }
+            response.setHeader('Content-Type', 'image/png');
+            response.setHeader('Content-Length', image.length);
+            return response.end(method === 'HEAD' ? undefined : image);
+          }
           if (engine === 'direct') {
             if (method !== 'POST') throw new StudioError('Direct a weather pass from a saved environment.', 405);
             if (!configured || typeof runner.validateTask !== 'function') throw new StudioError('Configure Library and a local text model.', 409);
@@ -2233,7 +2251,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const selection = store.library.pinnedEnvironment(projectId, versionId);
             const alternate = fields.alternateVersion && store.library.pinnedEnvironment(projectId, fields.alternateVersion);
             const portable = fields.portable === 'yes';
-            const revision = await stageThreeEnvironment({ selection, alternate, portable, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+            const course = fields.flightGame === 'yes' ? { title: fields.courseTitle, pace: fields.coursePace, gates: fields.courseGates } : null;
+            const revision = await stageThreeEnvironment({ selection, alternate, portable, course, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before creating the browser revision.', 401);
               }
@@ -2246,12 +2265,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               return store.addRevision(projectId, { label, destination: 'browser',
                 notes: (portable ? 'Offline HTML' : 'Three.js') + ' environment assembled from the pinned timeline and terrain kit.' +
-                  (alternate ? ' Alternate weather from ' + alternate.timeline.title + '.' : '') }, null, null, build);
+                  (alternate ? ' Alternate weather from ' + alternate.timeline.title + '.' : '') +
+                  (course ? ' Flight time trial · ' + course.title : '') }, null, null, build);
             });
             return redirect(response, `${base}/revisions/${revision}/play`);
           }
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             const passId = url.searchParams.get('pass');
             if (passId && ['timeline', 'terrain', 'city', 'companion'].some(key => url.searchParams.has(key))) {
               throw new StudioError('Open the weather pass on its original environment.');
