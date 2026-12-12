@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { environmentDefaults } from '../src/environment-kit.mjs';
+import { flightProbe } from '../fixtures/flight-probe.mjs';
 import { buildRegionalWater } from '../src/regional-water.mjs';
 import { loadRegionalWater, sampleRegionalDepth } from '../src/environment-sampler.mjs';
 import { environmentWaves, loadCoastalWaves, sampleEnvironment, sampleWater, sampleWind,
@@ -37,7 +38,10 @@ test('the portable Unreal C++ runtime matches the Studio weather field', { skip:
     'currentEast', 'currentNorth'].map(field => frame[field]).join(', ')} }`).join(',\n');
   const source = join(root, 'probe.cpp');
   const bin = join(root, process.platform === 'win32' ? 'probe.exe' : 'probe');
-  await writeFile(source, `#include "EnvironmentModel.h"
+  const { inputs, course, expected } = flightProbe(profile);
+  const { west, east, south, north } = course.bounds;
+  await writeFile(join(root, 'controls.txt'), inputs.map(row => row.join(' ')).join('\n'));
+  await writeFile(source, `#include "FlightRules.h"
 #include <iostream>
 #include <iomanip>
 #include <fstream>
@@ -74,6 +78,20 @@ int main()
     const auto bands = waves(profile.seed, -322.75, 537.4);
     const double cases[][3] = { ${cases.map(values => `{ ${values.join(', ')} }`).join(', ')} };
     std::cout << std::setprecision(17);
+    GameBrainFlight::Course course{${course.seconds}, ${course.speed}, ${course.radius},
+        {${west}, ${south}}, {${east}, ${north}}, {${course.gates.map(pair => `{${pair.join(', ')}}`).join(', ')}}};
+    GameBrainFlight::Run trial;
+    std::ifstream controls("controls.txt");
+    double x, y, dt;
+    int reset;
+    while (controls >> x >> y >> dt >> reset)
+    {
+        if (reset) trial = {};
+        const auto drift = wind(profile, sample(profile, trial.elapsed), trial.point.east, trial.point.north);
+        trial.advance(course, {x, y}, drift, dt);
+        std::cout << trial.point.east << ' ' << trial.point.north << ' ' << trial.velocity.east << ' ' << trial.velocity.north
+            << ' ' << trial.elapsed << ' ' << trial.reached << ' ' << static_cast<int>(trial.status) << '\\n';
+    }
     for (const auto& values : cases)
     {
         const auto local = sample(profile, values[0]);
@@ -107,7 +125,9 @@ int main()
     assert.equal(actual.length, expected.length);
     actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-7, `${value} differs from ${expected[index]}`));
   }
-  assert.equal(values.length, cases.length + 16);
+  assert.equal(values.length, inputs.length + cases.length + 16);
+  values.splice(0, inputs.length).forEach((row, i) => compare(row, expected[i]));
+  t.diagnostic(`${inputs.length} C++ flight steps matched the browser through the finish and timeout.`);
   cases.forEach(([time, east, north], i) => {
     const state = sampleEnvironment(profile, time);
     const wind = sampleWind(profile, state, east, north);

@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace GameBrain.EnvironmentKit
 {
-    public sealed class GameBrainEnvironment : MonoBehaviour
+    public sealed partial class GameBrainEnvironment : MonoBehaviour
     {
         public TextAsset timeline, sceneDescription, coastalWaves, regionalWater, terrainCredits;
         public Shader waterShader, stormShader, effectsShader;
@@ -79,6 +79,7 @@ namespace GameBrain.EnvironmentKit
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.58f, .66f, .72f);
             Restart();
+            SetupFlight();
             Debug.Log("GameBrain environment stage ready.");
         }
 
@@ -355,6 +356,8 @@ namespace GameBrain.EnvironmentKit
 
         private void Update()
         {
+            if (course != null && Input.GetKeyDown(KeyCode.T)) SetFlight(!racing);
+            if (racing) { UpdateFlight(); return; }
             if (Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.F)) SwitchMode();
             if (Input.GetKeyDown(KeyCode.C)) InspectGarment();
@@ -466,6 +469,8 @@ namespace GameBrain.EnvironmentKit
         private void OnGUI()
         {
             if (layout == null) return;
+            if (racing) { DrawFlight(); return; }
+            if (course != null && !showCredits && GUI.Button(new Rect(12, 92, 148, 40), "Flight time trial · T")) SetFlight(true);
             GUI.Label(new Rect(12, 12, Screen.width - 106, 20), layout.title + $"   {state.Time:F1}s   Rain {state.Rain:F1} mm/h");
             GUI.Label(new Rect(12, 34, Screen.width - 24, 20), $"Wind {Math.Sqrt(state.WindEast * state.WindEast + state.WindNorth * state.WindNorth):F1} m/s   WASD · F flyover · R reset");
             if (layout.fittedOperator)
@@ -512,6 +517,7 @@ namespace GameBrain.EnvironmentKit
 
         private void OnDestroy()
         {
+            foreach (var paint in flightPaint) if (paint != null) Destroy(paint);
             foreach (var resource in new UnityEngine.Object[] { water, waterMesh, coastalPhase, coastalGain, regionalDepth, rainMaterial, boltMaterial, thunder })
                 if (resource != null) Destroy(resource);
         }

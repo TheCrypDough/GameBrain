@@ -226,7 +226,7 @@ def assemble(unreal):
         entry = tools.create_asset(name, path, unreal.Material, unreal.MaterialFactoryNew())
         if not entry:
             raise RuntimeError(f"Could not create {name}.")
-        entry.set_editor_property("two_sided", name in ("Water", "Rain"))
+        entry.set_editor_property("two_sided", name in ("Water", "Rain", "Flight"))
         if name == "Water" and regional is not None:
             bind_shoreline(entry)
         if color:
@@ -236,6 +236,7 @@ def assemble(unreal):
             tint = mat.create_material_expression(entry, unreal.MaterialExpressionVertexColor, -350, 0)
         if rain:
             entry.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        if rain or name == "Flight":
             entry.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
             mat.connect_material_property(tint, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         else:
@@ -259,6 +260,8 @@ def assemble(unreal):
     stage.set_actor_label("GameBrain · Weather, water and foliage")
     stage.set_editor_property("water_material", material("Water", roughness=.23, metallic=.48))
     stage.set_editor_property("rain_material", material("Rain", rain=True))
+    if "flight" in layout:
+        stage.set_editor_property("flight_material", material("Flight"))
     if (source / "Thunder.wav").is_file():
         sounds = import_assets(source / "Thunder.wav", BASE + "/Audio", unreal.SoundWave)
         stage.set_editor_property("thunder_audio", sounds[0])

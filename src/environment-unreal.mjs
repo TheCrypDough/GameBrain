@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { environmentLayout } from './environment-layout.mjs';
+import { withFlightSource } from './flight-source.mjs';
 import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -96,22 +97,26 @@ const templates = {
   ...Object.fromEntries([
     'Config/DefaultEngine.ini', 'Config/DefaultGame.ini', 'README.md',
     'Source/GameBrainEnvironment.Target.cs', 'Source/GameBrainEnvironmentEditor.Target.cs',
-    ...['GameBrainEnvironment.Build.cs', 'GameBrainStage.cpp', 'GameBrainStage.h', 'EnvironmentModel.h', 'EnvironmentAutomation.cpp']
+    ...['GameBrainEnvironment.Build.cs', 'GameBrainStage.cpp', 'GameBrainStage.h', 'EnvironmentModel.h', 'EnvironmentAutomation.cpp',
+      'FlightRules.h', 'FlightStage.cpp']
       .map(name => moduleSource + name)
   ].map(path => [path, path]))
 };
 
-export async function stageUnrealEnvironment({ selection, libraryFiles, scratchRoot, version }, use) {
+export async function stageUnrealEnvironment(options, use) {
+  const { selection, version } = options;
   if (![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version)) {
     throw new StudioError(`Choose Unreal Engine ${unrealEnvironmentStable} or the 5.9 Preview project.`, 400);
   }
-  return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
+  const sourceFiles = options.build ? withFlightSource : withPinnedEnvironment;
+  return sourceFiles(options, async ({ scratch, directory, files, flight, browserFingerprint }) => {
     const { seed, storm } = selection.timeline.profile;
     const filenames = { 'garment.glb': inputs + 'Garment.glb', 'body-motion.bin': data + 'BodyMotion.bin' };
     const project = Object.fromEntries(Object.keys(files).map(name => [
       filenames[name] ?? (name.endsWith('.glb') ? inputs : data) + name, join(directory, name)
     ]));
     const layout = await environmentLayout(selection, directory);
+    if (flight) layout.flight = flight;
     let fittingReceipt = {};
     if (selection.timeline.profile.garment) {
       const garment = await readFile(join(directory, 'garment.glb'));
@@ -142,7 +147,8 @@ export async function stageUnrealEnvironment({ selection, libraryFiles, scratchR
     const convertedSha256 = createHash('sha256').update(project[data + 'scene.json']).digest('hex');
     const target = join(scratch, 'environment-unreal.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
-      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, ...fittingReceipt, preview: version === unrealEnvironmentPreview });
+      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, ...fittingReceipt, preview: version === unrealEnvironmentPreview,
+        ...(flight && { browserFingerprint }) });
     return await use(target);
   });
 }

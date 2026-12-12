@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { packageLibraryKit } from './library-kit.mjs';
 import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
 import { environmentLayout } from './environment-layout.mjs';
+import { withFlightSource } from './flight-source.mjs';
 
 export const unityEnvironmentVersion = '6000.6.12f1';
 export const unityGltfVersion = '6.21.0';
@@ -19,12 +20,15 @@ export function unityFittingData(fitting) {
     body: { ...body, triangles: body.triangles.flat() }, ...(mount && { mount: { ...mount, deck: mount.deck.flat() } }) };
 }
 
-export async function stageUnityEnvironment({ selection, libraryFiles, scratchRoot }, use) {
-  return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
+export async function stageUnityEnvironment(options, use) {
+  const { selection } = options;
+  const sourceFiles = options.build ? withFlightSource : withPinnedEnvironment;
+  return sourceFiles(options, async ({ scratch, directory, files, flight, browserFingerprint }) => {
     const project = Object.fromEntries(Object.keys(files).map(name => [
       data + name.replace(/\.bin$/u, '.bytes'), join(directory, name)
     ]));
     const layout = await environmentLayout(selection, directory);
+    if (flight) layout.flight = flight;
     if (selection.timeline.profile.garment) {
       const fitting = JSON.parse(await readFile(join(directory, 'fitting.json'), 'utf8'));
       project[data + 'fitting-unity.json'] = json(unityFittingData(fitting));
@@ -46,6 +50,7 @@ export async function stageUnityEnvironment({ selection, libraryFiles, scratchRo
     });
     const templates = {
       'Runtime/EnvironmentModel.cs': 'EnvironmentModel.cs', 'Runtime/GameBrainEnvironment.cs': 'GameBrainEnvironment.cs',
+      'Runtime/FlightRules.cs': 'FlightRules.cs', 'Runtime/FlightPlayer.cs': 'FlightPlayer.cs',
       'Runtime/EnvironmentStormCamera.cs': 'EnvironmentStormCamera.cs', 'Runtime/FittingModel.cs': 'fitting/FittingModel.cs',
       'Runtime/LiveGarment.cs': 'fitting/LiveGarment.cs', 'Editor/FittingArt.cs': 'fitting/FittingArt.cs',
       'Editor/EnvironmentProject.cs': 'EnvironmentProject.cs', 'Tests/EnvironmentChecks.cs': 'EnvironmentChecks.cs',
@@ -59,6 +64,7 @@ export async function stageUnityEnvironment({ selection, libraryFiles, scratchRo
     const target = join(scratch, 'environment-unity.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
       'environment-unity.json', { schema: 1, ...provenance, gltfVersion: unityGltfVersion, convertedSha256,
+        ...(flight && { browserFingerprint }),
         ...(fitting && { fittingSha256: createHash('sha256').update(fitting).digest('hex') }) });
     return await use(target);
   });

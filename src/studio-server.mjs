@@ -88,9 +88,10 @@ import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { hasFlightCourse, stageGodotFlight } from './godot-flight.mjs';
+import { hasFlightCourse } from './flight-source.mjs';
+import { stageGodotFlight } from './godot-flight.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
-import { stageUnrealEnvironment, unrealEnvironmentStable } from './environment-unreal.mjs';
+import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
@@ -171,6 +172,12 @@ const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/rende
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
+const flightExports = new Map([
+  ['godot', { stage: stageGodotFlight }],
+  ['unity', { stage: stageUnityEnvironment }],
+  ['unreal', { stage: stageUnrealEnvironment, version: unrealEnvironmentStable }],
+  ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
+]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
@@ -956,7 +963,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'HEAD') throw new StudioError('Method not allowed for this download.', 405);
           if (entry.hasWebBuild && entry.hasWebDownload && webBuilds) {
-            if (url.searchParams.get('format') === 'godot') throw new StudioError('This export is private to Studio.', 404);
+            if (flightExports.has(url.searchParams.get('format'))) throw new StudioError('This export is private to Studio.', 404);
             const { build } = store.revisionWebBuild(entry.project_id, entry.revision_id);
             return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           }
@@ -1288,29 +1295,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId, operation] = studioPlay;
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
-          const godotFlight = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
-          if (operation === 'export' && url.searchParams.get('format') === 'godot') {
+          const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
+          const format = url.searchParams.get('format');
+          if (operation === 'export' && flightExports.has(format)) {
             if (!hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course revision.', 404);
-            if (!godotFlight) throw new StudioError('Configure the Library to export a Godot course.', 409);
-            const version = build.provenance.environmentVersion;
-            const selection = store.library.pinnedEnvironment(projectId, version);
-            return await stageGodotFlight({ build, webBuilds, selection, libraryFiles, scratchRoot: environmentScratchRoot }, async file => {
+            if (!flightProjects) throw new StudioError('Configure the Library to export a flight course.', 409);
+            const { stage, version } = flightExports.get(format);
+            const timeline = build.provenance.environmentVersion;
+            const selection = store.library.pinnedEnvironment(projectId, timeline);
+            return await stage({ build, webBuilds, selection, libraryFiles, version, scratchRoot: environmentScratchRoot }, async file => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
-                throw new StudioError('Sign in again before downloading the Godot course.', 401);
+                throw new StudioError('Sign in again before downloading the flight course.', 401);
               }
-              const current = store.library.pinnedEnvironment(projectId, version);
+              const current = store.library.pinnedEnvironment(projectId, timeline);
               if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
                 throw new StudioError('The pinned environment changed while assembling the course.', 409);
               }
               response.setHeader('Content-Type', 'application/zip');
-              response.setHeader('Content-Disposition', `attachment; filename="gamebrain-flight-${revisionId}.zip"`);
+              response.setHeader('Content-Disposition', `attachment; filename="gamebrain-flight-${format}-${revisionId}.zip"`);
               await pipeline(createReadStream(file), response);
             });
           }
           if (operation === 'export') return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', godotFlight, playableFilm: Boolean(build.playableFilm),
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
         const teaser = path.match(playableTeaserRoute);

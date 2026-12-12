@@ -8,7 +8,9 @@ Open `GameBrainEnvironment.uproject` with the version recorded in `gamebrain-unr
 py AssemblePinnedGameBrainEnvironment.py
 ```
 
-The script opens or creates **GameBrain/PinnedEnvironment**. Play the level to steer the water camera with **WASD**. Press **F** to switch to flyover, use **E/Q** to climb or descend, and use the arrow keys to look. **R** restarts the timeline. Saved edits to the level are preserved when you run assembly again.
+The script opens or creates **GameBrain/PinnedEnvironment**. Play the level. If a flight course is included, press **Enter** and steer with WASD, the arrows or the pad. The clock starts when you move. Reach the gold beacons in order before time runs out. Press **P** to pause, **R** to retry or **T** to switch between racing and exploring. If a second take is included, choose **Weather** from the menu to start fresh under different conditions. Each take has a separate session best.
+
+When exploring, steer the water camera with **WASD**. Press **F** to switch to flyover, use **E/Q** to climb or descend, and use the arrow keys to look. **R** restarts the timeline. Saved edits to the level are preserved when you run assembly again.
 
 If the environment includes a fitted operator, **WASD** steers the buoy from a trailing view, **Left/Right** turn, and **C** toggles a close inspection view. The garment follows the sampled body and contacts the deck as the buoy moves through local wind and rain. The archive carries the exact authored garment, motion and credits alongside the Unreal binding inputs. Assembly checks the saved operator after reopening the map.
 
