@@ -1827,7 +1827,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild,
+  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
@@ -1851,6 +1851,17 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <span class="type">${e(mission.browser_qa_outcome ? `QA ${mission.browser_qa_outcome}` : mission.complete ? 'Completed' : mission.state)}</span></li>`).join('')}</ul>`
           : '<p class="muted">No missions linked yet.</p>'}</div>
     </section><section class="panel"><h2>Draft a follow-up</h2>
+      ${prototypeModels?.length ? `<details open><summary>Repair generated game</summary>
+        <form class="review" method="post" action="${path}/prototype-repair">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <p>The developer reads this saved game and its failed test. Each attempt changes one snippet in a private copy and replays the same steps.</p>
+          <label>Repair model<select name="model">${options(Object.fromEntries(prototypeModels.map(model => [model.id, model.label])))}</select></label>
+          ${area('objective', 'What should change?', 800, 'Fix the recorded failure while preserving gameplay and controls.')}
+          <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
+          <label>Time to start repairs after queuing<select name="minutes">${options(repairMinutes, '15')}</select></label>
+          <button class="action">${scope.mode === 'yolo' ? 'Start scoped prototype repair' : 'Draft prototype repair'}</button>
+        </form></details>` : ''}
       ${browserRepair ? `<details><summary>Browser repair loop</summary>
         <form class="review" method="post" action="${path}/browser-repair">
           <input type="hidden" name="requestId" value="${randomUUID()}">
@@ -1927,7 +1938,8 @@ function browserQaStepFields({ optional = false, stepsField = 'plan' } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
     ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
-      Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.</p>
+      Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.
+      On a phone, <code>expect touch #action</code> checks that the control is on screen, at least 44 × 44 CSS pixels and reachable at its center.</p>
     <details><summary>More steps</summary>
       <p>Use <code>click</code>, <code>press</code>, <code>select</code>, <code>expect text</code> or <code>expect value</code>.
         Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
@@ -1952,6 +1964,8 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         <h4>${report.film ? 'Playable film QA' : 'QA'} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
+        ${report.observedText !== undefined ? `<p>Observed text <code>${e(JSON.stringify(report.observedText))}</code></p>` : ''}
+        ${report.layoutProblem ? `<p>${e(report.layoutProblem)}</p>` : ''}
         ${report.film?.originalCheck ? `<p>Original film check</p><p class="prose">${e(report.film.originalCheck)}</p>` : ''}
         ${report.film?.failure ? `<p>First unfinished check: ${e(report.film.failure)}</p>` : ''}
         ${report.film?.coverage.length ? `<details><summary>Checked scenes and choices</summary><ul>
@@ -4195,7 +4209,8 @@ export function audiencePage({ project, releases, links }, origin, announcement,
 }
 
 function missionProgress(mission) {
-  const state = mission.prototype_problem === 2 ? 'Needs attention' : mission.prototype_problem === 1 ? 'Phone check failed'
+  const state = mission.prototype_result === 2 ? 'Needs attention' : mission.prototype_result === 1 ? 'Phone check failed'
+    : mission.prototype_result === 3 ? 'Retest passed' : mission.prototype_result === 4 ? 'Retest failed'
     : mission.tasks && mission.completed === mission.tasks ? 'Completed'
     : mission.roundtable_paused && mission.state === 'ready' ? 'Held by roundtable'
       : ({ draft: 'Draft', ready: 'Ready', paused: 'Paused' }[mission.state] ?? mission.state);
@@ -4759,6 +4774,7 @@ function filmScreeningEvidence(source, revisionId, project) {
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
+  const patch = task.prototype_change && JSON.parse(task.prototype_change);
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const suggestedSearches = task.run_state === 'completed' && task.tool_search_plan ? JSON.parse(task.tool_search_plan) : [];
@@ -4811,10 +4827,19 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           : `<a href="${project}/revisions/${e(source.revisionId)}/preview">Saved revision preview</a>`}<br>
         SHA-256 <code>${e((source.asset ?? source.preview).sha256)}</code></li>`).join('')}</ul>
       <a href="${project}/comparisons/${e(edit.comparisonVideo.id)}">Open comparison</a></div>` : ''}
+    ${edit?.modelTrial?.patch ? `<div class="review"><h4>Repair ${edit.repair.attempt} · index.html</h4>
+      <p><a href="${project}/canvas?revision=${e(edit.modelTrial.patch.revisionId)}">Play source revision</a>
+        · <a href="${browserReportLink(project, edit.modelTrial.patch.revisionId, edit.modelTrial.patch.reportId)}">Failed test</a></p>
+      <p class="muted">Source SHA-256 <code class="preview-hash">${e(edit.modelTrial.patch.document.files[0].sha256)}</code></p>
+      ${patch ? `<details><summary>Inspect replacement on line ${patch.line}</summary>
+        <h4>Before</h4><pre class="prose">${e(patch.before)}</pre>
+        <h4>After</h4><pre class="prose">${e(patch.after)}</pre>
+        <p>Result SHA-256 <code class="preview-hash">${e(patch.resultHash)}</code></p></details>` : ''}
+      </div>` : ''}
     ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
-      <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
+      <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : edit.modelTrial.patch ? 'Prompt before adding verified source' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
@@ -4906,7 +4931,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${edit?.filmScreening ? filmScreeningEvidence(edit.filmScreening, task.film_screening_revision, project) : ''}
-    ${task.browser_build && mission.complete && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
+    ${task.browser_build && mission.complete && !edit?.prototype && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -4928,6 +4953,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <ul>${JSON.parse(task.browser_qa_controls).map(control => `<li><code>${e(control.selector)}</code>
           ${e(control.label ?? control.text ?? control.kind)}</li>`).join('')}</ul></details>` : ''}
       ${edit.browserQa.steps ? `<ol>${edit.browserQa.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>` : ''}
+      ${edit.prototypeOnFailure ? `<p>On failure, the same local model may start up to ${edit.prototypeOnFailure.attempts} repairs within ${edit.prototypeOnFailure.minutes} minutes of queuing. Each changes one snippet in a private copy and reruns this test. No source workspace edits.</p>` : ''}
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">Open browser QA report</a>
         ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
@@ -5136,7 +5162,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
   const editorRetests = mission.editorRetestOutcomes;
   const candidateChecks = mission.networkMatrix?.startupMarker && mission.tasks.filter(task => JSON.parse(task.input)?.desktopStartup);
   const candidateStartup = candidateChecks && candidateChecks.filter(task => task.desktop_startup).map(task => JSON.parse(task.desktop_startup).outcome);
-  const repair = mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
+  const repair = mission.prototypeRepair || mission.browserRepair || mission.desktopRepair || mission.androidRepair || mission.editorRepair;
   const heldByRoundtable = mission.roundtable?.state === 'paused';
   const paused = mission.state === 'paused';
   const councilScopeChanged = mission.automaticCouncilScopeId && mission.automaticCouncilScopeId !== scope?.id;
@@ -5200,8 +5226,18 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
+      ${mission.prototypeRepair ? `<div class="review"><h2>Repair history</h2>
+        <ol>${mission.tasks.filter(task => task.prototype_change && task.run_state === 'completed').map(task => {
+          const { prototype } = JSON.parse(task.input);
+          const replay = mission.tasks.find(check => check.position === task.position + 1);
+          const passed = replay.browser_qa_outcome === 'passed' && replay.run_state === 'completed';
+          return `<li><a ${passed ? 'class="action" ' : ''}href="${projectPath(project.id)}/canvas?revision=${e(prototype.revisionId)}">${passed ? 'Play repaired version' : 'Play ' + e(prototype.revisionLabel)}</a>
+            · ${replay.browser_qa_outcome ? `<a href="${browserReportLink(projectPath(project.id), prototype.revisionId, replay.delivery_id)}">Retest ${e(replay.browser_qa_outcome)}</a>` : 'Retest unverified'}
+            · <a href="#task-${e(task.id)}">Inspect patch</a></li>`;
+        }).join('')}</ol>
+        <p>Play each version before accepting it. The replay covers only the recorded checks.</p></div>` : ''}
       ${mission.prototype ? `<div class="row">
-        <a class="action" href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
+        <a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
         <a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">Build another version</a></div>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
@@ -5309,7 +5345,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <form class="review" method="post" action="${path}/${paused ? 'resume' : 'pause'}">
         <button class="quiet">${paused ? 'Resume dispatch' : 'Pause dispatch'}</button></form>
         <p class="muted">Pause holds new tasks. The delivery status shows work already sent to a specialist.</p>` : ''}
-      ${mission.complete && !mission.prototype && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
+      ${mission.complete && !mission.prototype && !mission.prototypeRepair && !mission.consultation && !mission.council ? `<p><a href="${projectPath(project.id)}">Link this mission to a revision for review</a></p>` : ''}
       ${mission.canDebrief ? `<p><a href="${path}/debrief">Debrief this work</a></p>` : ''}
     </section></div>`, 'studio');
 }

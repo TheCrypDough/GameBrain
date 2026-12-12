@@ -247,15 +247,41 @@ function observeGameLogs(origin, expectedLogs, logs) {
   } : undefined;
 }
 
+// A tap can scroll its target into view. Measure before tapping to catch initially unreachable controls.
+async function touchProblem(frame, page, selector) {
+  const control = frame.locator(`css=${selector}`);
+  await control.waitFor({ state: 'visible', timeout });
+  const box = await control.boundingBox({ timeout });
+  if (!box) return { message: 'The touch target is hidden.' };
+  const { width, height } = page.viewportSize();
+  if (box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height) {
+    return { kind: 'overflow', message: `The control is outside the ${width} × ${height} screen. Fit all controls without scrolling.` };
+  }
+  if (box.width < 44 || box.height < 44) {
+    return { kind: 'size', message: `The control measures ${Math.floor(box.width)} × ${Math.floor(box.height)} CSS pixels. Give touch controls at least 44 × 44 pixels.` };
+  }
+  const reachable = await control.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  }, undefined, { timeout });
+  return reachable ? undefined : { message: 'The center of the touch target is covered or does not receive input.' };
+}
+
 async function playtest(chromium, executable, origin, plan) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
+    let observedText, layoutProblem, layoutIssue;
     const pixels = [];
     for (const step of plan.steps) {
       try {
-        if (step.operation === 'expect log') {
+        if (step.operation === 'expect touch') {
+          const problem = await touchProblem(frame, page, step.selector);
+          layoutProblem = problem?.message;
+          layoutIssue = problem?.kind;
+          if (layoutProblem) break;
+        } else if (step.operation === 'expect log') {
           if (!await waitForLog(logs, step.value)) break;
         } else if (step.operation === 'expect pixel') {
           const result = await checkCanvasPixel(frame, page, step);
@@ -265,13 +291,22 @@ async function playtest(chromium, executable, origin, plan) {
           if (!step.operation.startsWith('expect ')) logs.length = 0;
           await runStep(frame, step);
         }
-      } catch { break; }
+      } catch {
+        if (step.operation === 'expect touch') layoutProblem = 'No single visible control matched the touch target.';
+        if (step.operation === 'expect text') {
+          const actual = await frame.locator(`css=${step.selector}`).textContent({ timeout: 300 }).catch(() => null);
+          if (actual !== null) observedText = actual.trim().slice(0, 160);
+        }
+        break;
+      }
       passed++;
       if (errors.length) break;
     }
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
-      total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }) };
+      total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }),
+      ...(observedText !== undefined && { observedText }), ...(layoutProblem && { layoutProblem }),
+      ...(layoutIssue && { layoutIssue }) };
   }, observeGameLogs(origin, expectedLogs, logs));
 }
 
@@ -336,6 +371,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     const answer = `${checkName} ${evidence.outcome}. ${evidence.passed} of ${evidence.total} ${unit} passed.` +
       (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +
       (firstFailed ? `\nFirst unfinished step: ${browserQaStep(firstFailed)}` : '') +
+      (evidence.layoutProblem ? `\n${evidence.layoutProblem}` : '') +
       (evidence.errors.length ? `\nBrowser error: ${evidence.errors[0]}` : '');
     return { status: 'completed', answer, data: { browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,
       profile: plan.profile, revisionId: plan.revisionId,

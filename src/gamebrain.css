@@ -94,6 +94,11 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-form p { font-size: .92rem; overflow-wrap: anywhere; }
 .idea-form .idea-check { display: flex; gap: 10px; align-items: center; margin-block: 20px; }
 .idea-check input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+.idea-repair { padding: 16px 0; border-block: 1px solid var(--rule); margin-bottom: 16px; }
+.idea-form:has([name=style] option[value=story]:checked) .idea-repair, .idea-form:has([name=phone]:not(:checked)) .idea-repair { display: none; }
+.idea-repair details { margin-top: 12px; }
+.idea-repair details p { margin: 10px 0; }
+.idea-repair textarea { font: .9rem/1.6 var(--mono); }
 .idea-actions { display: grid; gap: 12px; margin-top: 20px; }
 .idea-actions details { padding-top: 12px; border-top: 1px solid var(--rule); }
 .idea-actions details p { margin-block: 10px; }

@@ -6,7 +6,7 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
-Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. The experimental custom code option lets the model write the whole game. With Chromium configured, Studio can check a move and restart on an emulated phone.
+Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.
 
 From a project, choose **[Open live Canvas](docs/first-release.md#live-canvas)** to play a build or watch a cut alongside the studio conversation. Mark a frame, send a note to the leads and compare their proposals while the selected version stays open.
 

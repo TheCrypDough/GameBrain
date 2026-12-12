@@ -113,6 +113,7 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage } from './idea-page.mjs';
+import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
@@ -196,7 +197,7 @@ const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/($
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
@@ -1159,7 +1160,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await mkdir(prototypeWorkspace, { recursive: true, mode: 0o700 });
             workspace = await resolveWorkspace(prototypeWorkspace);
           }
+          const customTest = style === 'custom' && fields.phone === 'yes';
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
+            ...(customTest && fields.checks?.trim() && { checks: fields.checks.trim().replaceAll('\r\n', '\n') }),
             phone: fields.phone === 'yes', ref, workspace };
           const validate = (task, input) => runner.validateTask(task, input);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before building.', 401);
@@ -1896,6 +1900,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const builder = repairBuilder(details.baseline, scope);
             const browserRepair = canRepairBrowser(scope, builder) ? builder : null;
+            const prototypeModels = runner.browserQaConfigured && canRepairPrototype(scope, modelTrialSpecialist.id) &&
+              details.baseline?.steps?.length && repairablePrototype(store.revisionWebBuild(projectId, details.baseline.revisionId).build)
+              ? runner.modelTrialOptions : [];
             const rebuildSource = runner.browserQaConfigured && canRunBrowserQa(scope) && scope.actions.includes('build') &&
               details.baseline?.steps?.length && store.browserBuildJobs.portableSource(projectId, details.baseline.revisionId);
             const browserRebuild = rebuildSource && rebuildSource.workspace === scope.workspace && scope.agents.includes(rebuildSource.agentId) &&
@@ -1913,7 +1920,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, chosenRevision, browserRepair, browserRebuild, browserQaConfigured: runner.browserQaConfigured,
+              { browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, browserQaConfigured: runner.browserQaConfigured,
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
@@ -1989,6 +1996,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const plans = await Promise.all(targets.map(({ mapping }) =>
               runner.draftNetworkBuild(mapping.agentId, current.workspace, mapping, portablePlans['test-build'], { sharedSource: true })));
             const draft = store.missions.draftNetworkMatrix(projectId, fields, plans, (task, metadata) => runner.validateTask(task, metadata));
+            return redirect(response, `${base}/missions/${draft}`);
+          }
+          if (method === 'POST' && action === 'prototype-repair') {
+            if (!runner.browserQaConfigured || !runner.draftPrototype) throw new StudioError('Enable a local model and browser playtesting.', 409);
+            const { requestId, scopeId, model, objective, attempts, minutes } = await formData(request);
+            const ref = await runner.draftPrototype(model);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before building.', 401);
+            const draft = store.missions.draftPrototypeRepair(projectId, { findingId: id, requestId, scopeId, ref, objective, attempts, minutes });
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'browser-repair') {

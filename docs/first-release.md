@@ -45,7 +45,30 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
-The [idea tests](../test/idea.test.mjs) exercise approval, retries, changed scope and model identity, private revisions, failed playtests and phone-width play. Set `GAMEBRAIN_TEST_IDEA_MODEL` to an installed Ollama model to run the live team exercise. Set `GAMEBRAIN_TEST_IDEA_HTML` to a new file path to keep the exact generated example. The test refuses to overwrite an existing file.
+#### Repair a generated game
+
+Choose **Custom code** and leave the phone test checked. Before the first tap, Studio runs `expect touch #action` and `expect touch #reset`. Each control must fit on screen, measure at least 44 × 44 CSS pixels and receive input at its center. These checks cover the buttons in their initial state. They cannot judge artwork, legibility or later screens.
+
+When the first action or restart button is too small or outside the screen, Studio limits the repair to CSS. The model picks button dimensions and a layout from fixed options. An offscreen button triggers a vertical layout. Studio never inserts the model's own code for these two layout failures.
+
+Open **Extra gameplay checks**. The developer receives your checks with the brief. For a game where three rings bring a boat home, ask for a status label with ID `status` and the exact text `Home` when the player wins. Add up to nine steps after the built-in restart, one per line.
+
+```text
+tap #action
+tap #action
+tap #action
+expect text #status | Home
+tap #reset
+expect text #moves | 0
+```
+
+**Record a finding only** is the default. To let the same model try a fix within the mission, choose one to three repairs before approval or Scoped YOLO. A failed test creates one Workbench finding. Each attempt reads the tested file, the steps, the failure and any earlier attempts. For a failed text check, Studio also tries to capture up to 160 characters of the actual text. The developer must supply one exact, unique replacement. Studio saves a private copy and repeats the same test on it. A pass ends the loop. An invalid patch, changed model or changed source stops the repair. Pause and scope changes still hold dispatch. New repairs can start for 15 minutes from queueing the original mission, including time spent planning and building.
+
+To return to a failure later, open its **Workbench** finding and choose **Repair generated game**. Choose a model, objective, attempt limit and a 5, 15 or 30 minute window. This starts a separate mission from the original failed build and uses the project's execution mode. It needs Build for Local model prototype trial, Test for Browser Playtest and a configured Chromium browser. Repairs apply to generated single-file HTML games up to 32 KiB. Illustrated games use **Edit decisions**.
+
+Use **Repair history** to inspect the replacement and open the playtest for each revision. **Play repaired version** opens the exact passing revision. Play it yourself to check the ending and any gameplay outside the test. The original stays available and nothing is published.
+
+The [idea tests](../test/idea.test.mjs) exercise approval, retries, changed scope and model identity, private revisions, failed playtests and phone-width play. Set `GAMEBRAIN_TEST_IDEA_MODEL` to an installed Ollama model to run the live team exercise. Set `GAMEBRAIN_TEST_IDEA_HTML` to a new file path to keep the exact generated example. The test refuses to overwrite an existing file. Set `GAMEBRAIN_TEST_CHROMIUM` to a Chromium executable and `GAMEBRAIN_TEST_REPAIR_MODEL` to an installed Ollama model to test a live repair of a deliberately broken reset button.
 
 ### Live Canvas
 

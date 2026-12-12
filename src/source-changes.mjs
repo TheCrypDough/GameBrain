@@ -22,14 +22,14 @@ export const sourceChangeFormat = {
   }
 };
 
-function replaceOnce(source, { before, after }) {
+function replaceOnce(source, { before, after }, byteLimit = sourceReviewLimits.bytes) {
   const index = source.indexOf(before);
   if (index < 0 || source.indexOf(before, index + 1) !== -1) {
     throw new Error('The proposed original text must match exactly once in the reviewed file.');
   }
   const changed = source.slice(0, index) + after + source.slice(index + before.length);
   const bytes = Buffer.from(changed, 'utf8');
-  if (!bytes.length || bytes.length > sourceReviewLimits.bytes) throw new Error('The proposed file must fit within 12 KiB of UTF-8 text.');
+  if (!bytes.length || bytes.length > byteLimit) throw new Error(`The proposed file must fit within ${byteLimit / 1024} KiB of UTF-8 text.`);
   return { bytes, line: source.slice(0, index).split('\n').length };
 }
 
@@ -77,7 +77,7 @@ function jsonValueReplacement(source, { before, after }) {
   }
 }
 
-export function sourceChangeProposal(selected, answer) {
+export function sourceChangeProposal(selected, answer, byteLimit = sourceReviewLimits.bytes) {
   let proposal;
   try {
     const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/iu.exec(answer.trim());
@@ -96,7 +96,7 @@ export function sourceChangeProposal(selected, answer) {
     replacement = jsonValueReplacement(selected.source, replacement) ?? replacement;
     if (!validReplacement(replacement)) throw new Error('The specialist did not return one bounded text replacement.');
   }
-  const { bytes, line } = replaceOnce(selected.source, replacement);
+  const { bytes, line } = replaceOnce(selected.source, replacement, byteLimit);
   return { status: 'completed', answer: `${summary}\n\nSuggested check: ${check}`, data: { sourceChange: {
     file: selected.file, ...replacement, line, resultHash: sourceDigest(bytes), resultBytes: bytes.length, summary, check
   } } };
