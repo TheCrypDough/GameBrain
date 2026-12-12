@@ -241,7 +241,9 @@ test('Keep and restore across two screens preserve play and chat, including a co
   await desktop.goto(origin + path);
   await phone.goto(origin + path + '?revision=' + first);
   const player = desktop.frameLocator('iframe');
+  await desktop.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
   await player.getByText('Signal').click();
+  assert.equal(await player.locator('output').textContent(), '1', 'Establish a played move before changing the working version.');
   await desktop.locator('#lc-text').fill('Still composing');
   await phone.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
   await tap('Keep this version');
