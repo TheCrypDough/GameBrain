@@ -7,6 +7,7 @@ import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
+import { checkPlayerStep, playAsAgent } from './agent-playtest.mjs';
 import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { checkPlayableFilm } from './playable-film-checks.mjs';
 import { readStory } from './story-game.mjs';
@@ -60,6 +61,10 @@ async function servePlaytest(webBuilds, build) {
 }
 
 async function runStep(frame, step) {
+  if (step.playerCheck) {
+    await checkPlayerStep(frame, step);
+    if (step.operation === 'expect text') return;
+  }
   const target = browserQaAccessibleTarget(step.selector);
   const locator = target?.role ? frame.getByRole(target.role, { name: target.name, exact: true })
     : target?.text ? frame.getByText(target.text, { exact: true }) : frame.locator(`css=${step.selector}`);
@@ -270,7 +275,7 @@ async function touchProblem(frame, page, selector) {
   return reachable ? undefined : { message: 'The center of the touch target is covered or does not receive input.' };
 }
 
-async function playtest(chromium, executable, origin, plan, footage) {
+async function playtest(chromium, executable, origin, plan, footage, guard) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
@@ -280,6 +285,7 @@ async function playtest(chromium, executable, origin, plan, footage) {
     let observedText, layoutProblem, layoutIssue;
     const pixels = [];
     for (const step of plan.steps) {
+      guard?.();
       try {
         if (step.operation === 'expect touch') {
           const problem = await touchProblem(frame, page, step.selector);
@@ -327,7 +333,7 @@ async function playtest(chromium, executable, origin, plan, footage) {
   }, observeGameLogs(origin, expectedLogs, logs));
 }
 
-export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage }) {
+export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage, backends }) {
   if (!isAbsolute(executable)) throw new Error('Set GAMEBRAIN_BROWSER_EXECUTABLE to the absolute path to Chromium or Chrome.');
   async function ready() {
     if (!(await stat(executable)).isFile()) return false;
@@ -361,8 +367,20 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     }
     const { chromium } = await import('playwright-core');
     const server = await servePlaytest(webBuilds, build);
-    let result;
+    let result, playerTrace;
+    const guard = plan.player && (() => jobs.checkPlayer(job));
     try {
+      if (plan.player) {
+        guard();
+        const attempt = await usePlaytest(chromium, executable, server, plan.profile,
+          session => playAsAgent(session, plan, backends, guard));
+        playerTrace = attempt.trace;
+        await webBuilds.verify(build);
+        guard();
+        if (!attempt.steps) return { status: 'completed', answer: playerTrace.reason + ' No QA verdict. Review the attempt in this mission.',
+          data: { playerTrace } };
+        plan = { ...plan, steps: attempt.steps };
+      }
       const startupLogs = [];
       const expected = new Set(plan.readyLog ? [plan.readyLog] : []);
       result = plan.inspect ? await usePlaytest(chromium, executable, server, plan.profile, async ({ frame, page, errors }) => {
@@ -377,7 +395,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         return controls;
       }, observeGameLogs(server, expected, startupLogs)) : plan.film
         ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile, baseline?.film))
-        : await playtest(chromium, executable, server, plan, footage);
+        : await playtest(chromium, executable, server, plan, footage, guard);
     }
     finally { await server.stop(); }
     await webBuilds.verify(build);
@@ -392,6 +410,11 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
     }
     const { screenshot, capture, ...evidence } = result;
+    if (playerTrace) {
+      guard();
+      evidence.playerModel = plan.player.ref;
+      evidence.steps = plan.steps;
+    }
     if (plan.storyRun) {
       evidence.storyRun = plan.storyRun;
       evidence.steps = plan.steps;
@@ -405,7 +428,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       if (!evidence.clip) evidence.recordingError = capture?.error ?? 'No clip saved. Check Chromium, FFmpeg, ffprobe and available storage.';
     }
     const firstFailed = plan.steps?.[evidence.passed];
-    const checkName = plan.film ? 'Playable film QA' : 'Browser QA';
+    const checkName = plan.film ? 'Playable film QA' : playerTrace ? 'Independent replay' : 'Browser QA';
     const unit = plan.film ? 'scene and choice checks' : 'steps';
     const answer = `${checkName} ${evidence.outcome}. ${evidence.passed} of ${evidence.total} ${unit} passed.` +
       (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +
@@ -414,9 +437,9 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       (evidence.clip ? '\nSaved a private silent MP4 of this playtest.' : '') +
       (evidence.recordingError ? '\n' + evidence.recordingError : '') +
       (evidence.errors.length ? `\nBrowser error: ${evidence.errors[0]}` : '');
-    return { status: 'completed', answer, data: { browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,
+    return { status: 'completed', answer, data: { ...(playerTrace && { playerTrace }), browserQa: { ...evidence, ...(firstFailed && { firstFailed }), image,
       profile: plan.profile, revisionId: plan.revisionId,
       manifestSha256: plan.manifestSha256 } } };
   }
-  return { ...createLocalWorker({ jobs, perform }), ready, canRecord: Boolean(footage) };
+  return { ...createLocalWorker({ jobs, perform }), ready, canRecord: Boolean(footage), canPlay: Boolean(backends?.size) };
 }

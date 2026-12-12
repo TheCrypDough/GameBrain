@@ -14,6 +14,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { webBuildFingerprint } from './web-build.mjs';
 import { isStoryBuild } from './story-game.mjs';
 import { storyRuns } from './story-playtest.mjs';
+import { playerSettings } from './agent-playtest.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
@@ -254,6 +255,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.prototypeChange') AS prototype_change,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.result, '$.playerTrace') AS player_trace,
         json_extract(j.result, '$.browserQa.clip.media.id') AS browser_qa_clip,
         browser_finding.finding_id AS browser_finding_id,
         (SELECT w.mission_id FROM workbench_mission w JOIN mission_task first ON first.mission_id = w.mission_id AND first.position = 1
@@ -2672,6 +2674,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
     },
+    draftPlayer(projectId, fields) {
+      const { revisionId, manifestSha256, scopeId, requestId, profile, record } = fields;
+      return write(() => {
+        const current = scope(projectId);
+        if (!canPlanBrowserQa(current, specialistConsultant.id) || current.id !== scopeId || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Review the Plan and Test scope and reopen the player.', 409);
+        }
+        const target = browserQaSnapshot(projectId, revisionId, null, choice(profile, browserQaProfiles, 'browser profile'));
+        if (target.manifestSha256 !== manifestSha256) throw new StudioError('Reopen the saved game before testing.', 409);
+        const saved = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
+        const player = playerSettings(fields, isStoryBuild(JSON.parse(saved.build)));
+        const signature = JSON.stringify([revisionId, manifestSha256, scopeId, profile, player, record]);
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.playerRequest.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.playerRequest.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the game to change the player settings.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Agent playtest · ' + target.revisionLabel,
+          goal: 'Try to reach the on-screen goal, then verify any winning route in a fresh browser.' });
+        insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+          instructions: 'Choose from visible buttons with the local model. Save the attempt privately and replay successful choices without the model.' },
+        { workspace: current.workspace, playerRequest: { requestId, signature, scopeId },
+          browserQa: { ...target, player, record, ...(record && player.story && { pauseMs: 1800 }) } });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftStoryPlaytest(projectId, { revisionId, manifestSha256, scopeId, requestId, profile, record, opening }) {
       return write(() => {
         const current = scope(projectId);
@@ -3550,6 +3581,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.browserQa?.recordScope && input.browserQa.recordScope !== current.id) {
             throw new StudioError('The scope changed. Reopen the browser report and request a new recording.', 409);
+          }
+          if (input?.playerRequest && input.playerRequest.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Start a new agent playtest.', 409);
           }
           if (input?.storyCheck && input.storyCheck.scopeId !== current.id) {
             throw new StudioError('The scope changed. Reopen the illustrated game and request new checks.', 409);

@@ -76,6 +76,8 @@ On Omarchy 4.6, install and start a local text model from the Omarchy Agents pan
 
 ### Studio workflows
 
+Choose **Let an agent play** on a browser game’s Canvas. Watch a local model’s choices, see where it lost a chance and review an independent replay of a win. [Set a goal and run an agent playtest](docs/first-release.md#let-an-agent-play)
+
 Open **Studio** to resume work across projects. **Needs attention** links to specialist requests, delivery issues, mission drafts with tasks, and revisions waiting for review. **Active deliveries** links to tasks already being sent, queued, started, or run. Search by project title, creator, or description and choose a format to filter both work lists and the project library. [Studio overview evidence](docs/first-release.md#studio-work-overview)
 
 Create a project and add an identified revision with an external destination or a supported GameBrain-hosted build or render. Open **Preview listing** to see what players will see on Discover. For a release with additional destinations, use **Preview selected destinations** after checking the builds or storefronts. Record the revision’s acceptance, then use **Publish** from the revision or the preview. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.

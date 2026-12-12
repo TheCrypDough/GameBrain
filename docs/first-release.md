@@ -54,6 +54,20 @@ For an illustrated game, choose **Edit decisions** under the Canvas player to ad
 
 Studio verifies the saved file before and after the developer’s turn. A changed source, invalid response or unchanged result leaves the game as it was. The editor creates a private revision. Project files and live releases stay untouched. A successful playtest checks behavior. Review the writing, game feel and any generated code yourself before release. [Coverage](../test/idea.test.mjs)
 
+#### Let an agent play
+
+Open the saved browser game on **Canvas → Let an agent play**. The same control appears in **Workbench → Browser QA**. Configure Chromium and a local model on the Studio host. Allow Plan for Local specialist conversations and Test for the Browser Playtest Specialist in project scope. Choose the model, desktop or phone emulation, and a limit of three, five or seven moves. **Review agent playtest** creates a draft. Scoped YOLO queues the selected work immediately.
+
+For illustrated games, the player tries to finish before losing both chances. Enable **Try once more after defeat** for one restart with memory of earlier moves and their visible consequences. The move limit applies to each attempt. Both share three minutes of exploration. The player receives the on-screen clues and numbered choices. It gets no solution, saved test steps or source files.
+
+For another turn-based HTML game, use visible text buttons with unique, simple IDs and a visible status element. For example, set the objective to “Row to the third buoy”, the ID to `#moves` and the exact displayed text to `3`. The player considers up to twelve enabled buttons. It cannot steer a 3D camera or interpret pixels. Use [visual canvas planning](#visual-canvas-planning) for pixel checks. Changing clocks or moving controls can interrupt a choice.
+
+The private mission shows the choices, clues and outcome. A loss or an unfinished attempt gives no QA verdict. If the player reaches the goal, a fresh browser replays that route without the model against the same verified build. Workbench saves the independent result and final frame. Optional recording saves a silent clip only if the replay passes. Check the clip for spoilers before sharing.
+
+On December 12, 2026, local Qwen2.5 7B under Ubuntu WSL reached a custom row counter in three clicks. On *Moon Ferry* in Chromium phone emulation it lost two chances on the first attempt, then crossed the reef, protected the lantern and followed the higher note. The second attempt took three moves. A fresh browser passed all eight replay steps and saved a private MP4. This covers text controls in a browser. Physical phones and native Omarchy remain unverified.
+
+For the optional live counter check, set `GAMEBRAIN_TEST_CHROMIUM` to Chromium and `GAMEBRAIN_TEST_LIVE_PLAYER_MODEL` to an installed Ollama model. Run `node --test --test-name-pattern="Installed local model plays" test/idea.test.mjs`. The model can lose. [Player tests](../test/idea.test.mjs)
+
 #### Test both endings
 
 From an illustrated game on Canvas, choose **Test both endings**. Select phone or desktop, then **Review both playtests** or **Queue both playtests** in Scoped YOLO. Both use the selected revision and only need Test permission for the Browser Playtest Specialist. No model is needed to test an existing game. For a new illustrated game, leave phone testing on to include both runs in the build mission.
@@ -935,6 +949,8 @@ Windows Blender 4.4.3 exported the textured *Beacon Kit* model. After pinning th
 ### Browser QA missions
 
 On December 5, 2026, Windows Chrome and native Linux Chromium under Ubuntu WSL each opened a private *Weather Signal* revision in a sandboxed frame. An approved mission linked to an earlier Workbench finding drove the saved build through seven checks at 390 × 844, including tuning and touch input. Studio retained a private PNG and returned the report when the Review Council loaded the exact saved build. A second mission recorded a deliberately failed assertion. The tests also rejected an older revision, a cross-project request, anonymous screenshot access and publication without acceptance. Native Omarchy 4.6.0, a physical phone and live model-driven gameplay remain open. [Browser mission tests](../test/browser-build-runner.test.mjs) · [Playwright device emulation](https://playwright.dev/docs/emulation)
+
+The December 12 [agent playtest](#let-an-agent-play) adds live decisions for button-based games. The earlier Weather Signal check above remains a scripted run.
 
 ### Canvas playtests
 
