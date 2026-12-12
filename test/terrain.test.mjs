@@ -13,6 +13,7 @@ import yauzl from 'yauzl';
 import { BufferGeometry, Float32BufferAttribute, Mesh, Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { landscape } from '../src/environment/three/landscape.mjs';
+import { flightMap } from '../src/terrain-flight-map.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake } from '../src/google-earth.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
@@ -39,6 +40,19 @@ const template = { title: 'Harbor terrain', latitude: String(latitude), longitud
   span: '1000', samples: '65', verticalDatum: 'NAVD88', verticalOffset: '12', credit: 'Elevation project', rights: 'Public domain' };
 const usgsFields = { mode: 'usgs', title: 'USGS Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-500', south: '-500',
   span: '500', samples: '65', tileColumns: '2', tileRows: '2', verticalOffset: '0' };
+
+test('flight maps preserve geographic aspect, north and fine features between overview vertices', () => {
+  const bounds = { westMeters: -1200, eastMeters: -432, northMeters: 528, southMeters: 144 };
+  const height = (east, north) => north + (east === -1188.5 ? 300 : 0);
+  const { record, bytes } = flightMap(bounds, { height }, []);
+  assert.deepEqual([record.width, record.height], [768, 384]);
+  const pixels = inflateSync(bytes.subarray(41, 41 + bytes.readUInt32BE(33)));
+  const red = (x, y) => pixels[y * (1 + record.width * 3) + x * 3 + 1];
+  assert.ok(red(50, 0) > red(50, 383));
+  assert.ok(red(11, 190) > red(50, 190), 'A narrow ridge survives between the distant mesh vertices.');
+  assert.deepEqual(flightMap(bounds, { height }, []).bytes, bytes);
+  assert.throws(() => flightMap(bounds, { height: () => NaN }, []), /outside the terrain/u);
+});
 
 test('flight destinations keep exact decimal boundaries when float32 terrain edges round inward', async t => {
   const geometry = new BufferGeometry();
@@ -625,6 +639,10 @@ func verify():
     assert.ok(savedKit.rights.includes(fields.rights));
     const weatherKit = await readKit(Buffer.from(await (await download(weather.kit_asset, weather.kit_version)).arrayBuffer()));
     const geography = JSON.parse(weatherKit.get('geography.json'));
+    const mapFile = weatherKit.get('flight-map.png');
+    assert.equal(hash(mapFile), JSON.parse(weatherKit.get('environment-kit.json')).runtimeSha256[geography.flightMap.file]);
+    assert.deepEqual([mapFile.readUInt32BE(16), mapFile.readUInt32BE(20)], [768, 768]);
+    assert.deepEqual(geography.flightMap.bounds, geography.landscape.bounds);
     assert.equal(geography.terrain.sceneVersion, coast.id);
     assert.equal(geography.terrain.recipeSha256, hash(recipe));
     assert.deepEqual(weatherKit.get('terrain-recipe.json'), recipe);
@@ -679,6 +697,74 @@ func verify() -> void:
     if terrain.terrain_count != 2 or is_finite(terrain.ground_at(0, -900)):
         stop("Distant terrain should start unloaded.")
         return
+    var missing := OS.get_cmdline_user_args().has("--missing-companion")
+    var map = stage.flight_map
+    if not map or map.relief.texture.get_size() != Vector2(768, 768):
+        stop("Missing relief image.")
+        return
+    var initial: Transform3D = stage.view_camera.transform
+    key(KEY_M, true)
+    key(KEY_M, false)
+    stage.holding = false
+    await process_frame
+    await process_frame
+    await physics_frame
+    if not map.shade.visible or not stage.float_body.freeze or stage.clock != 0.0:
+        stop("The flight map must pause the scene.")
+        return
+    stage.holding = true
+    var touch := InputEventScreenTouch.new()
+    touch.pressed = true
+    var rect: Rect2 = map.relief.image_rect()
+    touch.position = rect.position + rect.size * Vector2(0.75, 0.25)
+    map.relief._gui_input(touch)
+    if absf(map.east.text.to_float() - 512) > 0.01 or absf(map.north.text.to_float() - 1324.125) > 0.01:
+        stop("North-up touch placement failed.")
+        return
+    if not map.status.text.contains("1420 m") or not map.status.text.ends_with("021°"):
+        stop("Flight range and bearing must use launch coordinates.")
+        return
+    map.north.text = "5000"
+    map.travel.pressed.emit()
+    if map.status.text.is_empty() or not stage.destination.is_empty():
+        stop("Travel outside the bounds was accepted.")
+        return
+    map.east.text = "1"
+    map.north.text = "900"
+    map.travel.pressed.emit()
+    key(KEY_ESCAPE, true)
+    key(KEY_ESCAPE, false)
+    await physics_frame
+    if map.shade.visible or stage.float_body.freeze or stage.view_camera.transform != initial:
+        stop("Cancelled map travel changed the scene.")
+        return
+    map.launch.pressed.emit()
+    map.east.text = "1"
+    map.north.text = "900"
+    map.north.text_submitted.emit("900")
+    for frame in range(90):
+        await physics_frame
+        await process_frame
+        if not map.travel.disabled:
+            break
+    if missing:
+        if not map.shade.visible or not map.status.text.contains("Retry") or stage.view_camera.transform != initial:
+            stop("Failed travel lost the current view.")
+            return
+        map.close_button.pressed.emit()
+    else:
+        if not stage.flyover or map.shade.visible or not is_finite(terrain.ground_at(1, -900)) or absf(stage.view_camera.position.z + 900.0) > 0.01:
+            stop("Flight did not land on the streamed destination.")
+            return
+        map.back.pressed.emit()
+    for frame in range(30):
+        await physics_frame
+        if not is_finite(terrain.ground_at(1, -900)):
+            break
+    if stage.view_camera.transform != initial or stage.float_body.freeze or stage.flyover:
+        stop("Return did not restore the buoy view.")
+        return
+    print("FLIGHT_MAP_OK")
     var west: float = terrain.ground_at(-0.02, 0)
     var east: float = terrain.ground_at(0.02, 0)
     if not is_finite(west) or not is_finite(east):
@@ -693,7 +779,6 @@ func verify() -> void:
     key(KEY_F, false)
     key(KEY_SHIFT, true)
     key(KEY_W, true)
-    var missing := OS.get_cmdline_user_args().has("--missing-companion")
     var expected := 3 if missing else 4
     var early := false
     for frame in range(195):
@@ -749,6 +834,7 @@ func verify() -> void:
     quit()
 `);
       const raw = await run(godot, ['--headless', '--path', engine, '--script', cross], { timeout: 30_000, windowsHide: true });
+      assert.match(raw.stdout, /FLIGHT_MAP_OK/u);
       assert.doesNotMatch(raw.stdout + '\n' + raw.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
       assert.equal(JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(raw.stdout)[1])[2], false);
       const missingTile = join(engine, adjacent.find(tile => tile.sceneVersion === corner.id).model);
@@ -759,6 +845,7 @@ func verify() -> void:
           { timeout: 30_000, windowsHide: true });
         assert.doesNotMatch(degraded.stdout + '\n' + degraded.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
         assert.match(degraded.stderr, /Terrain tile unavailable/u);
+        assert.match(degraded.stdout, /FLIGHT_MAP_OK/u);
         assert.equal(JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(degraded.stdout)[1])[3], 1);
       } finally {
         await rename(parked, missingTile);
@@ -776,6 +863,7 @@ func verify() -> void:
       assert.deepEqual(proof.geography.companionReceipts, adjacent.map(tile => tile.recordSha256));
       const crossed = await run(godot, ['--headless', '--main-pack', pack, '--script', cross],
         { cwd: empty, timeout: 30_000, windowsHide: true });
+      assert.match(crossed.stdout, /FLIGHT_MAP_OK/u);
       assert.doesNotMatch(crossed.stdout + '\n' + crossed.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
       const [ground, buoyEast, imported] = JSON.parse(/^LANDSCAPE_CHECK (.+)$/mu.exec(crossed.stdout)[1]);
       assert.equal(imported, true, 'The pack should stream imported scene resources.');
@@ -960,6 +1048,7 @@ func verify() -> void:
           assert.ok(await map.evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight), 'Map controls fit the phone player.');
           await east.fill('-512');
           await north.fill('3372.125');
+          await map.getByText('3411 m from launch · 351°').waitFor();
           const fly = map.getByRole('button', { name: 'Fly here' });
           await player.route('**/' + far.model, route => route.abort(), { times: 1 });
           await Promise.all([

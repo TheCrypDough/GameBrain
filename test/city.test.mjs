@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { createCityIntake, citySettings } from '../src/city-intake.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
@@ -349,6 +350,18 @@ print('REGIONAL_BLEND_OK')`;
     for (const { model } of built.receipt.chunks) assert.deepEqual(exportFiles.get(model), bundle.get(model));
     assert.ok(exportFiles.has('terrain.glb'));
     assert.equal(exportFiles.has('district.glb'), false);
+    const relief = exportFiles.get('flight-map.png');
+    const record = JSON.parse(exportFiles.get('geography.json')).flightMap;
+    const pixels = inflateSync(relief.subarray(41, 41 + relief.readUInt32BE(33)));
+    const roofPixel = east => {
+      const { westMeters, eastMeters, northMeters, southMeters } = record.bounds;
+      const x = Math.floor(record.width * (east - westMeters) / (eastMeters - westMeters));
+      const y = Math.floor(record.height * northMeters / (northMeters - southMeters));
+      return pixels.readUIntBE(y * (record.width * 3 + 1) + x * 3 + 1, 3);
+    };
+    assert.equal(roofPixel(-25), 0xf8eee1);
+    assert.equal(roofPixel(25), 0xf8eee1);
+    assert.notEqual(roofPixel(0), 0xf8eee1, 'The relief image preserves the courtyard opening.');
     if (godot) {
       const engine = join(root, 'regional-engine');
       await mkdir(engine);
@@ -371,6 +384,23 @@ func verify():
     root.add_child(stage)
     if (stage.float_body.collision_mask & 4) == 0:
         quit(5)
+        return
+    await physics_frame
+    stage.open_map()
+    stage.flight_map.east.text = "375"
+    stage.flight_map.north.text = "350"
+    stage.flight_map.travel.pressed.emit()
+    for frame in range(90):
+        await process_frame
+        await physics_frame
+        if not stage.flight_map.shade.visible:
+            break
+    var arrival := Vector2(375, -350)
+    var roof: float = stage.terrain.roof_at(375, -350)
+    var destination: Dictionary = stage.terrain.destination_at(arrival)
+    if not stage.flyover or not is_finite(roof) or absf(stage.terrain.landing_height(destination) - roof) > 0.001 \
+            or stage.view_camera.position.y <= roof or absf(stage.view_camera.position.x - 375) > 0.01:
+        quit(6)
         return
     stage.free()
     landscape = Node3D.new()

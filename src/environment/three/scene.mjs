@@ -99,13 +99,15 @@ async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
-  const [grid, plantings, coastal, clothModel, fitted] = await Promise.all([
+  const [grid, plantings, coastal, clothModel, fitted, relief] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
     geography?.foliage && read('foliage.json'),
     geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves)),
     profile.cloth && read('live-cloth.json'),
     profile.garment && Promise.all([read('fitting.json'), read('body-motion.bin', 'arrayBuffer'), read('fitting-build.json'),
-      new GLTFLoader().loadAsync('./garment.glb')])
+      new GLTFLoader().loadAsync('./garment.glb')]),
+    geography?.flightMap && read('flight-map.png', 'blob').then(blob => createImageBitmap(blob))
+      .catch(() => null)
   ]);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
@@ -236,7 +238,7 @@ async function start() {
     if (!flying) switchMode();
     flight.set(x, Math.max(profile.waterLevel, ground) + 92, z);
     cameraView();
-  });
+  }, relief);
   let started = false;
   function startExperience() {
     if (started) return;

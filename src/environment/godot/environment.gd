@@ -3,6 +3,7 @@ extends Node3D
 const Sampler = preload("res://sampler.gd")
 const WaterShader = preload("res://water.gdshader")
 const GeographicTerrain = preload("res://geographic-terrain.gd")
+const FlightMap = preload("res://flight-map.gd")
 const Storm = preload("res://storm.gd")
 const LiveCloth = preload("res://live-cloth.gd")
 const Fitting = preload("res://fitting-garment.gd")
@@ -40,6 +41,9 @@ class Reed extends Node3D:
 var water_bounds := Rect2(-28.0, -17.0, 56.0, 34.0)
 var geography: Dictionary = {}
 var terrain: GeographicTerrain
+var flight_map: FlightMap
+var destination: Dictionary = {}
+var paused_motion: Dictionary = {}
 var shore_aligned := false
 
 var sampler: Sampler
@@ -138,6 +142,18 @@ func _ready() -> void:
 		float_body.add_child(cloth)
 	setup_shore(source.seed)
 	setup_rain(source.seed)
+	if terrain and geography.has("flightMap"):
+		flight_map = FlightMap.new()
+		add_child(flight_map)
+		if flight_map.setup(terrain.landscape_bounds, geography.flightMap):
+			flight_map.open_requested.connect(open_map)
+			flight_map.flight_requested.connect(request_flight)
+			flight_map.closed.connect(resume_scene)
+			flight_map.return_requested.connect(return_to_buoy)
+		else:
+			flight_map.free()
+			flight_map = null
+			push_warning("Flight map unavailable. Manual flyover is still available.")
 	update_environment(0.0)
 	print("GameBrain environment stage ready.")
 
@@ -208,6 +224,12 @@ func setup_view() -> void:
 	hud.add_theme_constant_override("outline_size", 6)
 	hud.add_theme_color_override("font_outline_color", Color("#101d23"))
 	layer.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hud.offset_left = 20
+	hud.offset_right = -20
+	hud.offset_top = 18
+	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if FileAccess.file_exists("res://terrain-credits.txt"):
 		var notice := AcceptDialog.new()
 		notice.name = "TerrainCreditNotice"
@@ -222,8 +244,8 @@ func setup_view() -> void:
 		button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 		button.offset_left = -169.0
 		button.offset_right = -20.0
-		button.offset_top = -54.0
-		button.offset_bottom = -20.0
+		button.offset_top = -112.0
+		button.offset_bottom = -70.0
 		button.pressed.connect(func(): notice.popup_centered_clamped(Vector2i(500, 220)))
 
 func setup_water() -> void:
@@ -329,6 +351,10 @@ func setup_rain(seed_value: int) -> void:
 		rain_seeds.append(Vector3(rng.randf(), rng.randf(), rng.randf()))
 
 func _physics_process(delta: float) -> void:
+	if not paused_motion.is_empty():
+		if not destination.is_empty():
+			check_flight()
+		return
 	if terrain and not shore_aligned:
 		for reed in reeds:
 			var ground := terrain.ground_at(reed.position.x, reed.position.z)
@@ -350,13 +376,70 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if terrain and view_camera and terrain.landscape_bounds.has_area():
+		if not paused_motion.is_empty() and destination.is_empty():
+			return
 		var focus := Vector2(view_camera.position.x, view_camera.position.z)
 		var view_depth := view_camera.far
 		if not flyover and atmosphere.fog_enabled and atmosphere.fog_mode == Environment.FOG_MODE_DEPTH \
 			and atmosphere.fog_density >= 1.0 and atmosphere.fog_depth_end > 0.0:
 			# The buoy camera can stop at the fully obscured part of the authored fog.
 			view_depth = minf(view_depth, atmosphere.fog_depth_end)
-		terrain.update_visible_tiles(focus, camera_view_radius(view_depth))
+		terrain.update_visible_tiles(focus, camera_view_radius(view_depth), destination)
+
+func open_map() -> void:
+	if not paused_motion.is_empty():
+		return
+	paused_motion = {"velocity": float_body.linear_velocity, "spin": float_body.angular_velocity,
+		"frozen": float_body.freeze, "sleeping": float_body.sleeping}
+	float_body.freeze = true
+	var location := view_camera.position if flyover else float_body.position
+	flight_map.present(Vector2(location.x, location.z))
+
+func resume_scene() -> void:
+	destination = {}
+	flight_map.set_loading("", false)
+	float_body.freeze = paused_motion.frozen
+	float_body.linear_velocity = paused_motion.velocity
+	float_body.angular_velocity = paused_motion.spin
+	float_body.sleeping = paused_motion.sleeping
+	paused_motion = {}
+
+func request_flight(point: Vector2) -> void:
+	destination = terrain.destination_at(point)
+	if destination.is_empty():
+		flight_map.set_loading("Choose a point inside the landscape.", false)
+
+func check_flight() -> void:
+	for tile in destination.tiles:
+		if tile.get("failed", false):
+			destination = {}
+			flight_map.set_loading("Tile unavailable. Retry or pick another point.", false)
+			return
+		if not tile.has("node"):
+			return
+	# Newly installed ground and roofs enter the physics world on the next tick.
+	if not destination.has("ready"):
+		destination.ready = true
+		return
+	var surface := terrain.landing_height(destination)
+	if not is_finite(surface):
+		destination = {}
+		flight_map.set_loading("No ground here. Choose a different point.", false)
+		return
+	var point: Vector2 = destination.point
+	flyover = true
+	inspect_cape = false
+	flight_map.back.show()
+	view_camera.rotation = Vector3(deg_to_rad(-55.0), 0.0, 0.0)
+	view_camera.position = Vector3(point.x, maxf(water_level, surface) + flight_height, point.y)
+	flight_map.dismiss()
+
+func return_to_buoy() -> void:
+	flyover = false
+	inspect_cape = false
+	view_camera.transform = buoy_view
+	if flight_map:
+		flight_map.back.hide()
 
 func camera_view_radius(view_depth: float) -> float:
 	# The lowest terrain plane gives a conservative footprint for the current view.
@@ -373,11 +456,16 @@ func camera_view_radius(view_depth: float) -> float:
 	return radius
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not view_camera or not event is InputEventKey or not event.pressed or event.echo:
+	if not paused_motion.is_empty() or not view_camera or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.physical_keycode == KEY_C and (cloth or fitted_operator):
+	if event.physical_keycode == KEY_M and flight_map:
+		open_map()
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_C and (cloth or fitted_operator):
 		inspect_cape = not inspect_cape
 		flyover = false
+		if flight_map:
+			flight_map.back.hide()
 		if not inspect_cape:
 			view_camera.transform = buoy_view
 		get_viewport().set_input_as_handled()
@@ -386,8 +474,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		inspect_cape = false
 		if flyover:
 			view_camera.rotation = Vector3(deg_to_rad(-55.0), 0.0, 0.0)
+			if flight_map:
+				flight_map.back.show()
 		else:
-			view_camera.transform = buoy_view
+			return_to_buoy()
 		get_viewport().set_input_as_handled()
 
 func nav_input() -> Vector2:
@@ -397,12 +487,16 @@ func nav_input() -> Vector2:
 
 func update_flight(delta: float) -> void:
 	var rate := 400.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 110.0
-	var bounds := terrain.landscape_bounds.grow(-0.05)
+	var bounds := terrain.landscape_bounds
 	var here := Vector2(view_camera.position.x, view_camera.position.z)
 	var next := (here + nav_input() * rate * delta).clamp(bounds.position, bounds.end)
 	var lift := int(Input.is_physical_key_pressed(KEY_E)) - int(Input.is_physical_key_pressed(KEY_Q))
 	flight_height = clampf(flight_height + lift * 55.0 * delta, 12.0, 500.0)
 	var ground := terrain.ground_at(next.x, next.y)
+	if not is_finite(ground):
+		var inside := next.clamp(bounds.position + Vector2.ONE * 0.01, bounds.end - Vector2.ONE * 0.01)
+		if inside != next:
+			ground = terrain.ground_at(inside.x, inside.y)
 	var roof := terrain.roof_at(next.x, next.y) if geography.has("city") else -INF
 	var floor_height := maxf(maxf(ground, roof), water_level)
 	var altitude := maxf(floor_height + 5.0, lerpf(view_camera.position.y, floor_height + flight_height, minf(1.0, delta * 5.0)))
@@ -487,6 +581,7 @@ func update_environment(delta: float) -> void:
 		controls += "   ·   F flyover"
 		if flyover:
 			controls = "WASD or arrows fly   ·   Shift faster   ·   Q/E altitude   ·   F returns"
+			controls += "\nEast %.1f m   ·   North %.1f m" % [view_camera.position.x, -view_camera.position.z]
 		if not terrain.pending.is_empty():
 			controls += "\nLoading terrain…"
 		if terrain.unavailable_tiles:

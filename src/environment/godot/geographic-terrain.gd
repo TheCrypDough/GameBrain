@@ -30,6 +30,8 @@ func load_terrain(geography: Dictionary) -> bool:
 	var primary := "res://terrain.glb" if combined_city.is_empty() else "res://district.glb"
 	var landscape: Dictionary = geography.get("landscape", {})
 	var neighbors: Array = landscape.get("neighbors", [])
+	if geography.has("flightMap"):
+		landscape_bounds = tile_bounds(geography.flightMap.bounds)
 	if geography.has("foliage"):
 		var models := PackedStringArray([primary])
 		for neighbor in neighbors:
@@ -167,13 +169,50 @@ func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0, path := "
 func distance_to_tile(bounds: Rect2, focus: Vector2) -> float:
 	return focus.distance_to(focus.clamp(bounds.position, bounds.end))
 
-func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
+func destination_at(point: Vector2) -> Dictionary:
+	if distance_to_tile(landscape_bounds, point) > 0.0:
+		return {}
+	var required: Array[Dictionary] = []
+	var ground := landscape_bounds if tiles.is_empty() else Rect2()
+	for tile in tiles:
+		if distance_to_tile(tile.bounds, point) > 0.005:
+			continue
+		required.append(tile)
+		if tile.grounds and distance_to_tile(tile.bounds, point) == 0.0:
+			ground = tile.bounds
+		if tile.get("failed", false):
+			tile.erase("failed")
+			unavailable_tiles -= 1
+	if not ground.has_area():
+		return {}
+	return {"point": point, "bounds": ground, "tiles": required}
+
+func landing_height(destination: Dictionary) -> float:
+	var point: Vector2 = destination.point
+	var ground := ground_at(point.x, point.y)
+	if not is_finite(ground):
+		# Only the height probe moves inward when a float32 edge misses its nominal bounds.
+		var inset: Rect2 = destination.bounds.grow(-0.01)
+		var probe := point.clamp(inset.position, inset.end)
+		ground = ground_at(probe.x, probe.y)
+	if not is_finite(ground):
+		return -INF
+	return maxf(ground, roof_at(point.x, point.y))
+
+func update_visible_tiles(focus: Vector2, view_radius: float, destination: Dictionary = {}) -> void:
 	var approach := maxf(APPROACH_METERS, view_radius + VIEW_MARGIN_METERS)
 	var release := approach + VIEW_MARGIN_METERS
 	var nearest: Dictionary = {}
 	var nearest_distance := approach
+	var required: Array = destination.get("tiles", [])
 	for tile in tiles:
 		if tile.keep or tile.get("failed", false):
+			continue
+		if not destination.is_empty():
+			# Keep the previous view live until the player can land or cancels.
+			if required.has(tile) and not tile.has("node"):
+				nearest = tile
+				break
 			continue
 		var bounds: Rect2 = tile.bounds
 		var distance := distance_to_tile(bounds, focus)
@@ -197,7 +236,8 @@ func update_visible_tiles(focus: Vector2, view_radius: float) -> void:
 		pending = {}
 		var packed := ResourceLoader.load_threaded_get(tile.path) as PackedScene
 		var bounds: Rect2 = tile.bounds
-		if not packed or (distance_to_tile(bounds, focus) <= release and not install_tile(tile, packed.instantiate())):
+		var wanted := distance_to_tile(bounds, focus) <= release or required.has(tile)
+		if not packed or (wanted and not install_tile(tile, packed.instantiate())):
 			report_unavailable(tile)
 		return
 	if nearest.is_empty():

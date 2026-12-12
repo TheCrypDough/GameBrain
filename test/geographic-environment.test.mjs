@@ -514,7 +514,7 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
         ? ['terrain.glb', ...environment.geography.city.chunks.map(chunk => chunk.model)]
         : ['district.glb'];
       const sourceFiles = [...models, ...environment.geography.landscape.neighbors.map(tile => tile.model),
-        'terrain.json', 'geography.json', 'foliage.json'];
+        'terrain.json', 'geography.json', 'foliage.json', 'flight-map.png'];
       assert.ok(sourceFiles.every(name => combined.has(name)));
       if (useRealCity) assert.ok(environment.geography.foliage.count > 0);
       for (const name of sourceFiles) assert.equal(build.provenance.files[name], hash(combined.get(name)), name);

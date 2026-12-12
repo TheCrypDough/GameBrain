@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import yauzl from 'yauzl';
 import { StudioError } from './studio-fields.mjs';
 import { overviewFilename } from './terrain-overview.mjs';
+import { flightMapFile } from './terrain-flight-map.mjs';
 
 const mib = 1024 * 1024;
 const limit = 480 * mib;
@@ -24,6 +25,7 @@ function sourceFiles(geography, profile) {
   if (!geography) return files;
   files.set('geography.json', mib);
   files.set('terrain.json', 32 * 1024);
+  if (geography.flightMap) files.set(flightMapFile, 2 * mib);
   files.set(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', 64 * mib);
   for (const tile of geography.landscape?.neighbors ?? []) files.set(tile.model, 40 * mib);
   if (geography.landscape?.overview) files.set(overviewFilename, 4 * mib);

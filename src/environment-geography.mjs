@@ -8,6 +8,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { buildCoastalWaveField } from './coastal-wave-field.mjs';
+import { flightMap } from './terrain-flight-map.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
@@ -360,7 +361,9 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const canopy = placement.woodland && buildFoliage(tiles.map((tile, index) => ({
     tile, model: index === 0 ? primaryModel : neighbors[index - 1].model
   })), water, profile.seed, buildings);
-  const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), ...(district && { city: district.city }),
+  const map = flightMap(bounds, terrainSamples, buildings);
+  const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), flightMap: map.record,
+    ...(district && { city: district.city }),
     ...(coastal && { coastalWaves: coastal.record }),
     ...(canopy && { foliage: { ...canopy.record, primaryGrid: receipt.grid } }),
     ...(neighbors.length && { landscape: { bounds, primaryGrid: receipt.grid, neighbors, overview: overview.record } }),
@@ -372,6 +375,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const models = { ...(!district || district.city.chunks ? { 'terrain.glb': files['terrain.glb'] } : {}), ...district?.files };
   const notices = terrainNotices(tiles.map(tile => tile.receipt.source));
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
+    [map.record.file]: map.bytes,
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     ...(coastal && { [coastal.record.file]: coastal.bytes }),
     ...(canopy && { [canopy.record.file]: canopy.bytes }),

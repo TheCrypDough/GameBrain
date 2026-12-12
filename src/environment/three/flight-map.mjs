@@ -64,9 +64,9 @@ export function drawRelief(renderer, canvas, land) {
   }
 }
 
-export function flightMap(renderer, land, location, arrive) {
+export function flightMap(renderer, land, location, arrive, relief) {
   const dialog = document.getElementById('flight-map');
-  if (!land.relief.length) return;
+  if (!relief && !land.relief.length) return;
   const open = document.getElementById('map-open');
   const surface = document.getElementById('map-surface');
   const canvas = document.getElementById('relief');
@@ -84,7 +84,7 @@ export function flightMap(renderer, land, location, arrive) {
   north.min = -max.y;
   north.max = -min.y;
   surface.style.aspectRatio = width + ' / ' + height;
-  surface.style.width = 'min(100%, ' + (41 * width / height) + 'dvh)';
+  surface.style.width = 'min(100%, ' + (38 * width / height) + 'dvh)';
   document.getElementById('map-size').textContent = Math.round(width) + ' × ' + Math.round(height) + ' m';
 
   function mark(marker, x, z) {
@@ -103,13 +103,24 @@ export function flightMap(renderer, land, location, arrive) {
     travel.disabled = false;
     status.textContent = message;
     target.hidden = !east.validity.valid || !north.validity.valid;
-    if (!target.hidden) mark(target, east.valueAsNumber, -north.valueAsNumber);
+    if (!target.hidden) {
+      const x = east.valueAsNumber, y = north.valueAsNumber;
+      mark(target, x, -y);
+      const distance = Math.round(Math.hypot(x, y));
+      const bearing = (Math.round(Math.atan2(x, y) * 180 / Math.PI) + 360) % 360;
+      if (!message) status.textContent = distance ? distance + ' m from launch · ' + String(bearing).padStart(3, '0') + '°' : 'At launch';
+    }
   }
 
   open.hidden = false;
   open.addEventListener('click', () => {
     if (!drawn) {
-      drawRelief(renderer, canvas, land);
+      if (relief) {
+        canvas.width = relief.width;
+        canvas.height = relief.height;
+        canvas.getContext('2d').drawImage(relief, 0, 0);
+        relief.close();
+      } else drawRelief(renderer, canvas, land);
       mark(document.getElementById('map-launch'), 0, 0);
       drawn = true;
     }
