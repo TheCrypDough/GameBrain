@@ -1,0 +1,69 @@
+import { randomUUID } from 'node:crypto';
+import { e, layout, projectPath } from './studio-pages.mjs';
+
+const starters = {
+  tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
+  garden: ['Under glass', 'Grow a miniature terrarium under a cracked glass dome. Water adds two drops, sunlight consumes one. Grow three leaves without flooding the roots at five drops. Show the changing plant and water line.'],
+  signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
+};
+
+export function ideaPage({ project, brief, scope, models, permitted, team, phone, starter, missionDispatch }) {
+  const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
+  const base = project ? projectPath(project.id) : '/studio';
+  const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
+  const build = models.length > 0 && permitted;
+  return layout('Game prototype', `
+    <section class="idea">
+      <a class="back" href="${base}">← ${project ? e(project.title) : 'Studio'}</a>
+      <h1>${project ? 'Build a prototype' : 'Start from an idea'}</h1>
+      <p class="muted">${project ? 'Make a fresh browser revision from this brief. Earlier builds stay intact.' :
+        'Describe one thing the player does, how the world responds and what it takes to win.'}</p>
+      <form class="idea-form" method="post" action="${path}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="scopeId" value="${e(scope?.id ?? '')}">
+        <section class="idea-brief">
+          ${brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
+            <p><a href="${base}/canvas#lc-chat">Write another brief on Canvas</a></p>` : `
+            <div class="row"><span class="muted">Try a starter</span>
+              ${Object.entries(starters).map(([key, [name]]) => `<a class="quiet" href="?starter=${key}"${starter === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
+            </div>
+            <label>Private Canvas brief<textarea name="brief" rows="6" maxlength="1800" required
+              placeholder="A lighthouse keeper sends coded flashes to guide ships through a storm…">${e(prompt)}</textarea></label>
+            <p class="muted">Your brief stays in Studio. Review the generated game before sharing it.</p>
+            <div class="idea-credit">
+              <label>Game title<input name="title" value="${e(title)}" maxlength="120" required></label>
+              <label>Creator credit<input name="creator" value="Studio" maxlength="100" required></label>
+            </div>
+            <label>Public description<textarea name="description" rows="2" maxlength="1600" required>An original browser game in development.</textarea></label>
+            <p class="muted">Title, credit and description can appear on a future listing. This project starts private.</p>`}
+        </section>
+        <section class="panel">
+          <h2>Browser prototype</h2>
+          ${!missionDispatch ? '<p class="notice">Mission dispatch is held on this host.</p>' : ''}
+          ${!models.length ? `<p>To build, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>
+            <p>Choose <strong>Build prototype</strong> beside the saved brief when ready.</p>` :
+            !permitted ? `<p>Allow Build for Local model prototype trial in the <a href="${base}/missions">project scope</a>.</p>` : `
+            <label>Game style<select name="style"><option value="story">Illustrated choices</option>
+              <option value="custom">Custom code · experimental</option></select></label>
+            <p class="muted">Play through 3–6 decisions in a Studio scene, or let the model write its own game and controls from scratch.</p>
+            <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
+            <label>Creative team<select name="crew">
+              ${team ? '<option value="team">Studio team</option>' : ''}
+              <option value="solo">Solo developer</option></select></label>
+            <p class="muted">${team ? 'Studio team adds a Gameplay Designer and Playability Specialist. Both send their plans to the developer. Solo goes straight to the build.' :
+              'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
+            ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Test a move and reset on an emulated phone</label>` :
+              '<p class="muted">Phone checks need a configured Chromium browser and Test permission. Play manually on Canvas.</p>'}
+            <p>${scope ? `Uses the <a href="${base}/missions">current project scope</a>.` :
+              'Creates a local project scope for Build plus any selected Plan and Test work.'} No publishing or source edits.</p>`}
+          <div class="idea-actions">
+          ${build && scope?.mode !== 'yolo' ? '<button class="action" name="action" value="mission">Review mission</button>' : ''}
+          ${!project ? `<button class="${build ? 'quiet' : 'action'}" name="action" value="save">Save idea only</button>` : ''}
+          ${build && scope?.mode !== 'mission' ? `<details${scope ? ' open' : ''}><summary>Scoped YOLO</summary>
+            <p>Queue this build immediately. Future missions within the project scope can also run automatically.</p>
+            <button class="quiet" name="action" value="yolo">Run with Scoped YOLO</button></details>` : ''}
+          </div>
+        </section>
+      </form>
+    </section>`, 'studio');
+}

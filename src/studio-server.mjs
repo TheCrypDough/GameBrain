@@ -112,6 +112,7 @@ import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-bu
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
+import { ideaPage } from './idea-page.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
@@ -134,6 +135,7 @@ const playableFilmForm = await readFile(new URL('./playable-film-form.js', impor
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart))?$`);
+const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
@@ -524,7 +526,7 @@ function canConveneDesktopStartup(runner, scope) {
     runner.roundtableDesktopPipelineAgent?.({ agentId, action: 'build' }, scope.workspace)));
 }
 
-export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds,
+export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false, screeningClock = Date.now }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
@@ -1104,6 +1106,43 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        const prototype = path.match(prototypeRoute);
+        if (path === '/studio/idea' || prototype) {
+          const project = prototype && store.project(prototype[1]);
+          if (project && project.media !== 'game') throw new StudioError('Choose a game project.');
+          const brief = project && store.projectBrief(project.id, prototype[2]);
+          const scope = project && store.missions.scope(project.id);
+          const models = runner.modelTrialOptions ?? [];
+          const permitted = scope ? scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) : Boolean(prototypeWorkspace);
+          const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
+          const team = models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
+          if (method === 'GET') return page(response, ideaPage({ project, brief, scope, models, permitted, team, phone,
+            starter: url.searchParams.get('starter'), missionDispatch }));
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          back = path;
+          const fields = await formData(request);
+          if (!project && fields.action === 'save') {
+            return redirect(response, `/studio/projects/${store.startIdea(fields).projectId}/canvas`);
+          }
+          const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
+          const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
+          const style = choice(fields.style, { story: true, custom: true }, 'prototype style');
+          if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !team) || (fields.phone && !phone)) {
+            throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
+          }
+          const ref = await runner.draftPrototype(fields.model);
+          let workspace = scope?.workspace;
+          if (!scope) {
+            await mkdir(prototypeWorkspace, { recursive: true, mode: 0o700 });
+            workspace = await resolveWorkspace(prototypeWorkspace);
+          }
+          const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            phone: fields.phone === 'yes', ref, workspace };
+          const validate = (task, input) => runner.validateTask(task, input);
+          const { projectId, missionId } = project ? { projectId: project.id,
+            missionId: store.missions.draftPrototype(project.id, brief.id, settings, validate) } : store.startIdea(fields, settings, validate);
+          return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
+        }
         const canvasTarget = path.match(liveCanvasRoute);
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
@@ -1126,7 +1165,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
           const scope = store.missions.scope(projectId);
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
-            leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode
+            leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
+            prototypes: project.media === 'game'
           });
           const latest = store.latestRevision(projectId);
           if (operation === 'feed') {
@@ -4098,7 +4138,8 @@ async function start() {
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
       desktopChecks: { studioState: directory, scratchRoot: join(directory, 'godot-desktop-work') },
       web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
-  const modelTrial = trialConfig ? createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: trialBackends }) : undefined;
+  const prototypeBackends = trialConfig ? trialBackends : modelBackend && new Map([['studio', modelBackend]]);
+  const modelTrial = prototypeBackends && createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: prototypeBackends });
   const androidBundles = createAndroidBundles({ sourceDirectory: process.env.GAMEBRAIN_ANDROID_BUNDLE_SOURCE_DIR,
     storageDirectory: join(directory, 'android-bundles'), bundletool: process.env.GAMEBRAIN_BUNDLETOOL_JAR,
     workerPackageDirectory: join(directory, 'portable-packages'),
@@ -4204,6 +4245,7 @@ async function start() {
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay,
     environmentScratchRoot: join(directory, 'render-work'),
+    prototypeWorkspace: join(directory, 'prototype-work'),
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,
     missionDispatch });
   server.once('close', () => void worker.stop().then(() => runner.stop())

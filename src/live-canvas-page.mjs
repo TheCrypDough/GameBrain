@@ -8,7 +8,7 @@ const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
 const noteText = body => body.slice(body.indexOf('\n') + 1);
 
-function postRow(base, post, { leads, roundtable, scopeId, mode }) {
+function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
@@ -24,6 +24,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode }) {
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
       ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
+      ${brief && prototypes && !post.note_revision ? `<a ${open} href="${base}/prototype/${id}">Build prototype</a>` : ''}
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
       ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
         <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">

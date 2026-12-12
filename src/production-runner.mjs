@@ -246,6 +246,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
+    draftPrototype: modelTrial?.draftOne,
     draftModelTrial(baseline, candidate) {
       if (!modelTrial) throw new StudioError('Configure two local models for trials on the Studio host.', 409);
       return modelTrial.draft(baseline, candidate);
