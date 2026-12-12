@@ -12,6 +12,7 @@
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CoreDelegates.h"
+#include "Slate/SceneViewport.h"
 #include "UnrealClient.h"
 
 namespace
@@ -187,7 +188,8 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
     bool Focused = true;
 #if PLATFORM_DESKTOP
     const UGameViewportClient* Client = GetWorld()->GetGameViewport();
-    Focused = Client && Client->Viewport && Client->Viewport->HasFocus() && Client->Viewport->IsForegroundWindow();
+    FViewport* GameView = Client ? Client->Viewport : nullptr;
+    Focused = GameView && GameView->HasFocus() && GameView->IsForegroundWindow();
 #endif
     if (!Focused)
     {
