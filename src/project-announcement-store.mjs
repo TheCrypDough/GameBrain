@@ -71,7 +71,7 @@ export function announcementCampaignPath(projectId, campaignId) {
   return `/projects/${encodeURIComponent(projectId)}${campaignId ? '?' + new URLSearchParams({ campaign: campaignId }) : ''}`;
 }
 
-export function createProjectAnnouncementStore(db, write, project, library) {
+export function createProjectAnnouncementStore(db, write, project, library, content) {
   let lastPrunedDay;
 
   function hasPrelaunchAnnouncement(projectId) {
@@ -115,16 +115,28 @@ export function createProjectAnnouncementStore(db, write, project, library) {
     const row = current(projectId);
     checkVersion(row, version);
     if (!row) throw new StudioError('Save an announcement draft first.', 409);
-    return { trailer: trailer(projectId, row.draft.trailerId) };
+    const media = trailer(projectId, row.draft.trailerId);
+    if (row.draft.trailerTrack) verifiedTrack(projectId, media.id, row.draft.trailerTrack);
+    return { trailer: media };
+  }
+
+  function verifiedTrack(projectId, versionId, expected) {
+    const track = content.trailerTrack(projectId, versionId);
+    if (!track || !['renderId', 'sha256', 'language', 'label'].every(key => track[key] === expected[key])) {
+      throw new StudioError('The trailer captions differ from the reviewed track.', 409);
+    }
+    return track;
   }
 
   function publicAnnouncement(projectId) {
     const row = db.prepare(`SELECT p.id, p.title, p.creator, p.media, cp.id AS creator_id, a.published,
       (${liveRelease}) AS release_id, ${hasReleased} AS has_released ${publicEntry} AND p.id = ?`).get(projectId);
     if (!row) throw new StudioError('This project announcement is unavailable.', 404);
-    const { pitch, window, trailerId } = JSON.parse(row.published);
+    const { pitch, window, trailerId, trailerTrack } = JSON.parse(row.published);
     delete row.published;
-    return { ...row, pitch, window, trailer: trailer(projectId, trailerId, true) };
+    const media = trailer(projectId, trailerId, true);
+    if (media && trailerTrack) media.track = trailerTrack;
+    return { ...row, pitch, window, trailer: media };
   }
 
   return {
@@ -141,7 +153,9 @@ export function createProjectAnnouncementStore(db, write, project, library) {
         project(projectId);
         checkVersion(current(projectId), version);
         const media = trailer(projectId, trailerId);
-        const draft = JSON.stringify({ pitch: text, window: releaseWindow, trailerId: media?.id ?? '' });
+        const track = media && content.trailerTrack(projectId, media.id);
+        const draft = JSON.stringify({ pitch: text, window: releaseWindow, trailerId: media?.id ?? '',
+          ...(track && { trailerTrack: { renderId: track.renderId, sha256: track.sha256, language: track.language, label: track.label } }) });
         db.prepare(`INSERT INTO project_announcement (project_id, draft, version) VALUES (?, ?, 1)
           ON CONFLICT(project_id) DO UPDATE SET draft = excluded.draft, version = project_announcement.version + 1`).run(projectId, draft);
       });
@@ -203,6 +217,11 @@ export function createProjectAnnouncementStore(db, write, project, library) {
       const entry = publicAnnouncement(projectId);
       if (entry.trailer?.id !== versionId) throw new StudioError('This trailer is unavailable.', 404);
       return entry.trailer;
+    },
+    publicTrailerCaptions(projectId, versionId) {
+      const media = publicAnnouncement(projectId).trailer;
+      if (media?.id !== versionId || !media.track) throw new StudioError('This trailer has no public captions.', 404);
+      return verifiedTrack(projectId, versionId, media.track);
     },
     upcoming({ filter, search, creator, following }) {
       return db.prepare(`SELECT p.id, p.title, p.media, p.creator, cp.id AS creator_id,

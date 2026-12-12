@@ -334,7 +334,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
   }
 
   function pinVersion(projectId, versionId) {
-    db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now());
+    return db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now()).changes > 0;
   }
 
   function nedoRuntimeSource(projectId, sceneVersion) {
@@ -867,8 +867,8 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         project(projectId);
         const previous = savedRender(renderId, media);
         if (previous) {
-          pinVersion(projectId, previous.versionId);
-          return usePinned(previous);
+          const restored = pinVersion(projectId, previous.versionId);
+          return usePinned(previous, restored);
         }
         const saved = saveVersion(null, provenance, snapshot);
         db.prepare('INSERT INTO library_render VALUES (?, ?)').run(renderId, saved.versionId);

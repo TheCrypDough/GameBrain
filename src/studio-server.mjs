@@ -165,7 +165,7 @@ const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narrated-render|narration|captions|audio-cues)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -214,7 +214,7 @@ const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(bri
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review|steam-report))?$`);
-const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid}))?$`);
+const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid})(?:/(captions))?)?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
 const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel|follow-up))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
@@ -824,10 +824,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return page(response, creatorLeaderboardPage(store.creatorLeaderboard()));
       }
       if (announcement) {
-        const [, projectId, action, versionId] = announcement;
+        const [, projectId, action, versionId, captions] = announcement;
         const publicPath = `/projects/${projectId}`;
         if (versionId && ['GET', 'HEAD'].includes(method)) {
           if (!libraryFiles) throw new StudioError('This trailer is unavailable.', 404);
+          if (captions) return serveCaptions(response, method, store.announcements.publicTrailerCaptions(projectId, versionId));
           return await libraryFiles.serve(request, response, store.announcements.publicTrailer(projectId, versionId), true);
         }
         if (method === 'POST' && action === 'activity') {
@@ -2778,7 +2779,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
-              { voices, references, briefs, scopeId: scope?.id }));
+              { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia) }));
+          }
+          if (method === 'POST' && operation === 'trailer' && !clipId) {
+            if (!libraryFiles || !reviewMedia) throw new StudioError('Studio media storage is unavailable.', 409);
+            const { renderId, sha256 } = await formData(request);
+            const render = content.cutRender(projectId, cutId, renderId ?? '');
+            if (render.preview.sha256 !== sha256) throw new StudioError('Review the finished cut before pinning it.', 409);
+            if (render.captions) verifyCaptions(render.captions, Math.round(render.durationSeconds * 1000));
+            const pinned = await pinRender(projectId, render.id, render.preview, {
+              title: render.title, label: `${render.width} × ${render.height} trailer · ${render.id.slice(0, 8)}`,
+              tool: 'GameBrain Content Studio · FFmpeg'
+            }, 'cut-trailer.mp4', (saved, restored) => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before pinning.', 401);
+              if (restored && store.announcements.details(projectId).published?.trailerId === saved.versionId) {
+                throw new StudioError('Pinning this version would restore a public trailer. Withdraw the announcement or replace its trailer first.', 409);
+              }
+              return saved;
+            });
+            return redirect(response, `${projectPath}/marketing/announcement?trailer=${pinned.versionId}`);
           }
           if (method === 'POST' && operation === 'render' && !clipId) {
             const recipe = content.recipe(projectId, cutId);
@@ -2839,7 +2858,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             const trailer = url.searchParams.get('trailer');
             if (trailer && !trailers.some(item => item.version_id === trailer)) throw new StudioError('Pin this trailer to the current project first.', 409);
-            return page(response, announcementEditPage(details, origin, trailers, trailer));
+            return page(response, announcementEditPage(details, origin, trailers, trailer,
+              trailer && store.content.trailerTrack(projectId, trailer)));
           }
           if (method !== 'POST' || !action) throw new StudioError('Method not allowed.', 405);
           const fields = await formData(request);
