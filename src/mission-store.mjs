@@ -15,6 +15,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { isStoryBuild } from './story-game.mjs';
 import { storyRuns } from './story-playtest.mjs';
 import { playerSettings } from './agent-playtest.mjs';
+import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
@@ -1181,11 +1182,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
-    const brief = projectBrief(projectId, briefId);
-    const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
-    if (note?.revision_id !== edit?.source.revisionId) throw new StudioError('Reopen the saved game note.', 409);
+    const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
+    const brief = run ? null : projectBrief(projectId, briefId);
+    if (run) {
+      if (briefId || !team || !phone || onFailure || !edit || run.plan.revisionId !== edit.source.revisionId ||
+          run.plan.manifestSha256 !== webBuildFingerprint(edit.source.build)) {
+        throw new StudioError('Reopen the tested version and review the improvement.', 409);
+      }
+      edit = { ...edit, source: { ...edit.source, playtest: playerEvidence(run) } };
+    } else {
+      const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
+      if (note?.revision_id !== edit?.source.revisionId) throw new StudioError('Reopen the saved game note.', 409);
+    }
     const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks);
     if (onFailure && (!phone || style !== 'custom')) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
@@ -1193,13 +1203,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
-      ...(edit ? [trial.edit] : [])])).digest('hex');
+      ...(edit ? [trial.edit] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
     if (previous) {
       if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
       return previous.id;
     }
     let current = scope(projectId);
+    if (run && !canPlanBrowserQa(current, specialistConsultant.id)) throw new StudioError('Allow Plan and Test for this improvement.', 409);
     choice(mode, { mission: 1, yolo: 1 }, 'execution mode');
     if ((current?.id ?? '') !== scopeId || (current && mode !== current.mode)) {
       throw new StudioError('The execution scope changed. Review the prototype settings again.', 409);
@@ -1211,13 +1222,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       insertScope(projectId, required(workspace, 'Prototype workspace', 1024), mode, agents.sort(), actions.sort());
       current = scope(projectId);
     }
-    const id = create(projectId, { briefId, title: edit ? 'Revise the game · ' + trial.edit.label : 'Build a browser prototype',
-      goal: (edit ? `Apply the Canvas note to “${edit.source.label}”. Save the change as a new private revision and keep the original.` :
+    const id = create(projectId, { briefId, title: run ? 'Improve from playtest · ' + trial.edit.label : edit ? 'Revise the game · ' + trial.edit.label : 'Build a browser prototype',
+      goal: (run ? `Revise “${edit.source.label}” in a private copy and repeat the player challenge with no memory of the earlier run. ${edit.source.note}` :
+        edit ? `Apply the Canvas note to “${edit.source.label}”. Save the change as a new private revision and keep the original.` :
         'Turn the private brief into one playable loop and save a private browser revision.') +
         (phone ? style === 'story' ? ' Test defeat, restart, recovery and the winning route in phone emulation.'
           : ' Check the first move and restart in phone emulation.' : '') +
         (limits ? ` On failure, allow up to ${limits.attempts} private repairs and retests within this mission.` : '') });
     const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(),
+      ...(run && { playerRunId: run.id }),
       ...(edit && { sourceId: trial.edit.revisionId }), revisionLabel: (edit ? 'Game edit · ' : 'Prototype · ') + id.slice(0, 8) };
     let position = 0;
     function add(task, fields) {
@@ -1231,7 +1244,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (team) {
       const focus = edit && `Focus on ${trial.edit.label}. Preserve the existing game outside that change.`;
       for (const [roleId, instructions] of edit ? [
-        ['gameplay-designer', focus + ' Propose the smallest change that meets the owner’s note in under 100 words.'],
+        ['gameplay-designer', focus + (run ? ' Refer to a recorded choice or where play stopped.' : '') +
+          ' Propose the smallest change that meets the owner’s note in under 100 words.'],
         ['playability-specialist', focus + ' Review the plan. Give the developer a player-visible acceptance check in under 100 words.']
       ] : [
         ['gameplay-designer', style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
@@ -1242,6 +1256,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const role = findSpecialist(roleId);
         const work = specialistWork(projectId, briefId, role, current);
         if (edit) work.specialistWork.gameEdit = editReference(edit.source.story, trial.edit);
+        if (run) Object.assign(work.specialistWork, { brief: edit.source.note, playtest: edit.source.playtest });
         add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions }, work);
       }
     }
@@ -1249,6 +1264,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       instructions: (edit ? 'Revise the selected game (' + trial.edit.label + ')' :
         style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
         ' from this brief' + (team ? ' and both specialist handoffs' : '') +
+        (trial.edit?.retryUnchanged ? '. Retry once if the selected part is identical.' : '') +
         '. Save it on Canvas for private review.' }, { modelTrial: trial });
     if (phone && style === 'story') {
       addStoryTests(add, { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel,
@@ -1261,6 +1277,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
       { browserQa: { ...plan, projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, source: 'prototype',
         ...(record && { record: true }) }, ...(limits && { prototypeOnFailure: { ...limits, ref, ...(record && { record: true }) } }) });
+    }
+    if (run) {
+      add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: 'Use the same player, goal, profile and move limit on the new version. Prove any win with an independent replay.' },
+      { playerRequest: { scopeId, before: previousPlaytest(run) },
+        browserQa: { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, profile: run.plan.profile,
+          player: run.plan.player } });
     }
     if (current.mode === 'yolo') startReady(id, current);
     return id;
@@ -1425,13 +1448,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const brief = projectBrief(projectId, postId);
       return { kind, postId, briefId: postId, author: 'You', body: brief.body, canvasReference: planningReference(projectId, postId) };
     }
-    const row = kind === 'handoff' && db.prepare(`SELECT m.id, m.brief_id, m.goal, t.specialist, t.input, r.answer, c.role_id
+    const row = kind === 'handoff' && db.prepare(`SELECT m.id, m.brief_id, m.goal, t.specialist, t.input, r.answer, r.delivery_id, c.role_id
       FROM mission_task t JOIN mission m ON m.id = t.mission_id JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN specialist_message c ON c.mission_id = m.id
       WHERE t.id = ? AND m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)`).get(postId, projectId);
     if (!row) throw new StudioError('Choose a shared Canvas post from this project.', 404);
     const input = JSON.parse(row.input);
+    if (input?.browserQa?.player) {
+      const run = browserReports.playerRun(projectId, row.delivery_id);
+      return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
+        playerRunId: run.id, playtest: playerEvidence(run), roleId: 'playability-specialist' };
+    }
     const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ?? specialistNamed(row.specialist)?.id;
     return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
       canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference,
@@ -2674,7 +2702,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
     },
-    draftPlayer(projectId, fields) {
+    draftPlayer(projectId, fields, previousId) {
       const { revisionId, manifestSha256, scopeId, requestId, profile, record } = fields;
       return write(() => {
         const current = scope(projectId);
@@ -2684,8 +2712,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const target = browserQaSnapshot(projectId, revisionId, null, choice(profile, browserQaProfiles, 'browser profile'));
         if (target.manifestSha256 !== manifestSha256) throw new StudioError('Reopen the saved game before testing.', 409);
         const saved = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
-        const player = playerSettings(fields, isStoryBuild(JSON.parse(saved.build)));
-        const signature = JSON.stringify([revisionId, manifestSha256, scopeId, profile, player, record]);
+        const story = isStoryBuild(JSON.parse(saved.build));
+        const previous = previousId && browserReports.playerRun(projectId, previousId);
+        if (previous && (previous.plan.profile !== profile || Boolean(previous.plan.player.story) !== story ||
+            !db.prepare(`SELECT 1 FROM revision a JOIN revision b ON a.project_id = b.project_id AND a.rowid < b.rowid
+              WHERE a.project_id = ? AND a.id = ? AND b.id = ?`).get(projectId, previous.plan.revisionId, revisionId))) {
+          throw new StudioError('Choose a later version of the same kind of game.', 409);
+        }
+        const player = previous ? previous.plan.player : playerSettings(fields, story);
+        const signature = JSON.stringify([revisionId, manifestSha256, scopeId, profile, player, record, ...(previous ? [previousId] : [])]);
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.playerRequest.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.playerRequest.requestId') = ?`).get(projectId, requestId);
@@ -2698,7 +2733,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(id, 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
           instructions: (player.control ? 'Read the canvas after each move. ' : 'Choose from visible buttons with the local model. ') +
             'Save the attempt privately and replay successful choices without the model.' },
-        { workspace: current.workspace, playerRequest: { requestId, signature, scopeId },
+        { workspace: current.workspace, playerRequest: { requestId, signature, scopeId, ...(previous && { before: previousPlaytest(previous) }) },
           browserQa: { ...target, player, record, ...(record && (player.story || player.control) && { pauseMs: 1800 }) } });
         if (current.mode === 'yolo') startReady(id, current);
         return id;

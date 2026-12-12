@@ -115,6 +115,9 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .player-moves li > span { display: block; font-size: .82rem; font-weight: 600; color: var(--accent); }
 .player-moves li > p { margin: 4px 0; }
 .player-sheet { display: block; width: 100%; height: auto; margin: 14px 0; }
+.run-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 12px; margin-top: 10px; }
+.run-comparison > div { border-left: 2px solid var(--rule); padding-left: 12px; overflow-wrap: anywhere; }
+.run-comparison > div:last-child { border-color: var(--accent); }
 #story-checks button { width: 100%; }
 .idea-repair { padding: 16px 0; border-block: 1px solid var(--rule); margin-bottom: 16px; }
 .idea-form:has([name=phone]:not(:checked)) .idea-record { display: none; }

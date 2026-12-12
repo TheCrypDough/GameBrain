@@ -388,6 +388,121 @@ async function customPlayer(t, live) {
 test('Agent player can use a custom game goal and skips hidden text and disabled controls', { skip: !executable }, t => customPlayer(t));
 test('Installed local model plays a custom game in Chromium', { skip: !executable || !playerModel }, t => customPlayer(t, playerModel));
 
+test('Improve from playtest transfers setbacks to the team, edits one decision and runs a fresh blind comparison',
+  { skip: !executable }, async t => {
+    const decision = { ...story.turns[1], scene: 'A gust hits. Turn the lantern out of the wind.' };
+    const app = await playerGame(t, { story, patches: [{ scene: story.turns[1].scene }, { scene: decision.scene }], pick(state) {
+      const wrong = state.screen.includes(story.turns[1].scene);
+      return { choice: state.choices.find(c => c.text.startsWith(wrong ? 'Unsafe' : 'Safe')).number };
+    } });
+    const { project, fields, qa, task, run, page, post, send, base, store, requests, builds } = app;
+    const initial = await post(qa, fields);
+    await run(1);
+    const lost = task(initial);
+    assert.equal(lost.browser_qa_outcome, null);
+    const path = qa + '/' + lost.delivery_id + '/improve';
+    assert.ok((await page(initial)).includes(path));
+    const ui = await page(path);
+    assert.match(ui, /value="clue2" selected/u);
+    assert.match(ui, /Unsafe course 1/u);
+    const ask = base + '/conversation/question/handoff/' + lost.id;
+    assert.match(await page(ask), /role-playability-specialist" value="yes" checked/u);
+    assert.match(await page(ask), /role-gameplay-designer" value="yes" checked/u);
+    assert.match(await page(ask), /Moves shared with the team/u);
+    const question = await post(ask, { requestId: randomUUID(), scopeId: fields.scopeId,
+      'role-playability-specialist': 'yes', question: 'Where did we lose the player?' });
+    await run(1);
+    const evidence = JSON.parse(requests.at(-1).messages[1].content).playtest;
+    assert.equal(evidence.result.replay, null);
+    assert.equal(evidence.result.setbacks, 2);
+    assert.equal(evidence.attempts[0][1].consequence, story.turns[1].setback);
+    assert.equal(task(question).run_state, 'completed');
+    const edit = { action: 'edit', scopeId: fields.scopeId, manifestSha256: fields.manifestSha256,
+      requestId: randomUUID(), model: 'studio', direction: 'Clarify the wind clue.', target: 'clue2' };
+    assert.equal((await send(path, { ...edit, target: 'turn8' })).status, 400);
+    assert.equal((await send(path, { ...edit, manifestSha256: 'a'.repeat(64) })).status, 409);
+    const improvement = await post(path, edit);
+    assert.equal(await post(path, edit), improvement);
+    assert.equal((await send(path, { ...edit, direction: 'Something else' })).status, 409);
+    const mission = () => store.missions.details(project, improvement.split('/').at(-1));
+    assert.deepEqual(mission().tasks.map(item => item.action), ['plan', 'plan', 'build', 'test', 'test', 'test']);
+    assert.doesNotMatch(await page(improvement), /prototype\/null/u);
+    const start = requests.length;
+    await run(6);
+    const result = mission();
+    assert.ok(result.complete, JSON.stringify(result.tasks.map(t => [t.answer, t.last_error])));
+    assert.deepEqual(result.tasks.slice(-3).map(item => item.browser_qa_outcome), ['passed', 'passed', 'passed']);
+    for (const handoff of requests.slice(start, start + 2)) {
+      assert.deepEqual(JSON.parse(handoff.messages[1].content).playtest, evidence);
+    }
+    const developer = requests[start + 2].messages[1].content;
+    assert.match(developer, /Recorded playtest/u);
+    assert.match(developer, /Unsafe course 1/u);
+    assert.match(developer, /Clarify the wind clue/u);
+    assert.equal(requests.length, start + 7);
+    assert.match(requests[start + 3].messages[1].content, /copied the original/u);
+    assert.match(store.revisionWebBuild(project, result.prototype.revisionId).build.modelTrial.edit.unchangedPromptSha256, /^[0-9a-f]{64}$/u);
+    const fresh = requests[start + 4].messages[1].content;
+    assert.deepEqual(JSON.parse(fresh).previous, []);
+    assert.doesNotMatch(fresh, /Unsafe course 1|Clarify the wind|Recorded playtest|Lost a light/u);
+    const html = await page(improvement);
+    assert.match(html, /Compare player runs/u);
+    assert.match(html, /2 setbacks/u);
+    assert.match(html, /0 setbacks/u);
+    assert.match(html, /No QA verdict/u);
+    assert.match(html, /Replay passed/u);
+    const gameAt = id => readFile(join(builds, store.revisionWebBuild(project, id).build.id, 'index.html'), 'utf8');
+    assert.equal(await gameAt(fields.revisionId), storyGame(story));
+    const updated = structuredClone(story);
+    updated.turns[1] = decision;
+    assert.equal(await gameAt(result.prototype.revisionId), storyGame(updated));
+    assert.equal(store.browserQaJobs.list(project, result.prototype.revisionId).length, 3);
+    const repeat = { ...edit, requestId: randomUUID(), action: 'repeat', revisionId: result.prototype.revisionId,
+      goalText: 'Anything', profile: 'desktop', limit: '100' };
+    assert.equal((await send(path, { ...repeat, revisionId: fields.revisionId })).status, 409);
+    const compared = await post(path, repeat);
+    assert.equal(await post(path, repeat), compared);
+    const approved = JSON.parse(task(compared).input).browserQa;
+    assert.equal(approved.profile, 'phone');
+    assert.deepEqual(approved.player, JSON.parse(lost.input).browserQa.player);
+    await run(1);
+    assert.equal(task(compared).browser_qa_outcome, 'passed');
+    assert.match(await page(compared), /Compare player runs/u);
+  });
+
+test('Improve from playtest respects approval, scope and model identity for a private code change', { skip: !executable }, async t => {
+  const patch = { before: '>Row</button>', after: '>Paddle</button>', summary: 'Clarify the action.', check: 'Read the new label.' };
+  const { qa, fields, post, page, project, store, run, send, task, worker, requests, change } =
+    await playerGame(t, { patches: [patch], pick: () => ({ choice: 1 }) });
+  const first = await post(qa, { ...fields, profile: 'desktop', objective: 'Reach two moves.', goalId: '#moves', goalText: '2' });
+  await run(1);
+  const path = qa + '/' + task(first).delivery_id + '/improve';
+  const prior = store.missions.scope(project);
+  store.missions.saveScope(project, { workspace: prior.workspace, mode: 'mission', agentIds: prior.agents, actions: prior.actions });
+  const edit = { scopeId: fields.scopeId, manifestSha256: fields.manifestSha256, requestId: randomUUID(),
+    action: 'edit', target: 'code', direction: 'Use Paddle on the main button.', model: 'studio' };
+  assert.equal((await send(path, edit)).status, 409);
+  edit.scopeId = store.missions.scope(project).id;
+  assert.match(await page(path), /Review revision and retest/u);
+  const count = requests.length;
+  const mission = await post(path, edit);
+  const details = () => store.missions.details(project, mission.split('/').at(-1));
+  assert.equal(await worker.tick(), false);
+  assert.equal(requests.length, count);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await run(5);
+  const result = details();
+  assert.ok(result.complete, JSON.stringify(result.tasks.map(item => [item.answer, item.last_error])));
+  assert.deepEqual(result.tasks.slice(-2).map(item => JSON.parse(item.input).browserQa.profile), ['phone', 'desktop']);
+  assert.equal(result.tasks.at(-1).browser_qa_outcome, 'passed');
+  const state = JSON.parse(requests.at(-2).messages[1].content);
+  assert.deepEqual(state.previous, []);
+  assert.equal(state.choices[0].text, 'Paddle');
+  change();
+  assert.equal((await send(path, { ...edit, requestId: randomUUID() })).status, 409);
+  assert.equal((await send(path, { ...edit, action: 'repeat', requestId: randomUUID(), revisionId: result.prototype.revisionId })).status, 409);
+});
+
 test('Canvas questions give the specialist verified playtest summaries for the noted game', { skip: !executable }, async t => {
   const { store, project, base, note, request, run, post, page, requests } = await noteOnGame(t,
     { story }, 'Could the second decision be fairer?', { crew: 'team', phone: 'yes' });

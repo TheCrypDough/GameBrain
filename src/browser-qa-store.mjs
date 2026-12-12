@@ -23,6 +23,18 @@ const record = ({ report, steps, ...row }) => {
 
 export function createBrowserQaStore(db) {
   return {
+    playerRun(projectId, id) {
+      const row = db.prepare(`SELECT j.id, m.id AS missionId, t.id AS taskId,
+        json_extract(j.input, '$.browserQa') AS plan, json_extract(j.result, '$.playerTrace') AS trace,
+        json_extract(j.result, '$.browserQa.outcome') AS replay
+        FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+        JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+        WHERE m.project_id = ? AND j.id = ? AND j.provider = 'browser-qa' AND j.action = 'test'
+          AND j.status = 'completed' AND json_type(j.input, '$.browserQa.player') = 'object'
+          AND json_type(j.result, '$.playerTrace') = 'object'`).get(projectId, id);
+      if (!row) throw new StudioError('Choose a completed agent playtest from this project.', 404);
+      return { ...row, plan: JSON.parse(row.plan), trace: JSON.parse(row.trace) };
+    },
     checkPlayer(job) {
       const active = db.prepare(`SELECT 1 FROM local_job j JOIN mission_task t ON t.id = j.task_id
         JOIN mission m ON t.mission_id = m.id JOIN execution_scope s ON s.id = m.scope_id AND s.project_id = m.project_id

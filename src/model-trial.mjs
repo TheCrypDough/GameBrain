@@ -5,7 +5,7 @@ import { localModelProviders, readLocalModelOptions } from './local-model-option
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
-import { readPrototypeEdit } from './prototype-edit.mjs';
+import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
 export const modelTrialProviders = localModelProviders;
@@ -104,15 +104,25 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     if (trial.storyVersion && trial.storyVersion !== storyVersion) throw new Error('The illustrated player changed. Draft a new prototype.');
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
     const patch = trial.edit ? await readPrototypeEdit(webBuilds, trial) : trial.patch && await readPrototypePatch(webBuilds, trial);
-    const messages = patch?.messages ?? trial.messages;
+    let messages = patch?.messages ?? trial.messages;
     if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
     const started = performance.now();
-    const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
-      structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
+    async function generate() {
+      const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
+        structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
+      if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
+      if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);
+      return patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
+    }
+    const { html, change } = await generate().catch(error => {
+      if (!(error instanceof UnchangedStory) || !trial.edit?.retryUnchanged) throw error;
+      const [system, request] = messages;
+      patch.evidence.unchangedPromptSha256 = hash(JSON.stringify(messages));
+      messages = [system, { ...request, content: request.content +
+        '\nYour first draft copied the original exactly. Write a new version of the selected part that follows the owner’s note.' }];
+      return generate();
+    });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
-    if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
-    if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);
-    const { html, change } = patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
       ...(patch && { [trial.edit ? 'edit' : 'repair']: patch.evidence }),

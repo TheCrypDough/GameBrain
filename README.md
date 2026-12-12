@@ -80,6 +80,8 @@ Choose **Let an agent play** on a browser game’s Canvas. Watch a local model�
 
 For rendered games, the same player can select a color target or press an arrow key or Space after each frame. [Try the Three.js lighthouse crossing and review the player’s frames](docs/first-release.md#play-a-rendered-canvas).
 
+Choose **Improve from this run** to show the team where a player struggled. [Change one clue, test a private revision and compare both runs](docs/first-release.md#improve-from-a-playtest), or repeat the challenge on a newer browser build from your own engine.
+
 Open **Studio** to resume work across projects. **Needs attention** links to specialist requests, delivery issues, mission drafts with tasks, and revisions waiting for review. **Active deliveries** links to tasks already being sent, queued, started, or run. Search by project title, creator, or description and choose a format to filter both work lists and the project library. [Studio overview evidence](docs/first-release.md#studio-work-overview)
 
 Create a project and add an identified revision with an external destination or a supported GameBrain-hosted build or render. Open **Preview listing** to see what players will see on Discover. For a release with additional destinations, use **Preview selected destinations** after checking the builds or storefronts. Record the revision’s acceptance, then use **Publish** from the revision or the preview. Add an updated revision without taking the current one offline. Each published revision has a direct page and a JSON release export. Earlier release feedback remains tied to the version a visitor saw. Withdrawing a listing takes its release pages offline and keeps the Studio records available.

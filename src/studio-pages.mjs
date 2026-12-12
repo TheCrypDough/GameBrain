@@ -52,6 +52,8 @@ import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { gameplayLimits } from './gameplay-footage.mjs';
 import { modelTrialProviders, sliceTrialPrompt } from './model-trial.mjs';
 import { moveLimits } from './agent-playtest.mjs';
+import { editTargets } from './prototype-edit.mjs';
+import { playerEvidence, playtestResult, suggestImprovement } from './playtest-learning.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -2011,6 +2013,80 @@ function storyRunTitle(run) {
   return '';
 }
 
+function runSummary(result, story) {
+  return `<p>${e(result.reason)} ${result.moves} ${result.moves === 1 ? 'move' : 'moves'}${result.attempts > 1 ? ' across two attempts' : ''}
+    ${story ? ` · ${result.setbacks} ${result.setbacks === 1 ? 'setback' : 'setbacks'}` : ''}</p>
+    <strong>${result.replay ? 'Replay ' + e(result.replay) : 'No QA verdict'}</strong>`;
+}
+
+function playtestEvidence(evidence) {
+  if (!evidence) return '';
+  return `<details><summary>Moves shared with the team</summary>
+    <p>${e(evidence.revision)} · ${e(evidence.player)} · ${e(browserQaProfiles[evidence.profile])}</p>
+    <p>${e(evidence.objective)} Goal · ${e(evidence.goal)}</p>
+    ${evidence.attempts.map((moves, index) => `<h4>Attempt ${index + 1}</h4>
+      ${moves.length ? `<ol class="player-moves">${moves.map(move => `<li><strong>${e(move.picked)}</strong>
+        <span>${[move.before, move.after].filter(Boolean).map(e).join(' → ')}</span>
+        ${move.consequence ? `<p>${e(move.consequence)}</p>` : ''}</li>`).join('')}</ol>` : '<p>No moves made</p>'}`).join('')}
+    <p>${e(evidence.result.reason)} · ${evidence.result.replay ? 'Replay ' + e(evidence.result.replay) : 'No QA verdict'}</p>
+  </details>`;
+}
+
+export function improvePlaytestPage(project, { run, scope, story, editable, eligible, models, candidates }) {
+  const base = projectPath(project.id);
+  const path = `${base}/workbench/browser-qa/${e(run.id)}/improve`;
+  const { player, revisionLabel, revisionId, profile, manifestSha256 } = run.plan;
+  const suggestion = suggestImprovement(run, story);
+  const automatic = scope?.mode === 'yolo';
+  const inputs = () => `<input type="hidden" name="requestId" value="${randomUUID()}">
+    <input type="hidden" name="manifestSha256" value="${e(manifestSha256)}">
+    <input type="hidden" name="scopeId" value="${e(scope.id)}">`;
+  return layout('Improve from playtest', `<div class="hero">
+    <a class="back" href="${base}/missions/${e(run.missionId)}#task-${e(run.taskId)}">← Player mission</a>
+    <h1>Improve from playtest</h1><p>${e(project.title)} · ${e(revisionLabel)}</p>
+  </div><div class="detail-grid studio-grid"><section class="panel">
+    <h2>What happened</h2>
+    <p>${e(player.ref.model)} · ${e(browserQaProfiles[profile])}</p>
+    ${runSummary(playtestResult(run.trace, run.replay), player.story)}
+    <p class="notice">${e(suggestion.focus)}</p>
+    <p>${e(player.objective)} Up to ${player.moves} moves${player.retry ? ' per attempt with one restart' : ''}.</p>
+    ${playtestEvidence(playerEvidence(run))}
+    <div class="row"><a href="${base}/canvas?revision=${e(revisionId)}">Play this version</a>
+    <a href="${canvasQuestionLink(base, 'handoff', run.taskId)}">Ask the playability team</a></div>
+    <p>The team can review the moves, setbacks and result. A single agent’s choices may differ from a human player’s.</p>
+    ${eligible && candidates.length ? `<form class="review" method="post" action="${path}">${inputs()}
+      <h3>Test a later version</h3>
+      <p>Keep the same goal, local player, controls and move limit. The player starts fresh.</p>
+      <label>Later version<select name="revisionId">${options(Object.fromEntries(candidates.map(item => [item.id, item.label])), candidates[0].id)}</select></label>
+      <button class="quiet" name="action" value="repeat">${automatic ? 'Queue comparison run' : 'Review comparison run'}</button></form>` : ''}
+  </section><section class="panel"><h2>Try one change</h2>
+    ${models.length ? `<form method="post" action="${path}">${inputs()}
+      <p>The Gameplay Designer and Playability Specialist will review this run. The developer will change a private copy of the tested version.</p>
+      <label>Change<select name="target">${options(editTargets(story, true), suggestion.target)}</select></label>
+      ${area('direction', 'Your direction', 700, suggestion.direction)}
+      <label>Developer<select name="model">${options(Object.fromEntries(models.map(item => [item.id, item.label])), player.ref.id)}</select></label>
+      ${story ? '<p>If the developer copies the original exactly, it gets one more try.</p>' : ''}
+      <p>${story ? 'Check both endings' : 'Check the first move and restart'} in phone emulation, then give the original player the same challenge with no memory of this run. Compare the outcomes before choosing a working version.</p>
+      <button class="action" name="action" value="edit">${automatic ? 'Queue revision and retest' : 'Review revision and retest'}</button>
+    </form>` : !editable ? `<p>For imported games, send the run to the team, build the change in the source project and save a later browser revision to repeat the challenge.</p>
+      <a href="${base}">Open project</a>` :
+      `<p>Enable the local player, specialist conversations and a developer model. Allow Plan, Build and Test in <a href="${base}/missions">project scope</a>.</p>`}
+    <p class="muted">The original build, pinned version and release stay as they are. Canvas follows the latest revision unless you pin one.</p>
+  </section></div>`, 'studio');
+}
+
+function playtestComparison(project, task, before, plan) {
+  const trace = task.player_trace && JSON.parse(task.player_trace);
+  return `<section class="review"><h4>Compare player runs</h4>
+    <div class="run-comparison"><div><a href="${project}/missions/${e(before.missionId)}">Original · ${e(before.label)}</a>
+    ${runSummary(before, plan.player.story)}</div>
+    <div>${trace ? `<a href="${project}/canvas?revision=${e(plan.revisionId)}">New · ${e(plan.revisionLabel)}</a>
+      ${runSummary(playtestResult(trace, task.browser_qa_outcome), plan.player.story)}` :
+      '<p>New run · No result yet</p>'}</div></div>
+    <p class="muted">Same player and goal. The new run starts with an empty history.</p>
+  </section>`;
+}
+
 function playerAttempt(player, trace, image) {
   const history = moves => `<ol class="player-moves">${moves.map(move => `<li><strong>${e(move.picked)}</strong>
     ${move.status ? `<span>${e(move.status)}</span>` : ''}
@@ -2261,21 +2337,24 @@ export function canvasReplyPlanPage(project, source, scope) {
 export function canvasQuestionPage(project, source, scope) {
   const back = projectPath(project.id);
   const path = canvasQuestionLink(back, source.kind, source.postId);
-  const recipients = roles => roles.map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${role.id === source.roleId ? ' checked' : ''}>
+  const selected = role => role.id === source.roleId || (source.playtest && role.id === 'gameplay-designer');
+  const recipients = roles => roles.map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${selected(role) ? ' checked' : ''}>
     ${e(role.name)}</label>`).join('');
   return layout('Ask specialists', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
     <h1>Ask specialists</h1></div><div class="detail-grid studio-grid">
     <section class="panel"><h2>Source post</h2><p><strong>${e(source.author)}</strong></p>
       ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
       <p class="prose">${e(source.body)}</p>
+      ${playtestEvidence(source.playtest)}
       ${source.missionId ? `<a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>` : ''}
     </section><section class="panel"><h2>Question for the team</h2>
       ${scope ? `<form method="post" action="${path}">
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
-        ${area('question', 'Your question', specialistMessageLimit)}
+        ${area('question', 'Your question', specialistMessageLimit, source.playtest ?
+          'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : '')}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
-        ${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(member => member.id === source.roleId) ? ' open' : ''}>
+        ${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
           <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
@@ -5105,6 +5184,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <p>${e(edit.browserQa.revisionLabel)} · ${e(browserQaProfiles[edit.browserQa.profile])}</p>
       ${edit.browserQa.player ? playerAttempt(edit.browserQa.player, task.player_trace && JSON.parse(task.player_trace),
         `${project}/workbench/browser-qa/${e(task.delivery_id ?? '')}/inspection`) : ''}
+      ${edit.playerRequest?.before ? playtestComparison(project, task, edit.playerRequest.before, edit.browserQa) : ''}
+      ${task.player_trace && task.run_state === 'completed' ? `<p><a class="action" href="${project}/workbench/browser-qa/${e(task.delivery_id)}/improve">Improve from this run</a></p>` : ''}
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
       ${edit.browserQa.originalFilmCheck ? `<p>Original film check</p><p class="prose">${e(edit.browserQa.originalFilmCheck)}</p>` : ''}
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
@@ -5373,6 +5454,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
+        ${playtestEvidence(mission.canvasQuestion.source.playtest)}
         ${mission.canvasQuestion.source.excerpt ? '<p>Source post excerpt</p>' : ''}
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
@@ -5413,7 +5495,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.prototype ? `<div class="row">
         <a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
         ${mission.prototype.sourceId ? `<a href="${projectPath(project.id)}/canvas?revision=${e(mission.prototype.sourceId)}">Play original game</a>` : ''}
-        <a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">${mission.prototype.sourceId ? 'Try this note again' : 'Build another version'}</a></div>` : ''}
+        ${mission.prototype.playerRunId ? `<a href="${projectPath(project.id)}/workbench/browser-qa/${e(mission.prototype.playerRunId)}/improve">Original player evidence</a>` :
+          `<a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">${mission.prototype.sourceId ? 'Try this note again' : 'Build another version'}</a>`}</div>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`

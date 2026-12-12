@@ -87,7 +87,7 @@ import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitt
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
-import { flightReportPage } from './studio-pages.mjs';
+import { flightReportPage, improvePlaytestPage } from './studio-pages.mjs';
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
@@ -204,7 +204,7 @@ const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut))?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -1737,6 +1737,54 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench/browser-qa`;
+          if (reportAction === 'improve' && (method === 'GET' || method === 'POST')) {
+            const run = store.browserQaJobs.playerRun(projectId, reportId);
+            const { revisionId, player, manifestSha256, profile } = run.plan;
+            const { build, label } = store.revisionWebBuild(projectId, revisionId);
+            if (!webBuilds || project.media !== 'game' || build.id !== run.plan.buildId ||
+                webBuildFingerprint(build) !== manifestSha256) throw new StudioError('The tested version changed. Run a new playtest.', 409);
+            await webBuilds.verify(build);
+            const scope = store.missions.scope(projectId);
+            const eligible = runner.browserQaConfigured && canPlanBrowserQa(scope, specialistConsultant.id) &&
+              (player.ref.id === '@vision' ? runner.visionPlayer : runner.playerConfigured);
+            const story = isStoryBuild(build) && await readStory(webBuilds, build);
+            const editable = editablePrototype(build);
+            const models = editable && eligible && scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) &&
+              await runner.localTextReady?.() ? runner.modelTrialOptions : [];
+            if (method === 'GET') {
+              const candidates = store.browserQaRevisions(projectId, { revision_id: revisionId }, false, Boolean(story));
+              return page(response, improvePlaytestPage(project, { run, scope, story, editable, eligible, models, candidates }));
+            }
+            const fields = await formData(request);
+            if (!eligible || fields.scopeId !== scope.id || fields.manifestSha256 !== manifestSha256) {
+              throw new StudioError('Review the original run and current project scope again.', 409);
+            }
+            const pinned = player.ref.id === '@vision' ? await runner.canvasQaModel().catch(() => null)
+              : await runner.draftPrototype(player.ref.id);
+            if (!pinned || !['provider', 'model', 'digest'].every(key => pinned[key] === player.ref[key])) {
+              throw new StudioError('The original player model changed. Run a new playtest.', 409);
+            }
+            let id;
+            const requestId = fields.requestId;
+            if (fields.action === 'repeat') {
+              const target = store.revisionWebBuild(projectId, fields.revisionId);
+              await webBuilds.verify(target.build);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before testing.', 401);
+              id = store.missions.draftPlayer(projectId, { scopeId: scope.id, requestId, revisionId: fields.revisionId,
+                manifestSha256: webBuildFingerprint(target.build), profile, record: false }, reportId);
+            } else {
+              if (fields.action !== 'edit' || !models.length) throw new StudioError('Choose an editable game and enable the development team.', 409);
+              const note = required(fields.direction, 'Improvement direction', 700);
+              const ref = await runner.draftPrototype(fields.model);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before editing.', 401);
+              const style = story ? 'story' : 'custom';
+              const edit = { source: { revisionId, label, build, story, note },
+                fields: { sourceId: revisionId, sourceSha256: build.files[0].sha256, style, target: fields.target } };
+              id = store.missions.draftPrototype(projectId, null, { requestId, scopeId: scope.id, mode: scope.mode, ref,
+                team: true, phone: true, style, edit, playerRunId: run.id }, (task, input) => runner.validateTask(task, input));
+            }
+            return redirect(response, `${base}/missions/${id}`);
+          }
           if (reportAction === 'record' && method === 'POST') {
             if (!runner.playtestFootageConfigured || !reviewMedia) throw new StudioError('Playtest recording is unavailable.', 409);
             const fields = await formData(request);
