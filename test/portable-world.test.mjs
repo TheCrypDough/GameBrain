@@ -394,7 +394,8 @@ test('all private native exports preserve the route, timeline and alternate take
       await writeFile(join(directory, name), bytes);
     }
     const receipt = JSON.parse(files.get('flight-build.json'));
-    assert.deepEqual(await readdir(scratch), []);
+    // The client can finish reading the ZIP before withPinnedEnvironment's finally block finishes.
+    await t.waitFor(async () => assert.deepEqual(await readdir(scratch), []), { timeout: 3000 });
     assert.equal(files.size, Object.keys(receipt.files).length + 1);
     for (const [name, hash] of Object.entries(receipt.files)) assert.equal(digest(files.get(name)), hash, name);
     for (const name of ['environment.json', 'flight-course.json', 'alternate-weather.json']) {
@@ -427,7 +428,7 @@ test('all private native exports preserve the route, timeline and alternate take
       assert.ok(project.has(isUnity ? 'Assets/GameBrain/Runtime/FlightRules.cs' : 'Source/GameBrainEnvironment/FlightRules.h'));
       assert.ok(project.has(isUnity ? 'Assets/GameBrain/Runtime/FlightPlayer.cs' : 'Source/GameBrainEnvironment/FlightStage.cpp'));
       assert.ok([...project.values()].every(bytes => !bytes.includes('Private alternate brief')));
-      assert.deepEqual(await readdir(scratch), []);
+      await t.waitFor(async () => assert.deepEqual(await readdir(scratch), []), { timeout: 3000 });
     }
     if (process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT) {
       const result = await runGodotSmoke({ directory, entry: 'smoke.gd', executable: process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT });
