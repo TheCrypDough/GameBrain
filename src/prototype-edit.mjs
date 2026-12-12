@@ -52,7 +52,7 @@ export function prototypeEditInput(ref, source, fields, checks) {
       (source.playtest ? '\nRecorded playtest:\n' + JSON.stringify(source.playtest) : '') +
       `\nEdit only: ${label}\nOwner’s note:\n${source.note}` }];
     return { ...ref, messages, format, prototype: true, courierVersion, promptSha256: hash(JSON.stringify(messages)),
-      edit: { revisionId, target, label, courier, document: { id, files, bytes } } };
+      edit: { revisionId, target, label, courier, courierSeed: build.modelTrial.courierSeed, document: { id, files, bytes } } };
   }
   const decision = target.startsWith('turn');
   const key = responseKey(target);
@@ -109,10 +109,10 @@ export async function readPrototypeEdit(webBuilds, trial) {
   const [file] = document.files;
   const evidence = { revisionId, target, sourceSha256: file.sha256, basePromptSha256: trial.promptSha256 };
   if (trial.courierVersion) {
-    const { courier } = trial.edit;
+    const { courier, courierSeed } = trial.edit;
     choice(target, courierTargets, 'flight setting');
     await webBuilds.verify(document);
-    if (hash(await courierGame(courier)) !== file.sha256) throw new Error('The saved flight differs from this course.');
+    if (hash(await courierGame(courier, courierSeed)) !== file.sha256) throw new Error('The saved flight differs from this course.');
     return { messages: trial.messages, evidence, async apply(completion) {
       if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
         throw new Error('The developer did not return a complete flight edit.');
@@ -124,7 +124,7 @@ export async function readPrototypeEdit(webBuilds, trial) {
       const next = validateCourier({ ...courier, [target]: patch[target] });
       const before = courierPart(courier, target), after = courierPart(next, target);
       if (before === after) throw new Error('The developer left the selected flight setting unchanged.');
-      const html = await courierGame(next);
+      const html = await courierGame(next, courierSeed);
       return { html, courier: next, change: { file, before, after, resultHash: hash(html),
         summary: label + ' revised.', check: 'Fly the revised course and check the delivery.' } };
     } };

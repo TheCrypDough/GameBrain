@@ -56,8 +56,16 @@ async function bundleEngine() {
   } finally { await bundle.close(); }
 }
 
-export async function courierGame(input) {
-  const json = JSON.stringify(validateCourier(input)).replaceAll('<', '\\u003c');
+// A title gives a new game a repeatable skyline. Later edits keep the number only.
+export function courierSeed(title) {
+  let seed = 13589;
+  for (const c of title) seed = (seed * 31 + c.codePointAt(0)) % 2147483647;
+  return seed || 1;
+}
+
+export async function courierGame(input, seed = courierSeed(input.title)) {
+  if (!Number.isInteger(seed) || seed < 1 || seed >= 2147483647) throw new Error('Invalid courier scenery seed.');
+  const json = JSON.stringify({ ...validateCourier(input), seed }).replaceAll('<', '\\u003c');
   engine ??= bundleEngine().catch(error => { engine = undefined; throw error; });
   const script = await engine;
   return template.replace('<!-- engine -->', () => script).replace('<!-- route -->', () => json);

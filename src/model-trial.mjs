@@ -6,7 +6,7 @@ import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
-import { courierDirection, courierFormat, courierGame, courierVersion, validateCourier } from './sky-courier.mjs';
+import { courierDirection, courierFormat, courierGame, courierSeed, courierVersion, validateCourier } from './sky-courier.mjs';
 
 export const modelTrialSpecialist = { id: 'gamebrain-model-trial', name: 'Local model prototype trial', actions: ['build'] };
 export const modelTrialProviders = localModelProviders;
@@ -138,7 +138,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
-      ...(courier && { courierVersion, courier }),
+      ...(courier && { courierVersion, courier, courierSeed: trial.edit?.courierSeed ?? courierSeed(courier.title) }),
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
       ...(patch && { [trial.edit ? 'edit' : 'repair']: patch.evidence }),
       ...(trial.storyVersion && { storyVersion: trial.storyVersion }) };

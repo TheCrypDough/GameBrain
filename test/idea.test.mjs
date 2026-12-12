@@ -184,7 +184,7 @@ test('Sky courier team builds a private 3D game, checks missed gates and complet
 test('Sky courier checks the exact source and limits the Canvas edit to the chosen flight setting', async t => {
   const gates = ['center','center','right','center','left','right'];
   const { store, fields, run, post, page, send, builds } = await studio(t, {
-    story: courier, patches: [{ gates, sky: 'sunrise' }, { gates: courier.gates }, { gates }]
+    story: courier, patches: [{ gates, sky: 'sunrise' }, { gates: courier.gates }, { gates }, { title: 'Firelight' }]
   });
   const original = await post('/studio/idea', { ...fields, style: 'courier', action: 'yolo' });
   await run(1);
@@ -215,7 +215,13 @@ test('Sky courier checks the exact source and limits the Canvas edit to the chos
       assert.equal(next.modelTrial.edit.sourceSha256, build.files[0].sha256);
     }
   }
-  assert.ok(await readFile(join(builds, build.id, 'index.html'), 'utf8') === await courierGame(courier));
+  const rename = await post(path, { ...request, target: 'title', requestId: randomUUID() });
+  await run(1);
+  const result = store.missions.details(project, rename.split('/').at(-1));
+  const renamed = store.revisionWebBuild(project, result.prototype.revisionId).build;
+  const source = await readFile(join(builds, build.id, 'index.html'), 'utf8');
+  assert.ok(source === await courierGame(courier));
+  assert.ok(await readFile(join(builds, renamed.id, 'index.html'), 'utf8') === source.replace('Ember Post', 'Firelight'));
 });
 
 test('Save a private idea without a model or any permissions', async t => {

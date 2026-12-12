@@ -26,8 +26,7 @@ function start(renderer) {
     sunrise: ['#297ba2','#ffccb5','#fff4b2','#ffd6a4','#0d8092','#346377'],
     polar: ['#090f38','#37609a','#b8fff2','#6798bd','#093865','#23395b']
   }[route.sky];
-  let seed = 13589;
-  for (const c of route.title) seed = (seed * 31 + c.codePointAt(0)) % 2147483647;
+  let seed = route.seed;
   function random() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
 
   // Paint a distant sky at the viewport aspect ratio so the solar disc stays round.
