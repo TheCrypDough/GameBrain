@@ -142,11 +142,9 @@ export function flightMap(renderer, land, location, arrive) {
     const { tiles, x, z } = request;
     const { ready, failed } = land.stream(location(), tiles);
     if (!failed && !ready) return;
-    const ground = land.height(x, z);
-    if (failed || !Number.isFinite(ground)) {
-      update('Could not load the destination. Try again or choose a different point.');
-      return;
-    }
+    if (failed) return update('Could not load the destination. Try again or choose a different point.');
+    const ground = land.landingHeight(x, z, tiles);
+    if (!Number.isFinite(ground)) return update('No ground at this point. Choose a different destination.');
     arrive(x, ground, z);
     dialog.close();
   };

@@ -175,6 +175,16 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
       ray.set(rayOrigin, down);
       return ray.intersectObjects([...colliders], false)[0]?.point.y ?? -Infinity;
     },
+    landingHeight(x, z, destination) {
+      const exact = this.height(x, z);
+      if (Number.isFinite(exact)) return exact;
+      // Float32 mesh edges may lie up to 5 mm inside their saved grid. Only move
+      // the fallback ray into the tile, leaving the requested camera position intact.
+      const { min, max } = destination.find(tile => tile.ground).limits;
+      const insideX = THREE.MathUtils.clamp(x, min.x + 0.01, max.x - 0.01);
+      const insideZ = THREE.MathUtils.clamp(z, min.y + 0.01, max.y - 0.01);
+      return this.height(insideX, insideZ);
+    },
     resident(x, z) {
       point.set(x, z);
       return !geography || tiles.some(tile => tile.ground && tile.node && tile.limits.containsPoint(point));

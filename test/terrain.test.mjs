@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Scene, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { landscape } from '../src/environment/three/landscape.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createEarthIntake } from '../src/google-earth.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
@@ -36,6 +39,26 @@ const template = { title: 'Harbor terrain', latitude: String(latitude), longitud
   span: '1000', samples: '65', verticalDatum: 'NAVD88', verticalOffset: '12', credit: 'Elevation project', rights: 'Public domain' };
 const usgsFields = { mode: 'usgs', title: 'USGS Harbor terrain', latitude: String(latitude), longitude: String(longitude), west: '-500', south: '-500',
   span: '500', samples: '65', tileColumns: '2', tileRows: '2', verticalOffset: '0' };
+
+test('flight destinations keep exact decimal boundaries when float32 terrain edges round inward', async t => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -10.2, 7, -10.2, 10.2, 7, -10.2, -10.2, 7, 10.2, 10.2, 7, 10.2
+  ], 3));
+  geometry.setIndex([0, 2, 3, 0, 3, 1]);
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new Mesh(geometry) }));
+  const geography = { placement: { east: 0, north: 0, up: 0, span: 8 }, elevation: { max: 7 } };
+  const grid = { westMeters: -10.2, eastMeters: 10.2, southMeters: -10.2, northMeters: 10.2 };
+  const land = await landscape(new Scene(), geography, grid, null, 0);
+  assert.equal(land.relief.length, 1);
+  assert.equal(land.destination(10.201, 0), null);
+  for (const [x, z] of [[10.2, 0], [-10.2, 10.2], [10.2, -10.2]]) {
+    const tiles = land.destination(x, z);
+    assert.ok(land.stream(new Vector3(), tiles).ready);
+    assert.equal(land.height(x, z), -Infinity, 'Ordinary raycasts still use the original collision surface.');
+    assert.equal(land.landingHeight(x, z, tiles), 7);
+  }
+});
 
 function trackingBytes() {
   const lat = latitude * Math.PI / 180;
