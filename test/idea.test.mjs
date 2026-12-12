@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { checkPlayerStep } from '../src/agent-playtest.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -288,6 +289,19 @@ test('Agent player can remember one defeat and record only the independently rep
   assert.equal(report.steps.filter(step => step.operation === 'tap').length, 3);
   assert.doesNotMatch(JSON.stringify(report.steps), /Unsafe|reset/u);
   if (recordTests) assert.equal(report.clip?.width, 390, report.recordingError);
+});
+
+test('Agent player checks its authority again when a delayed replay control becomes available', async () => {
+  let reads = 0, paused = false;
+  const frame = { async evaluate() {
+    paused = ++reads === 2;
+    return { status: paused ? '1' : '0', controls: [{ selector: '#action', text: 'Row' }] };
+  } };
+  const step = { selector: '#action', operation: 'tap', playerCheck: { goalId: '#moves', button: 'Row', before: '1' } };
+  await assert.rejects(checkPlayerStep(frame, step, () => {
+    if (paused) throw new Error('Paused during replay');
+  }), /Paused during replay/u);
+  assert.equal(reads, 2);
 });
 
 test('Agent player stops when paused mid-decision and refuses approval under a replaced scope', { skip: !executable }, async t => {

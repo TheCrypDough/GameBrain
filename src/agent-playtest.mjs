@@ -80,12 +80,14 @@ async function screen(frame, settings) {
 }
 
 // Recheck the actual enabled button just before replay input, including in later recording missions.
-export async function checkPlayerStep(frame, step) {
+export async function checkPlayerStep(frame, step, guard) {
   const abort = new AbortController();
   try {
     const deadline = wait(3500, null, { signal: abort.signal });
     while (true) {
+      guard?.();
       const current = await Promise.race([screen(frame, step.playerCheck), deadline]);
+      guard?.();
       if (!current) throw new Error('The visible control or goal changed during replay.');
       const matched = step.playerCheck.button
         ? current.status === step.playerCheck.before &&

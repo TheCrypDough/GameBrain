@@ -60,9 +60,9 @@ async function servePlaytest(webBuilds, build) {
     } };
 }
 
-async function runStep(frame, step) {
+async function runStep(frame, step, guard) {
   if (step.playerCheck) {
-    await checkPlayerStep(frame, step);
+    await checkPlayerStep(frame, step, guard);
     if (step.operation === 'expect text') return;
   }
   const target = browserQaAccessibleTarget(step.selector);
@@ -73,6 +73,7 @@ async function runStep(frame, step) {
     case 'click':
     case 'tap': {
       const [x, y] = step.value?.split(',').map(Number) ?? [];
+      guard?.();
       await locator[step.operation](x === undefined ? options : { ...options, position: { x, y } });
       break;
     }
@@ -309,9 +310,10 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
             inputs++;
             logs.length = 0;
           }
-          await runStep(frame, step);
+          await runStep(frame, step, guard);
         }
       } catch {
+        guard?.();
         if (step.operation === 'expect touch') layoutProblem = 'No single visible control matched the touch target.';
         if (step.operation === 'expect text' && !step.playerCheck) {
           const actual = await frame.locator(`css=${step.selector}`).textContent({ timeout: 300 }).catch(() => null);
