@@ -115,8 +115,30 @@ async function fixture(t, { html = relay, backend, vision, pick, record } = {}) 
     assert.equal(task.run_state, 'completed', task.answer ?? task.last_error);
     return { task, path, trace: JSON.parse(task.player_trace), report: task.browser_qa_outcome && store.browserQaJobs.get(project, task.delivery_id) };
   }
-  return { run, send, post, qa, fields, other, project, requests, origin, cookie, store, root };
+  return { run, send, post, qa, fields, other, project, requests, origin, cookie, store, root, webBuilds, worker };
 }
+
+test('Imported games preserve the challenge for a later canvas revision without granting edits', { skip: !executable }, async t => {
+  const { run, send, post, qa, other, project, fields, webBuilds, store, worker } = await fixture(t);
+  const { task } = await run();
+  const path = qa + '/' + task.delivery_id + '/improve';
+  assert.equal((await send(path.replace(project, other))).status, 404);
+  assert.notEqual((await send(path, null, true)).status, 200);
+  const before = await (await send(path)).text();
+  assert.match(before, /For imported games/u);
+  assert.doesNotMatch(before, /name="direction"|Review comparison run/u);
+  const revisionId = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from(relay.replace('#161e2c', '#202530')) }], build =>
+    store.addRevision(project, { label: 'Higher contrast', destination: 'browser', notes: 'Lift the shadows.' }, null, null, build));
+  const later = await (await send(path)).text();
+  assert.match(later, /Higher contrast/u);
+  assert.match(later, /Review comparison run/u);
+  const input = { ...fields, requestId: randomUUID(), revisionId, goalText: '#000000', control: 'arrows' };
+  assert.equal((await send(path, { ...input, action: 'edit', direction: 'Change the game.', target: 'code' })).status, 409);
+  const draft = await post(path, { ...input, action: 'repeat' });
+  assert.equal(await worker.tick(), false);
+  const next = store.missions.details(project, draft.split('/').at(-1)).tasks[0];
+  assert.deepEqual(JSON.parse(next.input).browserQa.player, JSON.parse(task.input).browserQa.player);
+});
 
 test('Measured canvas regions drive a fresh choice per turn and a private verified replay', { skip: !executable }, async t => {
   const { run, send, qa, other, project, fields, requests } = await fixture(t);

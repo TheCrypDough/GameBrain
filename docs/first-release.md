@@ -86,6 +86,18 @@ node --input-type=module -e "import {beaconRun} from './fixtures/three/beacon-ru
 
 Import the file as a private browser game. Choose phone emulation, color targets, the goal above and the objective “Choose the yellow diamond beacon each time. Avoid purple. Only click yellow.” The [test](../test/visual-player.test.mjs) ran this course with Qwen2.5 7B under Ubuntu WSL. Three choices reached the harbor, then a fresh browser repeated them without a model. This run used measured colors. Direct PNG delivery was checked with a model fixture. To repeat the live check, set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_LIVE_PLAYER_MODEL` as above and run `node --test test/visual-player.test.mjs`.
 
+#### Improve from a playtest
+
+Open a completed player mission and choose **Improve from this run**, including when the player stopped without a QA verdict. Look at **Moves shared with the team** to see the choices and consequences. **Ask the playability team** opens a question for the Gameplay Designer and Playability Specialist. Change the recipients or question before sending. The handoff includes a short text record of each attempt. Game frames stay in the original mission.
+
+For an illustrated story, Studio suggests the first clue where the player lost a chance. **Clue only** holds the buttons, consequences and all other story text fixed. You can also select a whole decision or another part of the story. For a generated HTML prototype, describe one code change. Choose a local developer. Allow Plan, Build and Test for the respective specialists. Review the mission or queue it directly with Scoped YOLO.
+
+The two specialists review the evidence. The developer saves a new private version. If an illustrated edit copies the original exactly, the developer gets one more try. Studio checks defeat, recovery and victory on an emulated phone for a story, or a move and restart for a code change. The final task repeats the original challenge with the same model digest, controls, viewport, move limit and restart policy. The player starts with no previous moves or team advice. A win still needs an independent replay.
+
+For an imported game, make changes in the source project and save another browser build in the same Studio project. Return to the original run and use **Test a later version**. Check that the controls and goal still apply. If the challenge changed, start a new playtest instead.
+
+Read **Compare player runs** before deciding what to keep. The comparison covers recorded attempts, moves, setbacks for stories and independent replay outcomes. A single run cannot establish that a game became more fun or easier for people. The release and any pinned working version stay in place. An unpinned Canvas follows the latest revision.
+
 #### Test both endings
 
 From an illustrated game on Canvas, choose **Test both endings**. Select phone or desktop, then **Review both playtests** or **Queue both playtests** in Scoped YOLO. Both use the selected revision and only need Test permission for the Browser Playtest Specialist. No model is needed to test an existing game. For a new illustrated game, leave phone testing on to include both runs in the build mission.
