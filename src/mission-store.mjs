@@ -12,6 +12,8 @@ import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSp
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
+import { isStoryBuild } from './story-game.mjs';
+import { storyRuns } from './story-playtest.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
@@ -328,6 +330,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (film && !build.playableFilm) throw new StudioError('Choose a saved playable film revision from this project.', 409);
     return { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile,
       ...(film && { film: true }) };
+  }
+
+  function addStoryTests(add, target, record, opening) {
+    for (const [storyRun, instructions] of Object.entries(storyRuns)) {
+      add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: instructions + ' Save a Workbench finding on failure.' },
+      { browserQa: { ...target, storyRun, ...(record && storyRun === 'victory' && { record: true, opening }) } });
+    }
   }
 
   function createBrowserQaDraft(projectId, current, plan, findingId) {
@@ -1168,7 +1178,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const brief = projectBrief(projectId, briefId);
     if (onFailure && (!phone || style !== 'custom')) throw new StudioError('Automatic repair requires custom code and a phone check.');
@@ -1176,7 +1186,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (checks && (!phone || style !== 'custom')) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
-      ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [true] : [])])).digest('hex');
+      ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
     if (previous) {
       if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
@@ -1196,7 +1206,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const id = create(projectId, { briefId, title: 'Build a browser prototype',
       goal: 'Turn the private brief into one playable loop and save a private browser revision.' +
-        (phone ? ' Check the first move and restart in phone emulation.' : '') +
+        (phone ? style === 'story' ? ' Test defeat, restart, recovery and the winning route in phone emulation.'
+          : ' Check the first move and restart in phone emulation.' : '') +
         (limits ? ` On failure, allow up to ${limits.attempts} private repairs and retests within this mission.` : '') });
     const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(), revisionLabel: 'Prototype · ' + id.slice(0, 8) };
     let position = 0;
@@ -1224,9 +1235,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       instructions: (style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
         ' from this brief' + (team ? ' and both specialist handoffs' : '') +
         '. Save it on Canvas for private review.' }, { modelTrial: prototypeInput(ref, brief.body, style, checks) });
-    if (phone) {
+    if (phone && style === 'story') {
+      addStoryTests(add, { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel,
+        profile: 'phone', source: 'prototype' }, record, opening);
+    } else if (phone) {
       const plan = browserQaPlan({ profile: 'phone',
-        plan: (style === 'custom' ? 'expect touch #action\nexpect touch #reset\n' : '') +
+        plan: 'expect touch #action\nexpect touch #reset\n' +
           'expect text #moves | 0\ntap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
       add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
@@ -2620,6 +2634,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
     },
+    draftStoryPlaytest(projectId, { revisionId, manifestSha256, scopeId, requestId, profile, record, opening }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!canRunBrowserQa(current) || current.id !== scopeId || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Review the browser test scope and reopen the illustrated game.', 409);
+        }
+        const target = browserQaSnapshot(projectId, revisionId, null, choice(profile, browserQaProfiles, 'browser profile'));
+        const saved = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
+        if (target.manifestSha256 !== manifestSha256 || !isStoryBuild(JSON.parse(saved.build))) {
+          throw new StudioError('Reopen the saved illustrated game before testing.', 409);
+        }
+        const signature = JSON.stringify([revisionId, manifestSha256, scopeId, profile, record, opening]);
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.storyCheck.signature') AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.storyCheck.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the game to change the requested checks.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Test decisions · ' + target.revisionLabel,
+          goal: 'Check both moves at every decision, recover from mistakes and verify both endings on this revision.' });
+        let position = 0;
+        addStoryTests((task, input) => insertTask(id, ++position, task,
+          { workspace: current.workspace, storyCheck: { requestId, signature, scopeId }, ...input }),
+        { ...target, source: 'story-check' }, record, opening);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftPlaytestRecording(projectId, reportId, { requestId, scopeId, pauseMs = '700' }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the browser report before recording.');
       return write(() => {
@@ -2629,7 +2672,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const report = browserReports.get(projectId, reportId);
         const source = browserQaSnapshot(projectId, report.revisionId, null, report.profile);
-        if (!report.steps.length || report.outcome !== 'passed' || report.passed !== report.steps.length ||
+        if (!report.steps.length || report.storyRun === 'setbacks' || report.opening || report.outcome !== 'passed' || report.passed !== report.steps.length ||
             source.manifestSha256 !== report.manifestSha256) {
           throw new StudioError('Choose a passing browser test on the same saved revision.', 409);
         }
@@ -3468,6 +3511,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.browserQa?.recordScope && input.browserQa.recordScope !== current.id) {
             throw new StudioError('The scope changed. Reopen the browser report and request a new recording.', 409);
           }
+          if (input?.storyCheck && input.storyCheck.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Reopen the illustrated game and request new checks.', 409);
+          }
           if (input?.weatherPass) {
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
             weatherSource(projectId, input.weatherPass);
@@ -3889,7 +3935,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
-          else if (['roundtable', 'portable-pipeline', 'film-screening'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
+          else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;

@@ -20,6 +20,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame } from '../src/story-game.mjs';
+import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const executable = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -138,7 +139,7 @@ async function play(t, model) {
   assert.equal(store.missions.list(project).length, 1);
   const planned = store.missions.details(project, id);
   assert.equal(planned.state, 'draft');
-  assert.deepEqual(planned.tasks.map(task => task.action), ['plan', 'plan', 'build', ...(executable ? ['test'] : [])]);
+  assert.deepEqual(planned.tasks.map(task => task.action), ['plan', 'plan', 'build', ...(executable ? model ? ['test', 'test'] : ['test'] : [])]);
   assert.equal(await worker.tick(), false);
   assert.equal(requests.length, 0);
   assert.match(await page(mission), /Open live Canvas/u);
@@ -165,7 +166,10 @@ async function play(t, model) {
   if (executable) {
     const report = store.browserQaJobs.get(project, done.tasks.at(-1).delivery_id);
     assert.equal(report.outcome, 'passed');
-    assert.equal(report.passed, model ? 5 : 7);
+    if (model) {
+      assert.equal(report.storyRun, 'victory');
+      assert.equal(store.browserQaJobs.get(project, done.tasks.at(-2).delivery_id).outcome, 'passed');
+    } else assert.equal(report.passed, 7);
     assert.equal(report.manifestSha256, webBuildFingerprint(saved));
   }
   if (model) {
@@ -191,6 +195,17 @@ test('Illustrated games reject broken choices and treat model output as inert da
   assert.throws(() => storyGame({ ...story, turns: story.turns.map(turn => ({ ...turn, mistake: turn.advance })) }));
 });
 
+test('Story checks keep player text out of the commands, even for six decisions with multiline labels', () => {
+  const label = 'Choose | turn\ntap #reset\n<script>🚢';
+  const turns = [...story.turns, ...story.turns].map(turn => ({ ...turn, advance: label, scene: turn.scene + '🚢' }));
+  const winning = storyChecks({ ...story, turns }, 'victory', 'phone');
+  assert.equal(winning.filter(step => step.operation === 'tap').length, 6);
+  assert.equal(winning.filter(step => step.operation === 'expect text' && step.value === label).length, 6);
+  assert.ok(winning.every(step => !step.selector.includes(label) && !step.selector.includes('|')));
+  assert.ok(!winning.some(step => step.operation === 'tap' && step.selector === '#reset'));
+  assert.throws(() => storyChecks(story, 'invented', 'desktop'));
+});
+
 test('Phone-width Studio builds an illustrated game, detects defeat, restarts and reaches the ending on Canvas',
   { skip: !executable }, async t => {
     const { origin, cookie, run, store, send, requests } = await studio(t, { story });
@@ -209,7 +224,7 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     await page.getByText('Review mission').tap();
     await page.getByText('Approve mission and queue work').tap();
     await page.locator('form[action$="/pause"]').first().waitFor({ state: 'attached' });
-    await run(4);
+    await run(5);
     await page.reload();
     await page.getByText('Play on Canvas').tap();
     const player = page.frameLocator('iframe.web-player');
@@ -224,7 +239,11 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     assert.equal(await player.locator('body').evaluate(body => body.scrollWidth <= body.clientWidth), true);
     const project = store.projects()[0].id;
     const reports = store.browserQaJobs.list(project, store.latestRevision(project).id);
-    assert.equal(reports[0].outcome, 'passed');
+    assert.deepEqual(reports.map(r => [r.storyRun, r.outcome]), [['victory', 'passed'], ['setbacks', 'passed']]);
+    assert.equal(reports[0].steps.filter(s => s.operation === 'expect touch').length, 6);
+    assert.ok(reports[0].steps.some(s => s.selector === '#scene' && s.value === story.ending));
+    assert.equal(reports[1].steps.filter(s => s.selector === '#feedback' && s.value === 'Lost a light.').length, 3);
+    assert.ok(reports[1].steps.some(s => s.value === 'Game over'));
     await page.locator('#lc-text').fill('Explore an ice cave under the harbor.');
     await page.getByText('Post as new brief').tap();
     await page.locator('[data-result] a').waitFor();
@@ -252,6 +271,23 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     assert.equal(edited.storyEdit.sha256, original.files[0].sha256);
     assert.equal(edited.modelTrial, undefined);
     assert.deepEqual(store.browserQaJobs.list(project, after), []);
+    const checks = await page.getByText('Test both endings').getAttribute('href');
+    await page.goto(origin + checks);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+    assert.equal(await page.locator('#story-checks').count(), 1, (await page.locator('body').innerText()).slice(0, 400));
+    await page.getByRole('combobox', { name: 'Playtest on' }).selectOption('desktop');
+    await page.getByText('Review both playtests').tap();
+    await page.getByText('Approve mission and queue work').tap();
+    await page.locator('form[action$="/pause"]').first().waitFor({ state: 'attached' });
+    await run(2);
+    const retests = store.browserQaJobs.list(project, after);
+    assert.deepEqual(retests.map(r => [r.profile, r.outcome]), [['desktop', 'passed'], ['desktop', 'passed']]);
+    assert.ok(retests[0].steps.some(s => s.value === 'Cross at dawn'));
+    assert.equal(retests[0].manifestSha256, webBuildFingerprint(edited));
+    assert.deepEqual(store.browserQaJobs.list(project, before), reports);
+    await page.goto(origin + checks);
+    await page.getByText('Winning route passed', { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
     assert.equal(requests.length, 3);
     await page.goto(origin + editor);
     assert.equal(await page.getByLabel('Scene and clue').first().inputValue(), story.turns[0].scene);
@@ -279,6 +315,149 @@ const resetPatch = (before, after) => ({ summary: 'Reset starts at the wrong cou
   before: 'count.textContent = ' + before, after: 'count.textContent = ' + after });
 
 const recordTests = Boolean(executable && process.env.GAMEBRAIN_TEST_FFMPEG === '1');
+test('Illustrated games record a complete six-move win without retries and protect the saved mission inputs',
+  { skip: !recordTests }, async t => {
+    const turns = [...story.turns, ...story.turns].map((turn, i) => ({ ...turn,
+      scene: '✨ ' + turn.scene + ' ' + i, setback: 'Miss ' + i + ' | </code><script>inert</script>' }));
+    const { store, post, send, page, fields, run, worker } = await studio(t, { story: { ...story, turns }, record: true });
+    const path = await post('/studio/idea', { ...fields, style: 'story', phone: 'yes', record: 'yes', storyClip: 'full', action: 'yolo' });
+    const project = path.split('/')[3];
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    assert.match(await page(path), /Record the winning route only/u);
+    await run(3);
+    const revisionId = store.latestRevision(project).id;
+    const [win, mistakes] = store.browserQaJobs.list(project, revisionId);
+    assert.equal(mistakes.outcome, 'passed', JSON.stringify(mistakes.firstFailed));
+    assert.equal(mistakes.clip, undefined);
+    assert.equal(win.outcome, 'passed', JSON.stringify(win.firstFailed));
+    assert.equal(win.clip?.width, 390, win.recordingError);
+    assert.equal(win.pauseMs, 1800);
+    assert.ok(win.clip.durationSeconds >= 12.5 && win.clip.durationSeconds <= 25);
+    assert.equal(win.steps.filter(step => step.operation === 'tap').length, 6);
+    const report = await page(qa + '?revision=' + revisionId);
+    assert.match(report, /Winning route passed/u);
+    assert.doesNotMatch(report, /<script>inert<\/script>/u);
+    assert.match(report, /&lt;script&gt;inert/u);
+    const scope = store.missions.scope(project);
+    const payload = { intent: 'story', scopeId: scope.id, revisionId, profile: 'desktop', requestId: randomUUID(), manifestSha256: win.manifestSha256 };
+    assert.equal((await send(qa + '/' + mistakes.id + '/record', payload)).status, 409);
+    const second = await post(qa, payload);
+    assert.equal(await post(qa, payload), second);
+    assert.equal((await send(qa, { ...payload, record: 'yes' })).status, 409);
+    assert.equal((await send(qa, { ...payload, profile: 'phone' })).status, 409);
+    assert.equal((await send(qa, { ...payload, requestId: randomUUID(), scopeId: randomUUID() })).status, 409);
+    assert.equal((await send(qa, { ...payload, requestId: randomUUID(), manifestSha256: '1'.repeat(64) })).status, 409);
+    assert.equal(store.missions.details(project, second.split('/').at(-1)).state, 'ready');
+    await run(2);
+    assert.equal(await worker.tick(), false);
+    assert.equal(store.browserQaJobs.list(project, revisionId).length, 4);
+    assert.equal(store.projects()[0].release_id, null);
+  });
+
+test('The opening clip stops before move two, then the specialist finishes the game off camera',
+  { skip: !recordTests }, async t => {
+    const { store, post, send, page, fields, run, form } = await studio(t, { story, record: true });
+    const payload = { ...fields, style: 'story', phone: 'yes', record: 'yes', action: 'yolo' };
+    assert.match(form, /Opening move · hide the ending/u);
+    assert.equal((await send('/studio/idea', { ...payload, storyClip: 'bogus' })).status, 400);
+    const path = await post('/studio/idea', payload);
+    const project = path.split('/')[3];
+    assert.equal(await post('/studio/idea', { ...payload, storyClip: 'opening' }), path);
+    assert.equal((await send('/studio/idea', { ...payload, storyClip: 'full' })).status, 409);
+    assert.match(await page(path), /Stop before the second move/u);
+    await run(3);
+    const revisionId = store.latestRevision(project).id;
+    const [result] = store.browserQaJobs.list(project, revisionId);
+    assert.equal(result.outcome, 'passed');
+    assert.equal(result.opening, true);
+    assert.equal(result.pauseMs, 3500);
+    assert.equal(result.steps.filter(step => step.operation === 'tap').length, 3);
+    assert.ok(result.steps.some(step => step.value === story.ending));
+    assert.ok(result.clip, result.recordingError);
+    assert.ok(result.clip.durationSeconds >= 6.9 && result.clip.durationSeconds < 10.5);
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    assert.match(await page(qa + '?revision=' + revisionId), /Private opening move/u);
+    assert.equal((await send(qa + '/' + result.id + '/record', { scopeId: store.missions.scope(project).id,
+      requestId: randomUUID() })).status, 409);
+    await post(qa + '/' + result.id + '/pin', { sha256: result.clip.media.sha256 });
+    const { clip_version: versionId } = store.browserQaJobs.get(project, result.id);
+    const cut = await post(qa + '/' + result.id + '/cut', { versionId });
+    assert.equal(store.content.details(project, cut.split('/').at(-1)).clips[0].sha256, result.clip.media.sha256);
+  });
+
+test('A later unreachable decision fails the winning run and records the exact phone finding',
+  { skip: !executable }, async t => {
+    const turns = story.turns.map((turn, i) => i === 2 ? { ...turn, scene: 'W'.repeat(279) } : turn);
+    const { store, post, send, page, fields, run, worker, root } = await studio(t, { story: { ...story, turns }, record: recordTests });
+    const path = await post('/studio/idea', { ...fields, style: 'story', phone: 'yes', action: 'yolo' });
+    await run(3);
+    const project = path.split('/')[3];
+    const revisionId = store.latestRevision(project).id;
+    const [win, mistakes] = store.browserQaJobs.list(project, revisionId);
+    assert.equal(mistakes.outcome, 'passed');
+    assert.equal(win.outcome, 'failed');
+    assert.equal(win.firstFailed.operation, 'expect touch');
+    assert.equal(win.layoutIssue, 'overflow');
+    assert.equal(win.steps.filter((s, i) => i < win.passed && s.operation === 'tap').length, 2);
+    assert.equal(store.workbench.finding(project, win.finding_id).revision_id, revisionId);
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    const scope = store.missions.scope(project);
+    const payload = { intent: 'story', scopeId: scope.id, revisionId, profile: 'phone', requestId: randomUUID(), manifestSha256: win.manifestSha256 };
+    assert.match(await page(qa + '?revision=' + revisionId), /story#decision-3">Edit decision 3/u);
+    if (!recordTests) assert.equal((await send(qa, { ...payload, record: 'yes' })).status, 409);
+    const check = await post(qa, { ...payload, ...(recordTests && { record: 'yes', storyClip: 'opening' }) });
+    await run(2);
+    const repeated = store.browserQaJobs.list(project, revisionId)[0];
+    assert.equal(repeated.mission_id, check.split('/').at(-1));
+    assert.ok(repeated.finding_id);
+    assert.equal(repeated.outcome, 'failed');
+    if (recordTests) {
+      assert.equal(repeated.opening, true);
+      assert.equal(repeated.clip, undefined);
+      assert.deepEqual(await readdir(join(root, 'review-media')).catch(error => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      }), []);
+    }
+    assert.equal(await worker.tick(), false);
+  });
+
+test('Saved decision tests reject other projects, custom builds and a scope replaced after drafting',
+  { skip: !executable }, async t => {
+    const { store, post, send, page, fields, run, worker, builds } = await studio(t, { story });
+    const build = await post('/studio/idea', { ...fields, style: 'story', action: 'yolo' });
+    await run(1);
+    const project = build.split('/')[3];
+    const qa = '/studio/projects/' + project + '/workbench/browser-qa';
+    const revisionId = store.latestRevision(project).id;
+    const current = store.missions.scope(project);
+    const payload = { intent: 'story', revisionId, requestId: randomUUID(), profile: 'phone',
+      manifestSha256: webBuildFingerprint(store.revisionWebBuild(project, revisionId).build), scopeId: current.id };
+    assert.equal((await send(qa, payload)).status, 409);
+    const config = { workspace: current.workspace, mode: 'mission', agentIds: ['gamebrain-browser-qa'], actions: ['test'] };
+    store.missions.saveScope(project, config);
+    payload.scopeId = store.missions.scope(project).id;
+    assert.equal((await send(qa, { ...payload, record: 'yes' })).status, 409);
+    const path = await post(qa, payload);
+    const reviewed = store.missions.details(project, path.split('/').at(-1)).reviewKey;
+    store.missions.saveScope(project, { ...config, actions: ['test', 'plan'] });
+    assert.notEqual(store.missions.scope(project).id, payload.scopeId);
+    assert.equal((await send(path + '/authorize', { mode: 'mission', reviewed })).status, 409);
+    assert.equal(await worker.tick(), false);
+    const other = await post('/studio/idea', { ...fields, requestId: randomUUID(), action: 'save' });
+    const otherId = other.split('/')[3];
+    store.missions.saveScope(otherId, config);
+    const otherQa = '/studio/projects/' + otherId + '/workbench/browser-qa';
+    payload.scopeId = store.missions.scope(otherId).id;
+    assert.equal((await send(otherQa, payload)).status, 404);
+    const buildFiles = createWebBuilds({ storageDirectory: builds });
+    const custom = await buildFiles.assemble([{ path: 'index.html', content: Buffer.from(game) }], candidate =>
+      store.addRevision(otherId, { label: 'Custom', destination: 'browser', notes: 'Other project' }, null, null, candidate));
+    assert.doesNotMatch(await page(otherQa), /Test both endings/u);
+    assert.equal((await send(otherQa, { ...payload, revisionId: custom,
+      manifestSha256: webBuildFingerprint(store.revisionWebBuild(otherId, custom).build) })).status, 409);
+  });
+
 test('A saved desktop playtest records under a new approval with its original checks and revision',
   { skip: !recordTests }, async t => {
     const { store, post, send, page, fields, run, worker } = await studio(t, { record: true });

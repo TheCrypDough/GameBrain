@@ -16,7 +16,10 @@ const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
     AND baseline.report_id = json_extract(t.input, '$.browserQa.baselineReport')
   WHERE m.project_id = ? AND j.provider = 'browser-qa' AND j.status = 'completed' AND j.action = 'test'
     AND json_extract(j.result, '$.browserQa') IS NOT NULL`;
-const record = ({ report, steps, ...row }) => ({ ...row, ...JSON.parse(report), steps: JSON.parse(steps ?? '[]') });
+const record = ({ report, steps, ...row }) => {
+  const evidence = JSON.parse(report);
+  return { ...row, ...evidence, steps: evidence.storyRun ? evidence.steps : JSON.parse(steps ?? '[]') };
+};
 
 export function createBrowserQaStore(db) {
   return {

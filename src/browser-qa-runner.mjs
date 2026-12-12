@@ -9,6 +9,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './browser-qa-plan.mjs';
 import { checkPlayableFilm } from './playable-film-checks.mjs';
+import { readStory } from './story-game.mjs';
+import { storyChecks } from './story-playtest.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const profiles = {
@@ -273,7 +275,8 @@ async function playtest(chromium, executable, origin, plan, footage) {
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
-    const stopRecording = plan.record && await footage?.capture(page).catch(() => null);
+    let stopRecording = plan.record && await footage?.capture(page).catch(() => null);
+    let capture, inputs = 0;
     let observedText, layoutProblem, layoutIssue;
     const pixels = [];
     for (const step of plan.steps) {
@@ -291,7 +294,13 @@ async function playtest(chromium, executable, origin, plan, footage) {
           if (!result.matched) break;
         } else {
           if (!step.operation.startsWith('expect ')) {
-            if (plan.record) await wait(plan.pauseMs ?? 700);
+            if (plan.record && (!plan.opening || inputs < 2)) await wait(plan.pauseMs ?? 700);
+            if (plan.opening && inputs === 1 && stopRecording) {
+              // Stop before the second move, then finish testing the remaining decisions off camera.
+              capture = await stopRecording().catch(() => null);
+              stopRecording = null;
+            }
+            inputs++;
             logs.length = 0;
           }
           await runStep(frame, step);
@@ -307,8 +316,8 @@ async function playtest(chromium, executable, origin, plan, footage) {
       passed++;
       if (errors.length) break;
     }
-    if (plan.record && passed === plan.steps.length && !errors.length) await wait(Math.max(1100, plan.pauseMs ?? 700));
-    const capture = stopRecording && await stopRecording().catch(() => null);
+    if (plan.record && !plan.opening && passed === plan.steps.length && !errors.length) await wait(Math.max(1100, plan.pauseMs ?? 700));
+    if (stopRecording) capture = await stopRecording().catch(() => null);
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
       capture,
@@ -326,7 +335,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     return Boolean((await import('playwright-core')).chromium);
   }
   async function perform(job) {
-    const plan = job.input.browserQa;
+    let plan = job.input.browserQa;
     const target = plan.candidate ? getCandidate(plan.projectId, plan.revisionId) : getRevision(plan.projectId, plan.revisionId);
     if (!target) throw new Error('The approved staged build was not available for retest.');
     const { build } = target;
@@ -345,6 +354,11 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       throw new Error('The original playable film check differs from its saved report. Draft a new retest.');
     }
     await webBuilds.verify(build);
+    if (plan.storyRun) {
+      const game = await readStory(webBuilds, build);
+      const steps = storyChecks(game, plan.storyRun, plan.profile);
+      plan = { ...plan, steps, ...(plan.record && { pauseMs: !plan.opening && game.turns.length === 6 ? 1800 : 3500 }) };
+    }
     const { chromium } = await import('playwright-core');
     const server = await servePlaytest(webBuilds, build);
     let result;
@@ -378,6 +392,12 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         data: { browserQaInventory: { manifestSha256: plan.manifestSha256, controls: result } } };
     }
     const { screenshot, capture, ...evidence } = result;
+    if (plan.storyRun) {
+      evidence.storyRun = plan.storyRun;
+      evidence.steps = plan.steps;
+      if (plan.opening) evidence.opening = true;
+      if (plan.record) evidence.pauseMs = plan.pauseMs;
+    }
     if (baseline) evidence.film.originalCheck = baseline.film.failure;
     const image = await workbenchFiles.save(new File([screenshot], 'playtest.png', { type: 'image/png' }), snapshot => snapshot);
     if (plan.record && evidence.outcome === 'passed') {

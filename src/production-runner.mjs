@@ -5,6 +5,7 @@ import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserQaSpecialist } from './browser-qa-plan.mjs';
+import { storyRuns } from './story-playtest.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
 import { editorSpecialists } from './editor-tests.mjs';
 import { desktopStartupSpecialist } from './desktop-startup.mjs';
@@ -145,7 +146,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length &&
-      input?.browserQa?.inspect !== true && input?.browserQa?.film !== true) {
+      input?.browserQa?.inspect !== true && input?.browserQa?.film !== true && !Object.hasOwn(storyRuns, input?.browserQa?.storyRun)) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
     }
     if (agentId === desktopStartupSpecialist.id && action && !input?.desktopStartup) {

@@ -41,9 +41,22 @@ Set one of `GAMEBRAIN_OMARCHY_MODEL`, `GAMEBRAIN_OLLAMA_MODEL` or `GAMEBRAIN_LM_
 
 For an unconfigured project the first build creates a local execution scope using the empty `prototype-work` directory in Studio state. It allows Build for `gamebrain-model-trial`, plus specialist Plan and browser Test only when selected. A project with an existing scope keeps it. Update that scope in **Missions** to enable additional assignments. No publishing or project source editing is part of this mission.
 
-Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, the optional 390 × 844 Chromium check looks for a move counter at zero, taps the first action, expects one move, taps reset and expects zero. A failed check records the final frame and a Workbench finding. Check game logic, fairness and the ending yourself before release. A passing counter check covers only the first action and reset.
+Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, **Playtest on an emulated phone** runs Chromium at 390 × 844. A failed check saves the final frame and a Workbench finding. Custom code starts with the first move and restart. Illustrated games get two playtests.
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
+#### Test both endings
+
+From an illustrated game on Canvas, choose **Test both endings**. Select phone or desktop, then **Review both playtests** or **Queue both playtests** in Scoped YOLO. Both use the selected revision and only need Test permission for the Browser Playtest Specialist. No model is needed to test an existing game. For a new illustrated game, leave phone testing on to include both runs in the build mission.
+
+| Report | What the specialist does |
+| --- | --- |
+| Mistakes and recovery | Lose both chances, check game over and restart. Start fresh for each decision, take the wrong action, check its consequence and recover by choosing the other action. |
+| Winning route | Check the saved title, goal, clues and button labels. Check both buttons before each move. On phone each must be on screen, at least 44 × 44 CSS pixels and receive touch at its center. Follow the winning route, count moves and check the remaining chances and ending. |
+
+Each run has its own result, final frame and expandable list of checks in Workbench. A win can coexist with a broken retry. Read both reports. These checks use the saved answers. Play the game yourself to judge whether the clues are fair.
+
+Recording is optional. **Opening move** shows the first answer and holds the second clue, then the camera stops. Testing continues to the end. **Whole game** reveals the winning choices and the ending. Only a passing winning run can produce an MP4. The separate recovery test stays off camera. Choose [Pin clip to Library](#record-a-playtest) before editing or preparing a trailer. Review the clip for spoilers before sharing.
 
 #### Repair a generated game
 
@@ -1326,11 +1339,11 @@ On December 5, 2026, a local Windows Chrome test used real tab capture and chang
 
 Configure `GAMEBRAIN_BROWSER_EXECUTABLE` and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe on the host. In **Start from an idea**, leave the phone test on and choose **Save a clip of the passing playtest**. The Browser Playtest Specialist captures only the isolated game view. The microphone, desktop and other tabs stay outside the recording. This option is off by default.
 
-For an existing game, open a passing step-based browser report in Workbench. Choose a pause before each input, then **Draft recording mission** or **Queue recording** under Scoped YOLO. The replay uses the same project, revision, build fingerprint, browser profile and steps. The original result stays in the report history. Each replay gets a new report because different timing can change gameplay.
+For an existing game, open a passing step-based browser report in Workbench. Choose a pause before each input, then **Draft recording mission** or **Queue recording** under Scoped YOLO. The replay uses the same project, revision, build fingerprint, browser profile and steps. The original result stays in the report history. Each replay gets a new report because different timing can change gameplay. For an illustrated opening or a new test of both routes, use **Test both endings** instead. Opening clips pause for 3.5 seconds per clue. Whole games use the same pace through five decisions and 1.8 seconds for six.
 
 | Pace | Before each input | Final hold |
 | --- | --- | --- |
-| Quick, also used on new ideas | 0.7 s | 1.1 s |
+| Quick, also used on new custom code games | 0.7 s | 1.1 s |
 | Measured | 1.8 s | 1.8 s |
 | Story | 3.5 s | 3.5 s |
 

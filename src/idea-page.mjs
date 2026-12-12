@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { e, layout, projectPath } from './studio-pages.mjs';
+import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
 
 const starters = {
@@ -20,7 +20,7 @@ export function storyEditorPage(project, revisionId, label, build, story) {
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
     <form method="post" class="idea-form" action="${base}/revisions/${revisionId}/story">
       <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
-      <div>${story.turns.map((turn, i) => `<section class="panel">
+      <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
         <h2>Decision ${i + 1}</h2>
         ${area('scene' + i, 'Scene and clue', turn.scene, 280)}
         ${field('advance' + i, 'Move that advances', turn.advance, 70)}
@@ -83,11 +83,13 @@ export function ideaPage({ project, brief, scope, models, permitted, team, phone
               <option value="solo">Solo developer</option></select></label>
             <p class="muted">${team ? 'Studio team adds a Gameplay Designer and Playability Specialist. Both send their plans to the developer. Solo goes straight to the build.' :
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
-            ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Test a move and reset on an emulated phone</label>
+            ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Playtest on an emulated phone</label>
+              <p class="idea-story muted">Test both endings, restart and recovery from each mistake.</p>
               ${canRecord ? `<div class="idea-record"><label class="idea-check"><input type="checkbox" name="record" value="yes">Save a clip of the passing playtest</label>
+                ${storyClipField}
                 <p class="muted">Private, silent MP4 of the game only. Studio pauses briefly before each input for the camera. Up to 25 seconds.</p></div>` : ''}
               <div class="idea-repair">
-                <p>Studio checks that both buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
+                <p>Test one move and restart. Studio checks that both buttons fit on screen, measure at least 44 × 44 pixels and receive touch at the center.</p>
                 <label>If the check fails<select name="repairAttempts"><option value="">Record a finding only</option>
                   <option value="1">Try one repair</option><option value="2">Try up to two repairs</option>
                   <option value="3">Try up to three repairs</option></select></label>
