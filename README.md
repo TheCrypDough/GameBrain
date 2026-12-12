@@ -8,7 +8,7 @@ The studio, evidence and release workflow should be usable with projects from an
 
 Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.
 
-Choose **Save a clip of the passing playtest** or [record a saved browser test](docs/first-release.md#record-a-playtest) from Workbench. Review the actual game footage from your phone, pin it to Library and open it as a cut or use it in a trailer draft. Requires a Chromium browser and FFmpeg on the Studio host.
+Choose **Save a clip of the passing playtest** or [record a saved browser test](docs/first-release.md#record-a-playtest) from Workbench. Illustrated games can show the first move while keeping the ending hidden. From Canvas, [test both endings](docs/first-release.md#test-both-endings) again after editing the game. Review the footage from your phone, pin it to Library and open it as a cut or use it in a trailer draft. Recording requires Chromium and FFmpeg on the Studio host.
 
 From a project, choose **[Open live Canvas](docs/first-release.md#live-canvas)** to play a build or watch a cut alongside the studio conversation. Mark a frame, send a note to the leads and compare their proposals while the selected version stays open.
 

@@ -1167,7 +1167,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
-            record,
+            record, opening: record && style === 'story' && openingClip(fields),
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
             ...(customTest && fields.checks?.trim() && { checks: fields.checks.trim().replaceAll('\r\n', '\n') }),
             phone: fields.phone === 'yes', ref, workspace };
@@ -1774,7 +1774,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'; media-src 'self'`);
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
+            const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
+              storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
               canRecord: Boolean(runner.playtestFootageConfigured && reviewMedia), canPin: Boolean(libraryFiles && reviewMedia),
               filmRetest, configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas,
               scope: store.missions.scope(projectId), retestFindings }));
@@ -1782,6 +1784,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.intent === 'story') {
+              const record = fields.record === 'yes';
+              if (record && (!runner.playtestFootageConfigured || !reviewMedia)) {
+                throw new StudioError('Playtest recording is unavailable.', 409);
+              }
+              const id = store.missions.draftStoryPlaytest(projectId, { ...fields, record, opening: record && openingClip(fields) });
+              return redirect(response, `${base}/missions/${id}`);
+            }
             if (fields.intent === 'retest-batch') {
               const findingIds = Object.entries(fields)
                 .filter(([name, value]) => name.startsWith('retest-') && value === 'yes').map(([name]) => name.slice('retest-'.length));
@@ -4154,6 +4164,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   });
   if (audienceDialogue) server.once('close', () => audienceDialogue.close());
   return server;
+}
+
+function openingClip(fields) {
+  return choice(fields.storyClip ?? 'opening', { opening: true, full: true }, 'recording length') === 'opening';
 }
 
 async function start() {
