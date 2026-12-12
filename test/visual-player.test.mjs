@@ -156,6 +156,15 @@ test('Vision player receives successive canvas PNGs and can use a keyboard again
   for (const image of images) assert.equal(Buffer.from(image, 'base64').readUInt32BE(16), 300);
 });
 
+test('An unfocusable canvas stops keyboard play before the first model call', { skip: !executable }, async t => {
+  const { run, requests } = await fixture(t, { html: relay.replace('tabindex="0"', '') });
+  const { task, trace } = await run({ control: 'arrows' });
+  assert.match(task.answer, /tabindex="0"/u);
+  assert.equal(requests.length, 0);
+  assert.equal(trace.moves.length, 0);
+  assert.equal(task.browser_qa_outcome, null);
+});
+
 test('A visual choice expires when a different target moves into its place', { skip: !executable }, async t => {
   const { run } = await fixture(t, { html: relay.replace('draw();\n  c.onpointerdown', 'draw(); setTimeout(()=>{n=1;draw()},550);\n  c.onpointerdown'),
     async pick(state) { await new Promise(resolve => setTimeout(resolve, 750)); return state.choices.find(c => c.text.startsWith('yellow')).number; } });

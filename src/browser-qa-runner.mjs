@@ -78,7 +78,13 @@ async function runStep(frame, step, guard) {
       await locator[step.operation](x === undefined ? options : { ...options, position: { x, y } });
       break;
     }
-    case 'press': guard?.(); await locator.press(step.value, options); break;
+    case 'press':
+      if (step.canvasCheck && !await locator.evaluate(el => el === document.activeElement, undefined, options)) {
+        throw new Error('The canvas lost keyboard focus.');
+      }
+      guard?.();
+      await locator.press(step.value, options);
+      break;
     case 'select': await locator.selectOption(step.value, options); break;
     case 'expect visible': await locator.waitFor({ ...options, state: 'visible' }); break;
     case 'expect hidden': await locator.waitFor({ ...options, state: 'hidden' }); break;

@@ -149,13 +149,14 @@ let last = -100;
 function render(now) {
   requestAnimationFrame(render);
   if (now - last < 40) return;
+  const dt = (now - last) / 1000;
   last = now;
   const time = now * 0.001;
   const p = sea.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, wave(p.getX(i), p.getZ(i) - 24, time));
   p.needsUpdate = true;
   for (const { buoy } of lamps) buoy.position.y = wave(buoy.position.x, 0, time) * 0.45;
-  boat.position.x += (lane * 1.55 - boat.position.x) * 0.2;
+  boat.position.x = T.MathUtils.damp(boat.position.x, lane * 1.55, 7, dt);
   boat.position.y = wave(boat.position.x, boat.position.z, time);
   boat.rotation.z = Math.sin(time * 1.7) * 0.055;
   renderer.render(scene, camera);

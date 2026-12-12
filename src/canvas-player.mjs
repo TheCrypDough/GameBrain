@@ -78,11 +78,16 @@ async function measure({ png, pixel, anchor }) {
     regions.push({ name, x, y, color: color(x, y), area, span: Math.sqrt(area) * stride });
   }
   regions.sort((a, b) => b.area - a.area);
-  // Low-resolution luminance catches scene changes without treating a shimmer as a new turn.
+  // Compare local averages instead of isolated pixels. Moving highlights on water can otherwise
+  // invalidate a stationary target. Keep RGB so equally bright changes in color still register.
   const grid = [];
   for (let y = 0; y < 10; y++) for (let x = 0; x < 12; x++) {
-    const i = at(Math.floor((x + 0.5) * width / 12), Math.floor((y + 0.5) * height / 10));
-    grid.push(Math.round((rgba[i] + 2 * rgba[i + 1] + rgba[i + 2]) / 4));
+    const rgb = [0, 0, 0];
+    for (let dy = 0.5; dy < 6; dy++) for (let dx = 0.5; dx < 6; dx++) {
+      const i = at(Math.floor((x + dx / 6) * width / 12), Math.floor((y + dy / 6) * height / 10));
+      for (let c = 0; c < 3; c++) rgb[c] += rgba[i + c];
+    }
+    grid.push(...rgb.map(value => Math.round(value / 36)));
   }
   return { regions: regions.slice(0, 12), grid, pixelColor: pixel && color(pixel.x, pixel.y),
     anchor: anchor && group(anchor.x, anchor.y) };
@@ -111,11 +116,29 @@ function sameView(before, current) {
   // A floating target may bob. Its original contact point must still be inside the same color patch.
   if (before.point && (before.point.name !== current.anchor || !current.regions.some(r => r.name === before.point.name &&
     Math.hypot(r.x - before.point.x, r.y - before.point.y) <= Math.min(14, Math.max(3, r.span * 0.22))))) return false;
-  return before.grid.filter((v, i) => Math.abs(v - current.grid[i]) > 38).length <= 8;
+  let changed = 0;
+  for (let i = 0; i < before.grid.length; i += 3) {
+    const diff = Math.max(...[0, 1, 2].map(c => Math.abs(before.grid[i + c] - current.grid[i + c])));
+    if (diff > 100 || (diff > 36 && ++changed > 4)) return false;
+  }
+  return true;
+}
+
+const focusHelp = 'The canvas cannot receive keys. Add tabindex="0" to it or choose color targets.';
+async function focusCanvas(frame, selector, guard) {
+  guard?.();
+  const target = frame.locator('css=' + selector);
+  await target.focus({ timeout });
+  guard?.();
+  return target.evaluate(el => el === document.activeElement, undefined, { timeout });
 }
 
 export async function verifyCanvasInput(session, step, guard, replay = true) {
   const spec = step.canvasCheck;
+  if (step.operation === 'press' && !await focusCanvas(session.frame, spec.selector, guard)) {
+    if (replay) throw new Error(focusHelp);
+    return false;
+  }
   const until = performance.now() + (replay ? timeout : 0);
   do {
     guard?.();
@@ -123,7 +146,7 @@ export async function verifyCanvasInput(session, step, guard, replay = true) {
     if (!current.won && sameView(spec, current)) {
       const reachable = await session.frame.locator('css=' + spec.selector).evaluate((el, point) => {
         const rect = el.getBoundingClientRect();
-        return el instanceof HTMLCanvasElement && el.clientLeft === 0 && el.clientTop === 0 &&
+        return el instanceof HTMLCanvasElement && (point || el === document.activeElement) && el.clientLeft === 0 && el.clientTop === 0 &&
           document.elementFromPoint(rect.left + (point?.x ?? rect.width / 2), rect.top + (point?.y ?? rect.height / 2)) === el;
       }, spec.point, { timeout });
       guard?.();
@@ -198,8 +221,13 @@ export async function exploreCanvas(session, plan, backend, guard, signal, decid
       return stop('Reached the goal.', true);
     }
     if (moves.length >= player.moves) return stop('Move limit reached.');
-    const { regions, status, width, height, grid, selector, screenshot } = current;
     const keys = player.control === 'arrows';
+    if (keys) {
+      if (!await focusCanvas(session.frame, current.selector, check)) return stop(focusHelp);
+      current = await look();
+      if (current.won) return stop('Focus alone changed the goal.');
+    }
+    const { regions, status, width, height, grid, selector, screenshot } = current;
     const controls = keys ? ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'Space'].map(text => ({ text })) : regions;
     if (!controls.length) return stop('No distinct color targets on this frame.');
     const lines = [`Canvas ${width} × ${height}. Origin at top left. Coordinates are x, y.`,
@@ -222,11 +250,14 @@ export async function exploreCanvas(session, plan, backend, guard, signal, decid
     steps.push(step);
     frames.push({ title: `${moves.length + 1} · ${picked.text}`, png: screenshot.toString('base64'), point });
     await wait(320, undefined, { signal });
-    const until = performance.now() + 1050;
+    const until = performance.now() + 1750;
     let next = await look();
-    while (!next.won && status === next.status && sameView(current, next) && performance.now() < until) {
-      await wait(100, undefined, { signal });
+    // Wait for the visible effect and for its transition to settle before asking for the next input.
+    while (!next.won && performance.now() < until) {
+      const previous = next;
+      await wait(160, undefined, { signal });
       next = await look();
+      if ((status !== next.status || !sameView(current, next)) && previous.status === next.status && sameView(previous, next)) break;
     }
     moves.push({ screen: lines, options: controls.map(c => c.text), before: status, picked: picked.text, status: next.status });
     current = next;

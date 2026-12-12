@@ -70,7 +70,7 @@ For the optional live counter check, set `GAMEBRAIN_TEST_CHROMIUM` to Chromium a
 
 #### Play a rendered canvas
 
-Open **Let an agent play** on a saved browser game and select **Canvas · Tap color targets** or **Canvas · Arrow keys and Space**. Keep the largest game canvas entirely inside the viewport with a unique ID or a single canvas and no border. The player works best with distinct objects and deliberate turns. It does not support continuous camera control, held keys or native desktop players.
+Open **Let an agent play** on a saved browser game and select **Canvas · Tap color targets** or **Canvas · Arrow keys and Space**. Keep the largest game canvas entirely inside the viewport with a unique ID or a single canvas and no border. For keyboard controls, make the canvas focusable with `tabindex="0"`. Studio checks focus before requesting a move and again during replay. The player works best with distinct objects and deliberate turns. It does not support continuous camera control, held keys or native desktop players.
 
 Each decision uses a fresh Chromium screenshot of the canvas. Studio measures up to twelve colored regions and supplies their positions and colors to a local text model. Selecting **Vision** also sends the canvas PNG to a configured local `GAMEBRAIN_OLLAMA_VISION_MODEL`. The model selects one numbered action. Studio checks the target again before acting. An obstructed or changed target can stop the attempt without a verdict.
 

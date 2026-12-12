@@ -2054,7 +2054,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
               <option value="targets">Canvas · Tap color targets</option>
               <option value="arrows">Canvas · Arrow keys and Space</option>
             </select></label>
-            <p>Canvas players track colored regions on the largest game canvas. ${visionPlayer ? 'Choose Vision to send that frame to your local vision model.' : 'The model receives colors and positions.'}</p>
+            <p>Canvas players track colored regions on the largest game canvas. ${visionPlayer ? 'Choose Vision to send that frame to your local vision model.' : 'The model receives colors and positions.'} Keys require a focusable canvas.</p>
             <label>Player objective<input name="objective" required maxlength="300" placeholder="Row to the third buoy"></label>
             <label>Status element ID or canvas pixel<input name="goalId" required maxlength="81" placeholder="#score or 20,30"></label>
             <label>Exact winning text or pixel color<input name="goalText" required maxlength="160" placeholder="3 or #22aa66"></label>
