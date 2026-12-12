@@ -136,7 +136,7 @@ module = runpy.run_path(sys.argv[1])
 data = pathlib.Path(sys.argv[2])
 path = data / "regional-water.bin"
 mask = data / "depth.tga"
-values = [-8.0, -0.001, 0, .001, 3, .4, 7, -.4, 0, .01, -1, 2]
+values = [-8.0, -0.001, 0, .001, 20, -1, 1, -20, 0, .01, -1, 2]
 raw = struct.pack("<12f", *values)
 path.write_bytes(raw)
 layout = dict(regionalColumns=4, regionalRows=3, regionalSha256=hashlib.sha256(raw).hexdigest())
@@ -145,9 +145,16 @@ module["write_regional_mask"](mask, layout, module["regional_bytes"](data, layou
 encoded = mask.read_bytes()
 assert len(encoded) == 18 + len(values) * 3
 assert struct.unpack_from("<HHBB", encoded, 12) == (4, 3, 24, 32)
+decoded = []
 for index, depth in enumerate(values):
     b, g, r = struct.unpack_from("BBB", encoded, 18 + 3 * index)
-    assert r == g == b and (r >= 128) == (depth > 0)
+    value = sum(channel * weight / 255 for channel, weight in zip((r, g, b), module["DEPTH_WEIGHTS"])) - .5
+    assert (value > 0) == (depth > 0)
+    decoded.append(value)
+for i in (4, 5, 6, 9, 10):
+    expected = values[i] / (values[i] - values[i + 1])
+    actual = decoded[i] / (decoded[i] - decoded[i + 1])
+    assert abs(actual - expected) < .00001, (expected, actual)
 for damaged in [raw[:-4], b"ABCD" + raw[4:]]:
     path.write_bytes(damaged)
     try:

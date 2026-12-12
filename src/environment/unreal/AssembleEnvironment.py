@@ -88,20 +88,29 @@ def regional_bytes(data, layout):
     return raw
 
 
+DEPTH_WEIGHTS = tuple(n / 65793 for n in (65536, 256, 1))
+
+
 def write_regional_mask(path, layout, raw):
     # Top-origin TGA. Row zero is the southern edge and the first UV row.
     # Retain the sign of every sample, including exactly zero in isolated basins.
     columns, rows = layout["regionalColumns"], layout["regionalRows"]
     header = struct.pack("<BBB9xHHBB", 0, 0, 2, columns, rows, 24, 0x20)
-    pixels = bytearray(columns * rows)
-    for index, (depth,) in enumerate(struct.iter_unpack("<f", raw)):
+    # A single linear scale for the entire field preserves zero crossings
+    # between steep banks and deep water. RGB decoding commutes with filtering.
+    extent = 1.0
+    for (depth,) in struct.iter_unpack("<f", raw):
         if not math.isfinite(depth):
             raise ValueError("Invalid regional water sample.")
-        pixels[index] = min(255, 128 + int(depth * 32)) if depth > 0 else max(0, 127 + int(depth * 32))
+        extent = max(extent, abs(depth))
+    rgb = bytearray(columns * rows * 3)
+    for index, (depth,) in enumerate(struct.iter_unpack("<f", raw)):
+        code = round(0xffffff * (.5 + .5 * depth / extent))
+        # Allow for single-precision rounding near the cutout threshold.
+        code = max(code, 0x800003) if depth > 0 else min(code, 0x7ffffc)
+        struct.pack_into("BBB", rgb, 3 * index, code & 255, (code >> 8) & 255, code >> 16)
     with path.open("wb") as output:
         output.write(header)
-        rgb = bytearray(len(pixels) * 3)
-        rgb[0::3] = rgb[1::3] = rgb[2::3] = pixels
         output.write(rgb)
 
 
@@ -198,10 +207,15 @@ def assemble(unreal):
             raise RuntimeError("Could not save the connected water mask.")
         entry.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         entry.set_editor_property("opacity_mask_clip_value", .5)
-        sample = mat.create_material_expression(entry, unreal.MaterialExpressionTextureSample, -500, -330)
+        sample = mat.create_material_expression(entry, unreal.MaterialExpressionTextureSample, -820, -540)
         sample.set_editor_property("texture", texture)
         sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-        if not mat.connect_material_property(sample, "R", unreal.MaterialProperty.MP_OPACITY_MASK):
+        weights = mat.create_material_expression(entry, unreal.MaterialExpressionConstant3Vector, -820, -230)
+        weights.set_editor_property("constant", unreal.LinearColor(*DEPTH_WEIGHTS, 1))
+        decoded = mat.create_material_expression(entry, unreal.MaterialExpressionDotProduct, -410, -330)
+        if not (mat.connect_material_expressions(sample, "", decoded, "A")
+                and mat.connect_material_expressions(weights, "", decoded, "B")
+                and mat.connect_material_property(decoded, "", unreal.MaterialProperty.MP_OPACITY_MASK)):
             raise RuntimeError("Could not bind the connected water mask.")
 
     def material(name, color=None, *, roughness=.86, metallic=0, rain=False):
