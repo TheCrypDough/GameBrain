@@ -354,6 +354,16 @@ In **Content Studio → Weather and water**, select pinned terrain and enable **
 
 The field shortens the three authored wave bands in shallower water and adjusts their amplitudes through shoaling. It limits the combined peak-to-trough wave height to 0.78 times local depth and adds foam where that limit reduces the waves. The Godot shader, buoy sampler, and portable JavaScript sampler use the same field. The model uses the incident directions for a first-order phase correction and bounds wave shortening and mesh density for realtime playback. The scene keeps the authored wave periods. [USGS wave transformation background](https://pubs.usgs.gov/sir/2009/5252/downloads/SIR2009-5252.pdf#page=174) · [Packed and rendered runtime tests](../test/coastal-waves.test.mjs)
 
+### Water across a landscape
+
+Choose a pinned terrain in **Content Studio → Weather and water**, select any adjoining tiles, and enable **Extend water across connected terrain**. Set the still-water elevation in the same vertical datum as the terrain. Save the scene and open the Godot project or the Three.js player. On the flight map, light turquoise marks the shallows and deeper blue marks deeper connected water. Steer the buoy out of the launch patch with the arrows or WASD. Its camera, rain and high-detail waves follow it. A visual wake responds to speed relative to the current.
+
+The regional field follows the launch basin across shared tile edges. It samples the pinned elevation at the timeline's still-water level and floods wet neighbours north, east, south and west. Disconnected depressions stay dry. The grid is limited to 2,048 samples per axis and 16 MiB. Narrow channels, levees and beaches below that resolution may be lost. The field uses ground elevation. Buildings have separate collision. A surface elevation raster may lack underwater relief, so use a suitable bathymetric source when depth matters.
+
+**Water patch width** still determines the launch clearance and the area of detailed **Depth-aware coastal waves**. With both settings enabled, the outer fifth of the patch radius blends into the regional wave bands. Beyond the patch, waves follow local depth limits. The mesh concentrates detail around the buoy or flight camera and reduces distant displacement to avoid aliasing. This is a fixed-level preview with scripted currents. It does not model tides, drainage, erosion or two-way fluid forces.
+
+Existing scenes keep their patch unless you enable the option and save a new version. The Unity and Unreal source exports retain the regional field for development and still play the local patch. [Basin and packed shader checks](../test/coastal-waves.test.mjs) · [District export checks](../test/geographic-environment.test.mjs)
+
 ### Weather on geographic terrain
 
 Choose **Use terrain in a weather scene** from a pinned Earth-aligned tile. Enter the still-water elevation in the tile’s local Up frame and a square water patch from 24 to 512 metres wide. The timeline’s `waterLevel` adds a vertical offset. Enter both launch coordinates in local east and north, or leave them empty for an automatic search that prefers moderate depth near land. GameBrain checks the patch edges against the tile and verifies clearance below the hull using the surrounding 16-bit grid vertices, including a quantization allowance.

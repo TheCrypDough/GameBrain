@@ -199,7 +199,13 @@ func landing_height(destination: Dictionary) -> float:
 		return -INF
 	return maxf(ground, roof_at(point.x, point.y))
 
-func update_visible_tiles(focus: Vector2, view_radius: float, destination: Dictionary = {}) -> void:
+func loaded_at(point: Vector2) -> bool:
+	for tile in tiles:
+		if not tile.has("node") and distance_to_tile(tile.bounds, point) < 1.25:
+			return false
+	return true
+
+func update_visible_tiles(focus: Vector2, view_radius: float, destination: Dictionary = {}, buoy: Vector2 = Vector2.INF) -> void:
 	var approach := maxf(APPROACH_METERS, view_radius + VIEW_MARGIN_METERS)
 	var release := approach + VIEW_MARGIN_METERS
 	var nearest: Dictionary = {}
@@ -216,6 +222,8 @@ func update_visible_tiles(focus: Vector2, view_radius: float, destination: Dicti
 			continue
 		var bounds: Rect2 = tile.bounds
 		var distance := distance_to_tile(bounds, focus)
+		if buoy.is_finite() and distance_to_tile(bounds, buoy) < 32.0:
+			distance = 0.0
 		if tile.has("node"):
 			if distance > release:
 				tile.node.hide()
@@ -237,6 +245,7 @@ func update_visible_tiles(focus: Vector2, view_radius: float, destination: Dicti
 		var packed := ResourceLoader.load_threaded_get(tile.path) as PackedScene
 		var bounds: Rect2 = tile.bounds
 		var wanted := distance_to_tile(bounds, focus) <= release or required.has(tile)
+		wanted = wanted or (buoy.is_finite() and distance_to_tile(bounds, buoy) < 32.0)
 		if not packed or (wanted and not install_tile(tile, packed.instantiate())):
 			report_unavailable(tile)
 		return

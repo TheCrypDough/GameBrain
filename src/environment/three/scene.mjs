@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadCoastalWaves, parseEnvironment, sampleEnvironment, sampleWind } from './environment-sampler.mjs';
+import { loadCoastalWaves, loadRegionalWater, parseEnvironment, sampleEnvironment, sampleRegionalDepth, sampleWind } from './environment-sampler.mjs';
 import { landscape } from './landscape.mjs';
 import { flightMap } from './flight-map.mjs';
 import { weather } from './weather.mjs';
@@ -99,10 +99,11 @@ async function start() {
   const [manifest, timeline] = await Promise.all([read('environment-build.json'), read('environment.json', 'text')]);
   const profile = parseEnvironment(timeline);
   const geography = manifest.files['geography.json'] ? await read('geography.json') : null;
-  const [grid, plantings, coastal, clothModel, fitted, relief] = await Promise.all([
+  const [grid, plantings, coastal, regional, clothModel, fitted, relief] = await Promise.all([
     geography && read('terrain.json').then(receipt => receipt.grid),
     geography?.foliage && read('foliage.json'),
     geography?.coastalWaves && read('coastal-waves.bin', 'arrayBuffer').then(bytes => loadCoastalWaves(new Uint8Array(bytes), geography.coastalWaves)),
+    geography?.regionalWater && read('regional-water.bin', 'arrayBuffer').then(bytes => loadRegionalWater(new Uint8Array(bytes), geography.regionalWater)),
     profile.cloth && read('live-cloth.json'),
     profile.garment && Promise.all([read('fitting.json'), read('body-motion.bin', 'arrayBuffer'), read('fitting-build.json'),
       new GLTFLoader().loadAsync('./garment.glb')]),
@@ -117,7 +118,7 @@ async function start() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(59, 1, 0.12, 6500);
   const land = await landscape(scene, geography, grid, plantings, profile.waterLevel);
-  const conditions = weather(renderer, scene, profile, land, coastal);
+  const conditions = weather(renderer, scene, profile, land, coastal, regional);
   const boat = createBuoy(Boolean(clothModel || fitted));
   const mounted = fitted ? garmentFittingObject(fitted[0], new Float32Array(fitted[1]), fitted[3].scene) : null;
   if (mounted) boat.add(mounted.group);
@@ -129,8 +130,9 @@ async function start() {
   const flight = new THREE.Vector3();
   const velocity = new THREE.Vector2();
   const next = new THREE.Vector2();
-  const limit = land.water.clone().expandByScalar(-0.7);
-  const cameraOffset = new THREE.Vector3(16, 16, 25);
+  const limit = (regional ? land.bounds : land.water).clone().expandByScalar(-0.7);
+  if (regional) land.trackBuoy(boat.position);
+  const cameraOffset = regional ? new THREE.Vector3(6, 7, 11) : new THREE.Vector3(16, 16, 25);
   const target = new THREE.Vector3();
   const eyeOffset = new THREE.Vector3(1.92, 1.42, 3.02);
   const clothWind = new THREE.Vector3(), clothGravity = new THREE.Vector3();
@@ -172,7 +174,7 @@ async function start() {
       camera.position.copy(boat.position).add(eyeOffset);
       target.copy(boat.position).add(new THREE.Vector3(0, mount?.centreHeight ?? 1.04, .02));
     } else {
-      target.set(boat.position.x, profile.storm ? profile.waterLevel + 6.8 : boat.position.y, boat.position.z);
+      target.set(boat.position.x, profile.storm ? profile.waterLevel + cameraOffset.y * 0.425 : boat.position.y, boat.position.z);
       camera.position.set(boat.position.x, profile.waterLevel, boat.position.z).add(cameraOffset);
     }
     camera.lookAt(target);
@@ -281,7 +283,7 @@ async function start() {
     }
     if (running) time += delta;
     const state = sampleEnvironment(profile, time);
-    conditions.update(state, camera, running);
+    conditions.update(state, camera, running, flying ? flight : boat.position, boat.position, velocity);
     const input = motion();
     if (flying && input.lengthSq()) {
       const x = THREE.MathUtils.clamp(flight.x + input.x * 145 * delta, land.bounds.min.x, land.bounds.max.x);
@@ -297,7 +299,9 @@ async function start() {
       velocity.x += (input.x * 5.0 + state.currentEast * 0.62 - velocity.x) * blend;
       velocity.y += (input.y * 5.0 - state.currentNorth * 0.62 - velocity.y) * blend;
       next.set(boat.position.x + velocity.x * delta, boat.position.z + velocity.y * delta).clamp(limit.min, limit.max);
-      if (land.height(next.x, next.y) < profile.waterLevel - 0.19) {
+      const ground = land.height(next.x, next.y);
+      if (ground < profile.waterLevel - 0.19 && (!regional || (Number.isFinite(ground) &&
+          land.loadedAt(next.x, next.y) && sampleRegionalDepth(regional, next.x, -next.y) > 0.19))) {
         boat.position.x = next.x;
         boat.position.z = next.y;
       } else {

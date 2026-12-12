@@ -100,6 +100,8 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   const uniforms = { grovePhase: { value: new THREE.Vector2() }, baseGroveWind: { value: new THREE.Vector2() }, groveGust: { value: 0 } };
   let pending = false;
   let unavailable = 0;
+  let buoy;
+  const buoyPoint = new THREE.Vector2();
 
   function describe(path, grid, ground) {
     const limits = localBounds(grid);
@@ -161,6 +163,11 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
 
   return {
     origin, bounds, water, relief,
+    trackBuoy(position) { buoy = position; },
+    loadedAt(x, z) {
+      point.set(x, z);
+      return tiles.every(tile => tile.node || !tile.limits.containsPoint(point));
+    },
     destination(x, z) {
       point.set(x, z);
       const required = tiles.filter(tile => tile.limits.containsPoint(point));
@@ -191,12 +198,14 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     },
     stream(focus, destination = []) {
       point.set(focus.x, focus.z);
+      if (buoy) buoyPoint.set(buoy.x, buoy.z);
       // Keep the current view resident until the new ground and any overlapping city chunks are ready.
       let next = destination.find(tile => !tile.node && !tile.failed);
       let nearestDistance = next ? 0 : 580;
       for (const tile of tiles) {
         if (tile.keep || tile.failed || destination.includes(tile)) continue;
         const range = distance(tile.limits, point, nearest);
+        if (buoy && tile.node && distance(tile.limits, buoyPoint, nearest) < 8) continue;
         if (tile.node && range > 770) {
           for (const mesh of tile.meshes) colliders.delete(mesh);
           tile.meshes.length = 0;

@@ -27,6 +27,7 @@ const add = editor.querySelector('[data-add-keyframe]');
 const remove = editor.querySelector('[data-remove-keyframe]');
 const terrain = document.querySelector('[name=terrainVersion]');
 const coastalWaves = document.querySelector('[name=coastalWaves]');
+const regionalWater = document.querySelector('[name=regionalWater]');
 const woodland = document.querySelector('[name=woodland]');
 const city = document.querySelector('[name=cityVersion]');
 const extent = document.querySelector('[data-terrain-extent]');
@@ -210,6 +211,7 @@ function loadTimeline() {
 
 function showTerrainExtent() {
   if (coastalWaves) coastalWaves.disabled = !terrain.value;
+  if (regionalWater) regionalWater.disabled = !terrain.value;
   if (woodland) woodland.disabled = !terrain.value;
   const cityTiles = city?.selectedOptions[0]?.dataset.cityTiles;
   const required = cityTiles && new Set(cityTiles.split(' '));
