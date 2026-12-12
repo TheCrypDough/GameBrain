@@ -13,6 +13,7 @@ import { browserQaAccessibleTarget, browserQaPixel, browserQaStep } from './brow
 import { checkPlayableFilm } from './playable-film-checks.mjs';
 import { readStory } from './story-game.mjs';
 import { storyChecks } from './story-playtest.mjs';
+import { courierChecks, courierVersion } from './sky-courier.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const profiles = {
@@ -346,6 +347,10 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       throw new Error('The original playable film check differs from its saved report. Draft a new retest.');
     }
     await webBuilds.verify(build);
+    if (plan.courierRun) {
+      if (build.modelTrial?.courierVersion !== courierVersion) throw new Error('The courier rules changed. Build a new flight.');
+      plan = { ...plan, steps: courierChecks(build.modelTrial.courier, plan.courierRun) };
+    }
     if (plan.storyRun) {
       const game = await readStory(webBuilds, build);
       const steps = storyChecks(game, plan.storyRun, plan.profile);
@@ -407,6 +412,10 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       guard();
       await saveSheet();
       evidence.playerModel = plan.player.ref;
+      evidence.steps = plan.steps;
+    }
+    if (plan.courierRun) {
+      evidence.courierRun = plan.courierRun;
       evidence.steps = plan.steps;
     }
     if (plan.storyRun) {

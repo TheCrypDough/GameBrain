@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
 import { editTargets, storyPart } from './prototype-edit.mjs';
+import { courierOf, courierPart, courierSkies, courierTargets, courierWorlds } from './sky-courier.mjs';
 
 const starters = {
+  sky: ['Ember Post', 'Build a 3D air courier game called Ember Post. Fly a tiny sun through polar night over a frozen city to light the last greenhouse. Choose the city world and polar sky. Six gates in this order, left, center, right, left, right, center. End with the first crocus opening under the glass.'],
   tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
   garden: ['Under glass', 'Grow a miniature terrarium under a cracked glass dome. Water adds two drops, sunlight consumes one. Grow three leaves without flooding the roots at five drops. Show the changing plant and water line.'],
   signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
@@ -50,20 +52,24 @@ function currentPart(story, id) {
 
 function revisionFields(source) {
   const { story, build, revisionId } = source;
+  const courier = courierOf(build);
   return `<input type="hidden" name="sourceId" value="${e(revisionId)}">
     <input type="hidden" name="sourceSha256" value="${e(build.files[0].sha256)}">
-    <input type="hidden" name="style" value="${story ? 'story' : 'custom'}">
-    ${story ? `<fieldset class="edit-targets"><legend>What should change?</legend>
-      <p class="muted">Choose one part to see it here. The rest of the story stays as written.</p>
-      <div>${Object.entries(editTargets(story)).map(([id, label]) => `
+    <input type="hidden" name="style" value="${courier ? 'courier' : story ? 'story' : 'custom'}">
+    ${story || courier ? `<fieldset class="edit-targets"><legend>What should change?</legend>
+      <p class="muted">Choose one part to see it here. The rest of the game stays as written.</p>
+      <div>${Object.entries(courier ? courierTargets : editTargets(story)).map(([id, label]) => `
         <label><input type="radio" name="target" value="${id}" aria-describedby="part-${id}" required>${label}</label>
-        <div class="edit-before" id="part-${id}"><h3>Current ${label.toLowerCase()}</h3>${currentPart(story, id)}</div>`).join('')}</div>
+        <div class="edit-before" id="part-${id}"><h3>Current ${label.toLowerCase()}</h3>${courier ? e(courierPart(courier, id)) : currentPart(story, id)}</div>`).join('')}</div>
     </fieldset>` :
       `<input type="hidden" name="target" value="code">
       <p>The developer reads this game’s HTML and replaces one matching passage. Review the code change before sharing.</p>`}`;
 }
 
 export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
+  const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
+    <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
+      `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
@@ -106,8 +112,14 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
             <p>Choose <strong>${source ? 'Revise this game' : 'Build prototype'}</strong> beside your message when ready.</p>` :
             !permitted ? `<p>Allow Build for Local model prototype trial in the <a href="${base}/missions">project scope</a>.</p>` : `
             ${source ? '' : `<label>Game style<select name="style"><option value="story">Illustrated choices</option>
+              <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
               <option value="custom">Custom code · experimental</option></select></label>
-            <p class="muted">Play through 3–6 decisions in a Studio scene, or let the model write its own game and controls from scratch.</p>`}
+            <p class="idea-story muted">Play through 3–6 illustrated decisions.</p>
+            <div class="idea-courier">
+              <p class="muted">Fly through six rings with touch or keyboard. Requires WebGL 2. These choices override the brief for this build.</p>
+              <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
+            </div>
+            <p class="idea-code muted">Let the model write the game and controls from scratch.</p>`}
             <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
             <label>Creative team<select name="crew">
               ${team ? '<option value="team">Studio team</option>' : ''}
@@ -116,6 +128,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
             ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Playtest on an emulated phone</label>
               <p class="idea-story muted">Test both endings, restart and recovery from each mistake.</p>
+              <p class="idea-courier muted">Check two misses and a restart, then fly all six gates for a perfect delivery.</p>
               ${canRecord ? `<div class="idea-record"><label class="idea-check"><input type="checkbox" name="record" value="yes">Save a clip of the passing playtest</label>
                 ${storyClipField}
                 <p class="muted">Private, silent MP4 of the game only. Studio pauses briefly before each input for the camera. Up to 25 seconds.</p></div>` : ''}

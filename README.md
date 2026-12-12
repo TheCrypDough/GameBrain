@@ -8,7 +8,9 @@ The studio, evidence and release workflow should be usable with projects from an
 
 Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.
 
-To iterate on a game, play it on Canvas, post your note and choose **[Revise this game](docs/first-release.md#revise-a-game-from-chat)**. Change one decision or story element, or request one code change. Compare the result, play both versions and keep the one you like.
+For a 3D game, try [Ember Post](docs/first-release.md#fly-a-3d-courier-route). Send a miniature sun through a polar city. The team designs a route, builds a self-contained Three.js game and can check a perfect delivery or record it for a trailer.
+
+To iterate on a game, play it on Canvas, post your note and choose **[Revise this game](docs/first-release.md#revise-a-game-from-chat)**. Change one decision, story element or flight setting, or request one code change. Compare the result, play both versions and keep the one you like.
 
 Choose **Save a clip of the passing playtest** or [record a saved browser test](docs/first-release.md#record-a-playtest) from Workbench. Illustrated games can show the first move while keeping the ending hidden. From Canvas, [test both endings](docs/first-release.md#test-both-endings) again after editing the game. Review the footage from your phone, pin it to Library and open it as a cut or use it in a trailer draft. Recording requires Chromium and FFmpeg on the Studio host.
 

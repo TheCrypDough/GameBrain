@@ -31,6 +31,7 @@ Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or
 | Choice | Result |
 | --- | --- |
 | Illustrated choices | The model writes three to six decisions, clues, button labels, setbacks and an ending. The Studio player illustrates the harbor, garden, ridge or orbit. Choose with touch or A and B. Two mistakes end the run. Press R to restart. |
+| 3D sky courier | The model designs a six-gate flight. The bundled Three.js player draws the world, steers the plane and scores ring crossings. [Try Ember Post](#fly-a-3d-courier-route). |
 | Custom code | The model writes a self-contained HTML game. This is experimental. Models can miss controls, return incomplete code or generate a game that fails its checks. |
 | Solo developer | The chosen build model receives the brief directly. |
 | Studio team | The Gameplay Designer proposes a loop. The Playability Specialist reads that proposal. The developer receives up to 1,100 characters from each handoff with the original brief. |
@@ -44,6 +45,20 @@ For an unconfigured project the first build creates a local execution scope usin
 Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, **Playtest on an emulated phone** runs Chromium at 390 × 844. A failed check saves the final frame and a Workbench finding. Custom code starts with the first move and restart. Illustrated games get two playtests.
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
+
+#### Fly a 3D courier route
+
+Choose **Start from an idea → Ember Post**. Keep the polar city or try your own brief. For example, carry the last seed of a floating forest across islands at sunrise. Ask for six gates using at least two of the left, center and right lanes. The available settings are islands, city and glacier, each at sunrise, sunset or polar night. The game needs WebGL 2. The developer generates the route, setting and story as data. Studio packages them with a local renderer, touch controls, sound cues and the Three.js license in one offline HTML file.
+
+Use **Landscape** and **Sky** to fix the setting for this build or let the team choose. Ember Post starts with City and Polar night selected. The selectors take precedence over the written brief and model output. Saving the idea alone keeps just the brief and project details.
+
+Use **Studio team** to send the brief through the Gameplay Designer and Playability Specialist before development. With phone testing enabled, the first test misses two gates, checks both shields and restarts. The second flies the saved course and checks for a perfect 2,100 points. Choose **Save a clip** for a private silent MP4 of the successful delivery. The scripted route tests ordinary steering. Race mode has its own timing.
+
+Choose a lane to fly one leg. Left, Up and Right arrow keys or A, W and D also steer. Line up with the diamond in the nearest ring. Each consecutive hit adds 100 more points than the previous one. Missing breaks the streak and costs a shield. Two misses ground the plane. Press R to restart. **Race** resets the game and starts continuous flight on the first steering input. Change lanes before you reach each ring. Use the music note to turn on sound.
+
+On Canvas, post a note such as “Keep the route but make this a sunset flight.” Choose **Revise this game → Sky** and test the new private version. Other edits can replace the six gates, landscape, title, cargo or ending. A flight built with a different runtime may need rebuilding before editing.
+
+For a separate challenge, choose **Let an agent play**. Leave the visible buttons, phone profile and seven moves selected. The player reads the current lane cue, with no route file or team handoffs. The goal is `DELIVERED` on `#status`. A completed delivery may include one miss. Compare it with the scripted perfect flight before choosing a working version.
 
 #### Revise a game from chat
 

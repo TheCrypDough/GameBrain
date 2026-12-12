@@ -117,6 +117,7 @@ import { ideaPage, storyEditorPage } from './idea-page.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
+import { courierOf } from './sky-courier.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
@@ -1165,7 +1166,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
-          const style = choice(fields.style, { story: true, custom: true }, 'prototype style');
+          const style = choice(fields.style, { story: true, custom: true, courier: true }, 'prototype style');
           if (!source && (fields.sourceId || fields.sourceSha256 || fields.target)) throw new StudioError('Choose a saved game note.', 409);
           if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
@@ -1182,6 +1183,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
             record, opening: record && style === 'story' && openingClip(fields),
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
@@ -1753,7 +1755,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               await runner.localTextReady?.() ? runner.modelTrialOptions : [];
             if (method === 'GET') {
               const candidates = store.browserQaRevisions(projectId, { revision_id: revisionId }, false, Boolean(story));
-              return page(response, improvePlaytestPage(project, { run, scope, story, editable, eligible, models, candidates }));
+              return page(response, improvePlaytestPage(project, { run, scope, story, courier: courierOf(build), editable, eligible, models, candidates }));
             }
             const fields = await formData(request);
             if (!eligible || fields.scopeId !== scope.id || fields.manifestSha256 !== manifestSha256) {
@@ -1777,7 +1779,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const note = required(fields.direction, 'Improvement direction', 700);
               const ref = await runner.draftPrototype(fields.model);
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before editing.', 401);
-              const style = story ? 'story' : 'custom';
+              const style = courierOf(build) ? 'courier' : story ? 'story' : 'custom';
               const edit = { source: { revisionId, label, build, story, note },
                 fields: { sourceId: revisionId, sourceSha256: build.files[0].sha256, style, target: fields.target } };
               id = store.missions.draftPrototype(projectId, null, { requestId, scopeId: scope.id, mode: scope.mode, ref,
@@ -1853,6 +1855,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
+              courier: Boolean(courierOf(game)),
               storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
               playerFingerprint: game && project.media === 'game' && webBuildFingerprint(game),
               playerModels: runner.playerConfigured ? runner.modelTrialOptions : [],
