@@ -96,6 +96,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(canvasSource && { sourcePost: { author: canvasSource.author, text: canvasSource.body, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousQuestion && { precedingQuestion: canvasSource.previousQuestion }) } }),
       ...(work.gameDesign && { gameDesign: work.gameDesign }),
+      ...(work.gameEdit && { gameEdit: work.gameEdit }),
       ...(work.storyboard && { storyboard: work.storyboard }),
       ...(toolResearch && { toolResearch: { ...toolResearch, candidates: toolResearch.candidates.map((candidate, index) => ({ number: index + 1, ...candidate })) } }),
       ...(art && { image: { title: art.image.title, version: art.image.label }, ownerDecision: art.ownerDecision }),

@@ -2268,6 +2268,7 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
             ${gameProject && !post.note_revision ? `<a href="${path}/prototype/${e(post.id)}">Build prototype</a>` : ''}
+            ${gameProject && post.canRevise ? `<a href="${path}/prototype/${e(post.id)}">Revise this game</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
               <input type="hidden" name="briefId" value="${e(post.id)}">
@@ -4854,6 +4855,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const patch = task.prototype_change && JSON.parse(task.prototype_change);
+  const source = edit?.modelTrial?.edit ?? edit?.modelTrial?.patch;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
   const qaProposal = task.browser_qa_proposal ? JSON.parse(task.browser_qa_proposal) : null;
   const suggestedSearches = task.run_state === 'completed' && task.tool_search_plan ? JSON.parse(task.tool_search_plan) : [];
@@ -4906,11 +4908,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           : `<a href="${project}/revisions/${e(source.revisionId)}/preview">Saved revision preview</a>`}<br>
         SHA-256 <code>${e((source.asset ?? source.preview).sha256)}</code></li>`).join('')}</ul>
       <a href="${project}/comparisons/${e(edit.comparisonVideo.id)}">Open comparison</a></div>` : ''}
-    ${edit?.modelTrial?.patch ? `<div class="review"><h4>Repair ${edit.repair.attempt} · index.html</h4>
-      <p><a href="${project}/canvas?revision=${e(edit.modelTrial.patch.revisionId)}">Play source revision</a>
-        · <a href="${browserReportLink(project, edit.modelTrial.patch.revisionId, edit.modelTrial.patch.reportId)}">Failed test</a></p>
-      <p class="muted">Source SHA-256 <code class="preview-hash">${e(edit.modelTrial.patch.document.files[0].sha256)}</code></p>
-      ${patch ? `<details><summary>Inspect replacement on line ${patch.line}</summary>
+    ${source ? `<div class="review"><h4>${source.target ? 'Canvas edit · ' + e(source.label) : `Repair ${edit.repair.attempt} · index.html`}</h4>
+      <p><a href="${project}/canvas?revision=${e(source.revisionId)}">Play source revision</a>
+        ${source.reportId ? ` · <a href="${browserReportLink(project, source.revisionId, source.reportId)}">Failed test</a>` : ''}</p>
+      <p class="muted">Source SHA-256 <code class="preview-hash">${e(source.document.files[0].sha256)}</code></p>
+      ${patch ? `<details${source.target && !patch.line ? ' open' : ''}><summary>${patch.line ? 'Inspect replacement on line ' + e(patch.line) : 'Compare story change'}</summary>
         <h4>Before</h4><pre class="prose">${e(patch.before)}</pre>
         <h4>After</h4><pre class="prose">${e(patch.after)}</pre>
         <p>Result SHA-256 <code class="preview-hash">${e(patch.resultHash)}</code></p></details>` : ''}
@@ -4918,7 +4920,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
-      <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : edit.modelTrial.patch ? 'Prompt before adding verified source' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
+      <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : source ? 'Prompt before adding verified source' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>
       ${edit.networkBuild ? `<p>Worker workspace <code>${e(edit.networkBuild.key)}</code> · ${e(edit.networkBuild.origin)}</p>` : ''}
       <p>${task.action === 'build' && edit.portable.webExport ? 'Browser export · Build host ' : 'Target platform '}${e(releasePlatforms[edit.portable.platform] ?? edit.portable.platform)}</p>
@@ -5321,7 +5323,8 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
         <p>Play each version before accepting it. The replay covers only the recorded checks.</p></div>` : ''}
       ${mission.prototype ? `<div class="row">
         <a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
-        <a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">Build another version</a></div>` : ''}
+        ${mission.prototype.sourceId ? `<a href="${projectPath(project.id)}/canvas?revision=${e(mission.prototype.sourceId)}">Play original game</a>` : ''}
+        <a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">${mission.prototype.sourceId ? 'Try this note again' : 'Build another version'}</a></div>` : ''}
       ${mission.slicePlan && mission.complete ? `<p><a class="action" href="${index}/model-trial?slice=${e(mission.id)}">Prototype this slice</a></p>` : ''}
       ${mission.roundtable ? `<p><a href="${index}/${e(mission.roundtable.id)}#roundtable-work">Production roundtable</a>
         ${heldByRoundtable ? ' · Dispatch held' : ''}</p>`

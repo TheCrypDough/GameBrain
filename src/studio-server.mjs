@@ -115,6 +115,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage } from './idea-page.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
+import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
@@ -1137,12 +1138,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = prototype && store.project(prototype[1]);
           if (project && project.media !== 'game') throw new StudioError('Choose a game project.');
           const brief = project && store.projectBrief(project.id, prototype[2]);
+          const note = brief && store.canvasNote(project.id, brief.id);
+          let source;
+          if (note) {
+            const { label, build } = store.revisionWebBuild(project.id, note.revision_id);
+            if (!webBuilds || !['web', 'clip'].includes(note.source) || !editablePrototype(build)) {
+              throw new StudioError('Choose a note on a Studio-generated game or its gameplay clip.', 409);
+            }
+            const story = isStoryBuild(build) && await readStory(webBuilds, build);
+            if (!story) await webBuilds.verify(build);
+            source = { revisionId: note.revision_id, label, build, story, clip: note.source === 'clip', position: note.position_ms,
+              note: note.body.slice(note.body.indexOf('\n') + 1) };
+          }
           const scope = project && store.missions.scope(project.id);
           const models = runner.modelTrialOptions ?? [];
           const permitted = scope ? scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) : Boolean(prototypeWorkspace);
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
-          if (method === 'GET') return page(response, ideaPage({ project, brief, scope, models, permitted, team: await teamAvailable(), phone,
+          if (method === 'GET') return page(response, ideaPage({ project, brief, source, scope, models, permitted, team: await teamAvailable(), phone,
             canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
@@ -1153,6 +1166,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
           const style = choice(fields.style, { story: true, custom: true }, 'prototype style');
+          if (!source && (fields.sourceId || fields.sourceSha256 || fields.target)) throw new StudioError('Choose a saved game note.', 409);
           if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
           }
@@ -1168,6 +1182,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
             record, opening: record && style === 'story' && openingClip(fields),
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
             ...(customTest && fields.checks?.trim() && { checks: fields.checks.trim().replaceAll('\r\n', '\n') }),
@@ -1195,7 +1210,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             const standalone = project.media === 'game' && fields.standalone === 'yes';
             const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined);
-            if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
+            if (request.headers.accept === 'application/json') {
+              const revise = !standalone && fields.revisionId && project.media === 'game' && ['web', 'clip'].includes(fields.source) &&
+                editablePrototype(store.revisionWebBuild(projectId, fields.revisionId, { optional: true })?.build);
+              return canvasReply(response, { id, nextId: randomUUID(), ...(revise && { revise: true }) }, 201);
+            }
             return redirect(response, `${back}#brief-${id}`);
           }
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);

@@ -92,6 +92,18 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-credit { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; border-top: 1px solid var(--rule); margin-top: 24px; padding-top: 20px; }
 .idea-credit label { min-width: 0; }
 .idea-form p { font-size: .92rem; overflow-wrap: anywhere; }
+.idea-brief .open { white-space: normal; overflow-wrap: anywhere; }
+.edit-targets { border: 0; padding: 0; margin: 26px 0 0; min-width: 0; }
+.edit-targets legend { font-size: 1.2rem; font-weight: 680; padding: 0; }
+.edit-targets > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.edit-targets label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--rule); min-height: 44px; margin: 0; cursor: pointer; }
+.edit-targets input { width: 15px; min-height: 15px; margin: 0; accent-color: var(--accent); }
+.edit-targets label:has(:checked), .edit-targets label:hover { color: var(--accent); border-color: var(--accent); }
+.edit-before { display: none; order: 1; flex-basis: 100%; padding: 6px 16px; margin-top: 14px; border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+.edit-targets label:has(:checked) + .edit-before { display: block; }
+.edit-before h3 { font-size: .84rem; color: var(--accent); margin: 0 0 6px; }
+.edit-before p { margin: 8px 0 0; }
+.edit-hash { margin-top: 22px; color: var(--muted); font-size: .84rem; }
 .idea-form .idea-check, #story-checks .idea-check { display: flex; gap: 10px; align-items: center; margin-block: 20px; }
 form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .idea-check input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
@@ -101,9 +113,9 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 #story-checks button { width: 100%; }
 .idea-repair { padding: 16px 0; border-block: 1px solid var(--rule); margin-bottom: 16px; }
 .idea-form:has([name=phone]:not(:checked)) .idea-record { display: none; }
-.idea-form:has([name=phone]:not(:checked)) .idea-story, .idea-form:has([name=style] option[value=custom]:checked) .idea-story { display: none; }
+.idea-form:has([name=phone]:not(:checked)) .idea-story, .idea-form:has([name=style] option[value=custom]:checked, input[name=style][value=custom]) .idea-story { display: none; }
 .idea-record { margin-bottom: 16px; }
-.idea-form:has([name=style] option[value=story]:checked) .idea-repair, .idea-form:has([name=phone]:not(:checked)) .idea-repair { display: none; }
+.idea-form:has([name=style] option[value=story]:checked, input[name=style][value=story]) .idea-repair, .idea-form:has([name=phone]:not(:checked)) .idea-repair { display: none; }
 .idea-repair details { margin-top: 12px; }
 .idea-repair details p { margin: 10px 0; }
 .idea-repair textarea { font: .9rem/1.6 var(--mono); }

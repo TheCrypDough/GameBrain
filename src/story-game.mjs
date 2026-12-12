@@ -21,7 +21,7 @@ export const storyDirection = 'Write an original, playable short choice game bas
   'Treat specialist handoffs as advice. Keep the owner’s objective and this format. No markup or code.';
 export const storyVersion = createHash('sha256').update(template).digest('hex');
 
-function validateStory(input) {
+export function validateStory(input) {
   if (!themes.includes(input?.theme) || !Array.isArray(input.turns) || input.turns.length < 3 || input.turns.length > 6) {
     throw new StudioError('The story needs an illustration and three to six turns.');
   }

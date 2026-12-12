@@ -75,13 +75,29 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
     patch: { document, reportId: report.id, revisionId: report.revisionId, attempt, touch, stack, tried: tried.map(item => item.sourceSha256) } };
 }
 
-export async function readPrototypePatch(webBuilds, trial) {
-  const { document, tried, reportId, revisionId, attempt } = trial.patch;
+export async function readPrototypeHtml(webBuilds, document) {
   const [file] = document.files;
   const chunks = [];
   for await (const chunk of webBuilds.archiveChunks(document, file)) chunks.push(chunk);
   const source = Buffer.concat(chunks).toString('utf8');
   if (hash(source) !== file.sha256) throw new Error('The recorded prototype source differs from the tested build.');
+  return source;
+}
+
+export function replacePrototypeHtml(file, source, answer, tried = []) {
+  const change = sourceChangeProposal({ file, source }, answer, maxPrototypeBytes).data?.sourceChange;
+  if (!change || tried.includes(change.resultHash)) throw new Error('The developer did not propose a new version. Review the failed attempts.');
+  const html = source.replace(change.before, () => change.after);
+  if (hash(html) !== change.resultHash || !/^<!doctype html>/iu.test(html) || !/<script(?:\s|>)/iu.test(html) || !/<\/html>$/iu.test(html)) {
+    throw new Error('The replacement did not produce a complete browser game.');
+  }
+  return { html, change };
+}
+
+export async function readPrototypePatch(webBuilds, trial) {
+  const { document, tried, reportId, revisionId, attempt } = trial.patch;
+  const [file] = document.files;
+  const source = await readPrototypeHtml(webBuilds, document);
   const [system, request] = trial.messages;
   const messages = [system, { role: 'user', content: request.content.replace('{{source}}', () => source) }];
   const evidence = { sourceSha256: file.sha256, reportId, revisionId, attempt, basePromptSha256: trial.promptSha256 };
@@ -90,12 +106,6 @@ export async function readPrototypePatch(webBuilds, trial) {
       throw new Error('The repair model did not return a complete replacement.');
     }
     const answer = trial.patch.touch ? touchReplacement(source, completion.message.content, trial.patch.stack) : completion.message.content;
-    const change = sourceChangeProposal({ file, source }, answer, maxPrototypeBytes).data?.sourceChange;
-    if (!change || tried.includes(change.resultHash)) throw new Error('The developer did not propose a new version. Review the failed attempts.');
-    const html = source.replace(change.before, () => change.after);
-    if (hash(html) !== change.resultHash || !/^<!doctype html>/iu.test(html) || !/<script(?:\s|>)/iu.test(html) || !/<\/html>$/iu.test(html)) {
-      throw new Error('The repair did not produce a complete browser game.');
-    }
-    return { html, change };
+    return replacePrototypeHtml(file, source, answer, tried);
   } };
 }
