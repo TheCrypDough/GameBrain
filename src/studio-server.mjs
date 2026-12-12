@@ -1806,6 +1806,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
             return page(response, browserQaPage(project, { candidates, selected, finding, reports,
               storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
+              playerFingerprint: game && project.media === 'game' && webBuildFingerprint(game),
+              playerModels: runner.playerConfigured ? runner.modelTrialOptions : [],
               canRecord: Boolean(runner.playtestFootageConfigured && reviewMedia), canPin: Boolean(libraryFiles && reviewMedia),
               filmRetest, configured: runner.browserQaConfigured, canvasConfigured: runner.canPlanCanvas,
               scope: store.missions.scope(projectId), retestFindings }));
@@ -1813,6 +1815,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.intent === 'player') {
+              const record = fields.record === 'yes';
+              if (!runner.playerConfigured || project.media !== 'game' || !webBuilds ||
+                  (record && (!runner.playtestFootageConfigured || !reviewMedia))) {
+                throw new StudioError('Check local models, browser playtesting and recording settings on this host.', 409);
+              }
+              const ref = await runner.draftPrototype(fields.model);
+              const id = store.missions.draftPlayer(projectId, { ...fields, ref, record });
+              return redirect(response, `${base}/missions/${id}`);
+            }
             if (fields.intent === 'story') {
               const record = fields.record === 'yes';
               if (record && (!runner.playtestFootageConfigured || !reviewMedia)) {
@@ -4359,6 +4371,7 @@ async function start() {
     scratchRoot: join(directory, 'browser-work'), studioState: directory, webBuilds, libraryFiles,
     loadAsset: store.library.browserAsset }) : undefined;
   const browserQa = process.env.GAMEBRAIN_BROWSER_EXECUTABLE ? createBrowserQaRunner({ jobs: store.browserQaJobs,
+    backends: prototypeBackends,
     footage: gameplay && createPlaytestFootage({ scratchRoot: join(directory, 'gameplay-work'), reviewMedia }),
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;

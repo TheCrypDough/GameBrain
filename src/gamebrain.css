@@ -104,12 +104,16 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .edit-before h3 { font-size: .84rem; color: var(--accent); margin: 0 0 6px; }
 .edit-before p { margin: 8px 0 0; }
 .edit-hash { margin-top: 22px; color: var(--muted); font-size: .84rem; }
-.idea-form .idea-check, #story-checks .idea-check { display: flex; gap: 10px; align-items: center; margin-block: 20px; }
+.idea-form .idea-check, #story-checks .idea-check, #agent-player .idea-check { display: flex; gap: 10px; align-items: center; margin-block: 20px; }
 form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .idea-check input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
 #story-checks { margin-block: 22px; padding-block: 20px; border-bottom: 1px solid var(--rule); scroll-margin-top: 16px; }
 #story-checks > p { margin-block: 8px 16px; color: var(--muted); }
-#story-checks .idea-check { margin-block: 10px; }
+#story-checks .idea-check, #agent-player .idea-check { margin-block: 10px; }
+.player-moves li { padding-block: 8px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.player-moves li::marker { color: var(--accent); }
+.player-moves li > span { display: block; font-size: .82rem; font-weight: 600; color: var(--accent); }
+.player-moves li > p { margin: 4px 0; }
 #story-checks button { width: 100%; }
 .idea-repair { padding: 16px 0; border-block: 1px solid var(--rule); margin-bottom: 16px; }
 .idea-form:has([name=phone]:not(:checked)) .idea-record { display: none; }

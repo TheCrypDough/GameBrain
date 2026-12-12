@@ -18,11 +18,19 @@ const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
     AND json_extract(j.result, '$.browserQa') IS NOT NULL`;
 const record = ({ report, steps, ...row }) => {
   const evidence = JSON.parse(report);
-  return { ...row, ...evidence, steps: evidence.storyRun ? evidence.steps : JSON.parse(steps ?? '[]') };
+  return { ...row, ...evidence, steps: evidence.storyRun || evidence.playerModel ? evidence.steps : JSON.parse(steps ?? '[]') };
 };
 
 export function createBrowserQaStore(db) {
   return {
+    checkPlayer(job) {
+      const active = db.prepare(`SELECT 1 FROM local_job j JOIN mission_task t ON t.id = j.task_id
+        JOIN mission m ON t.mission_id = m.id JOIN execution_scope s ON s.id = m.scope_id AND s.project_id = m.project_id
+        WHERE j.id = ? AND j.token = ? AND j.status = 'running' AND j.lease_until > ?
+          AND m.state = 'ready' AND s.active = 1 AND s.id = json_extract(t.input, '$.playerRequest.scopeId')`)
+        .get(job.id, job.token, Date.now());
+      if (!active) throw new Error('The player mission paused, its scope changed or its lease expired. Start a new playtest.');
+    },
     passedFilm(projectId, revisionId, manifestSha256, baselineReport = null) {
       return Boolean(db.prepare(`${reports}
         AND json_extract(j.input, '$.browserQa.film') = 1
