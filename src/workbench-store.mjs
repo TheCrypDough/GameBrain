@@ -125,9 +125,10 @@ const retestHistory = `
   WHERE original.baseline_id IS NULL AND json_extract(original.result, '$.outcome') = 'failed'
 `;
 
-export function createWorkbenchStore(db, write, project, revision, browserQa) {
+export function createWorkbenchStore(db, write, project, revision, browserQa, canvas) {
   function finding(projectId, id) {
-    const row = db.prepare(`SELECT f.*, v.label AS revision_label, d.feedback_id ${fromFinding}
+    const row = db.prepare(`SELECT f.*, v.label AS revision_label, d.feedback_id, g.clip_id ${fromFinding}
+      LEFT JOIN gameplay_finding g ON g.finding_id = f.id
       LEFT JOIN feedback_detail d ON d.finding_id = f.id
       WHERE v.project_id = ? AND f.id = ?`).get(projectId, id);
     if (!row) throw new StudioError('Finding not found in this project.', 404);
@@ -318,14 +319,18 @@ export function createWorkbenchStore(db, write, project, revision, browserQa) {
       const frame = input.frameMs ?? '';
       return write(() => {
         revision(projectId, revisionId);
+        const clip = input.clipId && canvas.bind(projectId, {
+          revisionId, source: 'clip', clipId: input.clipId, positionMs: frame
+        });
         if (frame && (!image || !/^\d{1,8}$/u.test(frame) || Number(frame) >= 86_400_000
-          || !db.prepare('SELECT 1 FROM revision_preview WHERE revision_id = ?').get(revisionId))) {
+          || (!clip && !db.prepare('SELECT 1 FROM revision_preview WHERE revision_id = ?').get(revisionId)))) {
           throw new StudioError('The frame position requires an image on a saved video preview.');
         }
         const saved = db.prepare(`
           INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
         `).run(input.id, revisionId, title, observed, expected, frame ? Number(frame) : null, image && JSON.stringify(image), now());
         if (!saved.changes) throw new StudioError('This finding was already saved. Open Workbench to see it.', 409);
+        if (clip) db.prepare('INSERT INTO gameplay_finding VALUES (?, ?)').run(input.id, clip.clipId);
         return input.id;
       });
     },

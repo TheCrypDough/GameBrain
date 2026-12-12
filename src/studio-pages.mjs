@@ -91,11 +91,11 @@ const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
 const actionLabels = Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
 
-function layout(title, content, section = '', graph) {
+function layout(title, content, section = '', graph, canvas = false) {
   return `<!doctype html>
   <html lang="en"${graph ? ' prefix="og: https://ogp.me/ns#"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   ${graph ? Object.entries(graph).map(([key, value]) => `<meta property="og:${e(key)}" content="${e(value)}">`).join('') : ''}
-  <title>${e(title)} · GameBrain</title><link rel="stylesheet" href="/gamebrain.css"></head>
+  <title>${e(title)} · GameBrain</title><link rel="stylesheet" href="/gamebrain.css">${canvas ? '<link rel="stylesheet" href="/live-canvas.css">' : ''}</head>
   <body><a class="skip" href="#content">Skip to content</a><header class="site-header"><div class="shell header-inner">
   <a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GameBrain</a>
   <nav aria-label="Main navigation"><a href="/"${section === 'discovery' ? ' aria-current="page"' : ''}>Discover</a>
@@ -1432,7 +1432,8 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.rating ? `<p class="muted">Player rating · ${e(ratingSummary(revision.rating))}</p>` : ''}
     ${revision.npcCount ? `<p class="muted">Live characters in private preview · ${e(revision.npcCount)}</p>` : ''}
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
-    <div class="row">${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
+    <div class="row"><a class="quiet" href="${path}/canvas?revision=${e(revision.id)}">Open on Canvas</a>
+      ${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
       ${revision.browserBuild?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
@@ -1721,12 +1722,13 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
     ${capture ? findingCaptureForm(capture.projectId, capture.revisionId, 'game') : ''}`, build ? 'studio' : 'discovery');
 }
 
-function findingCaptureForm(projectId, revisionId, medium) {
+function findingCaptureForm(projectId, revisionId, medium, clipId) {
   const path = projectPath(projectId);
   return `<section class="panel feedback finding-capture" id="capture-finding"><h2>Record a finding</h2>
     <form method="post" action="${path}/revisions/${e(revisionId)}/findings" enctype="multipart/form-data"
       data-capture-form data-image-limit="${maxScreenshotBytes}">
       <input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="frameMs" value="">
+      ${clipId ? `<input type="hidden" name="clipId" value="${e(clipId)}">` : ''}
       ${medium ? `<button type="button" class="quiet" data-capture hidden>${medium === 'video' ? 'Capture current video frame' : 'Capture current game view'}</button>` : ''}
       <label>Screenshot (optional)<input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>
       <p class="muted" role="status"></p><img class="library-preview" data-image-preview alt="Screenshot to attach" hidden>
@@ -1830,7 +1832,8 @@ export function findingPage(project, { item, missions, retests, candidates, base
   const path = `${base}/workbench/${e(item.id)}`;
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
-      ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p></div>
+      ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
+      ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
     <div class="detail-grid studio-grid"><section class="panel">
       ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
@@ -2090,6 +2093,8 @@ function canvasReplyPlanLink(path, postId) {
   return `${path}/conversation/plan/${e(postId)}`;
 }
 
+export { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, canvasQuestionLink, canvasReplyPlanLink };
+
 export function canvasReplyPlanPage(project, source, scope) {
   const back = projectPath(project.id);
   const path = canvasReplyPlanLink(back, source.postId);
@@ -2175,7 +2180,8 @@ function projectCanvas(path, conversation, missions, revision, { leadReviewConfi
             : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           ${post.canvas_recipients ? `<p class="muted">Asked ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
           ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
-          <p class="prose">${e(post.body)}</p>
+          ${post.note_revision ? `<a href="${path}/canvas?note=${e(post.id)}">Reopen ${e(post.note_label)}${post.note_ms === null ? '' : ' at ' + (post.note_ms / 1000).toFixed(3) + ' s'}</a>` : ''}
+          <p class="prose">${e(post.note_revision ? post.body.slice(post.body.indexOf('\n') + 1) : post.body)}</p>
           ${post.kind === 'question' ? '' : `<a class="quiet" href="${canvasQuestionLink(path, post.kind, post.id)}">${handoff ? 'Ask about this reply' : 'Ask specialists about this brief'}</a>`}
           ${handoff && !post.lead_proposal ? `<a class="quiet" href="${canvasReplyPlanLink(path, post.id)}">Plan from this reply</a>` : ''}
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
@@ -2344,7 +2350,8 @@ export function projectPage({ project, creatorProfileId, revisions, listing, fee
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
-      <div class="row"><a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
+      <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
+      <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
       <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>

@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+From a project, choose **[Open live Canvas](docs/first-release.md#live-canvas)** to play a build or watch a cut alongside the studio conversation. Mark a frame, send a note to the leads and compare their proposals while the selected version stays open.
+
 - [GameBrain Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/1) tracks design decisions and their dependencies.
 - [Studio direction](docs/studio-direction.md) records the founder decisions for projects, teams, the personal host and the release workflow.
 - [Reference study](docs/reference-study.md) traces GameBrain's scope to observed Marker workflows and the other source projects.
