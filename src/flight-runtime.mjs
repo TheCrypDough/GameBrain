@@ -17,7 +17,8 @@ export const flightRuleSha256 = await digestRules(name => readFile(new URL(
 export const simulatorSha256 = createHash('sha256').update(flightRuleSha256)
   .update(normalize(await readFile(new URL('./flight-rehearsal.mjs', import.meta.url)))).digest('hex');
 
-const incompatible = () => new StudioError('The saved player and Studio flight rules do not match. Use the original player to test this revision.', 409);
+export class FlightRuntimeMismatch extends StudioError {}
+const incompatible = () => new FlightRuntimeMismatch('The saved player and Studio flight rules do not match. Use the original player to test this revision.', 409);
 
 export async function stagedFlightRules(directory) {
   const hash = await digestRules(name => readFile(join(directory, name)));

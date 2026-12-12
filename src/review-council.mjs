@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { rehearseFlight } from './flight-rehearsal.mjs';
-import { checkFlightRuntime } from './flight-runtime.mjs';
+import { checkFlightRuntime, FlightRuntimeMismatch } from './flight-runtime.mjs';
 import { leadProposal } from './lead-review.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -66,7 +66,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = automatic ? null : required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
-  let flightSimulation;
+  let flightSimulation, flightSimulationUnavailable;
   let browser = [];
   let desktopStartup = [];
   let androidStartup = [];
@@ -86,9 +86,15 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     const sha256 = webBuildFingerprint(build);
     artifacts.push({ kind: 'Saved web build manifest', sha256, bytes: build.bytes, verifiedNow: true });
     if (hasFlightCourse(build)) {
-      await checkFlightRuntime(build, webBuilds);
-      const { summary } = await rehearseFlight(await flightInputs(build, webBuilds));
-      flightSimulation = { manifestSha256: sha256, ...summary };
+      try {
+        await checkFlightRuntime(build, webBuilds);
+        const { summary } = await rehearseFlight(await flightInputs(build, webBuilds));
+        flightSimulation = { manifestSha256: sha256, ...summary };
+      } catch (error) {
+        // An intact older player can still have useful owner observations and recorded QA.
+        if (!(error instanceof FlightRuntimeMismatch)) throw error;
+        flightSimulationUnavailable = error.message;
+      }
     }
     browser = (source.browserTests ?? []).filter(test => test.manifestSha256 === sha256).map(test => ({
       profile: test.profile, outcome: test.outcome, passed: test.passed, total: test.total, browserVersion: test.browserVersion,
@@ -132,6 +138,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     artifacts,
     // A rule simulation can guide the next playtest but never unlocks a stability rating.
     ...(flightSimulation && { flightSimulation }),
+    ...(flightSimulationUnavailable && { flightSimulationUnavailable }),
     findings: source.findings,
     ...(source.comparisons?.length && { creatorComparisons: source.comparisons }),
     qa: {

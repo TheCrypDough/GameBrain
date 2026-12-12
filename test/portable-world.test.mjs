@@ -631,8 +631,14 @@ test('rehearse both weathers, change the time allowance and verify an independen
     const older = { ...legacy, files: legacy.files.map(asset => asset.path === file ?
       { ...asset, sha256: digest(modified) } : asset) };
     await webBuilds.verify(older);
-    await assert.rejects(councilPacket({ ...store.councilSource(id, revision), build: older }, null, { webBuilds, automatic: true }),
-      /flight rules do not match/u);
+    await assert.rejects(checkFlightRuntime(older, webBuilds), /flight rules do not match/u);
+    const historical = await councilPacket({ ...store.councilSource(id, revision), build: older,
+      browserTests: [{ manifestSha256: webBuildFingerprint(older), profile: 'phone', passed: 1, total: 1,
+        steps: [{ operation: 'expect visible' }], errors: [], outcome: 'passed' }] }, 'I played the earlier revision.', { webBuilds });
+    assert.equal(historical.flightSimulation, undefined);
+    assert.match(historical.flightSimulationUnavailable, /flight rules do not match/u);
+    assert.equal(historical.observations, 'I played the earlier revision.');
+    assert.equal(historical.qa.browser[0].outcome, 'passed');
     await assert.rejects(checkFlightRuntime({ ...older, flightRuntime: build.flightRuntime }, webBuilds), /flight rules do not match/u);
     await writeFile(location, original);
     await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'alternate-weather.json'), 'changed');

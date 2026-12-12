@@ -4577,6 +4577,7 @@ function councilEvidence(packet, base) {
     <ul class="artifact-list">${packet.artifacts.map(artifact => `<li>${e(artifact.kind)}${artifact.verifiedNow ? ' · bytes checked' : ''}
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
     ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
+    ${packet.flightSimulationUnavailable ? `<p>Simulation unavailable. ${e(packet.flightSimulationUnavailable)}</p>` : ''}
     ${packet.flightSimulation ? `<h4>Simulated flight runs</h4>
       <p>${e(packet.flightSimulation.method)}</p>
       <ul>${packet.flightSimulation.results.map(run => `<li>${e(run.take)} · ${e(run.steering)} · ${e(flightOutcome(run))}</li>`).join('')}</ul>
