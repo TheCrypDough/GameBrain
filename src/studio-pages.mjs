@@ -64,7 +64,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
-import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
+import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
@@ -633,11 +633,6 @@ export function feedbackInboxPage({ threads, page, hasNext, target }) {
         ${hasNext ? `<a href="${pagination}page=${page + 1}">Older feedback</a>` : ''}
       </div>` : ''}</section>`, 'community');
 }
-
-const replyEvidence = {
-  browser: 'Browser replay passed', desktop: 'Desktop startup passed', android: 'Android startup passed',
-  manual: 'Creator recorded a pass', editorial: 'Creator preferred this cut'
-};
 
 function checkedReplies(path, matches) {
   if (!matches?.length) return '';
@@ -1274,7 +1269,8 @@ export function questionContext(base, post) {
   }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
-  const { author, missionId, postId, canvasReference } = JSON.parse(post.question_source);
+  const { author, missionId, postId, canvasReference, repeatFindingId } = JSON.parse(post.question_source);
+  if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#repeat-review">${e(canvasReference.label)} · Repeat report</a>`;
   const view = canvasReference?.view;
   return (missionId ? `<a class="lc-reference" href="${base}/missions/${e(missionId)}#task-${e(postId)}" target="_blank" rel="noopener">In reply to ${e(author)} ↗</a> ` : '') +
     (view ? `<a class="lc-reference" href="${base}/canvas?question=${e(post.id)}">${e(canvasReference.label)}${view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'}</a>` : '');
@@ -2348,7 +2344,36 @@ function browserReportLink(base, revisionId, reportId) {
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
 
-function editorialReview(base, path, item, scope, { note, candidates, canEdit, preview, configured, pairs, advice, cues, proposal }) {
+function repeatReview(base, path, scope, review) {
+  if (!review) return '';
+  const { advice, reference, kind, checkId, original, configured, roles, lead, lesson, example } = review;
+  const check = kind === 'browser' ? browserReportLink(base, reference.revisionId, checkId) :
+    base + '/workbench/' + e(original) + (kind === 'editorial' ? '#film-review' : '#retests');
+  const ready = advice?.progress === 'completed' && advice.answer;
+  return `<section class="review" id="repeat-review">
+    <h3>What did the check miss?</h3>
+    <p><a href="${check}">${e(reference.evidence)}</a> The issue came up again.</p>
+    ${ready ? `<p class="prose"><strong>Main Studio Agent</strong><br>${e(advice.answer)}</p>` : `<p>${e(lesson)}</p>`}
+    ${advice ? `<p><a class="quiet" href="${base}/missions/${e(advice.id)}${ready ? '#checks-' + e(advice.task) : ''}">${ready ? 'Compare both checks' : 'Open team discussion · ' + e(advice.state)}</a></p>` : ''}
+    <details><summary>${advice ? 'Ask a new question' : 'Ask the team for two checks'}</summary>
+      <p>${e(findSpecialist(lead).name)} → ${roles.map(id => e(findSpecialist(id).name)).join(' → ')} → Main Studio Agent</p>
+      ${!configured ? '<p>Configure a local text model to ask the team.</p>' :
+        !canConsultSpecialists(scope) || !canPlanCanvasReply(scope) ?
+          `<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations and the Main Studio Agent</a>` :
+          `<form method="post" action="${path}/repeat-review">
+            <input type="hidden" name="requestId" value="${randomUUID()}">
+            <input type="hidden" name="scopeId" value="${e(scope.id)}">
+            <input type="hidden" name="checkId" value="${e(checkId)}">
+            <label>Action to repeat<textarea name="actionToRepeat" maxlength="140" rows="2" placeholder="${e(review.action)}" required></textarea></label>
+            <label>Your summary for the team<textarea name="observation" maxlength="900" rows="3" placeholder="${e(example)}" required></textarea></label>
+            <p class="muted">The team gets these two lines, the check and project context. Private notes stay here.</p>
+            <p>Review the draft in the project conversation before starting.</p>
+            <button class="action">Draft team discussion</button>
+          </form>`}
+    </details></section>`;
+}
+
+function editorialReview(base, path, item, scope, { note, candidates, canEdit, preview, configured, pairs, advice, cues, proposal }, recheck) {
   const here = path + '/film-review';
   const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
   const time = (note.frame_ms / 1000).toFixed(3);
@@ -2361,6 +2386,7 @@ function editorialReview(base, path, item, scope, { note, candidates, canEdit, p
         ${review ? momentPlayer(review, note.frame_ms) : '<p>Preview unavailable on this host.</p>'}
         <p class="prose">${e(item.observed)}</p>
         ${note.followed ? `<a href="${base}/feedback/${e(note.followed)}/updates">Reply privately to the viewer</a>` : ''}
+        ${recheck}
       </div>
       <div>
         <h2>Review with the film team</h2>
@@ -2411,6 +2437,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
+  const recheck = repeatReview(base, path, scope, reply?.repeat);
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
@@ -2425,11 +2452,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
           `<a href="${base}/feedback/${e(reply.id)}/updates#result-${e(result.release_id)}">Open private result</a>`}</li>`).join('')}</ul>
     </section>` : ''}
     ${reply?.options.length ? `<section class="panel feedback">${checkedReplies(base + '/feedback/' + e(reply.id) + '/updates', reply.options)}</section>` : ''}
-    ${filmReview ? editorialReview(base, path, item, scope, filmReview) : ''}
+    ${filmReview ? editorialReview(base, path, item, scope, filmReview, recheck) : ''}
     <div class="detail-grid studio-grid"><section class="panel">
       ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
-      ${filmReview ? '' : `<div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>`}
+      ${filmReview ? '' : `<div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>${recheck}`}
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
       ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
       ${reply && !filmReview ? `<p><a href="${base}/feedback/${e(reply.id)}/updates">Reply privately to the reporter</a></p>` : ''}
@@ -6009,6 +6036,7 @@ function pipelineNote(agent, action) {
 }
 
 export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false) {
+  if (proposal.experiment) canEdit = false;
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
   const headings = proposal.options.map(option => canEdit ? canvasAssignmentTitle(option.tasks) : option.title);
@@ -6017,10 +6045,13 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
     const recommendation = index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : '';
     const heading = (sameAction ? 'Option ' + (index + 1) + ' · ' : '') + headings[index];
     const suggestion = headings[index] === option.title ? '' : `<p class="muted prose">Agent suggestion · ${e(option.title)}</p>`;
-    const body = `${suggestion}<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+    const work = proposal.experiment ? `<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+      <p>Plan with ${e(option.tasks[0].specialist)}</p>` :
+      `${suggestion}<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
       ${option.filmOpening ? openingPaths(option.filmOpening) : ''}
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
-        <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>
+        <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>`;
+    const body = `${work}
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
         : `<form method="post" action="${path}"${inline ? ' data-proposal' : ''}><input type="hidden" name="option" value="${index}">
           <button class="quiet">Draft this mission</button></form>`}
@@ -6028,6 +6059,9 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
     return inline ? `<details data-option="${index}"><summary>${e(heading)}${recommendation}</summary>${body}</details>`
       : `<section class="panel revision"><h4>${e(heading)}</h4>${recommendation}${body}</section>`;
   });
+  if (proposal.experiment && !inline) return `<div class="review" id="checks-${e(taskId)}">
+    <h3>Compare both checks</h3><p class="prose">${e(proposal.rationale)}</p>
+    <div class="experiment-options">${cards.join('')}</div></div>`;
   return `<div class="${inline ? 'lc-proposals' : 'review'}">${cards.join('')}</div>`;
 }
 
@@ -6437,7 +6471,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${mission.canvasQuestion && task.run_state === 'completed' ? `<div class="row">
           <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
-    ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview && mission.canvasQuestion?.delegate
+    ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview?.repeatCheckId
+      ? `<details open><summary>Compare the checks with your question</summary>
+        <p class="prose">${e(mission.goal)}</p>
+        <p>${e(mission.canvasQuestion.source.body)}</p>
+        <p class="muted">Try one check on this version. Can you tell the two explanations apart before changing anything?</p></details>`
+      : task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview && mission.canvasQuestion?.delegate
       ? `<details open><summary>Check both plans against your brief${mission.canvasQuestion.source.excerpt ? ' · Excerpt' : ''}</summary>
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
         <p class="muted">Did the team change a choice, a cue or an outcome you wanted to keep?</p></details>` : ''}

@@ -268,6 +268,10 @@ A player's observations about a specific game or build, with visibility set by t
 
 The original reporter can give one private answer for each release linked in a feedback thread. **Fixed for me** records what worked for that person. **Still happens** opens a linked repeat report on the release they tried. Both answers preserve the earlier finding, its checks and the creator’s release decision.
 
+### Repeat report
+
+A new observation on a linked release. If a check passed or the creator preferred this cut, a lead and two specialists can help the creator investigate. The creator supplies the action and their own summary. The Main Studio Agent compares repeating that action with changing one condition. These are proposed checks. A result requires separate evidence.
+
 ### Reported moment
 
 A viewer's private note at a playback time in one released video. The time stays on that version when a creator turns the report into a Workbench finding. The creator can choose a different time for the corresponding action in a later cut. A bookmark identifies where to look. Picture edits and sound placements come from the saved timeline.

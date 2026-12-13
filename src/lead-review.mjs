@@ -224,6 +224,43 @@ export function cueComparison(assignments, delay, ref) {
   } };
 }
 
+// The two checks are experiments a creator can try on the same revision.
+// Keep the people, type of work and limits independent of the model's prose.
+export function repeatComparison(assignments, { roles, action }) {
+  const crew = roles.map(id => assignments.find(a => a.roleId === id && a.actions.includes('plan')));
+  if (crew.length !== 2 || crew.some(a => !a)) throw new Error('Restore both planning specialists to compare these checks.');
+  const trial = { watchFor: text(110), limitation: text(150) };
+  const format = object({ repeat: object(trial), vary: object({ change: text(80), ...trial }),
+    recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(200) });
+  return { format, proposal(answer) {
+    try {
+      const result = JSON.parse(answer);
+      const original = required(action, 'Original action', 140);
+      const change = required(result.vary.change, 'One variation', 80);
+      if (original.toLowerCase() === change.toLowerCase()) throw new Error();
+      const options = [result.repeat, result.vary].map((item, i) => {
+        const step = i ? original + '\nThen change one thing · ' + change : original;
+        const signal = required(item.watchFor, 'Observable result', 110);
+        return {
+          title: i ? 'Change one condition' : 'Repeat the same steps',
+          goal: step + '\nObserve · ' + signal,
+          tradeoff: required(item.limitation, 'Limit', 150),
+          tasks: [{ assignment: crew[i].number, action: 'plan',
+            instructions: 'Plan this check on the existing release using the goal’s cue.\n' + step }]
+        };
+      });
+      const report = validateProposal(crew, { recommendation: result.recommendation,
+        rationale: required(result.rationale, 'Reason', 200), options }, 'Main Studio Agent', 1, false);
+      const first = options[result.recommendation - 1];
+      report.data.leadProposal.experiment = true;
+      report.answer = first.title + '\n' + first.goal + '\n\n' + report.data.leadProposal.rationale;
+      return report;
+    } catch {
+      throw new Error('Supply watchFor and limitation for both checks. Give vary one short change to the original action. Recommend 1 or 2 with one short reason.');
+    }
+  } };
+}
+
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   let result;
   try { result = JSON.parse(answer); } catch { result = null; }

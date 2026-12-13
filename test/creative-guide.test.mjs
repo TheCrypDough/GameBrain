@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
-import { playableComparison, studioLead } from '../src/lead-review.mjs';
+import { playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -171,33 +171,8 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
   assert.equal(packets.length, 1);
 });
 
-async function exercise(t, delegate, guideId = 'film') {
-  const guide = creativeGuides[guideId];
-  const game = guideId === 'game';
+async function crewStudio(t, { model, delegate, fixture, packets }) {
   const store = openStudio(':memory:');
-  const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
-  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-  const packets = [];
-  const fixture = {
-    provider: 'ollama', model: 'guided-team-fixture', async installedDigest() { return 'a'.repeat(64); },
-    async complete({ messages }) {
-      const packet = JSON.parse(messages[1].content);
-      let content = ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'][packets.length - 1 - Number(delegate)];
-      if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
-      if (packet.assignments && guideId === 'interactive') {
-        content = JSON.stringify(openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number));
-      } else if (packet.assignments) {
-        content = JSON.stringify({ recommendation: 1, rationale: 'Hear the pause before the bell.',
-          options: guide.team.slice(-2).map(([id], i) => ({
-            title: i ? 'Start with sound' : 'Start with the cut', goal: 'Choose the timing of the bell.',
-            tradeoff: i ? 'Keep the audio cue flexible.' : 'Make the hesitation visible.',
-            tasks: [{ assignment: packet.assignments.find(a => a.roleId === id).number,
-              action: 'plan', instructions: 'Compare the pause with the instant cut.' }]
-          })) });
-      }
-      return { complete: true, message: { role: 'assistant', content } };
-    }
-  };
   const local = model ? createOllamaBackend({ model }) : fixture;
   const observed = { ...local, complete(request) {
     const packet = JSON.parse(request.messages[1].content);
@@ -241,6 +216,198 @@ async function exercise(t, delegate, guideId = 'film') {
     return res.headers.get('location');
   };
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  let screen;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    screen = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    screen.setDefaultTimeout(7000);
+    const [name, value] = cookie.split('=');
+    await screen.context().addCookies([{ name, value, url: origin }]);
+  }
+  return { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend };
+}
+
+test('the comparison needs two different experiments and cannot change the assigned crafts or use a production action', () => {
+  const roles = ['editor', 'sound-effects-designer'];
+  const assignments = roles.map((roleId, i) => ({ roleId, number: i + 1, actions: ['plan', 'render'] }));
+  const { proposal } = repeatComparison(assignments, { roles, action: 'Play twice.' });
+  const repeat = { tryThis: 'Discard this suggestion.', watchFor: 'Does the bell ring?', limitation: 'One device.' };
+  const answer = { repeat, vary: { ...repeat, change: 'Lower the volume.', action: 'render', assignment: 1 },
+    recommendation: 2, rationale: 'Check the mix.' };
+  const report = proposal(JSON.stringify(answer));
+  assert.match(report.answer, /Lower the volume/u);
+  for (const option of report.data.leadProposal.options) {
+    assert.match(option.goal, /^Play twice\./u);
+    assert.match(option.tasks[0].instructions, /Play twice\./u);
+  }
+  assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.roleId, task.action])),
+    roles.map(id => [[id, 'plan']]));
+  for (const changes of [{ vary: { ...repeat, change: 'PLAY TWICE.' } }, { repeat: {} }, { recommendation: 3 }, { vary: { ...repeat, change: 'a'.repeat(81) } }]) {
+    assert.throws(() => proposal(JSON.stringify({ ...answer, ...changes })), /both checks/u);
+  }
+  const long = repeatComparison(assignments, { roles, action: 'a'.repeat(140) }).proposal(JSON.stringify({
+    ...answer, vary: { ...answer.vary, change: 'b'.repeat(80), watchFor: 'c'.repeat(110) }
+  })).data.leadProposal.options[1];
+  assert.ok(long.goal.includes('c'.repeat(110)) && long.tasks[0].instructions.includes('b'.repeat(80)));
+});
+
+test('a repeat report gets a private team comparison tied to the checked revision', { timeout: 600_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_REPEAT_OPENBOT;
+  const packets = [];
+  const fixture = {
+    provider: 'ollama', model: 'repeat-fixture', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages }) {
+      const packet = JSON.parse(messages[1].content);
+      const answer = packet.crew ? JSON.stringify({
+        'gameplay-designer': 'Isolate when the reset takes effect.',
+        'playability-specialist': 'Find a visible cue that confirms the reset.'
+      }) : packet.assignments ? JSON.stringify({
+        recommendation: 1, rationale: 'Keep the same device and vary the second tap.',
+        repeat: { watchFor: 'Does the lamp light up each time?', limitation: 'Only tests quick taps.' },
+        vary: { change: 'Pause between taps.', watchFor: 'A light after the first tap.', limitation: 'Only tests one device.' }
+      }) : packet.delegatedTask.previous ? 'Compare the lamp after each tap.' : 'Try a short pause before the second tap.';
+      return { complete: true, message: { role: 'assistant', content: answer } };
+    }
+  };
+  const { store, runner, worker, send, post, origin, screen } = await crewStudio(t, { model, delegate: true, fixture, packets });
+  const session = await store.community.register({ handle: 'private-listener', password: 'A synthetic test passphrase.' }, origin);
+  const account = store.community.viewer(origin, session.split(';')[0]).id;
+  const project = store.createProject({ media: 'game', title: 'Radio', creator: 'Studio', description: 'Tap to reset a radio signal.' });
+  const base = '/studio/projects/' + project;
+  function publish(label) {
+    const revision = store.addRevision(project, { label, destination: 'external', url: 'https://example.test/', notes: 'Test game.' });
+    store.review(project, revision, { decision: 'accepted', reviewer: 'QA', evidence: 'Private review.' });
+    return { revision, release: store.publish(project, revision) };
+  }
+  const initial = publish('First');
+  const feedback = store.addFeedback(initial.release, { note: 'Private original.', updates: 'yes' }, account);
+  const finding = id => store.workbench.addFeedbackFinding(project, id, {
+    title: 'Private title', observed: 'Private observation', expected: 'Private expectation'
+  });
+  const original = finding(feedback);
+  const { revision, release } = publish('Second');
+  const record = result => store.workbench.retest(project, original, { result, revisionId: revision, notes: 'Private check.' });
+  record('passed');
+  store.feedbackFollowups.send(project, feedback, { id: randomUUID(), releaseId: release, note: 'Private reply.' });
+  store.feedbackFollowups.respond(account, feedback, release, { result: 'persists', note: 'Private repeat.' });
+  const followup = store.projectDetails(project).feedback.find(row => row.previous_report === feedback);
+  const id = finding(followup.id);
+  const path = base + '/workbench/' + id;
+  const route = path + '/repeat-review';
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
+    actions: ['plan', 'test'], agentIds: [studioLead.id, specialistConsultant.id] });
+  const check = () => store.workbench.repeatReview(project, id)?.checkId;
+  const observation = 'The lamp stays dark. Can we distinguish a missed tap from a late lamp?';
+  const actionToRepeat = 'Tap reset twice in quick succession.';
+  const fields = { requestId: randomUUID(), scopeId, observation, actionToRepeat, checkId: check() };
+  assert.ok(fields.checkId);
+  assert.equal((await send(base + '/workbench/' + original + '/repeat-review', fields)).status, 409);
+  assert.equal((await send(route, { ...fields, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(route, { ...fields, observation: '  ' })).status, 400);
+  assert.equal((await send(route, { ...fields, actionToRepeat: '' })).status, 400);
+  record('failed');
+  assert.equal(check(), undefined);
+  record('passed');
+  assert.equal((await send(route, fields)).status, 409);
+  fields.checkId = check();
+  publish('Third');
+  assert.equal(store.missions.list(project).length, 0);
+  if (screen) {
+    await screen.goto(origin + path);
+    const review = screen.locator('#repeat-review');
+    await review.locator('summary').tap();
+    const summary = review.getByLabel('Your summary for the team');
+    await review.getByLabel('Action to repeat').fill(actionToRepeat);
+    assert.equal(await summary.inputValue(), '');
+    await summary.fill(observation);
+    fields.requestId = await review.locator('[name=requestId]').inputValue();
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await review.getByRole('button', { name: 'Draft team discussion' }).tap();
+    await screen.waitForURL('**/missions/*');
+  }
+  const location = await post(route, { ...fields, 'role-editor': 'yes', delegate: 'film' });
+  assert.equal(await post(route, fields), location);
+  if (screen) assert.equal(new URL(screen.url()).pathname, location);
+  assert.equal((await send(route, { ...fields, observation: 'Changed.' })).status, 409);
+  const discussion = () => store.missions.details(project, location.split('/').at(-1));
+  assert.equal(discussion().state, 'draft');
+  assert.equal(discussion().canvasReference.revisionId, revision);
+  assert.equal(discussion().workbenchFinding.finding_id, id);
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(discussion().tasks.map(task => task.specialist), [
+    'QA & Playtest Lead', 'Gameplay Designer', 'Playability Specialist', 'Main Studio Agent'
+  ]);
+  await post(location + '/authorize', { mode: 'yolo', reviewed: discussion().reviewKey });
+  for (let i = 0; i < 8; i++) { await worker.tick(); await runner.stop(); }
+  const { complete, tasks } = discussion();
+  assert.equal(complete, true, JSON.stringify(tasks.map(task => [task.run_state, task.last_error, task.answer?.slice(0, 120)])));
+  assert.equal(packets[2].delegatedTask.previous.text, tasks[1].answer.slice(0, 1600));
+  assert.deepEqual(packets[3].canvasReply.replies.map(item => item.text), tasks.slice(0, 3).map(task => task.answer.slice(0, 1600)));
+  assert.ok(packets.every(packet => packet.canvasReference.revisionId === revision && JSON.stringify(packet).includes(observation)));
+  const chat = await (await send(base + '/canvas/feed')).json();
+  assert.ok(chat.posts.includes(observation) && chat.posts.includes(path + '#repeat-review'));
+  assert.doesNotMatch(JSON.stringify([packets, tasks, chat.posts]), /Private (title|observation|expectation|original|repeat|check|reply|review)|private-listener/iu);
+  if (model) for (const task of tasks) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 320));
+  }
+  const planner = tasks.at(-1);
+  const options = JSON.parse(planner.lead_proposal).options;
+  for (const option of options) {
+    assert.ok(option.goal.startsWith(actionToRepeat));
+    assert.ok(option.tasks[0].instructions.includes(actionToRepeat));
+    assert.deepEqual(option.tasks.map(task => task.action), ['plan']);
+  }
+  if (model) t.diagnostic(options.map(option => option.goal).join('\n'));
+  const next = await post(location + '/tasks/' + planner.id + '/proposal', { option: '0' });
+  const draft = store.missions.details(project, next.split('/').at(-1));
+  assert.equal(draft.state, 'draft');
+  assert.equal(draft.workbenchFinding.finding_id, id);
+  assert.equal(await worker.tick(), false);
+  const page = await (await send(path)).text();
+  assert.ok(page.includes(location + '#checks-' + planner.id) && page.includes(next));
+  assert.doesNotMatch(await (await send(location)).text(), /Propose a code change/u);
+  if (screen) {
+    await screen.goto(origin + path);
+    await screen.getByRole('link', { name: 'Compare both checks' }).tap();
+    await screen.waitForURL(origin + location + '#checks-' + planner.id);
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  record('failed');
+  assert.doesNotMatch(await (await send(path)).text(), /id="repeat-review"/u);
+  assert.equal(store.workbench.details(project, id).retests.length, 0);
+  assert.equal(store.feedbackFollowups.viewerThread(account, followup.id).updates.length, 0);
+});
+
+async function exercise(t, delegate, guideId = 'film') {
+  const guide = creativeGuides[guideId];
+  const game = guideId === 'game';
+  const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
+  const packets = [];
+  const fixture = {
+    provider: 'ollama', model: 'guided-team-fixture', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages }) {
+      const packet = JSON.parse(messages[1].content);
+      let content = ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'][packets.length - 1 - Number(delegate)];
+      if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
+      if (packet.assignments && guideId === 'interactive') {
+        content = JSON.stringify(openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number));
+      } else if (packet.assignments) {
+        content = JSON.stringify({ recommendation: 1, rationale: 'Hear the pause before the bell.',
+          options: guide.team.slice(-2).map(([id], i) => ({
+            title: i ? 'Start with sound' : 'Start with the cut', goal: 'Choose the timing of the bell.',
+            tradeoff: i ? 'Keep the audio cue flexible.' : 'Make the hesitation visible.',
+            tasks: [{ assignment: packet.assignments.find(a => a.roleId === id).number,
+              action: 'plan', instructions: 'Compare the pause with the instant cut.' }]
+          })) });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  };
+  const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend } =
+    await crewStudio(t, { model, delegate, fixture, packets });
   const brief = {
     game: 'Steer a ferry between two lighted piers. Show the turn and stop the ferry at the landing.',
     film: 'An elevator stalls. The motor dies. A bell rings before the doors open.',
@@ -275,13 +442,7 @@ async function exercise(t, delegate, guideId = 'film') {
   assert.doesNotMatch(await (await send(path)).text(), /value="yes" checked/u);
   assert.equal(store.missions.list(project).length, 0);
   let location;
-  if (chrome) {
-    const { chromium } = await import('playwright-core');
-    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-    const screen = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
-    screen.setDefaultTimeout(7000);
-    const [name, value] = cookie.split('=');
-    await screen.context().addCookies([{ name, value, url: origin }]);
+  if (screen) {
     await screen.goto(origin + canvas);
     const [team] = await Promise.all([screen.context().waitForEvent('page', { timeout: 8000 }),
       screen.getByRole('link', { name: 'Plan with the team' }).tap()]);

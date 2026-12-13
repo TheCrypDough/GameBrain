@@ -307,6 +307,9 @@ test('allows one signed-in upvote per account and project across release updates
         { title: 'Check the keypad again', observed: repeat.note, expected: 'All pulses register.' }, { cookie: studio });
       assert.equal(again.status, 303);
       const secondFinding = again.headers.get('location');
+      const repeatPage = await (await send(secondFinding, undefined, { cookie: studio })).text();
+      assert.match(repeatPage, /What did the check miss\?/u);
+      assert.match(repeatPage, /Creator recorded a pass\./u);
       assert.equal(store.workbench.finding(project, secondFinding.split('/').at(-1)).revision_id, revisionId);
       assert.ok((await (await send(findingPath, undefined, { cookie: studio })).text()).includes(secondFinding));
       assert.equal(store.workbench.details(project, findingPath.split('/').at(-1)).retests[0].result, 'passed');

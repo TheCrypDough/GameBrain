@@ -1,6 +1,6 @@
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, roundtableSeat, studioLead } from './lead-review.mjs';
+import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
@@ -122,6 +122,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const nominees = review?.nominate ? departmentNominees(review.roleId) : [];
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     const comparison = review?.cueDelay ? cueComparison(assignments, review.cueDelay, review.canvasReference.filmOutcome)
+      : review?.experiment ? repeatComparison(assignments, review.experiment)
       : review?.playable ? playableComparison(assignments)
       : review?.compareAction && canvasComparison(assignments, review.compareAction);
     const coordination = role.coordinates && input.sourceCoordination && await coordinationRequest(job.workspace, input.sourceCoordination);
@@ -272,6 +273,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : review ? { instructions: input.context.instructions, ...guideContext, ...review, reports: input.context.reports,
         ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context);
     const referenceVersion = canvasSource?.canvasReference ?? review?.canvasReference ?? canvasPlan?.source.canvasReference;
+    const repeat = canvasSource?.repeatFindingId || review?.experiment || canvasPlan?.source?.repeatFindingId;
     const evidenceGuidance = !referenceVersion || work?.checkAdvice ? '' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
@@ -279,13 +281,17 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.') +
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
       'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
-      (movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :
+      (repeat ? 'Keep the reported cue visible or audible throughout. Keep the original controls and equipment. Never assume extra feedback or features.' :
+        movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :
         'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.');
     const request = { digest: input.digest, structured: Boolean(work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
         { role: 'system', content: (review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +
+          (repeat ?
+            ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
+          (review?.experiment ? ' Return JSON. Both checks start with experiment.action exactly. In vary.change say which single condition to change next. Use only cues in the creator’s question. Give one thing to notice in watchFor and what it cannot prove in limitation. Keep it short. Recommend 1 for repeat or 2 for vary. Explain why.' : '') +
           (review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
             review?.playable ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
@@ -325,7 +331,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const answer = completeAnswer(completion);
     const questionDraft = launch?.channel && publicDetail;
-    if (editorial || work?.crew || review?.playable || review?.cueDelay || questionDraft) {
+    if (editorial || work?.crew || review?.playable || review?.cueDelay || review?.experiment || questionDraft) {
       const report = editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
@@ -335,7 +341,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       const checkLead = async () => {
         if (input.digest !== await installedDigest()) throw new Error(work?.crew
           ? 'The configured model changed during delegation.' : questionDraft ? 'The configured model changed while writing launch copy.'
-            : 'The configured model changed during the film comparison.');
+            : review?.experiment ? 'The configured model changed while comparing checks.' : 'The configured model changed during the film comparison.');
       };
       await checkLead();
       let saved;

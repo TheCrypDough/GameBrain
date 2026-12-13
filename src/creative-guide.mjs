@@ -40,6 +40,35 @@ export const creativeGuides = {
   }
 };
 
+// Only the creator supplies the observation. The prompts describe experiments,
+// never what a particular reporter saw or what caused it.
+export const repeatGuides = {
+  game: {
+    roles: ['gameplay-designer', 'playability-specialist'],
+    lesson: 'Try the same move twice, once slowly and once in a rush. Watch whether the game responds and whether the player notices.',
+    action: 'Tap reset twice in quick succession.',
+    example: 'The lamp stays dark. Did the game miss the second tap?'
+  },
+  film: {
+    roles: ['editor', 'sound-effects-designer'],
+    lesson: 'Watch once with the sound off, then listen without the picture. Notice which cue tells you the moment has changed.',
+    action: 'Play through the cut with headphones.',
+    example: 'The bell seems to stop before the doors open.'
+  },
+  interactive: {
+    roles: ['editor', 'playability-specialist'],
+    lesson: 'Try a choice as soon as it appears, then just before it disappears. Look for the first frame that tells you which path you took.',
+    action: 'Choose the left path at the last moment.',
+    example: 'The next scene starts before I know which path I took.'
+  },
+  content: {
+    roles: ['audience-researcher', 'independent-evidence-reviewer'],
+    lesson: 'Ask someone new to try it without instructions. Compare the first thing they notice with the thing you checked.',
+    action: 'Open the example from the introduction.',
+    example: 'People find the example but miss the next step.'
+  }
+};
+
 // Keep all assignments within a single structured local model response.
 export const guidedCrewLimit = 6;
 
