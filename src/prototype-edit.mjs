@@ -92,8 +92,10 @@ function changeStory(story, target, label, file, answer) {
     throw new Error('The model must return only the selected part of the story.');
   }
   const draft = structuredClone(story);
-  if (decision) draft.turns[Number(target.slice(4)) - 1] = result.decision;
-  else if (key === 'scene') draft.turns[Number(target.slice(4)) - 1].scene = result.scene;
+  if (decision) {
+    const index = Number(target.slice(4)) - 1;
+    draft.turns[index] = { ...result.decision, sound: story.turns[index].sound };
+  } else if (key === 'scene') draft.turns[Number(target.slice(4)) - 1].scene = result.scene;
   else draft[target] = result[key];
   const next = validateStory(draft);
   const display = game => {

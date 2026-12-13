@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks';
 import { createLocalWorker } from './local-worker.mjs';
 import { localModelProviders, readLocalModelOptions } from './local-model-options.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { storyDirection, storyFormat, storyGame, storyVersion } from './story-game.mjs';
+import { storyDirection, audibleStoryFormat, cueDirection, storyGame, storyVersion } from './story-game.mjs';
 import { threeDirection, threeFormat, threeGame, threeVersion } from './three-game.mjs';
 import { maxPrototypeBytes, readPrototypePatch } from './prototype-repair.mjs';
 import { readPrototypeEdit, UnchangedStory } from './prototype-edit.mjs';
@@ -38,9 +38,9 @@ export function prototypeInput(ref, brief, style, checks, scenery = {}) {
     return { ...ref, messages, format: courierFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, courierVersion, scenery };
   }
   if (style === 'story') {
-    const messages = [{ role: 'system', content: storyDirection }, { role: 'user', content:
+    const messages = [{ role: 'system', content: storyDirection + cueDirection }, { role: 'user', content:
       'Owner’s idea:\n' + required(brief, 'Game idea', 1800) }];
-    return { ...ref, messages, format: storyFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, storyVersion };
+    return { ...ref, messages, format: audibleStoryFormat, promptSha256: hash(JSON.stringify(messages)), prototype: true, storyVersion };
   }
   const messages = [
     { role: 'system', content: system + ' Build a turn-based game. Use readable semantic HTML and richly illustrated CSS. ' +

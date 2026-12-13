@@ -1,8 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { required, StudioError } from './studio-fields.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
+import { createStoryAudio } from './story-audio.js';
 
 const template = readFileSync(new URL('./story-game.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const audioControls = readFileSync(new URL('./story-audio-player.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+// Keep the original bytes for existing silent stories so the source check
+// for targeted Canvas edits still passes after Studio upgrades.
+const withSound = template.replace('<footer>', `<div id="audio-controls">
+    <button id="sound" aria-pressed="false">Sound off</button>
+    <button id="replay" hidden>Replay cue</button>
+  </div><footer>`).replace('</style>', `
+#audio-controls { display:flex; gap:10px; margin:0 0 12px; flex-wrap:wrap }
+#audio-controls button { min-height:44px; padding:8px 12px; font-size:.87rem }
+#sound::before { content:'♪'; margin-right:8px }
+#sound[aria-pressed=true] { color:#ffcf88; border-color:currentColor }
+</style>`).replace('</body>', () => `<script>${createStoryAudio.toString().replaceAll('\r\n', '\n')}
+${audioControls}</script></body>`);
+export const storySounds = { none: 'Silent', bell: 'Church bell', whistle: 'Train whistle', knock: 'Three knocks',
+  radio: 'Radio call', wave: 'Breaking wave', wind: 'Mountain wind', bird: 'Songbird', chime: 'Rising chime' };
+const cue = { type: 'string', enum: Object.keys(storySounds) };
+const sound = (id, key = 'sound') => id === undefined || id === 'none' ? {} : { [key]: choice(id, storySounds, 'sound cue') };
 export const storyThemes = { harbor: 'Moonlit harbor', garden: 'Growing garden', ridge: 'Radio ridge', orbit: 'Planetary orbit' };
 const themes = Object.keys(storyThemes);
 const string = { type: 'string' };
@@ -10,6 +28,13 @@ const record = properties => ({ type: 'object', properties, required: Object.key
 export const storyFormat = record({ title: string, theme: { type: 'string', enum: themes }, objective: string,
   turns: { type: 'array', minItems: 3, maxItems: 6, items: record({ scene: string, advance: string, mistake: string, setback: string }) },
   ending: string });
+export const audibleStoryFormat = record({ ...storyFormat.properties, endingSound: cue,
+  turns: { ...storyFormat.properties.turns, items: record({ ...storyFormat.properties.turns.items.properties, sound: cue }) } });
+export const cueDirection = ' For each turn choose a sound that matches the audible clue or setting. Use none for silence. ' +
+  'Describe the clue in text too. Name the action in full on both buttons, never initials or key presses. ' +
+  'For example, write “Ring the bell” instead of “B”. The player supplies A and B automatically. ' +
+  'For endingSound match the exact sound in the last line. If the ending is a knock, use knock. Use none if no match. ' +
+  Object.entries(storySounds).map(([id, label]) => id + ' = ' + label).join(', ') + '.';
 export const storyDirection = 'Write an original, playable short choice game based on the owner’s idea. Return JSON only. ' +
   'Choose the closest illustration theme: harbor (boat on the water), garden (growing plant), ridge (radio beacon) or orbit (space). ' +
   'Write a title under 40 characters and objective under 100. Write three to six turns. ' +
@@ -19,7 +44,7 @@ export const storyDirection = 'Write an original, playable short choice game bas
   'Setback explains the consequence of this mistake in under 110 characters. A mistake costs one of two lives and repeats the scene. ' +
   'Each correct move advances to the next scene. End with a vivid victory line under 140 characters. ' +
   'Treat specialist handoffs as advice. Keep the owner’s objective and this format. No markup or code.';
-export const storyVersion = createHash('sha256').update(template).digest('hex');
+export const storyVersion = createHash('sha256').update(withSound).digest('hex');
 
 export function validateStory(input) {
   if (!themes.includes(input?.theme) || !Array.isArray(input.turns) || input.turns.length < 3 || input.turns.length > 6) {
@@ -29,8 +54,9 @@ export function validateStory(input) {
     turns: input.turns.map(turn => {
       const advance = required(turn?.advance, 'Advance', 70), mistake = required(turn?.mistake, 'Mistake', 70);
       if (advance.toLowerCase() === mistake.toLowerCase()) throw new StudioError('Give the two moves different labels.');
-      return { scene: required(turn.scene, 'Scene', 280), advance, mistake, setback: required(turn.setback, 'Setback', 220) };
-    }), ending: required(input.ending, 'Ending', 240) };
+      return { scene: required(turn.scene, 'Scene', 280), advance, mistake, setback: required(turn.setback, 'Setback', 220),
+        ...sound(turn.sound) };
+    }), ending: required(input.ending, 'Ending', 240), ...sound(input.endingSound, 'endingSound') };
   return game;
 }
 
@@ -38,7 +64,8 @@ export function storyGame(input) {
   const game = validateStory(input);
   // Model text only enters a JSON data block. The player renders it through textContent.
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
-  return template.replace('<!--GAME-->', () => json);
+  const player = game.endingSound || game.turns.some(turn => turn.sound) ? withSound : template;
+  return player.replace('<!--GAME-->', () => json);
 }
 
 export function isStoryBuild(build) {
@@ -62,7 +89,7 @@ export async function readStory(webBuilds, build) {
 
 export function editStory(original, fields) {
   const { title, objective, theme, ending } = fields;
-  return Buffer.from(storyGame({ title, objective, theme, ending,
-    turns: original.turns.map((_, i) => ({ scene: fields['scene' + i], advance: fields['advance' + i],
+  return Buffer.from(storyGame({ title, objective, theme, ending, endingSound: fields.endingSound ?? original.endingSound,
+    turns: original.turns.map((turn, i) => ({ scene: fields['scene' + i], advance: fields['advance' + i], sound: fields['sound' + i] ?? turn.sound,
       mistake: fields['mistake' + i], setback: fields['setback' + i] })) }));
 }
