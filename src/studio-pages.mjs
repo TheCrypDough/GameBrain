@@ -67,7 +67,7 @@ import { androidRetestResults, browserRetestResults, desktopRetestResults, findi
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
-import { creativeGuides } from './creative-guide.mjs';
+import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
@@ -1177,6 +1177,12 @@ export function comparisonIndex(project, revisions, history) {
 }
 
 export function questionContext(base, post) {
+  if (post.delegation) {
+    const job = JSON.parse(post.delegation);
+    const link = (id, name) => `<a href="${base}/missions/${e(post.mission_id)}#task-${e(id)}" target="_blank" rel="noopener">${e(name)} ↗</a>`;
+    return `<p class="muted">Assigned by ${link(job.leadId, job.lead)}${job.previous ? ' · Follows ' + link(job.previousId, job.previous) : ''}</p>
+      <p class="prose">${e(job.assignment)}</p>`;
+  }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
   const { author, missionId, postId, canvasReference } = JSON.parse(post.question_source);
@@ -2667,10 +2673,14 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
         <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
           <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}</div>
-        ${guide ? '</details>' : ''}
+        ${guide ? `</details>
+          <fieldset class="scope-actions"><legend>How the team works</legend>
+            <label><input type="checkbox" name="delegate" value="${guideId}">Let the ${e(findSpecialist(guide.lead).name)} assign the work</label>
+            <small>Adds one Plan task for the lead. Choose up to ${guidedCrewLimit} specialists. Each gets their own assignment and the previous specialist’s reply in the order shown. Leave unchecked for independent replies.</small>
+          </fieldset>` : ''}
         ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
           <label><input type="checkbox" name="teamPlan" value="yes"${guide ? ' checked' : ''}>Ask the Main Studio Agent to compare replies</label>
-          <small>Choose 2 to ${maxMissionTasks - 1} people. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
+          <small>Choose 2 to ${maxMissionTasks - 1} people${guide ? ' for independent replies or 2 to ' + guidedCrewLimit + ' with a lead' : ''}. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
           <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
         </label>${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
@@ -5795,6 +5805,7 @@ function sourcePreviewForm(path, task, scope, tools) {
 function taskCard(task, mission, path, scope, { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
+  const delegated = task.delegated_task && JSON.parse(task.delegated_task);
   const patch = task.prototype_change && JSON.parse(task.prototype_change);
   const source = edit?.modelTrial?.edit ?? edit?.modelTrial?.patch;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -5826,7 +5837,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
   return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
-    <p class="prose">${e(task.instructions)}</p>
+    ${delegated ? `<p class="prose"><a href="#task-${e(edit.canvasQuestion.leadTask)}">${e(delegated.lead)}</a> · ${e(delegated.assignment)}</p>
+      ${delegated.previous ? `<details><summary>From ${e(delegated.previous.author)}${delegated.previous.excerpt ? ' · Excerpt' : ''}</summary>
+        <p class="prose">${e(delegated.previous.text)}</p><a href="#task-${e(edit.canvasQuestion.previousTask)}">Open original handoff</a></details>` : ''}`
+      : `<p class="prose">${e(task.instructions)}</p>`}
     ${edit?.previewCycle && task.action === 'build' ? `<p><strong>${edit.previewCycle.index ? 'Repair ' + e(edit.previewCycle.index) : 'Initial preview'}</strong>
       · Up to ${e(edit.previewCycle.retries)} repairs may start within ${e(edit.previewCycle.minutes)} minutes of authorization. Each repeats the original playtest.</p>` : ''}
     ${feedback ? `<p>Previous check · ${e(feedback.passed)} of ${e(feedback.total)} steps passed.</p>
@@ -6410,6 +6424,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
       </details>` : ''}
+      ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
       ${mission.canvasReplyPlan?.team ? teamAdvice(projectPath(project.id), mission.canvasReplyPlan) +

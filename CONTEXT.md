@@ -120,7 +120,7 @@ An actionable piece of production work with a goal, a project's scope, assigned 
 
 ### Canvas question
 
-A question addressed to named Studio specialists about a brief or shared handoff. The question and replies are part of the project conversation.
+A question addressed to named Studio specialists about a brief or shared handoff. The question and replies are part of the project conversation. Specialists can answer independently. In a guided team discussion, a department lead assigns a planning task to each selected specialist. After the first specialist, each also receives the preceding specialist’s reply.
 
 ### Canvas reply plan
 

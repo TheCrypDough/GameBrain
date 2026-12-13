@@ -1,7 +1,10 @@
+import { findSpecialist } from './specialist-roster.mjs';
+
 // Editable starting points for existing Canvas questions. These descriptions
 // are examples of the work to ask for, never simulated agent replies.
 export const creativeGuides = {
   game: {
+    lead: 'game-systems-lead',
     name: 'Game', title: 'What will the player try first?',
     lesson: 'Start with one action and a visible response. If a new player can tell what changed, you have a mechanic worth testing.',
     team: [
@@ -12,6 +15,7 @@ export const creativeGuides = {
     focus: 'Compare two ways to prototype the first action. Give each option one short planning task. Say what the tester should try and how I can judge the result.'
   },
   film: {
+    lead: 'cinematics-editorial-lead',
     name: 'Film or video', title: 'What should the audience notice?',
     lesson: 'Try a cut just before a sound, then just after it. The first can build anticipation. The second gives the viewer time to react.',
     team: [
@@ -23,6 +27,7 @@ export const creativeGuides = {
     focus: 'Compare a picture-first cut with a sound-first cut. Give each option one short planning task. Say what to pass to the other craft and how I can compare the cuts.'
   },
   interactive: {
+    lead: 'cinematics-editorial-lead',
     name: 'Playable film', title: 'When does the viewer take control?',
     lesson: 'Give the audience time to read the scene before asking for a choice. Try the scene twice and check that the consequence is visible on both paths.',
     team: [
@@ -34,3 +39,28 @@ export const creativeGuides = {
     focus: 'Compare two ways to move from watching to playing. Give each option one short planning task. Show how to test the handoff and both outcomes.'
   }
 };
+
+// Keep all assignments within a single structured local model response.
+export const guidedCrewLimit = 6;
+
+export function delegationFormat(crew) {
+  return { type: 'object', additionalProperties: false, required: crew,
+    properties: Object.fromEntries(crew.map(id => [id, { type: 'string', minLength: 1, maxLength: 240,
+      description: 'One short sentence in plain language for this specialist.' }])) };
+}
+
+export function delegationReport(crew, raw) {
+  let result;
+  try { result = JSON.parse(raw); } catch { result = null; }
+  const valid = result && !Array.isArray(result) && typeof result === 'object' &&
+    Object.keys(result).length === crew.length && crew.every(id => Object.hasOwn(result, id) &&
+      typeof result[id] === 'string' && result[id].trim() && result[id].length <= 240);
+  if (!valid) throw new Error('The lead must give each selected specialist one short assignment. No other recipients are allowed.');
+  const delegation = crew.map(id => ({ id, assignment: result[id].trim().replace(/\s+/gu, ' ') }));
+  if (delegation.some(job => /^[{\[]/u.test(job.assignment)) ||
+      new Set(delegation.map(job => job.assignment.toLowerCase())).size !== crew.length) {
+    throw new Error('Give each specialist a different plain sentence. Do not put JSON or lists inside an assignment.');
+  }
+  const answer = delegation.map(({ id, assignment }) => findSpecialist(id).name + ' — ' + assignment).join('\n');
+  return { status: 'completed', answer, data: { delegation } };
+}
