@@ -8,6 +8,7 @@
 #include "ProceduralMeshComponent.h"
 #include "EnvironmentModel.h"
 #include "FlightRules.h"
+#include "Traffic.h"
 #include "FittingModel.h"
 #include "GameBrainStage.generated.h"
 
@@ -70,6 +71,9 @@ public:
     void AddPlant(int32 Kind, double East, double North, double HeightAtGround, double Height, double Yaw);
 
     UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
+    void SetTrafficAssets(UStaticMesh* Taxi, UStaticMesh* Van, UStaticMesh* Coupe, double ImportedYaw, FVector ImportedScale);
+
+    UFUNCTION(CallInEditor, BlueprintCallable, Category="GameBrain")
     void SetFittedOperator(AGameBrainFittingStage* Operator, UStaticMesh* Hull, UMaterialInterface* Material);
 
     UFUNCTION(BlueprintCallable, Category="GameBrain")
@@ -128,6 +132,16 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UInstancedStaticMeshComponent> Crowns;
+
+    UPROPERTY(VisibleAnywhere)
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> TrafficBatches;
+    UPROPERTY()
+    FVector TrafficScale = FVector::OneVector;
+    UPROPERTY()
+    double TrafficYaw = 0;
+    int32 CarsPerRoute = 0;
+    std::vector<GameBrainTraffic::Route> Routes;
+    void UpdateTraffic(double Elapsed);
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDirectionalLightComponent> Sun;

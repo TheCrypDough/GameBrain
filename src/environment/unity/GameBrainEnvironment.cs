@@ -58,6 +58,7 @@ namespace GameBrain.EnvironmentKit
         {
             ReadSource();
             if (tiles.Length != layout.tiles.Length) throw new InvalidOperationException("Assemble the pinned terrain and district tiles before playing.");
+            BuildTraffic();
             waves = EnvironmentModel.Waves(profile.seed, layout.east, layout.north);
             if (layout.coastalSamples > 0) coastal = new CoastalField(coastalWaves.bytes, layout.coastalSamples, layout.coastalSpan);
             if (layout.regionalColumns != 0 || layout.regionalRows != 0)
@@ -435,6 +436,7 @@ namespace GameBrain.EnvironmentKit
 
         private void UpdateWeather()
         {
+            UpdateTraffic();
             float wet = Mathf.Clamp01((float)(state.Rain / 46));
             var sky = Color.Lerp(new Color(.66f, .75f, .77f), new Color(.29f, .40f, .43f), wet);
             view.backgroundColor = sky;

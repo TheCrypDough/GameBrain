@@ -298,7 +298,9 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
     scene.fog.near = state.visibility * 0.13;
     scene.fog.far = state.visibility * 1.6;
     sun.intensity = 2.7 - wet * 1.76;
-    updateSurface(state, focus, buoy, velocity);
+    landscape.wind(profile, state);
+    landscape.traffic?.frame(camera);
+    updateSurface(state, landscape.traffic?.camera.focus ?? focus, buoy, velocity);
     rain.count = Math.round(drops.length * wet);
     const center = camera.position;
     for (let i = 0; i < rain.count; i++) {
@@ -311,7 +313,6 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
       rain.setMatrixAt(i, pose.matrix);
     }
     rain.instanceMatrix.needsUpdate = true;
-    landscape.wind(profile, state);
     if (!cloudsPass) return;
     const { uniforms } = cloudsPass;
     uniforms.horizon.value.copy(sky);
@@ -357,6 +358,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   return {
     update, waveAt,
     draw(camera) {
+      landscape.traffic?.frame(camera);
       if (cloudsPass) cloudsPass.draw(camera);
       else renderer.render(scene, camera);
     },

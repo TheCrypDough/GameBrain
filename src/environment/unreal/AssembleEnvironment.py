@@ -305,6 +305,16 @@ def assemble(unreal):
         probe = import_assets(source / "AxisProbe.glb", calibration, unreal.StaticMesh)
         imported = basis_from_probe(*mesh_bounds(probe))
         yaw, scale = actor_basis(imported)
+        if layout.get("traffic"):
+            fleet = import_assets(source / "traffic.glb", BASE + "/Traffic", unreal.StaticMesh)
+            def vehicle(label):
+                matches = [mesh for mesh in fleet if label.lower() in mesh.get_name().lower()]
+                if len(matches) != 1:
+                    raise RuntimeError(f"Expected one {label} mesh in the traffic fleet.")
+                return matches[0]
+            size = layout["traffic"]["scale"]
+            stage.set_traffic_assets(vehicle("Taxi"), vehicle("Van"), vehicle("Coupe"),
+                                     yaw, unreal.Vector(*(value * size for value in scale)))
         origin = (layout["north"], layout["east"], layout["up"])
         offset = unreal.Vector(*(-100 * value for value in origin))
         for tile in layout["tiles"]:

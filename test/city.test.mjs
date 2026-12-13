@@ -13,9 +13,12 @@ import yauzl from 'yauzl';
 import { createCityIntake, citySettings } from '../src/city-intake.mjs';
 import { cityDefaults, cityRecipe, districtPlan, districtStyles } from '../src/city-generator.mjs';
 import { streetBoxes, streetClearance, streetModels } from '../src/city-streets.mjs';
+import { routePoint, trafficClock } from '../src/environment/three/traffic.mjs';
+import { Vector3 } from 'three';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { environmentPage } from '../src/studio-pages.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
@@ -568,6 +571,12 @@ func verify():
         created = new URL(page.url());
         await page.locator(`[id="${created.hash.slice(1)}"]`).getByRole('link', { name: 'Use district in a weather scene' }).click();
         assert.equal(await page.getByLabel('Still-water elevation (m Up)').inputValue(), form().get('water'));
+        const traffic = page.getByLabel('Street traffic');
+        assert.equal(await traffic.isEnabled(), true);
+        await traffic.selectOption('light');
+        await page.getByLabel('City district', { exact: true }).selectOption('');
+        assert.equal(await traffic.isEnabled(), false);
+        assert.equal(await traffic.inputValue(), 'off');
         await page.goto(created.href);
         await page.getByRole('link', { name: 'Reuse district recipe' }).click();
         assert.equal(await page.getByLabel('Floor height (m)').inputValue(), '3.5');
@@ -618,7 +627,7 @@ print("STREETS", len(roads))
       assert.deepEqual(JSON.parse(/^CHECK (.+)$/mu.exec(stdout)[1]), features.map(f =>
         [f.id, f.properties.num_floors * 3.5, 'floors']).sort());
       const savedWeather = new URL(await post(environmentPath, weatherForm({ cityVersion: skyline.id, title: 'Beacon Hill rain',
-        ...(!nativeDem && { launchNorth: '350', waterUp: '67' }) })), origin);
+        ...(!nativeDem && { launchNorth: '350', waterUp: '67', traffic: 'light' }) })), origin);
       const env = store.library.environment(project, savedWeather.searchParams.get('timeline'));
       assert.equal(env.geography.city.buildings, summary.placed);
       const files = await zipContents(Buffer.from(await (await download(env.kit_asset, env.kit_version)).arrayBuffer()));
@@ -656,13 +665,25 @@ func verify():
         quit(1)
         return
     var initial = street_tiles(landscape)
+    var squall = [{"at": 0, "rain": 0}, {"at": 10, "rain": 92}, {"at": 20, "rain": 0}]
+    if landscape.traffic and absf(landscape.traffic.traffic_clock(squall, 20.0) - 14.3) > 0.000001:
+        quit(2)
+        return
     var cycle = []
+    var cars = []
     for radius in [1800.0, 0.0, 1800.0]:
         for step in range(24):
             landscape.update_visible_tiles(Vector2.ZERO, radius)
             await physics_frame
             await process_frame
         cycle.append(street_tiles(landscape))
+        if landscape.traffic:
+            landscape.traffic.move_cars([{"at": 0.0, "rain": 0.0}, {"at": 12.0, "rain": 0.0}], 4.0)
+            var visible = 0
+            for batch in landscape.traffic.fleet:
+                visible += batch.visible_instance_count
+            cars.append(visible)
+    print("TRAFFIC ", cars)
     print("STREET_TILES ", initial, " ", cycle)
     print("CITY_COUNT ", landscape.building_count)
     quit()
@@ -672,6 +693,12 @@ func verify():
         assert.ok(stdout.split(/\r?\n/u).includes('CITY_COUNT ' + summary.placed), stdout);
         const count = pavement.models.length;
         assert.ok(stdout.split(/\r?\n/u).includes(`STREET_TILES 1 [${count}, 1, ${count}]`), stdout);
+        if (!nativeDem) {
+          const loaded = JSON.parse(/^TRAFFIC (.+)$/mu.exec(stdout)[1]);
+          const cars = env.geography.traffic.count;
+          assert.ok(loaded[1] < cars);
+          assert.deepEqual(loaded, [cars, loaded[1], cars]);
+        }
       }
       const screening = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({ label: 'Beacon Hill opening' }));
       const { build } = store.revisionWebBuild(project, screening.split('/').at(-2));
@@ -766,11 +793,44 @@ func verify():
     const environmentPath = content + '/environment';
     const saved = new URL(await post(environmentPath, new URLSearchParams({ terrainVersion, cityVersion,
       title: 'Glasswater squall', waterUp: '0', launchEast: '0', launchNorth: '-350', waterSpan: '128',
-      coastalWaves: 'yes', regionalWater: 'yes', woodland: 'yes', timeline: JSON.stringify(conditions) })), origin);
+      coastalWaves: 'yes', regionalWater: 'yes', woodland: 'yes', traffic: 'busy', timeline: JSON.stringify(conditions) })), origin);
     const env = store.library.environment(project, saved.searchParams.get('timeline'));
     assert.equal(env.geography.city.buildings, summary.buildings);
     assert.ok(env.geography.foliage.count > 0);
     const stage = await zipContents(Buffer.from(await (await download(env.kit_asset, env.kit_version)).arrayBuffer()));
+    const traffic = env.geography.traffic;
+    // The selected city and terrain can fall outside the recent pinned items.
+    const restored = environmentPage({ id: project, ...projectFields }, true, [env], env, [], null, [], null);
+    assert.match(restored, /data-city-tiles="" data-paved selected>Glasswater<\/option>/u);
+    assert.match(restored, /<option value="busy" selected>Rush hour<\/option>/u);
+    assert.equal(traffic.count, 48);
+    assert.equal(hash(stage.get('traffic.glb')), traffic.fleetSha256);
+    assert.equal(traffic.routes.length, 8);
+    assert.equal(new Set(traffic.routes.flatMap(route => route.corners)).size, 32);
+    const trafficSource = join(root, 'traffic-animation');
+    await mkdir(trafficSource);
+    for (const file of ['geography.json', 'environment.json', 'environment-kit.json', 'traffic.glb', 'import-traffic.py']) {
+      await writeFile(join(trafficSource, file), stage.get(file));
+    }
+    const sourceCity = join(trafficSource, 'source.blend'), animated = join(trafficSource, 'baked.blend');
+    await writeFile(sourceCity, Buffer.from(await (await download(pinned.asset_id, pinned.id)).arrayBuffer()));
+    const bake = ['--background', '--disable-autoexec', sourceCity, '--python-exit-code', '1', '--python',
+      join(trafficSource, 'import-traffic.py'), '--', join(trafficSource, 'geography.json'), animated, '13', '3'];
+    await run(blender, bake, { timeout: 45_000, windowsHide: true });
+    const inspect = `import bpy,json
+scene = bpy.context.scene
+scene.frame_set(1 + round(2 * scene.render.fps / scene.render.fps_base))
+cars = bpy.data.collections["Editable Traffic"].objects
+assert len(cars) == 48 and len({o.data.name for o in cars}) == 3
+print("RIDE",json.dumps(list(cars["Taxi 001"].location)))`;
+    const { stdout } = await run(blender, ['--background', '--disable-autoexec', animated, '--python-exit-code', '1',
+      '--python-expr', inspect], { timeout: 30_000, windowsHide: true });
+    const taxi = new Vector3(...JSON.parse(/^RIDE (.+)$/mu.exec(stdout)[1]));
+    const { points, phase } = traffic.routes[0];
+    const first = routePoint(points, trafficClock(conditions.keyframes, 15) + phase * points.at(-4), new Vector3());
+    const originPoint = env.geography.placement;
+    assert.ok(taxi.distanceTo(new Vector3(first.x + originPoint.east, originPoint.north - first.z, originPoint.up + first.y)) < .002);
+    await assert.rejects(run(blender, bake, { timeout: 30_000, windowsHide: true }), /Command failed/u);
     const onStreet = streetClearance(streets);
     for (const { plants } of JSON.parse(stage.get('foliage.json')).groups) {
       for (const [kind, x, y, , size] of plants) assert.equal(onStreet(x, y, size * [.47, .67, .83][kind]), false);
@@ -789,15 +849,25 @@ func verify():
       const response = await send(screening + '/export?format=' + format);
       assert.equal(response.status, 200, format);
       const projectFiles = await zipContents(Buffer.from(await response.arrayBuffer()));
-      const { tiles } = JSON.parse(projectFiles.get(data + 'scene.json'));
+      const { tiles, traffic: exportedTraffic } = JSON.parse(projectFiles.get(data + 'scene.json'));
+      assert.deepEqual(exportedTraffic, traffic);
       assert.deepEqual(tiles.map(t => t.model), ['district.glb', surface.model]);
       assert.deepEqual(tiles[1], { ...tiles[0], model: surface.model, visualOnly: true });
       assert.equal(hash(projectFiles.get(models + surface.model)), surface.sha256);
+      assert.equal(hash(projectFiles.get(models + 'traffic.glb')), traffic.fleetSha256);
     }
     if (page) {
       await page.goto(origin + screening);
       const game = page.frameLocator('iframe');
       await game.getByRole('heading', { name: 'Glasswater Run' }).waitFor();
+      await game.getByRole('button', { name: 'Explore world' }).click();
+      await game.getByRole('button', { name: 'Ride along' }).click();
+      await game.getByRole('button', { name: 'Next car' }).click();
+      await game.getByText('Van · Loop 1 · Car 2 of 48', { exact: true }).waitFor();
+      await game.getByLabel('Weather time').fill('15');
+      await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
+      await game.getByRole('button', { name: 'Exit ride' }).click();
+      await game.getByRole('button', { name: 'Flight time trial' }).click();
       await game.getByRole('button', { name: 'Start flight' }).click();
       await game.getByRole('button', { name: 'Pause' }).waitFor();
     }

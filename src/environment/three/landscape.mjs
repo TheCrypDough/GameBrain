@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
+import { cityTraffic, rideControls } from './traffic.mjs';
 
 function box(west, south, east, north) {
   return new THREE.Box2(new THREE.Vector2(west, south), new THREE.Vector2(east, north));
@@ -167,11 +168,17 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   const rayHeight = Math.max(waterLevel, geography?.elevation.max ?? 0,
     (geography?.city?.highestRoof ?? -Infinity) - origin.up) + 20;
   const ground = tiles.filter(tile => tile.ground);
+  const traffic = geography?.traffic && cityTraffic(scene, (await loader.loadAsync('./traffic.glb')).scene,
+    geography.traffic, (x, z) => {
+      point.set(x, z);
+      return ground.some(tile => tile.street && tile.node && tile.limits.containsPoint(point));
+    }, rideControls(geography.traffic.count));
   const relief = ground.length === 1 ? ground[0].meshes.map(mesh => mesh.geometry)
     : ground.every(tile => tile.overview) ? ground.map(tile => tile.overview.geometry) : [];
 
   return {
     origin, bounds, water, relief,
+    traffic,
     trackBuoy(position) { buoy = position; },
     loadedAt(x, z) {
       point.set(x, z);
@@ -206,6 +213,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
       return !geography || tiles.some(tile => tile.ground && tile.node && tile.limits.containsPoint(point));
     },
     stream(focus, destination = []) {
+      if (traffic?.camera.focus) focus = traffic.camera.focus;
       point.set(focus.x, focus.z);
       if (buoy) buoyPoint.set(buoy.x, buoy.z);
       // Keep the current view resident until the new ground and any overlapping city chunks are ready.
@@ -237,6 +245,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
       return { pending, unavailable, failed: destination.some(tile => tile.failed), ready: destination.every(tile => tile.node) };
     },
     wind(profile, state) {
+      traffic?.update(profile.keyframes, state.time);
       const x = origin.east - state.windDriftEast;
       const y = origin.north - state.windDriftNorth;
       const phase = profile.seed % 997 / 997 * Math.PI * 2;

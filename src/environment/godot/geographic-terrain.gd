@@ -1,6 +1,7 @@
 extends Node3D
 
 const Foliage = preload("res://foliage.gd")
+const Traffic = preload("res://traffic.gd")
 
 const TERRAIN_LAYER := 2
 const BUILDING_LAYER := 4
@@ -18,6 +19,7 @@ var pending: Dictionary = {}
 var unavailable_tiles := 0
 var foliage: Foliage
 var street_models: Dictionary = {}
+var traffic: Traffic
 
 func load_terrain(geography: Dictionary) -> bool:
 	var city: Dictionary = geography.get("city", {})
@@ -35,6 +37,13 @@ func load_terrain(geography: Dictionary) -> bool:
 		var index := int(street.tile)
 		var ground_path := primary if index == 1 else "res://" + str(neighbors[index - 2].model)
 		street_models[ground_path] = "res://" + str(street.model)
+	if geography.has("traffic"):
+		traffic = Traffic.new()
+		add_child(traffic)
+		# Baked routes already use launch coordinates.
+		traffic.position = -position
+		if not traffic.setup(geography.traffic, read_tile("res://traffic.glb"), street_resident):
+			return false
 	if geography.has("flightMap"):
 		landscape_bounds = tile_bounds(geography.flightMap.bounds)
 	if geography.has("foliage"):
@@ -67,6 +76,14 @@ func load_terrain(geography: Dictionary) -> bool:
 		if not mount_tile(read_tile(path), {}, 0, path):
 			return false
 	return terrain_count == 1 + neighbors.size() and building_count == int(city.get("buildings", 0))
+
+func street_resident(point: Vector2) -> bool:
+	if tiles.is_empty():
+		return true
+	for tile in tiles:
+		if tile.has("node") and street_models.has(tile.path) and distance_to_tile(tile.bounds, point) == 0.0:
+			return true
+	return false
 
 func tile_bounds(grid: Dictionary) -> Rect2:
 	var origin := Vector2(float(grid.westMeters) + position.x, -float(grid.northMeters) + position.z)

@@ -96,6 +96,7 @@ namespace GameBrain.EnvironmentKit.Editor
             runtime.sun = sunlight.GetComponent<Light>();
             runtime.sun.type = LightType.Directional;
             runtime.tiles = new Transform[layout.tiles.Length];
+            if (layout.traffic?.count > 0) runtime.fleetAsset = Require<GameObject>(Inputs + "traffic.glb");
             for (int i = 0; i < imported.Length; i++)
             {
                 var tile = new GameObject(layout.tiles[i].model);

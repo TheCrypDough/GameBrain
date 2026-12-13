@@ -26,6 +26,7 @@ function sourceFiles(geography, profile) {
   files.set('geography.json', mib);
   files.set('terrain.json', 32 * 1024);
   if (geography.flightMap) files.set(flightMapFile, 2 * mib);
+  if (geography.traffic) files.set('traffic.glb', mib);
   files.set(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', 64 * mib);
   for (const tile of geography.landscape?.neighbors ?? []) files.set(tile.model, 40 * mib);
   if (geography.landscape?.overview) files.set(overviewFilename, 4 * mib);
@@ -73,6 +74,7 @@ async function importEnvironment(archivePath, target, selection) {
   if (selection.timeline.geography) {
     const geography = JSON.parse(await readFile(join(target, 'geography.json'), 'utf8'));
     if (!isDeepStrictEqual(geography, selection.timeline.geography)) throw new Error('Geography differs');
+    if (geography.traffic && received.get('traffic.glb') !== geography.traffic.fleetSha256) throw new Error('Traffic fleet differs');
     for (const street of geography.city?.streets?.models ?? []) {
       if (received.get(street.model) !== street.sha256) throw new Error('Street surface differs');
     }

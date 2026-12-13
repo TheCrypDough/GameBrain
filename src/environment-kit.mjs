@@ -21,7 +21,7 @@ export const environmentDefaults = {
 
 const runtime = new URL('./environment/godot/', import.meta.url);
 const runtimeFiles = ['project.godot', 'gamebrain-godot.json', 'export_presets.cfg', 'environment.gd', 'environment.tscn', 'geographic-terrain.gd',
-  'sampler.gd', 'flight-map.gd', 'water.gdshader', 'water-surface.gdshaderinc', 'foliage.gd', 'canopy.gdshader', 'storm.gd',
+  'sampler.gd', 'flight-map.gd', 'water.gdshader', 'water-surface.gdshaderinc', 'foliage.gd', 'canopy.gdshader', 'storm.gd', 'traffic.gd',
   'storm-volume.gdshader', 'storm-clouds.gdshaderinc', 'live-cloth.gd', 'live-cloth.gdshader', 'smoke.gd',
   'fitting/fitting-garment.gd', 'fitting/fitting-body.gd', 'fitting/fitting-surface.gd'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -58,6 +58,7 @@ export async function buildEnvironmentKit({ profile, scratchRoot, terrainSource,
     }
     const mapped = terrainSource && await geographicEnvironment({ ...terrainSource, profile, scratch });
     if (mapped) Object.assign(files, mapped.files);
+    if (mapped?.geography.traffic) files['import-traffic.py'] = await readFile(new URL('./blender/import-traffic.py', import.meta.url));
     if (mapped?.geography.foliage) {
       files['import-foliage.py'] = await readFile(new URL('./blender/import-foliage.py', import.meta.url));
     }

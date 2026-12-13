@@ -88,16 +88,14 @@ export async function terrainMeshEdges(glb, grid, visitVertex) {
   return edges;
 }
 
-function buildingFootprint(dataset, mesh) {
+function meshPoint(dataset, mesh) {
   const { binary } = dataset;
-  const { position, indices, signature: { min, max } } = mesh;
+  const { position, indices } = mesh;
   const indexBytes = { 5121: 1, 5123: 2, 5125: 4 }[indices.componentType];
   if (position.componentType !== 5126 || indices.type !== 'SCALAR' || !indexBytes) throw new Error('Invalid building vertex or index type.');
   const indexLayout = accessorLayout(dataset, indices, indexBytes);
   const vertices = accessorLayout(dataset, position, 12);
-  const roof = max[1];
-  const footprint = [];
-  function point(i) {
+  return i => {
     const at = indexLayout.offset + i * indexLayout.stride;
     const index = binary.readUIntLE(at, indexBytes);
     if (index >= position.count) throw new Error('Invalid building mesh index.');
@@ -106,7 +104,26 @@ function buildingFootprint(dataset, mesh) {
     const y = binary.readFloatLE(offset + 4);
     const z = binary.readFloatLE(offset + 8);
     if (![x, y, z].every(Number.isFinite)) throw new Error('Invalid building vertex.');
-    return y >= roof - 0.005 ? [x, -z] : null;
+    return [x, -z, y];
+  };
+}
+
+export async function streetTriangles(glb, visit) {
+  const dataset = await meshSignatures(glb);
+  if (dataset.meshes.length !== 1) throw new Error('Invalid street mesh.');
+  const [mesh] = dataset.meshes;
+  const point = meshPoint(dataset, mesh);
+  for (let i = 0; i < mesh.indices.count; i += 3) visit(point(i), point(i + 1), point(i + 2));
+}
+
+function buildingFootprint(dataset, mesh) {
+  const { indices, signature: { min, max } } = mesh;
+  const roof = max[1];
+  const footprint = [];
+  const vertex = meshPoint(dataset, mesh);
+  function point(i) {
+    const [x, north, y] = vertex(i);
+    return y >= roof - 0.005 ? [x, north] : null;
   }
   for (let i = 0; i < indices.count; i += 3) {
     const a = point(i);

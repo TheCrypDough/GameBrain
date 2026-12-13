@@ -11,6 +11,8 @@ import { buildCoastalWaveField } from './coastal-wave-field.mjs';
 import { buildRegionalWater } from './regional-water.mjs';
 import { flightMap } from './terrain-flight-map.mjs';
 import { streetClearance, streetModels } from './city-streets.mjs';
+import { trafficModes, trafficPlan } from './city-traffic.mjs';
+import { trafficFleet } from './traffic-fleet.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
@@ -33,6 +35,10 @@ function metres(value, label, min, max) {
 }
 
 export function environmentPlacement(fields) {
+  const traffic = fields.traffic ?? 'off';
+  if (typeof traffic !== 'string' || !Object.hasOwn(trafficModes, traffic) || (traffic !== 'off' && !fields.cityVersion)) {
+    throw new StudioError('Choose a paved city district and a traffic level.');
+  }
   const legacy = [fields.adjacentTerrain1, fields.adjacentTerrain2, fields.adjacentTerrain3].filter(Boolean);
   const selected = Object.entries(fields).filter(([name, value]) => name.startsWith(companionFieldPrefix) && value === 'yes')
     .map(([name]) => name.slice(companionFieldPrefix.length));
@@ -50,6 +56,7 @@ export function environmentPlacement(fields) {
   }
   const automatic = !fields.launchEast?.trim() && !fields.launchNorth?.trim();
   return { terrainVersion: fields.terrainVersion, ...(fields.cityVersion && { cityVersion: fields.cityVersion }),
+    ...(traffic !== 'off' && { traffic }),
     ...(adjacentTerrain.length && { adjacentTerrain }),
     ...(fields.coastalWaves && { coastalWaves: true }),
     ...(fields.regionalWater && { regionalWater: true }),
@@ -356,6 +363,9 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const coastal = placement.coastalWaves && buildCoastalWaveField(profile, chosen, height);
   const regional = placement.regionalWater && buildRegionalWater(bounds, chosen, water, height);
   const streets = district?.city.streets;
+  const traffic = placement.traffic && await trafficPlan(district, chosen, water, profile.seed);
+  const fleet = traffic && trafficFleet();
+  if (traffic) traffic.fleetSha256 = createHash('sha256').update(fleet).digest('hex');
   const onStreet = streetClearance(streets);
   const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings, onStreet);
   const extras = {};
@@ -379,6 +389,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   })), water, profile.seed, buildings, onStreet);
   const map = flightMap(bounds, terrainSamples, buildings, regional?.depthAt, streets);
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), flightMap: map.record,
+    ...(traffic && { traffic }),
     ...(district && { city: district.city }),
     ...(coastal && { coastalWaves: coastal.record }),
     ...(regional && { regionalWater: regional.record }),
@@ -393,6 +404,7 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const notices = terrainNotices(tiles.map(tile => tile.receipt.source));
   return { geography, files: { ...models, ...extras, 'terrain.json': files['terrain.json'],
     [map.record.file]: map.bytes,
+    ...(fleet && { 'traffic.glb': fleet }),
     ...(files[generatedTerrainSource] && { [generatedTerrainSource]: files[generatedTerrainSource] }),
     ...(coastal && { [coastal.record.file]: coastal.bytes }),
     ...(regional && { [regional.record.file]: regional.bytes }),

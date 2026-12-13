@@ -51,6 +51,7 @@ export async function stageUnityEnvironment(options, use) {
     const templates = {
       'Runtime/EnvironmentModel.cs': 'EnvironmentModel.cs', 'Runtime/GameBrainEnvironment.cs': 'GameBrainEnvironment.cs',
       'Runtime/FlightRules.cs': 'FlightRules.cs', 'Runtime/FlightPlayer.cs': 'FlightPlayer.cs',
+      'Runtime/Traffic.cs': 'Traffic.cs',
       'Runtime/EnvironmentStormCamera.cs': 'EnvironmentStormCamera.cs', 'Runtime/FittingModel.cs': 'fitting/FittingModel.cs',
       'Runtime/LiveGarment.cs': 'fitting/LiveGarment.cs', 'Editor/FittingArt.cs': 'fitting/FittingArt.cs',
       'Editor/EnvironmentProject.cs': 'EnvironmentProject.cs', 'Tests/EnvironmentChecks.cs': 'EnvironmentChecks.cs',

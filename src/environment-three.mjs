@@ -88,7 +88,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ directory: output, files, scratch }) => {
     const modules = ['storm-clouds.mjs', 'water-surface.mjs'];
     const version = await stageThreeFiles(output, [...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'flight-map.mjs', 'flight-course.mjs',
-      'flight-game.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs']
+      'flight-game.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs', 'traffic.mjs']
       .map(name => [new URL(name, template), name]), [new URL('./environment-sampler.mjs', import.meta.url), 'environment-sampler.mjs']], modules);
     await Promise.all(['storm-clouds', 'water-surface'].map(async name => {
       const field = await readFile(new URL(`./environment/godot/${name}.gdshaderinc`, import.meta.url), 'utf8');
