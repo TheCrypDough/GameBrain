@@ -1677,6 +1677,19 @@ The scene includes the kit’s terrain, buildings, streets, woodland and moving 
 
 Set `GAMEBRAIN_TEST_BLENDER` to exercise the native [sequence and render checks](../test/portable-world.test.mjs). They use a temporary Studio, the local Blender executable, FFmpeg and ffprobe. Add `GAMEBRAIN_TEST_CHROMIUM` for the phone-width browser check. The [Blender runner tests](../test/blender-runner.test.mjs) cover named cameras and storyboard review.
 
+#### Render a complete Blender film
+
+Use **Render the full film** on the pinned sequence page. Reopen it from the private player under **Pinned Blender sequences**. The Studio host needs Blender, FFmpeg and ffprobe. Allow **Render** for the Blender Camera and Shots Specialist. Full film rendering uses the exact Studio-generated scene, all three cameras and the original 15–25 seconds. Imported scenes still use the separate 96-frame shot workflow.
+
+1. Name the film and choose a preset. **Motion study** uses 640 × 360 with 2 samples, **HD** uses 1280 × 720 with 8 samples and **Full HD** uses 1920 × 1080 with 32 samples. Portrait flips the dimensions. Square uses 480, 960 or 1440 pixels per side. The CPU worker requests up to eight render threads. Try a motion study before committing hours to a detailed render.
+2. For a soundtrack, pin an MP3 or WAV in the same project. Set the start within the music and the level. Studio checks the track length before rendering, then fades in for 0.15 seconds and out for 0.6 seconds. Leaving the score empty produces silent stereo.
+3. **Draft full film mission** freezes the source version, camera markers, frame range, preset and music. Review and authorize the mission. In YOLO mode **Run full film render** starts it immediately. The mission shows verified frames as batches finish. You can close the page and return on another signed-in device.
+4. **Watch the film** opens the finished MP4 and its camera timings. Download it or pin it to the Library. **Pin and open trailer draft** selects that version in the announcement editor. Saving and publishing are separate actions.
+
+The worker encodes up to 72 frames per batch. Batches never span a cut. A worker reclaiming an interrupted delivery checks the saved picture segments under the host’s render-work directory, reusing intact ones and rebuilding missing or changed ones. A failed mission is terminal. A new mission starts a new render. Temporary segments are outside backups. The final H.264 and stereo AAC movie is stored as a private review asset.
+
+The [film tests](../test/blender-film.test.mjs) exercise pinned versions, scope, approval, YOLO and request reuse. Enable `GAMEBRAIN_TEST_FFMPEG=1` for actual encoding, interruption and damaged-cache recovery, stereo sound and the private trailer draft. These tests substitute synthetic frames for Blender. Add `GAMEBRAIN_TEST_CHROMIUM` for a phone-width form and progress check. For the longer [native full render](../test/portable-world.test.mjs), set `GAMEBRAIN_TEST_BLENDER` to the executable and `GAMEBRAIN_TEST_BLENDER_FILM=1`.
+
 ### Desktop game window capture
 
 The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.

@@ -136,6 +136,7 @@ const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.m
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
+const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -678,8 +679,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     return store.storyboards.shot(projectId, boardId, Number(boardVersion), shotId);
   }
 
-  const blenderProvenance = render => ({ title: render.title, label: `Frames ${render.blender.startFrame}–${render.blender.endFrame}`,
-    tool: `Blender ${render.blender.version}` });
+  function blenderProvenance(render) {
+    const { film, version, startFrame, endFrame } = render.blender;
+    const provenance = { title: render.title, label: `Frames ${startFrame}–${endFrame}`, tool: `Blender ${version}` };
+    if (film) {
+      const combined = (field, max) => {
+        const text = [film[field], film.score?.[field]].filter(Boolean).join(' · ');
+        return text.length <= max ? text : `See scene ${film.sourceId} and score ${film.score.version_id} in Library.`;
+      };
+      provenance.credit = combined('credit', 200);
+      provenance.rights = combined('rights', 400);
+    }
+    return provenance;
+  }
 
   function playableRelease(id) {
     const entry = store.release(id);
@@ -837,6 +849,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
+      }
+      if (method === 'GET' && path === '/film-progress.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(filmProgressScript);
       }
       if (method === 'GET' && path === '/camera-crew.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2360,7 +2376,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/content/shots`;
           const render = store.content.render(projectId, renderId);
           if (!render.blender) throw new StudioError('Select a finished Blender shot.', 404);
-          const saved = await pinRender(projectId, render.id, render.preview, blenderProvenance(render));
+          const film = render.blender.film;
+          const fields = film && await formData(request);
+          if (film && fields.sha256 !== render.preview.sha256) throw new StudioError('Review the finished film before pinning it.', 409);
+          const saved = await pinRender(projectId, render.id, render.preview, blenderProvenance(render),
+            film ? 'blender-film.mp4' : 'blender-shot.mp4', (pinned, restored) => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your render.', 401);
+              if (restored && store.announcements.details(projectId).published?.trailerId === pinned.versionId) {
+                throw new StudioError('This version was a public trailer. Withdraw the announcement or replace its trailer first.', 409);
+              }
+              return pinned;
+            });
+          if (fields?.next === 'trailer') return redirect(response, `/studio/projects/${projectId}/marketing/announcement?trailer=${saved.versionId}`);
           return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
         }
         const storyboardRender = path.match(storyboardRenderRoute);
@@ -2554,9 +2581,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
               store.content.blenderRenders(projectId), store.missions.scope(projectId), followup,
-              !followup && fields.sequence ? store.library.cameraSequencePreview(projectId, fields.sequence) : null));
+              !followup && fields.sequence ? store.library.cameraSequencePreview(projectId, fields.sequence) : null,
+              !followup && fields.sequence ? store.content.filmScores(projectId) : []));
           }
-          const shot = store.content.blenderShot(projectId, followup ? { ...fields, title: followup.shot.title, format: followup.board.format } : fields);
+          if (followup && fields.renderFilm) throw new StudioError('Choose a storyboard preview or a complete film.');
+          const shot = fields.renderFilm === 'yes' ? store.content.blenderFilm(projectId, fields)
+            : store.content.blenderShot(projectId, followup ? { ...fields, title: followup.shot.title, format: followup.board.format } : fields);
           if (followup) {
             const { board, shot: selected } = followup;
             shot.storyboard = { id: board.id, version: board.version, shotId: selected.id };
@@ -3693,6 +3723,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
+            const filmTasks = details.tasks.filter(task => task.input && JSON.parse(task.input).blenderShot?.film);
+            if (url.searchParams.has('filmProgress')) {
+              const task = filmTasks.find(t => t.id === url.searchParams.get('filmProgress'));
+              if (!task) throw new StudioError('Film render not found.', 404);
+              const total = JSON.parse(task.input).blenderShot.endFrame;
+              return canvasReply(response, { state: task.run_state, total,
+                completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
+            }
+            if (filmTasks.length) response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {

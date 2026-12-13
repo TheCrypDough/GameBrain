@@ -21,6 +21,11 @@ def render_shot():
         raise RuntimeError("The requested scene is unavailable in the pinned Blender file.")
     camera = scene.objects.get(spec["camera"]) if spec["camera"] else scene.camera
     markers = sorted((m for m in scene.timeline_markers if m.camera), key=lambda m: m.frame)
+    film = spec.get("film")
+    if film and (scene.get("GameBrain source") != film["fingerprint"] or scene.frame_start != 1
+                 or scene.frame_end != film["frames"] or [m.frame for m in markers] != film["starts"]
+                 or len({m.camera.name for m in markers}) != 3):
+        raise RuntimeError("The packed sequence differs from its approved camera timeline.")
     if spec.get("timelineCameras"):
         if not markers or markers[0].frame > spec["startFrame"] or len({m.frame for m in markers}) != len(markers):
             raise RuntimeError("Bind one camera per cut, starting at or before the first requested frame.")
@@ -45,9 +50,13 @@ def render_shot():
     render = scene.render
     render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 8
+    scene.cycles.samples = film["samples"] if film else 8
+    if film:
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 3 if film["samples"] == 2 else 8
+        render.use_persistent_data = True
     render.threads_mode = "FIXED"
-    render.threads = 2
+    render.threads = 8 if film else 2
     render.resolution_x, render.resolution_y = spec["width"], spec["height"]
     render.resolution_percentage = 100
     render.pixel_aspect_x = 1

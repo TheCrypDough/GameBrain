@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
+import { renderBlenderFilm } from './blender-film.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 
 const helper = fileURLToPath(new URL('./blender/render-shot.py', import.meta.url));
@@ -27,9 +28,15 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
     try {
       await libraryFiles.stageBlender(source, join(scratch, 'source.blend'));
       const request = join(scratch, 'request.json');
-      await writeFile(request, JSON.stringify({ scene, camera, timelineCameras, width, height, startFrame, endFrame }), { mode: 0o600 });
-      await run(executable, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
-        '--python', helper, '--', request], 480_000, scratch);
+      async function render(spec) {
+        await writeFile(request, JSON.stringify(spec), { mode: 0o600 });
+        await run(executable, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
+          '--python', helper, '--', request], spec.film ? 3_600_000 : 480_000, scratch);
+      }
+      if (job.input.blenderShot.film) {
+        return await renderBlenderFilm({ job, jobs, scratch, scratchRoot, run, render, ffmpeg, probe, libraryFiles, reviewMedia });
+      }
+      await render({ scene, camera, timelineCameras, width, height, startFrame, endFrame });
       const receipt = JSON.parse(await readFile(join(scratch, 'shot.json'), 'utf8'));
       const frames = endFrame - startFrame + 1;
       for (let frame = startFrame; frame <= endFrame; frame++) {

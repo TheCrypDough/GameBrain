@@ -838,7 +838,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     unityJobs: createLocalJobStore(db, write, 'unity'),
     unrealJobs: createLocalJobStore(db, write, 'unreal'),
     ffmpegJobs: createLocalJobStore(db, write, 'ffmpeg'),
-    blenderJobs: createLocalJobStore(db, write, 'blender'),
+    blenderJobs: createLocalJobStore(db, write, 'blender', { resumePending: true }),
     blenderModelJobs: createLocalJobStore(db, write, 'blender-model'),
     kimodoJobs: createLocalJobStore(db, write, 'kimodo'),
     motionbricksJobs: createLocalJobStore(db, write, 'motionbricks'),

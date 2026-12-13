@@ -13,6 +13,7 @@ import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browse
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
+import { filmDimensions, filmQualities } from './blender-film.mjs';
 import { promoFormats, promoFraming } from './promo.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
 import { canRunDesktopStartup, desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
@@ -3084,7 +3085,43 @@ export function storyboardRenderPage(project, render, { source, board, unchanged
     </section>`, 'studio');
 }
 
-export function blenderShotsPage(project, sources, renders, scope, followup, sequence) {
+function filmMissionCard({ film, endFrame, format }, task, path) {
+  const quality = filmQualities[film.quality], score = film.score;
+  const complete = task.run_state === 'completed';
+  const active = ['queued','sending','starting','running'].includes(task.run_state);
+  const count = complete ? endFrame : task.film_frames ?? 0;
+  return `<p>${e(quality.label)} · ${filmDimensions(film.quality, format).join(' × ')} · ${quality.samples} samples · ${endFrame / 24} s · 24 fps</p>
+    <p>Cameras start at frames ${film.starts.join(', ')}. ${score
+      ? `Music from <a href="${assetPath(score.asset_id)}#version-${e(score.version_id)}">${e(score.title)} · ${e(score.label)}</a> at ${score.offsetMs / 1000} s, ${score.level}% level.` : 'Silent stereo.'}</p>
+    ${active ? `<div data-film-progress="${e(path)}?filmProgress=${e(task.id)}">
+      <progress aria-label="Verified frames" value="${count}" max="${endFrame}"></progress>
+      <span role="status">${count} of ${endFrame} frames verified</span>
+      <a href="${e(path)}">Refresh mission</a></div><script type="module" src="/film-progress.js"></script>` : ''}`;
+}
+
+function fullFilmForm(base, sequence, scope, format, scores) {
+  const quality = Object.fromEntries(Object.entries(filmQualities).map(([key, value]) =>
+    [key, `${value.label} · ${filmDimensions(key, format).join(' × ')} · ${value.samples} samples`]));
+  return `<details class="panel"><summary>Render the full film · ${sequence.frames / 24} seconds</summary>
+    <form method="post" action="${base}/content/shots" class="review">
+      <input type="hidden" name="renderFilm" value="yes">
+      <input type="hidden" name="versionId" value="${e(sequence.version_id)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <label>Film title<input name="title" value="Three shots" maxlength="100" required></label>
+      <label>Picture quality<select name="quality">${options(quality)}</select></label>
+      <p>All ${sequence.frames} frames render on the Studio CPU. Try a motion study first. Full HD can take hours. You can leave this page and return to the mission.</p>
+      ${scores.length ? `<label>Score<select name="scoreId">${options({ '': 'Silent stereo', ...Object.fromEntries(scores.map(track =>
+        [track.version_id, `${track.title} · ${track.label}`])) })}</select></label>
+        <label>Start in the music (seconds)<input type="number" name="offset" min="0" max="3600" value="0" step=".001"></label>
+        <label>Music level (%)<input type="number" name="level" min="1" max="100" value="85"></label>
+        <p class="muted">Choose music with at least ${sequence.frames / 24} seconds left after the start. The mix fades in and out.</p>`
+        : '<p>The film will be silent. Pin a WAV or MP3 to this project to add a score.</p>'}
+      <button class="action">${scope.mode === 'yolo' ? 'Run full film render' : 'Draft full film mission'}</button>
+    </form></details>`;
+}
+
+export function blenderShotsPage(project, sources, renders, scope, followup, sequence, scores = []) {
   const format = { wide: 'landscape', tall: 'portrait', square: 'square' }[sequence?.frame];
   const base = projectPath(project.id);
   const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
@@ -3098,6 +3135,7 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
       <p>Cameras start at frames 1, ${sequence.second_start} and ${sequence.third_start}.${enabled ? ' The preview below spans the first cut.' : ''}</p>
       <div class="row"><a class="action" href="${assetPath(sequence.asset_id)}/versions/${e(sequence.version_id)}/download">Download editable .blend</a>
       <a href="${base}/revisions/${e(sequence.revision_id)}/play">Return to the world</a></div></section>` : ''}
+    ${sequence && enabled ? fullFilmForm(base, sequence, scope, format, scores) : ''}
     <section class="panel"><h2>Draft a shot</h2>
       ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Blender Camera and Shots Specialist</a>.</p>`
         : sources.length ? `<form class="review" method="post" action="${base}/content/shots">
@@ -3118,14 +3156,20 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
         : '<p>Pin an exact .blend version from the <a href="/studio/library?kind=model">Library</a>.</p>'}
     </section>
     ${renders.length ? `<section class="feedback"><h2>Finished shots</h2>
-      ${renders.map(render => `<article class="panel revision"><h3>${e(render.title)}</h3>
+      ${renders.map(render => `<article class="panel revision" id="render-${e(render.id)}"><h3>${e(render.title)}</h3>
+        ${render.blender.film ? `<p>Full film · ${render.width} × ${render.height} · ${render.durationSeconds} s · ${e(render.blender.film.score?.title ?? 'Silent stereo')}</p>` : ''}
         <p class="muted">${e(render.blender.scene)} · ${e(render.blender.camera)} · Frames ${render.blender.startFrame}–${render.blender.endFrame} · Blender ${e(render.blender.version)}</p>
         ${render.blender.cuts?.length > 1 ? `<p>${render.blender.cuts.map(cut => `Frame ${cut.frame} · ${e(cut.camera)}`).join(' → ')}</p>` : ''}
         <video class="review-video" controls playsinline preload="none" src="${base}/content/renders/${e(render.id)}/preview"></video>
         <div class="row"><a class="quiet" href="${base}/missions/${e(render.mission_id)}">Render mission</a>
         ${render.storyboard ? `<a class="quiet" href="${base}/content/renders/${e(render.id)}/storyboard">Review for storyboard</a>` : ''}
         <a class="quiet" href="${base}#${render.revision_id ? `revision-${e(render.revision_id)}` : 'revisions'}">${render.revision_id ? 'Open revision' : 'Add to revision queue'}</a>
-        <form method="post" action="${base}/content/renders/${e(render.id)}/library"><button class="quiet">Pin shot to Library</button></form></div>
+        ${render.blender.film ? `<a class="quiet" download="gamebrain-film.mp4" href="${base}/content/renders/${e(render.id)}/preview">Download MP4</a>
+          <form method="post" action="${base}/content/renders/${e(render.id)}/library">
+            <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
+            <button class="quiet">Pin film to Library</button>
+            <button class="quiet" name="next" value="trailer">Pin and open trailer draft</button>
+          </form>` : `<form method="post" action="${base}/content/renders/${e(render.id)}/library"><button class="quiet">Pin shot to Library</button></form>`}</div>
       </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
@@ -5601,11 +5645,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p class="prose">${e(edit.higgsfieldShot.prompt)}</p>
         ${task.higgsfield_request ? `<p>Request ID <code>${e(task.higgsfield_request)}</code></p>` : ''}`}
       <a href="${project}/content/higgsfield">${task.run_state === 'completed' ? 'Watch and pin to Library' : 'Open Higgsfield shots'}</a></div>` : ''}
-    ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
+    ${edit?.blenderShot ? `<div class="review"><h4>${edit.blenderShot.film ? 'Full Blender film' : 'Blender shot'}</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
       <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${edit.blenderShot.timelineCameras ? 'Timeline cameras' : e(edit.blenderShot.camera || 'Scene camera')}
         · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(blenderFormats[edit.blenderShot.format])}</p>
-      <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a>
+      ${edit.blenderShot.film ? filmMissionCard(edit.blenderShot, task, path) : ''}
+      <a href="${projectPath(mission.project_id)}/content/shots${task.run_state === 'completed' ? '#render-' + e(task.delivery_id) : ''}">${edit.blenderShot.film && task.run_state === 'completed' ? 'Watch the film' : 'Open Blender shots'}</a>
       ${edit.blenderShot.storyboard && task.run_state === 'completed' ? `<a href="${projectPath(mission.project_id)}/content/renders/${e(task.delivery_id)}/storyboard">Review for storyboard</a>` : ''}</div>` : ''}
     ${edit?.blenderModel ? `<div class="review"><h4>Blender model</h4>
       <p>${blenderSourceLink(edit.blenderModel.source)}</p>
@@ -5664,7 +5709,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -5946,7 +5991,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
