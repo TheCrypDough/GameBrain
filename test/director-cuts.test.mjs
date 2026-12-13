@@ -19,6 +19,8 @@ import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
+import { describedShots, inspectShots, measureSound, saveEditFrames } from '../src/edit-inspection.mjs';
 
 const shot = (number, part = 'whole') => ({ number, part });
 const director = { title: 'Sunrise', reason: 'Hold the opening.', shots: [shot(1), shot(2, 'ending')] };
@@ -59,9 +61,13 @@ test('splitting a shot on a second copy of the footage does not produce a differ
 const ffmpeg = (args, options) => promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
   ['-nostdin', '-v', 'error', ...args], { timeout: 20000, ...options });
 const model = process.env.GAMEBRAIN_TEST_EDIT_OLLAMA;
+const visionModel = process.env.GAMEBRAIN_TEST_EDIT_VISION;
 const direction = 'Use both shots. Start A dark, then bright. Start B bright and finish dark, with a shorter first shot.';
 
-test('directs two private cuts from measured footage and opens either as a separate editable sequence', async t => {
+test('directs two private cuts from measured footage and opens either as a separate editable sequence', t => direct(t, false));
+test('Storyboard Artist inspects only approved frames and passes verified notes to both editors', t => direct(t, true));
+
+async function direct(t, inspect) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-edit-')));
   const sourceDirectory = join(root, 'in');
   const storageDirectory = join(root, 'renders');
@@ -69,8 +75,26 @@ test('directs two private cuts from measured footage and opens either as a separ
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
   const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
-  const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia });
+  const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
+  const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles });
   const seen = [];
+  const frames = [];
+  const liveVision = inspect && visionModel && createOllamaBackend({ model: visionModel, vision: true,
+    address: process.env.GAMEBRAIN_TEST_EDIT_VISION_ORIGIN });
+  const visionBackend = inspect ? {
+    provider: 'ollama', model: visionModel || 'storyboard:fixture',
+    async installedDigest() { return liveVision ? liveVision.installedDigest() : 'b'.repeat(64); },
+    async complete(request) {
+      const [bytes] = request.messages[1].images;
+      if (request.retryFrame) assert.deepEqual(Buffer.from(bytes, 'base64'), frames.at(-1));
+      else frames.push(Buffer.from(bytes, 'base64'));
+      assert.equal(request.messages[1].images.length, 1);
+      assert.ok(!JSON.stringify(request.messages.map(m => m.content)).includes('Dawn'));
+      if (liveVision) return liveVision.complete(request);
+      return { complete: true, message: { role: 'assistant',
+        content: JSON.stringify({ subject: frames.length === 1 ? 'Dark <frame>' : 'White frame' }) } };
+    }
+  } : undefined;
   const live = model && createOllamaBackend({ model });
   const backend = {
     provider: 'ollama', model: model || 'editing:fixture',
@@ -83,10 +107,10 @@ test('directs two private cuts from measured footage and opens either as a separ
     }
   };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: film,
-    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend, visionBackend, loadQaFrame: workbenchFiles.readImage }) });
   const accessKey = 'editing-room-fixture';
   const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web') });
-  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles, webBuilds });
+  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles, webBuilds, workbenchFiles });
   let at = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   t.after(async () => {
@@ -102,7 +126,8 @@ test('directs two private cuts from measured footage and opens either as a separ
   await mkdir(sourceDirectory);
   await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=330:r=48000:d=3', join(sourceDirectory, 'music.wav')]);
   await ffmpeg(['-f', 'lavfi', '-i', 'color=black:s=320x180:r=24:d=1.25', '-f', 'lavfi', '-i', 'color=white:s=320x180:r=24:d=1.25',
-    '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0', '-c:v', 'libx264', '-threads', '1', join(sourceDirectory, 'day.mp4')]);
+    '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=2.5', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0',
+    '-c:a', 'aac', '-c:v', 'libx264', '-threads', '1', join(sourceDirectory, 'day.mp4')]);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -139,6 +164,9 @@ test('directs two private cuts from measured footage and opens either as a separ
   assert.match(html, /Draft editing mission/u);
   form.sourceHash = html.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1];
   form.scopeId = store.missions.scope(project).id;
+  assert.equal(html.includes('Have the Storyboard Artist inspect'), inspect);
+  if (inspect) form.inspect = 'frames';
+  else assert.equal((await send(direct, { ...form, inspect: 'frames' })).status, 409);
   assert.equal((await send(direct, { ...form, musicId: randomUUID() })).status, 409);
   form.musicId = store.content.details(project, cutId).audioCues[0].id;
   assert.equal((await send(direct, { ...form, opening: '1', ending: '1' })).status, 400);
@@ -152,10 +180,17 @@ test('directs two private cuts from measured footage and opens either as a separ
   assert.equal((await send(direct, { ...form, direction: 'different' })).status, 409);
   const draft = store.missions.details(project, id);
   assert.equal(draft.state, 'draft');
-  assert.deepEqual(draft.tasks.slice(1, 3).map(task => task.specialist), ['Film Director', 'Editor']);
+  assert.deepEqual(draft.tasks.slice(1, -2).map(task => task.specialist),
+    [...(inspect ? ['Storyboard Artist'] : []), 'Film Director', 'Editor']);
+  if (inspect) {
+    assert.match(await (await send(path)).text(), /Storyboard Artist · up to 32 private frames/u);
+    assert.equal((await send(direct, { ...form, inspect: '' })).status, 409);
+    assert.equal((await send(comparison + '/frames/1')).status, 409);
+  }
   assert.equal((await send(`${path}/tasks/${draft.tasks[0].id}/remove`, {})).status, 409);
   assert.equal((await send(comparison)).status, 409);
   assert.equal(await worker.tick(), false);
+  assert.equal(frames.length, 0);
   await post(`${cut}/clips/${clip.id}/trim`, { start: '0', end: '0.85' });
   await post(`${cut}/audio-cues/${form.musicId}/remove`, {});
   assert.equal((await send(direct, { ...form, requestId: randomUUID() })).status, 409);
@@ -163,6 +198,10 @@ test('directs two private cuts from measured footage and opens either as a separ
   for (let i = 0; i < 14 && await worker.tick(); i++) {
     await runner.stop();
     at += 4000;
+    if (inspect && i === 1) {
+      assert.match(await (await send(comparison + '/shots')).text(), /artist’s notes are unavailable/u);
+      assert.equal((await send(comparison)).status, 409);
+    }
   }
   const done = store.missions.details(project, id);
   assert.equal(done.complete, true, JSON.stringify(done.tasks.map(task => [task.run_state, task.answer, task.last_error])));
@@ -171,11 +210,46 @@ test('directs two private cuts from measured footage and opens either as a separ
   assert.equal(seen[0].directing.director, undefined);
   assert.ok(seen[1].directing.director);
   assert.equal(JSON.stringify(seen).includes(versionId), false);
+  assert.ok(seen[0].directing.shots[0].sound.rmsDb < -10);
+  assert.equal(seen[0].directing.shots[0].frame, undefined);
+  assert.equal(frames.length, inspect ? 2 : 0);
   assert.match(await (await send(path)).text(), /Compare both cuts/u);
   assert.equal((await send(comparison.replace(project, other))).status, 404);
   assert.match((await send(comparison, undefined, false)).headers.get('location'), /^\/studio\/sign-in/u);
   const page = await (await send(comparison)).text();
   assert.match(page, /Open B as editable cut/u);
+  const framePath = comparison + '/frames/1';
+  if (inspect) {
+    const notes = seen[0].directing.shots.map(shot => shot.subject);
+    assert.deepEqual(notes, seen[1].directing.shots.map(shot => shot.subject));
+    assert.ok(notes.every(note => note.length));
+    assert.match(page, /Storyboard Artist’s shot list/u);
+    if (!liveVision) assert.match(page, /Dark &lt;frame&gt;/u);
+    assert.equal((await send(framePath.replace(project, other))).status, 404);
+    assert.equal((await send(framePath, undefined, false)).status, 303);
+    assert.equal((await send(comparison + '/frames/3')).status, 404);
+    const saved = await send(framePath);
+    assert.equal(saved.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await saved.arrayBuffer()), frames[0]);
+    assert.ok(!frames[0].equals(frames[1]));
+    const collect = comparison + '/shots';
+    const pick = number => ({ ['shot-' + number]: store.missions.editFrame(project, id, number).sha256 });
+    assert.equal((await send(collect, {})).status, 409);
+    assert.equal((await send(collect, { 'shot-1': pick(2)['shot-2'] })).status, 409);
+    assert.equal((await send(collect, { ...pick(1), start_ms: '0' })).status, 409);
+    assert.equal((await send(collect, pick(1), false)).status, 401);
+    assert.equal((await send(collect.replace(project, other), pick(1))).status, 404);
+    const custom = await post(collect, { ...pick(2), ...pick(1) });
+    const details = () => store.content.details(project, custom.split('/').at(-1));
+    assert.deepEqual(details().clips.map(c => [c.start_ms, c.end_ms]), [[500, 1250], [1250, 2000]]);
+    assert.equal(details().audioCues.length, 0);
+    await post(`${custom}/clips/${details().clips[0].id}/remove`, {});
+    assert.equal(await post(collect, { ...pick(1), ...pick(2) }), custom);
+    assert.equal(details().clips.length, 1);
+  } else {
+    assert.equal((await send(framePath)).status, 404);
+    assert.equal(seen[0].directing.shots[0].subject, undefined);
+  }
   assert.doesNotMatch(page, /<After dark>/u);
   const { choices } = store.missions.editChoices(project, id);
   assert.equal(store.content.renders(project, cutId).length, 0);
@@ -227,6 +301,14 @@ test('directs two private cuts from measured footage and opens either as a separ
       await phone.waitForURL(origin + comparison);
       await phone.waitForFunction(() => [...document.querySelectorAll('video')].every(video => video.readyState >= 1));
       assert.equal(await phone.locator('video').count(), 2);
+      if (inspect) {
+        await phone.locator('.shot-sheet').scrollIntoViewIfNeeded();
+        await phone.waitForFunction(() => [...document.querySelectorAll('.shot-sheet img')].filter(img => img.naturalWidth).length === 2);
+        await phone.getByLabel('Select shot 2').check();
+        await phone.getByText('Open selected shots as B-roll').tap();
+        await phone.getByRole('heading', { name: /B-roll/u }).waitFor();
+        await phone.goto(origin + comparison);
+      }
       assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
       await phone.locator('.shot-strip').first().getByRole('button', { name: 'Ending', exact: true }).tap();
       await phone.waitForFunction(() => document.querySelector('video').currentTime > 1);
@@ -243,7 +325,7 @@ test('directs two private cuts from measured footage and opens either as a separ
   const again = await post(direct, { ...form, musicId: '', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
     sourceHash: changed.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1] });
   assert.equal(store.missions.details(project, again.split('/').at(-1)).state, 'ready');
-  if (!live) {
+  if (!live && !inspect) {
     for (let i = 0; i < 8 && await worker.tick(); i++) {
       await runner.stop();
       at += 4000;
@@ -253,4 +335,54 @@ test('directs two private cuts from measured footage and opens either as a separ
     assert.match(failed.tasks[1].answer, /distinct shot numbers/u);
     assert.equal(store.content.renders(project).length, 2);
   }
+}
+
+test('audio measurements respect trim offsets and cannot assign a level to missing audio', () => {
+  const samples = Buffer.alloc(8 * 2 * 100);
+  for (let i = 0; i < 400; i++) samples.writeInt16LE(-16384, i * 2);
+  const shots = [400, 450, 500].map(start_ms => ({ start_ms, end_ms: start_ms + 50 }));
+  measureSound(shots, samples, 400);
+  assert.deepEqual(shots.map(shot => shot.sound), [{ rmsDb: -6, peakDb: -6 }, { rmsDb: -96, peakDb: -96 }, undefined]);
+});
+
+test('rejects switched descriptions, invalid output and a changed model before sending another frame', async () => {
+  const frames = ['one', 'two'].map((sha256, i) => ({ number: i + 1, image: { sha256 } }));
+  const shots = frames.map(({ number, image }) => ({ number, frame: { image } }));
+  const notes = frames.map(({ number, image }) => ({ number, sha256: image.sha256, subject: 'a boat' }));
+  assert.throws(() => describedShots(shots, notes.slice(1)));
+  assert.throws(() => describedShots(shots, [{ ...notes[0], sha256: 'two' }, notes[1]]));
+  let calls = 0;
+  const input = { editInspection: { frames }, digest: 'first' };
+  const backend = {
+    installedDigest: async () => calls ? 'second' : 'first',
+    async complete() {
+      calls++;
+      return { complete: true, message: { role: 'assistant', content: '{"subject":"a boat"}' } };
+    }
+  };
+  const read = async () => Buffer.from('fixture');
+  await assert.rejects(inspectShots(input, backend, read), /changed/u);
+  assert.equal(calls, 1);
+  backend.installedDigest = async () => 'first';
+  backend.complete = async () => ({ complete: true, message: { role: 'assistant', content: '{"subject":"tree","path":"other"}' } });
+  await assert.rejects(inspectShots(input, backend, read), /Invalid/u);
+  calls = 0;
+  backend.complete = async request => {
+    calls++;
+    if (!request.retryFrame) return { truncated: true };
+    return { complete: true, message: { role: 'assistant', content: '{"subject":"tree"}' } };
+  };
+  assert.equal((await inspectShots(input, backend, read)).data.observations.length, 2);
+  assert.equal(calls, 4);
+});
+
+test('a failed extraction rolls back earlier saved frames', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-frame-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const shots = [0, 1].map(start_ms => ({ start_ms, end_ms: start_ms + 100 }));
+  await assert.rejects(saveEditFrames(shots, createWorkbenchFiles(root), shot => {
+    if (shot.start_ms) throw new Error('frame unavailable');
+    return Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(20)]);
+  }), /frame unavailable/u);
+  assert.deepEqual(await readdir(root), []);
 });

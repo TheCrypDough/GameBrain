@@ -4,6 +4,7 @@ import { creativeDirector, departmentAdvice, departmentAdviceFormat, leadProposa
 import { createLocalWorker } from './local-worker.mjs';
 import { weatherFormat, weatherGuidance, weatherHandoff } from './weather-pass.mjs';
 import { editFormat, editGuidance, editHandoff } from './director-cuts.mjs';
+import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
 import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
 import { councilRubric, councilSeats, councilSpecialist, flightReview, judgment, judgmentFormat } from './review-council.mjs';
@@ -46,7 +47,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
   async function perform(job) {
     const input = job.input;
     const art = input.artInspection;
-    const selected = input.qaPlanning?.visual || art ? visionBackend : input.modelOptionId ? roleBackends.get(input.modelOptionId) : backend;
+    const selected = input.qaPlanning?.visual || art || input.editInspection ? visionBackend : input.modelOptionId ? roleBackends.get(input.modelOptionId) : backend;
     if (!selected) throw new Error('The approved local model is unavailable on this Studio host.');
     const { provider, model, installedDigest, complete } = selected;
     const assignment = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
@@ -55,6 +56,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
     const work = assignment.id === specialistConsultant.id ? input.specialistWork : null;
+    if (input.editInspection) {
+      if (work?.roleId !== storyboardArtist.id) throw new Error('Shot inspection requires the Storyboard Artist.');
+      return inspectShots(input, selected, loadQaFrame);
+    }
     const weather = work?.weather;
     const directing = work?.directing;
     const launch = work?.launch;
@@ -270,14 +275,16 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         throw new Error('The local model requires an approved mission task.');
       }
       const existing = jobs.status(requestId, clock());
-      const visual = request.input?.artInspection?.modelRef ?? (request.input?.qaPlanning?.visual ? request.input.qaPlanning.modelRef : null);
+      const visual = request.input?.editInspection?.modelRef ?? request.input?.artInspection?.modelRef ??
+        (request.input?.qaPlanning?.visual ? request.input.qaPlanning.modelRef : null);
       const chosen = visual ? null : request.input?.specialistModel;
       const modelRef = visual ?? (chosen && { modelOptionId: chosen.id, model: chosen.model, provider: chosen.provider, digest: chosen.digest });
       const input = existing?.input ?? { agentId,
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }), context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,
         specialistWork: request.input?.specialistWork, specialistGuides: request.input?.specialistGuides,
-        qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, projectDecisions: request.input?.projectDecisions,
+        qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
+        projectDecisions: request.input?.projectDecisions,
         productionDebrief: request.input?.productionDebrief, canvasReplyPlan: request.input?.canvasReplyPlan };
       return worker.queue({ ...request, input });
     }

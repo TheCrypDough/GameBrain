@@ -4024,7 +4024,33 @@ function shotStrip({ plan, clips }, source) {
   }).join('');
 }
 
-export function editComparisonPage(projectId, { missionId, source, goal, choices }) {
+function shotSheet(path, sheet, choices = []) {
+  if (!sheet?.length) return '';
+  return `<section class="feedback"><h2>${sheet[0].subject ? 'Storyboard Artist’s shot list' : 'Sampled shots'}</h2>
+    <p>${sheet[0].subject ? 'Each note describes one frame. Check it against the picture.' : 'The artist’s notes are unavailable. You can still choose shots from the frames.'}
+       Sound levels come from the source clip before mixing.</p>
+    <form method="post" action="${path}/shots"><ol class="shot-sheet">${sheet.map(shot => {
+      const used = choices.filter(c => c.plan.shots.some(item => item.number === shot.number)).map(c => c.variant);
+      const image = `${path}/frames/${shot.number}`;
+      return `<li class="panel"><div class="row"><strong>Shot ${shot.number}</strong>
+        ${choices.length ? `<span>${used.length ? 'Used in ' + used.join(' + ') : 'Unused'}</span>` : ''}</div>
+        <a href="${image}"><img loading="lazy" src="${image}" alt="Inspect frame for shot ${shot.number}"></a>
+        ${shot.subject ? `<p>${e(shot.subject)}</p>` : ''}<p class="muted">${e(shot.title)} · ${shot.start_ms / 1000}–${shot.end_ms / 1000} s</p>
+        ${shot.sound ? `<p class="muted">${shot.sound.rmsDb} dBFS RMS · ${shot.sound.peakDb} dBFS peak</p>` : ''}
+        <label class="inspect-frames"><input type="checkbox" name="shot-${shot.number}" value="${e(shot.frame.image.sha256)}">Select shot ${shot.number}</label>
+      </li>`;
+    }).join('')}</ol>
+      <p>Collect full shots in source order with their original sound. Selecting the same shots again reopens your edits.</p>
+      <button class="action">Open selected shots as B-roll</button></form></section>`;
+}
+
+export function editShotPage(projectId, missionId, sheet) {
+  const base = projectPath(projectId);
+  return layout('Contact sheet', `<div class="hero edit-hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
+    <h1>Contact sheet</h1></div>${shotSheet(`${base}/content/edits/${e(missionId)}`, sheet)}`, 'studio');
+}
+
+export function editComparisonPage(projectId, { missionId, source, goal, choices, sheet }) {
   const base = projectPath(projectId);
   return layout('Compare cuts', `
     <div class="hero edit-hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
@@ -4047,11 +4073,12 @@ export function editComparisonPage(projectId, { missionId, source, goal, choices
       </section>`).join('')}</div>
       <p class="feedback">Each option opens as a separate timeline with source audio. Opening it again keeps your changes.
       <a href="${cutPath(projectId, source.cutId)}">Original · ${e(source.title)}</a></p>
+      ${shotSheet(`${base}/content/edits/${e(missionId)}`, sheet, choices)}
       <script src="/edit-playback.js" defer></script>`, 'studio');
 }
 
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic } = {}) {
+  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -4083,11 +4110,15 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
         : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
     </section></div>
     ${clips.length || edits.length ? `<section class="panel feedback"><h2>Direct two cuts</h2>
-      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor will each assemble a private preview using measured light, frame changes and clip names. They can’t see or hear the footage.</p>
+      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. They cannot hear dialogue.</p>
         <p>Each cut keeps source audio. Narration, captions and other cues stay on this timeline.</p>
         <form method="post" action="${path}/direct">
           <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="sourceHash" value="${e(sourceHash)}">
+          ${canInspectShots ? `<label class="inspect-frames"><input type="checkbox" name="inspect" value="frames">
+            Have the Storyboard Artist inspect the shots</label>
+            <p class="muted">Save one private still per shot and describe it with the local vision model. Up to 32 frames. Review the pictures and notes with both cuts.</p>`
+            : '<p class="muted">Configure a local Ollama vision model to include frame descriptions.</p>'}
           ${music.length ? `<label>Music across both edits<select name="musicId">
             <option value="">Source audio only</option>${music.map(c => `<option value="${e(c.id)}">${e(c.title)} · ${c.start_ms / 1000}–${c.end_ms / 1000} s · ${c.level}%</option>`).join('')}
           </select></label><p class="muted">Your chosen excerpt starts at zero and fades out when the music or edit ends, whichever comes first.</p>` : ''}
@@ -5632,6 +5663,10 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
       ${mission.editScan ? `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>
         <details><summary>Footage selected for this mission</summary>${editTimeline(mission.editScan.clips)}</details>
+        ${mission.editScan.vision ? `<p>Storyboard Artist · up to 32 private frames · ${e(mission.editScan.vision.model)}
+          <code>${e(mission.editScan.vision.digest.slice(0, 12))}</code></p>` : ''}
+        ${mission.editScan.vision && mission.tasks[0]?.run_state === 'completed' ?
+          `<a class="quiet" href="${projectPath(project.id)}/content/edits/${e(mission.id)}/shots">Open contact sheet</a>` : ''}
         ${mission.editScan.openingMs || mission.editScan.endingMs ? `<p>Protected opening · ${mission.editScan.openingMs / 1000} s · Ending · ${mission.editScan.endingMs / 1000} s</p>` : ''}
         ${mission.editScan.music ? `<p>Music from the start · ${e(mission.editScan.music.title)} · ${mission.editScan.music.start_ms / 1000}–${mission.editScan.music.end_ms / 1000} s · ${mission.editScan.music.level}%</p>` : ''}
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/edits/${e(mission.id)}">Compare both cuts</a>`

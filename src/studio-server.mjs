@@ -88,7 +88,7 @@ import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitt
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
 import { retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
-import { flightReportPage, improvePlaytestPage } from './studio-pages.mjs';
+import { editShotPage, flightReportPage, improvePlaytestPage } from './studio-pages.mjs';
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
@@ -171,7 +171,8 @@ const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
-const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B))?$`);
+const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
+const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -2895,22 +2896,38 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${base}/missions/${id}`);
           }
         }
+        const shotFrame = path.match(editFrameRoute);
+        if (shotFrame && workbenchFiles && (method === 'GET' || method === 'HEAD')) {
+          const [, projectId, missionId, number] = shotFrame;
+          return await workbenchFiles.serve(request, response, store.missions.editFrame(projectId, missionId, Number(number)));
+        }
         const edits = path.match(editRoute);
         if (edits) {
           const [, projectId, missionId, variant] = edits;
           back = `/studio/projects/${projectId}/missions/${missionId}`;
-          const review = store.missions.editChoices(projectId, missionId);
+          if (method === 'GET' && variant === 'shots') {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            return page(response, editShotPage(projectId, missionId, store.missions.editShotSheet(projectId, missionId)));
+          }
           if (method === 'GET' && !variant) {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'`);
-            return page(response, editComparisonPage(projectId, review));
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'; img-src 'self'`);
+            return page(response, editComparisonPage(projectId, store.missions.editChoices(projectId, missionId)));
           }
           if (method !== 'POST' || !variant || !libraryFiles || !reviewMedia) throw new StudioError('Open a finished edit from its comparison.', 405);
-          const { renderId, sha256 } = await formData(request);
-          const selected = review.choices.find(item => item.variant === variant);
-          if (!selected || selected.renderId !== renderId || selected.preview.sha256 !== sha256) {
-            throw new StudioError('Review this exact preview before opening the edit.', 409);
+          let selected;
+          if (variant === 'shots') {
+            if (!workbenchFiles) throw new StudioError('Private frames are unavailable.', 409);
+            selected = store.missions.bRoll(projectId, missionId, await formData(request));
+            for (const image of selected.images) await workbenchFiles.verify(image);
+          } else {
+            const review = store.missions.editChoices(projectId, missionId);
+            const { renderId, sha256 } = await formData(request);
+            selected = review.choices.find(item => item.variant === variant);
+            if (!selected || selected.renderId !== renderId || selected.preview.sha256 !== sha256) {
+              throw new StudioError('Review this exact preview before opening the edit.', 409);
+            }
+            await reviewMedia.verify(selected.preview);
           }
-          await reviewMedia.verify(selected.preview);
           for (const versionId of new Set(selected.clips.map(clip => clip.version_id))) {
             const version = store.library.videoSource(projectId, versionId);
             await libraryFiles.verify({ ...version, id: versionId });
@@ -2945,6 +2962,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
               { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
+                canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
                 sourceHash: libraryFiles && reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) &&
                   canConsultSpecialists(scope) && typeof runner.validateTask === 'function' && pictureHash(details) }));
           }
@@ -2952,8 +2970,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!libraryFiles || !reviewMedia || !runner.filmRenderConfigured || typeof runner.validateTask !== 'function') {
               throw new StudioError('Configure Library, private previews, a local model and FFmpeg.', 409);
             }
-            const missionId = store.missions.draftDirectorCuts(projectId, cutId, await formData(request),
-              (task, input) => runner.validateTask(task, input));
+            const fields = await formData(request);
+            let vision;
+            if (fields.inspect) {
+              const scope = store.missions.scope(projectId);
+              if (fields.inspect !== 'frames' || !workbenchFiles || !runner.canInspectShots ||
+                  !canConsultSpecialists(scope) || !canRenderCut(scope) || scope.id !== fields.scopeId) {
+                throw new StudioError('Check the project scope and local vision model before inspecting shots.', 409);
+              }
+              vision = await runner.shotVisionModel().catch(() => null);
+              if (!vision) throw new StudioError('Start the configured local vision model or turn off shot inspection.', 409);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to direct edits.', 401);
+            const missionId = store.missions.draftDirectorCuts(projectId, cutId, fields,
+              (task, input) => runner.validateTask(task, input), vision);
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && operation === 'trailer' && !clipId) {
@@ -4473,7 +4503,7 @@ async function start() {
     scratchRoot: join(directory, 'gameplay-work'), libraryFiles
   }) : undefined;
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
-    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia, webBuilds, getWebRevision: store.revisionWebBuild
+    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision: store.revisionWebBuild
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
