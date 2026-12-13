@@ -250,7 +250,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
@@ -4277,6 +4277,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'tasks' && taskAction === 'undo-source') {
               if (!runner.sourceReviewConfigured) throw new StudioError('Enable the local Source Review worker on this host.', 409);
               const draftId = missions.draftSourceRestore(projectId, missionId, taskId, await formData(request));
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'apply-preview') {
+              if (!runner.browserQaConfigured || !runner.sourceReviewConfigured) throw new StudioError('Enable Source Review and browser playtesting on this host.', 409);
+              const draftId = missions.draftApplyPreview(projectId, missionId, taskId, (task, input) => runner.validateTask(task, input));
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'apply-browser-repair') {

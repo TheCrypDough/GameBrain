@@ -85,7 +85,7 @@ async function studio(t, specialist, teamModel, coordinate = false) {
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate }) : undefined;
   const portableEngine = isPortable ? createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
     outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]), clock: () => at }) : undefined;
-  const sourceReview = teamModel ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'codex'),
+  const sourceReview = teamModel ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'codex'), studioState: state,
     model: teamModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
@@ -423,14 +423,68 @@ test('repair a team preview by changing only the failing assignment under one ap
   assert.match(html, /Game showed/u);
   assert.match(html, /Read the lead’s suggestion/u);
   assert.equal(html.match(/Draft apply mission/gu).length, 1);
-  const apply = await post(applyRoute, {});
+  assert.equal(html.match(/Draft apply and retest/gu).length, 1);
+  assert.equal((await send(path + '/tasks/' + first.id + '/apply-preview', {})).status, 409);
+  assert.equal((await send(path + '/tasks/' + fixed.id + '/apply-preview', {})).status, 409);
+  const retest = path + '/tasks/' + last.id + '/apply-preview';
+  const apply = await post(retest, {});
+  assert.equal(await post(retest, {}), apply);
+  assert.notEqual(await post(applyRoute, {}), apply);
+  assert.deepEqual(details(apply).tasks.map(task => task.action), ['improve', 'build', 'test']);
+  assert.deepEqual(JSON.parse(details(apply).tasks[0].input).sourceChange, correction);
+  assert.match(await (await send(apply)).text(), /Passing preview report/u);
   assert.equal(details(apply).state, 'draft');
   assert.equal(await worker.tick(), false);
   await post(apply + '/authorize', { mode: 'yolo', reviewed: details(apply).reviewKey });
   await tick();
   await tick();
-  assert.equal(details(apply).tasks[0].run_state, 'completed');
+  const applied = details(apply).tasks[0];
+  assert.equal(applied.run_state, 'completed', applied.last_error ?? applied.answer);
   assert.deepEqual(await read(), original.map((text, i) => text.replace(correction.changes[i].before, () => correction.changes[i].after)));
+  for (const i of [1, 2]) {
+    await tick(); await tick();
+    const task = details(apply).tasks[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  const rebuilt = store.browserQaJobs.get(project, details(apply).tasks[2].delivery_id);
+  const result = store.revisionWebBuild(project, rebuilt.revisionId).build;
+  const candidate = store.revisionWebBuild(project, passed.revisionId).build;
+  assert.equal(rebuilt.outcome, 'passed');
+  assert.notEqual(result.id, candidate.id);
+  assert.equal(result.provenance.sourceSha256, candidate.provenance.sourceSha256);
+  assert.equal(result.provenance.stagedChange, undefined);
+  assert.deepEqual(result.provenance.from.files, JSON.parse(applied.applied_files));
+  assert.deepEqual(rebuilt.steps, failed.steps);
+  assert.equal(rebuilt.profile, failed.profile);
+  assert.equal(details(apply).previewStatus.revisionId, rebuilt.revisionId);
+  assert.equal(store.projectDetails(project).revisions.length, 3);
+  assert.deepEqual(store.workbench.details(project, findingId).retests.map(item => item.report_id).sort(), [passed.id, rebuilt.id].sort());
+  assert.throws(() => store.publish(project, rebuilt.revisionId), /Record acceptance/u);
+  const done = await (await send(apply)).text();
+  for (const link of ['/revisions/' + rebuilt.revisionId + '/listing-preview', '/revisions/' + rebuilt.revisionId + '/council',
+    '/marketing?revision=' + rebuilt.revisionId + '#launch-team']) {
+    assert.ok(done.includes('href="' + base + link + '"'), link);
+    assert.equal((await send(base + link)).status, 200, link);
+  }
+  assert.deepEqual(store.catalog(), []);
+  const revision = base + '/revisions/' + rebuilt.revisionId;
+  assert.equal((await send(revision + '/publish', {})).status, 409);
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'Fixture QA', evidence: 'Repeated both taps on the saved project.' });
+  assert.deepEqual(store.catalog(), []);
+  await post(revision + '/publish', {});
+  const [release] = store.catalog();
+  const published = await (await send('/releases/' + release.id + '/export', undefined, false)).json();
+  assert.equal(published.revision, JSON.parse(details(apply).tasks[2].input).browserQa.revisionLabel);
+  const undo = await post(apply + '/tasks/' + applied.id + '/undo-source', { reason: 'Return to original game.' });
+  await post(undo + '/authorize', { mode: 'yolo', reviewed: details(undo).reviewKey });
+  await tick(); await tick();
+  assert.deepEqual(await read(), original);
+  for (const [i, file] of ['rules.js', 'hud.js'].entries()) {
+    const asset = await send('/play-assets/' + release.id + '/' + file, undefined, false);
+    assert.equal(asset.status, 200);
+    assert.equal(await asset.text(), original[i].replace(correction.changes[i].before, () => correction.changes[i].after));
+  }
+  await post(base + '/withdraw', { releaseId: release.id });
   assert.deepEqual(store.catalog(), []);
 });
 
@@ -483,6 +537,67 @@ for (const limit of ['the exact deadline', 'time after dispatch', 'attempts', 'm
     assert.deepEqual(store.catalog(), []);
   });
 }
+
+test('apply a passing preview only under fresh scope and stop on source, pipeline or receipt drift',
+  { skip: !chrome, timeout: 160_000 }, async t => {
+  const { workspace, base, fields, store, project, tick, post, send, worker, scope } = await studio(t, portableSpecialist);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  const fieldsForPreview = correctionFields(fields().expectedScopeId);
+  const preview = await post(base + '/workbench/source-review', { ...fieldsForPreview, sourceLead: 'yes',
+    previewRetries: '', plan: fieldsForPreview.plan.replace('Relay online.', 'Channel secured.') });
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  for (let i = 0; i < 8; i++) await tick();
+  const test = details(preview).tasks.at(-1);
+  assert.equal(test.browser_qa_outcome, 'passed', test.answer);
+  const route = preview + '/tasks/' + test.id + '/apply-preview';
+  const stale = await post(route, {});
+  store.missions.saveScope(project, { ...scope, actions: ['plan', 'improve', 'build'] });
+  assert.equal((await send(route, {})).status, 409);
+  store.missions.saveScope(project, scope);
+  assert.equal((await send(stale + '/authorize', { mode: 'yolo', reviewed: details(stale).reviewKey })).status, 409);
+  const dispatch = async () => {
+    const apply = await post(route, {});
+    assert.notEqual(apply, stale);
+    await post(apply + '/authorize', { mode: 'yolo', reviewed: details(apply).reviewKey });
+    return apply;
+  };
+  const editedFiles = () => Promise.all(['rules.js', 'hud.js'].map(path => readFile(join(workspace, path), 'utf8')));
+  const before = await editedFiles();
+  for (const file of ['index.html', 'gamebrain-pipeline.json']) {
+    const apply = await dispatch();
+    const path = join(workspace, file);
+    const original = await readFile(path, 'utf8');
+    await writeFile(path, original + '\n');
+    await tick(); await tick();
+    const task = details(apply).tasks[0];
+    assert.equal(task.run_state, 'failed', task.answer);
+    assert.match(task.answer, /working source no longer matches|portable web pipeline changed/u);
+    assert.deepEqual(await editedFiles(), before);
+    assert.equal(await worker.tick(), false);
+    await writeFile(path, original);
+  }
+  for (const [stage, jobs, damage, reason] of [
+    [0, store.sourceReviewJobs, data => data.sourceApplied.files.pop(), /saved project files/u],
+    [1, store.portableEngines, data => { data.browserBuild.provenance.sourceSha256 = '0'.repeat(64); }, /rebuild receipt/u],
+    [2, store.browserQaJobs, data => { data.browserQa.passed = 0; }, /complete replay/u]
+  ]) {
+    const apply = await dispatch();
+    const finish = jobs.finish;
+    const mock = t.mock.method(jobs, 'finish', function (id, token, result, at) {
+      damage(result.data);
+      return finish.call(this, id, token, result, at);
+    });
+    for (let i = 0; i <= stage; i++) { await tick(); await tick(); }
+    mock.mock.restore();
+    if (stage < 2) await tick();
+    const stopped = details(apply).tasks[Math.min(stage + 1, 2)];
+    assert.equal(stopped.run_state, 'failed', stopped.answer);
+    assert.match(stopped.last_error ?? stopped.answer, reason);
+    assert.equal(await worker.tick(), false);
+    assert.equal(store.projectDetails(project).revisions.length, 1);
+    assert.deepEqual(store.catalog(), []);
+  }
+});
 
 test('source delegation honors scope, draft approval, changed inputs and incomplete handoffs', async t => {
   const { workspace, base, fields, send, post, store, project, models, tick, worker, scope } = await studio(t, portableSpecialist);
@@ -704,10 +819,25 @@ for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', b
       assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
       return task;
     };
-    const apply = await post(taskRoute + '/source-change', {});
+    const apply = await post(chrome ? path + '/tasks/' + qa.id + '/apply-preview' : taskRoute + '/source-change', {});
     assert.deepEqual(await read(), originals);
     const applied = await approve(apply);
     assert.deepEqual(await read(), expected);
+    if (chrome) {
+      for (const index of [1, 2]) {
+        await tick(); await tick();
+        const task = details(apply).tasks[index];
+        assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+      }
+      const checked = details(apply).tasks.at(-1);
+      assert.equal(checked.browser_qa_outcome, 'passed', checked.answer);
+      const report = store.browserQaJobs.get(project, checked.delivery_id);
+      const fresh = store.revisionWebBuild(project, report.revisionId).build.provenance;
+      assert.notEqual(report.revisionId, revisionId);
+      assert.equal(fresh.sourceSha256, provenance.sourceSha256);
+      assert.equal(fresh.from.candidateRevisionId, revisionId);
+      assert.deepEqual(fresh.from.files, JSON.parse(applied.applied_files));
+    }
     assert.match(await (await send(apply)).text(), /Undo this edit/u);
     const undo = await post(apply + '/tasks/' + applied.id + '/undo-source', { reason: 'Return to the original relay.' });
     await approve(undo);
@@ -787,6 +917,32 @@ for (const godot of [false, true]) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       assert.equal(navigations, 0);
       assert.equal(await readFile(join(workspace, paths), 'utf8'), original);
+      await page.getByRole('button', { name: 'Draft apply and retest' }).tap();
+      await page.getByRole('heading', { name: 'Apply preview and retest' }).waitFor();
+      const apply = new URL(page.url()).pathname;
+      assert.equal(details(apply).state, 'draft');
+      assert.equal(await readFile(join(workspace, paths), 'utf8'), original);
+      await page.getByRole('button', { name: godot ? 'Approve mission and queue work' : 'Mark ready to dispatch' }).tap();
+      await panel.getByText('Checking and applying the preview').waitFor();
+      navigations = 0;
+      for (const i of [0, 1, 2]) {
+        await tick(); await tick();
+        const step = details(apply).tasks[i];
+        assert.equal(step.run_state, 'completed', step.last_error ?? step.answer);
+      }
+      const checked = details(apply).tasks[2];
+      const target = store.browserQaJobs.get(project, checked.delivery_id);
+      assert.equal(target.outcome, 'passed', checked.answer);
+      assert.equal(target.profile, 'phone');
+      assert.deepEqual(target.steps, JSON.parse(result.tasks.at(-1).input).browserQa.steps);
+      assert.notEqual(target.revisionId, result.previewStatus.revisionId);
+      assert.notEqual(await readFile(join(workspace, paths), 'utf8'), original);
+      await page.getByRole('link', { name: 'Open rebuilt revision' }).waitFor();
+      assert.equal(await panel.getByRole('status').textContent(), 'Project rebuilt · Playtest passed');
+      assert.equal(await panel.getByRole('link', { name: 'Play rebuilt project' }).getAttribute('href'),
+        base + '/canvas?revision=' + target.revisionId);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      assert.equal(navigations, 0);
       assert.deepEqual(store.catalog(), []);
     } finally { await browser.close(); }
   });

@@ -8,7 +8,7 @@ import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
-import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
+import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, matchesPreviewCheck, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -1534,7 +1534,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function previewStatus(row, steps, active) {
-    const builds = steps.filter(step => step.action === 'build' && step.input && JSON.parse(step.input)?.sourcePreview);
+    const applied = Boolean(steps[0]?.input && JSON.parse(steps[0].input)?.browserApply?.previewReportId);
+    const builds = steps.filter(step => step.action === 'build' && step.input && (applied || JSON.parse(step.input)?.sourcePreview));
     const build = builds.at(-1);
     if (!build) return null;
     const ready = builds.findLast(step => step.run_state === 'completed' && step.browser_build);
@@ -1549,18 +1550,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const review = live && next.agent_id === sourceSpecialist.id && next.input && JSON.parse(next.input).sourceReview;
     const team = review?.team ?? (review?.leadTaskId && repairResult(row.id, review.leadTaskId, 'ollama')?.sourceDelegation?.team);
     const specialists = Array.isArray(team) && team.map(member => findSpecialist(member.roleId)?.name).filter(Boolean);
-    const status = !next ? (outcome === 'passed' ? 'Preview ready · Playtest passed'
+    const status = !next ? (applied ? (outcome === 'passed' ? 'Project rebuilt · Playtest passed' : 'Project rebuilt · Review the failed check')
+      : outcome === 'passed' ? 'Preview ready · Playtest passed'
       : outcome === 'failed' && cycle ? 'Playtest failed · ' + (cycle.index >= cycle.retries ? 'Repair limit reached' : 'Repair time expired')
       : outcome === 'failed' ? 'Preview ready · Playtest failed' : qa ? 'Preview ready · Check the playtest report' : 'Preview ready')
       : row.state === 'draft' ? 'Awaiting authorization'
       : stopped ? next.specialist + ' stopped · Check the task report'
       : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
+      : applied ? ({ improve: 'Checking and applying the preview', build: 'Rebuilding the saved project', test: 'Replaying the preview checks' })[next.action]
       : next.agent_id === studioLead.id ? 'Assigning specialists'
       : review?.correction ? (review.team ? 'Diagnosing and correcting one assignment' : 'Correcting the failed edit')
       : specialists?.length ? 'Proposing edits · ' + specialists.join(' + ') : next.action === 'plan' ? 'Proposing the edit'
       : next.action === 'build' ? 'Building a private copy' : 'Testing the preview';
     const message = cycle?.index ? 'Repair ' + cycle.index + ' of ' + cycle.retries + ' · ' + status : status;
-    return { live, message, revisionId: ready ? JSON.parse(ready.input).sourcePreview.revisionId : null,
+    const revisionId = applied ? (outcome && JSON.parse(qa.input).browserQa.revisionId) : ready && JSON.parse(ready.input).sourcePreview.revisionId;
+    return { live, message, revisionId: revisionId || null, ...(applied && { applied: true }),
       findingId: steps.find(step => step.browser_finding_id)?.browser_finding_id ?? null,
       steps: steps.map(step => ({ specialist: step.specialist, state: step.run_state === 'completed'
         ? (step.action === 'test' ? step.browser_qa_outcome ?? 'reported' : 'completed')
@@ -1613,14 +1617,65 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (artifact.id !== buildTask.browser_build || !matchesPreviewReceipt(build.browserCandidate, change, proof)) return;
     if (!repairResult(missionId, testTask.id, 'browser-qa')?.browserQa) return;
     const report = browserReports.get(projectId, testTask.delivery_id);
-    if (report.mission_id !== missionId || report.revisionId !== browserQa.revisionId || !report.image ||
-        report.profile !== browserQa.profile || !isDeepStrictEqual(report.steps, browserQa.steps) ||
-        report.manifestSha256 !== webBuildFingerprint(artifact) || report.total !== browserQa.steps.length ||
-        !Number.isInteger(report.passed) || report.passed < 0 || report.passed > report.total ||
-        !isDeepStrictEqual(report.firstFailed, browserQa.steps[report.passed]) ||
-        !Array.isArray(report.errors) || !['passed', 'failed'].includes(report.outcome) ||
-        (report.outcome === 'passed') !== (report.passed === report.total && !report.errors.length)) return;
-    return { build, change, report };
+    if (report.mission_id !== missionId || report.revisionId !== browserQa.revisionId ||
+        !isDeepStrictEqual(report.steps, browserQa.steps) || report.manifestSha256 !== webBuildFingerprint(artifact) ||
+        !matchesPreviewCheck(browserQa, report)) return;
+    return { build, change, report, artifact };
+  }
+
+  function saveSourceApplication(projectId, current, missionId, taskId, sourceChange, verified, findingId) {
+    const previewReportId = verified?.browserApply.previewReportId;
+    const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+      WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ? AND t.action = 'improve'
+        AND json_extract(t.input, '$.sourceTask') = ? AND (json_extract(t.input, '$.browserApply') IS NOT NULL) = ?
+        AND json_extract(t.input, '$.browserApply.previewReportId') IS ?
+        AND json_extract(t.input, '$.browserApply.scopeId') IS ?
+      ORDER BY m.rowid DESC LIMIT 1`).get(projectId, sourceSpecialist.id, taskId, Number(Boolean(verified)), previewReportId ?? null, verified?.browserApply.scopeId ?? null);
+    if (existing) return existing.id;
+    const id = create(projectId, { title: previewReportId ? 'Apply preview and retest' : verified ? 'Apply and retest browser repair' : 'Apply source change', goal: sourceChange.summary });
+    const applyId = insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
+      instructions: sourceChange.changes ? 'Verify every original file, check all replacements and apply the team edit together.'
+        : 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
+    { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId,
+      ...(verified && { browserApply: { ...verified.browserApply, candidateRevisionId: verified.candidateRevisionId } }) });
+    if (verified) {
+      const { builder, recipe, replay, candidateRevisionId, browserApply } = verified;
+      const revisionId = randomUUID();
+      insertTask(id, 2, { specialist: builder.label, agentId: builder.id, action: 'build',
+        instructions: 'Rebuild the working project and verify it matches the source of the passing staged repair.' },
+      { workspace: current.workspace, ...recipe, appliedRevision: revisionId,
+        browserSource: { missionId: id, taskId: applyId, ...(verified.files ? { files: verified.files } : { file: verified.file }),
+          candidateRevisionId, sourceSha256: browserApply.sourceSha256 } });
+      insertTask(id, 3, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: 'Replay the original browser checks against the rebuilt export and save the result for review.' },
+      { workspace: current.workspace, browserQa: { ...replay, projectId, missionId: id, candidate: true,
+          revisionId, revisionLabel: previewReportId ? `Rebuilt preview · ${revisionId.slice(0, 8)}` : `Applied browser repair · ${revisionId}`,
+          source: previewReportId ? 'applied-preview' : 'applied-repair' } });
+    }
+    if (findingId) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
+    return id;
+  }
+
+  function appliedPreviewRecipe(agentId, build, provenance) {
+    const { sourceSha256, tool, version } = provenance;
+    const { baselineSource } = build.browserCandidate;
+    const { viteBuild, godotWeb, portable } = build;
+    if (baselineSource && /^[a-f0-9]{64}$/u.test(sourceSha256)) {
+      if (agentId === browserBuildSpecialist.id && tool === 'vite' && viteBuild?.sourceSha256 === baselineSource &&
+          viteBuild.version === version && viteBuild.node === provenance.node) {
+        return { viteBuild: { ...viteBuild, sourceSha256 } };
+      }
+      if (agentId === godotSpecialist.id && tool === 'godot' && godotWeb?.sourceSha256 === baselineSource &&
+          godotWeb.expectedVersion === version && godotWeb.presetHash === provenance.presetSha256 && godotWeb.preset === provenance.preset) {
+        return { godotWeb: { ...godotWeb, sourceSha256 } };
+      }
+      if (agentId === portableSpecialist.id && tool === 'portable' && portable?.webExport && portable.inputs.sha256 === baselineSource &&
+          provenance.baselineSourceSha256 === baselineSource && portable.configSha256 === provenance.configSha256 &&
+          portable.engine === provenance.engine && portable.platform === provenance.platform && portable.version === version) {
+        return { portable: { ...portable, inputs: { ...portable.inputs, sha256: sourceSha256 } } };
+      }
+    }
+    throw new StudioError('The saved build does not match the preview recipe. Create a new preview.', 409);
   }
 
   function passingPreview(projectId, missionId, source, steps) {
@@ -1678,7 +1733,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     insertTask(missionId, position + 3, { agentId: browserQaSpecialist.id, specialist: browserQaSpecialist.name, action: 'test',
       instructions: 'Repeat the original browser checks on this private preview. Keep the report with the first finding.' },
     { ...input, previewCycle: next, browserQa: { ...browserQa, revisionId, revisionLabel, findingId,
-      baselineReport: browserQa.baselineReport ?? report.id } });
+      baselineReport: browserQa.baselineReport ?? report.id, baselineRevision: browserQa.baselineRevision ?? report.revisionId } });
   }
 
   function savePrototype(claim, input) {
@@ -3404,6 +3459,51 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return createBrowserRepair(projectId, scope(projectId), { findingId, scopeId, review, attempts, minutes, requestId, godotWeb, mappedInput });
       });
     },
+    draftApplyPreview(projectId, missionId, taskId, validateTask) {
+      return write(() => {
+        mission(projectId, missionId);
+        const steps = tasks(missionId);
+        const test = steps.find(step => step.id === taskId);
+        const builder = steps.find(step => step.position === test?.position - 1);
+        const evidence = previewEvidence(projectId, missionId, builder, test);
+        if (evidence?.report.outcome !== 'passed') {
+          throw new StudioError('Choose a completed preview with a passing browser playtest.', 409);
+        }
+        const { build, change, report, artifact } = evidence;
+        const candidate = build.browserCandidate;
+        const current = scope(projectId);
+        mission(projectId, candidate.missionId);
+        const source = tasks(candidate.missionId).find(step => step.id === candidate.taskId);
+        if (!current || current.workspace !== build.workspace || current.workspace !== source?.proposal_workspace ||
+            !current.agents.includes(sourceSpecialist.id) || !current.actions.includes('improve') ||
+            !current.agents.includes(builder.agent_id) || !current.actions.includes('build') || !canRunBrowserQa(current)) {
+          throw new StudioError('Allow Improve, the original builder and Browser Playtest in the preview workspace.', 409);
+        }
+        if (source.agent_id !== sourceSpecialist.id || source.run_state !== 'completed' ||
+            !isDeepStrictEqual(change, JSON.parse(source.source_change)) ||
+            !matchesSourcePlan(change, resolveSourceTeam(candidate.missionId, JSON.parse(source.input).sourceReview))) {
+          throw new StudioError('The saved preview differs from its original proposal.', 409);
+        }
+        const recipe = appliedPreviewRecipe(builder.agent_id, build, artifact.provenance);
+        const { sourceSha256, tool, configSha256, platform, stagedChange } = artifact.provenance;
+        const files = (stagedChange.files ?? [stagedChange]).map(({ file: { path, sha256, bytes } }) => ({ path, sha256, bytes }));
+        const replay = { profile: report.profile, steps: report.steps, previewReportId: report.id, previewRevisionId: report.revisionId };
+        if (report.finding_id) {
+          const baseline = browserRegression(projectId, report.finding_id);
+          if (baseline.profile !== report.profile || !isDeepStrictEqual(baseline.steps, report.steps)) {
+            throw new StudioError('The passing preview and original finding have different playtest steps.', 409);
+          }
+          Object.assign(replay, baseline, { findingId: report.finding_id });
+        }
+        validateTask({ agentId: sourceSpecialist.id, action: 'improve' }, { sourceChange: change });
+        validateTask({ agentId: builder.agent_id, action: 'build' }, recipe);
+        validateTask({ agentId: browserQaSpecialist.id, action: 'test' }, { browserQa: replay });
+        const verified = { builder: { id: builder.agent_id, label: builder.specialist }, recipe, replay, files,
+          candidateRevisionId: report.revisionId, browserApply: { scopeId: current.id, previewReportId: report.id,
+            baselineSha256: candidate.baselineSource, sourceSha256, tool, ...(tool === 'portable' && { configSha256, platform }) } };
+        return saveSourceApplication(projectId, current, candidate.missionId, candidate.taskId, change, verified, report.finding_id);
+      });
+    },
     draftSourceChange(projectId, missionId, taskId, { verifyBrowser = false, validateTask = () => {} } = {}) {
       return write(() => {
         mission(projectId, missionId);
@@ -3462,31 +3562,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           verified = { builder, recipe, replay, file: staged.file, candidateRevisionId: report.revisionId,
             browserApply: { baselineSha256: buildInput.repairBuild.sourceSha256, sourceSha256, tool, assets: libraryAssets } };
         }
-        const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
-          WHERE m.project_id = ? AND m.state = 'draft' AND t.agent_id = ? AND t.action = 'improve'
-            AND json_extract(t.input, '$.sourceTask') = ? AND (json_extract(t.input, '$.browserApply') IS NOT NULL) = ?
-          ORDER BY m.rowid DESC LIMIT 1`).get(projectId, sourceSpecialist.id, taskId, Number(verifyBrowser));
-        if (existing) return existing.id;
-        const id = create(projectId, { title: verified ? 'Apply and retest browser repair' : 'Apply source change', goal: sourceChange.summary });
-        const applyId = insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
-          instructions: sourceChange.changes ? 'Verify every original file, check all replacements and apply the team edit together.'
-            : 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
-        { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId,
-          ...(verified && { browserApply: { ...verified.browserApply, candidateRevisionId: verified.candidateRevisionId } }) });
-        if (verified) {
-          const { builder, recipe, replay, candidateRevisionId, browserApply } = verified;
-          const revisionId = randomUUID();
-          insertTask(id, 2, { specialist: builder.label, agentId: builder.id, action: 'build',
-            instructions: 'Rebuild the working project and verify it matches the source of the passing staged repair.' },
-          { workspace: current.workspace, ...recipe, appliedRevision: revisionId,
-            browserSource: { missionId: id, taskId: applyId, file: verified.file, candidateRevisionId, sourceSha256: browserApply.sourceSha256 } });
-          insertTask(id, 3, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-            instructions: 'Replay the original browser checks against the rebuilt export and save the result for review.' },
-          { workspace: current.workspace, browserQa: { ...replay, projectId, missionId: id, candidate: true,
-            revisionId, revisionLabel: `Applied browser repair · ${revisionId}`, source: 'applied-repair' } });
-        }
-        if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
-        return id;
+        return saveSourceApplication(projectId, current, missionId, taskId, sourceChange, verified, finding?.finding_id);
       });
     },
     draftSourceRestore(projectId, missionId, taskId, fields) {
@@ -4686,6 +4762,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.sourcePreview && input.sourcePreview.scopeId !== current.id) {
             throw new StudioError('The preview scope changed. Draft a new preview from the source proposal.', 409);
           }
+          if (input?.browserApply?.scopeId && input.browserApply.scopeId !== current.id) {
+            throw new StudioError('The project scope changed. Open the passing preview and draft a new apply mission.', 409);
+          }
           if (input?.browserRebuild && input.browserRebuild.scopeId !== current.id) {
             throw new StudioError('Draft another browser rebuild under the current scope.', 409);
           }
@@ -5024,8 +5103,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         input.editorCandidate = { missionId: claim.mission_id, taskId: sourceTaskId,
           change: result?.sourceChange ?? null, baselineSource: sourceSha256, earlierHashes };
       }
+      if (input?.appliedRevision && input.browserSource?.files) {
+        const { missionId, taskId, files } = input.browserSource;
+        const result = repairResult(claim.mission_id, taskId, 'codex-source')?.sourceApplied;
+        const saved = result?.files ?? [result?.file];
+        if (missionId !== claim.mission_id || !isDeepStrictEqual(saved, files)) {
+          return { blockedReason: 'The saved project files did not match the passing preview. Check the edit before rebuilding.' };
+        }
+      }
       if (input?.browserQa?.candidate) {
         const candidate = browserBuilds.candidate(claim.project_id, input.browserQa.revisionId);
+        if (input.browserQa.source === 'applied-preview') {
+          const task = tasks(claim.mission_id).find(step => step.position === claim.position - 1);
+          const build = task?.input && JSON.parse(task.input);
+          const proof = candidate?.build?.provenance;
+          if (!proof || candidate.mission_id !== claim.mission_id || candidate.position !== task?.position ||
+              build?.appliedRevision !== input.browserQa.revisionId || proof.stagedChange ||
+              !isDeepStrictEqual(proof.from, build.browserSource) || proof.sourceSha256 !== build.browserSource?.sourceSha256 ||
+              proof.from?.candidateRevisionId !== input.browserQa.previewRevisionId) {
+            return { blockedReason: 'The rebuild receipt does not match the approved preview. No playtest was run.' };
+          }
+        }
         if (candidate) {
           input.browserQa.buildId = candidate.build.id;
           input.browserQa.manifestSha256 = webBuildFingerprint(candidate.build);
@@ -5153,7 +5251,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.previewCycle && input.browserQa?.source === 'source-preview') advancePreview(claim, input, at);
           else if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
-          else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
+          else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview', 'applied-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;

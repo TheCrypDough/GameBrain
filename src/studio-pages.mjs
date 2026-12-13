@@ -5629,6 +5629,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
   const project = projectPath(mission.project_id);
   const awaitingReport = mission.previewStatus?.live && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
   const feedback = edit?.sourceReview?.correction?.feedback;
+  const previewBuilder = edit?.browserQa?.source === 'source-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' &&
+    mission.tasks.find(step => step.position === task.position - 1)?.agent_id;
+  const applyPreview = previewBuilder && allowSourceChange && previewTools?.canRepair && previewTools.qa && canRunBrowserQa(scope) &&
+    scope.workspace === edit.workspace && scope.actions.includes('build') && scope.agents.includes(previewBuilder) &&
+    ({ [browserBuildSpecialist.id]: previewTools.vite, [godotSpecialist.id]: previewTools.godot, [portableSpecialist.id]: previewTools.portable })[previewBuilder];
   return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
@@ -5780,8 +5785,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <button class="quiet">Draft undo mission</button></form></details>` : ''}
     ${task.applied_source && task.run_state === 'completed' && allowBrowserBuild && !edit?.browserApply ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-build">
       <button class="quiet">Draft browser build</button></form>` : ''}
-    ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
-      <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
+    ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4>
+      ${(edit.browserSource.files ?? [edit.browserSource.file]).map(file => `<p><code>${e(file.path)}</code></p>
+        <p>SHA-256 <code class="preview-hash">${e(file.sha256)}</code></p>`).join('')}
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
     ${edit?.browserCandidate ? `${edit.browserCandidate.change ? sourceReplacement(edit.browserCandidate.change)
       : edit.browserCandidate.reviewedTeam ? '<p>Build all assigned files together. A missing replacement stops the preview.</p>'
@@ -5818,6 +5824,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The playtest uses the verified export from the Build task.</p>'}
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
+      ${edit.browserQa.previewReportId ? `<p><a href="${browserReportLink(project, edit.browserQa.previewRevisionId, edit.browserQa.previewReportId)}">Passing preview report</a></p>` : ''}
       ${edit.browserQa.findingId ? `<p><a href="${project}/workbench/${e(edit.browserQa.findingId)}">Source Workbench finding</a></p>` : ''}
       ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
       ${edit.browserQa.opening ? '<p>Record the opening move. Hold the first two clues for 3.5 seconds each. Stop before the second move and save the private silent clip only after checking the ending.</p>' :
@@ -5832,7 +5839,15 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.prototypeOnFailure ? `<p>On failure, the same local model may start up to ${edit.prototypeOnFailure.attempts} repairs within ${edit.prototypeOnFailure.minutes} minutes of queuing. Each changes one snippet in a private copy and reruns this test. No source workspace edits.</p>` : ''}
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">${task.browser_qa_clip ? 'Watch playtest and review report' : 'Open browser QA report'}</a>
-        ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
+        ${['applied-repair', 'applied-preview'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
+        ${edit.browserQa.source === 'applied-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' ? `
+          <p>This rebuild passed the preview checks. Review the game before accepting it for release.</p>
+          <div class="row"><a class="quiet" href="${project}/revisions/${e(edit.browserQa.revisionId)}/council">Ask the review council</a>
+            <a class="quiet" href="${project}/revisions/${e(edit.browserQa.revisionId)}/listing-preview">Preview listing</a>
+            <a class="quiet" href="${project}/marketing?revision=${e(edit.browserQa.revisionId)}#launch-team">Prepare launch copy</a></div>` : ''}
+        ${applyPreview ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-preview">
+          <p>After approval, Studio writes these edits to your project, rebuilds it and repeats these steps. The revision stays private.</p>
+          <button class="action">Draft apply and retest</button></form>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.previewCycle ? `<a class="quiet" href="${project}/canvas?revision=${e(edit.browserQa.revisionId)}">Play this attempt</a>` : ''}
@@ -6084,7 +6099,7 @@ function previewProgressPanel(status, path, project) {
     <strong role="status">${e(status.message)}</strong>
     <ol>${status.steps.map(step => `<li><span>${e(step.specialist)}</span><b data-state="${e(step.state)}">${e(step.state)}</b></li>`).join('')}</ol>
     <div class="row">
-      ${link('play', 'Play staged change', status.revisionId, project + '/canvas?revision=')}
+      ${link('play', status.applied ? 'Play rebuilt project' : 'Play staged change', status.revisionId, project + '/canvas?revision=')}
       ${link('finding', 'Review failed check', status.findingId, project + '/workbench/')}
       ${status.live ? `<a class="quiet" href="${path}">Refresh task reports</a>` : ''}
     </div>

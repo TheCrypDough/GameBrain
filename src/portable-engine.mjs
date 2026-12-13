@@ -324,6 +324,15 @@ function commandEnvironment(unreal) {
   return env;
 }
 
+export async function portableWebSourceDigest(workspace, { configSha256, platform }) {
+  const settings = await readPipeline(workspace);
+  const plan = selectedPlan(settings.value, platform, ['build']);
+  if (settings.hash !== configSha256 || !plan.webExport) {
+    throw new StudioError('The portable web pipeline changed after the preview. Review a new preview before applying.', 409);
+  }
+  return sourceFilesDigest(await collectFiles(workspace, plan.inputs));
+}
+
 async function stageDeclaredSources(workspace, staged, approved) {
   const files = await collectFiles(workspace, approved.inputPaths);
   for (const path of approved.inputPaths) {
@@ -675,14 +684,20 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const staging = await mkdtemp(join(root, 'pending-'));
     const output = join(staging, 'build');
     const preview = job.input.browserCandidate;
-    const stageProject = approved.unityDesktop || approved.unrealDesktop || preview;
+    const applied = job.input.browserSource;
+    if (applied && (!job.input.appliedRevision || !approved.webExport || job.action !== 'build' || preview ||
+        applied.sourceSha256 !== approved.inputs.sha256)) {
+      throw new StudioError('The rebuild must match the approved web preview.', 409);
+    }
+    const stagedWeb = preview || applied;
+    const stageProject = approved.unityDesktop || approved.unrealDesktop || stagedWeb;
     const project = stageProject ? join(staging, 'project') : job.workspace;
     const log = join(staging, 'unity.log');
     const env = commandEnvironment(approved.unrealDesktop);
     let retained = false;
     const run = async (command, timeout) => {
       const substitutions = { '{project}': project, '{output}': output, '{unityLog}': log };
-      const args = command.args.map(arg => stageProject && !preview ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
+      const args = command.args.map(arg => stageProject && !stagedWeb ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
         : arg.replaceAll('{output}', output));
       try {
         const executable = approved.selectedTools[command.tool].path;
@@ -747,17 +762,18 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
       for (const command of approved.commands[job.action]) {
-        checks.push(await run(command, (stageProject && !preview ? 30 : 10) * 60_000));
+        checks.push(await run(command, (stageProject && !stagedWeb ? 30 : 10) * 60_000));
         if (approved.unrealDesktop && command.tool === 'unreal-editor') await checkUnrealDesktopAssembly(project, approved.unrealDesktop);
       }
       await confirm();
       if (job.action === 'build' && approved.webExport) {
-        if (preview && sourceFilesDigest(await collectFiles(project, approved.inputPaths)) !== inputs.sha256) {
+        if (stagedWeb && sourceFilesDigest(await collectFiles(project, approved.inputPaths)) !== inputs.sha256) {
           throw new StudioError('The export changed a staged input. Keep the reviewed source unchanged throughout the build.', 409);
         }
         if (await realpath(output) !== output) throw new StudioError('The web export folder must stay inside the build staging directory.', 409);
         const provenance = { tool: 'portable', engine: approved.engine, version: approved.version, platform, sourceSha256: inputs.sha256,
           sourceFiles: inputs.count, configSha256: approved.configSha256, probe, checks,
+          ...(applied && { from: applied }),
           ...(stagedChange && { stagedChange, baselineSourceSha256: preview.baselineSource }) };
         const browserBuild = await webBuilds.snapshot(output, build => ({ ...build, provenance }));
         return { status: 'completed',
