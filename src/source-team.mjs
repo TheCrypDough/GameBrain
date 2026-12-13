@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { findSpecialist, specialistTeams } from './specialist-roster.mjs';
-import { sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
+import { EmptySourceResult, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 
 const reviewer = findSpecialist('qa-playtest-lead');
@@ -35,12 +35,23 @@ export async function proposeTogether(team, selected, context, turn) {
     const specialist = findSpecialist(member.roleId);
     const startedMs = elapsed();
     try {
-      const answer = await turn({ ...context, proposeChange: true,
+      const request = { ...context, proposeChange: true,
         assignment: { specialist, instruction: member.instruction, path: member.path },
-        files: [{ path: file.path, source }] });
-      const change = sourceChangeProposal(selected[index], answer).data?.sourceChange;
-      if (!change) throw new Error('No exact replacement was proposed.');
-      return { ...change, startedMs, finishedMs: elapsed() };
+        files: [{ path: file.path, source }] };
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const answer = await turn(attempt === 1 ? request : { ...request, retryEmptyFile: true });
+        let change;
+        try { change = sourceChangeProposal(selected[index], answer).data?.sourceChange; }
+        catch (error) {
+          if (error instanceof EmptySourceResult) continue;
+          throw error;
+        }
+        if (!change) throw new Error('No exact replacement was proposed.');
+        if (source.replace(change.before, () => change.after).trim()) {
+          return { ...change, startedMs, finishedMs: elapsed(), attempts: attempt };
+        }
+      }
+      throw new Error('The specialist would leave the file empty even after a correction. No team edits were staged.');
     } catch (error) {
       throw new Error(specialist.name + ' · ' + file.path + ' · ' + error.message);
     }

@@ -2354,7 +2354,7 @@ function canvasEditContext(base, plan) {
     <a href="${base}/missions/${e(fromMission)}#task-${e(fromTask)}">Original Canvas proposal</a></div>`;
 }
 
-function sourcePicker() {
+function sourcePicker(scope, tools) {
   return `<details class="source-picker" hidden data-limit="${sourceReviewLimits.files}">
     <summary>Browse project files</summary>
     <p class="muted">Choose by name and size. Drafting a review checks the selected files.</p>
@@ -2365,9 +2365,15 @@ function sourcePicker() {
   <fieldset hidden class="scope-actions source-team"><legend>Team edit</legend>
     <label><input type="checkbox" name="sourceTeam" value="yes"> Split the edit across specialists</label>
     <div hidden>
-      <p>Choose two to four files, one per line, up to 12 KiB each. Give each specialist one file and a brief. They share your goal and work in pairs on the same local model.</p>
+      ${tools?.coordinator && canPlanCanvasReply(scope) ? `<label><input type="checkbox" name="sourceLead" value="yes"> Let the Main Studio Agent assign the team</label>
+        <div class="source-shortlist" hidden>
+          <p>Shortlist two to six files, up to 12 KiB total. The lead reads these files after authorization, picks two to four and writes a brief for each specialist.</p>
+          <button class="quiet" type="button">Suggest gameplay files</button>
+          <p class="muted" role="status">Suggestions use names and sizes only. Clear the list to get suggestions. Remove anything private before you start.</p>
+        </div>` : '<p class="muted">Enable local planning and allow Plan for the Main Studio Agent to delegate file assignments.</p>'}
+      <p class="manual-briefs">Choose two to four files, one per line, up to 12 KiB each. Give each specialist one file and a brief. They share your goal and work in pairs on the same local model.</p>
       <p class="muted">The QA &amp; Playtest Lead reviews the proposed changes together in a fresh session. Run a playtest to check actual behavior.</p>
-      <p role="status"></p>
+      <p class="assignment-hint" role="status"></p>
       <div class="assignments"></div>
       <template><fieldset class="review"><legend></legend>
         <input type="hidden">
@@ -2397,7 +2403,7 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
           <input type="hidden" name="option" value="${plan.option}"><input type="hidden" name="scopeId" value="${e(scopeId)}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <label>Project file<textarea name="paths" data-single rows="2" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></textarea></label>
-          ${sourcePicker()}
+          ${sourcePicker(scope, tools)}
           <p class="muted">Use a relative path with forward slashes. The file must be UTF-8 text up to 12 KiB.</p>
           ${area('question', 'What should change and how will you check it?', sourceReviewLimits.question, plan.selected.goal)}
           <p>Each specialist reads their file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
@@ -2416,7 +2422,7 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
         <input type="hidden" name="scopeId" value="${e(scopeId)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
-        ${sourcePicker()}
+        ${sourcePicker(scope, tools)}
         <p class="muted">For a single review, select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
         ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
         <fieldset class="scope-actions"><legend>Optional follow-up</legend>
@@ -5391,6 +5397,7 @@ function sourceReplacement(change, restore = false) {
     <h5>QA &amp; Playtest Lead · Advisory review</h5><p class="prose">${e(change.review)}</p>
     <p class="muted">Times show local requests from the start of the team task. The model may queue them.</p>
     ${change.changes.map((edit, i) => `<h5>${e(findSpecialist(change.team[i].roleId).name)} · ${e(edit.startedMs)}–${e(edit.finishedMs)} ms</h5>
+      ${edit.attempts === 2 ? '<p>The first suggestion would have emptied the file. This is the corrected proposal.</p>' : ''}
       <p class="prose">${e(edit.summary)}</p>${sourceReplacement(edit, restore)}`).join('')}</div>`;
   const [currentHash, targetHash] = restore ? [change.resultHash, change.file.sha256] : [change.file.sha256, change.resultHash];
   const [current, target] = restore ? [change.after, change.before] : [change.before, change.after];
@@ -5720,7 +5727,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
     ${edit?.canvasEdit ? canvasEditContext(project, edit.canvasEdit) : ''}
-    ${edit?.sourceReview ? `<div class="review"><h4>Selected source files</h4>
+    ${edit?.sourceCoordination ? `<div class="review"><h4>Team assignment plan</h4>
+      <p>The lead can read only the shortlisted project files below. Each specialist receives one selected file. The lead can stop if the goal does not need two edits.</p>
+      <ul>${edit.sourceCoordination.files.map(file => `<li><code>${e(file.path)}</code> · ${formatBytes.format(file.bytes)} bytes</li>`).join('')}</ul></div>` : ''}
+    ${edit?.sourceReview ? `<div class="review"><h4>${edit.sourceReview.coordinate ? 'File shortlist' : 'Selected source files'}</h4>
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
       ${edit.sourceReview.team ? `<h5>File assignments</h5><ol>${edit.sourceReview.team.map(member =>
         `<li><strong>${e(findSpecialist(member.roleId).name)}</strong> · <code>${e(member.path)}</code><p class="prose">${e(member.instruction)}</p></li>`).join('')}</ol>
@@ -5729,6 +5739,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
       <p>${edit.sourceReview.repair ? 'Codex proposes a replacement for this attempt against the original file.'
         : edit.buildProposal ? 'This mission sends the proposed edit directly to the local builder. Build tools may execute generated code with host permissions before you see it. Applying the edit to your project is separate.'
+        : edit.sourceReview.coordinate ? 'Only files assigned by the lead go to specialists. The QA &amp; Playtest Lead reviews their edits together.'
         : edit.sourceReview.team ? 'Review the full set before you build or apply it.'
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}

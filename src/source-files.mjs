@@ -48,6 +48,41 @@ export async function listSourceFolder(workspace, folder = '') {
   return { folder, entries, truncated: scanned > 256 };
 }
 
+// Only collect metadata. The owner sees and can change the list before submission.
+export async function suggestSourceFiles(workspace) {
+  const folders = [''];
+  const candidates = [];
+  const ignore = /^(?:vendor|packages|plugins|addons|tools|generated|library|logs|temp|obj|bin|target|tests?|specs?|scripts?[-_]build)$/iu;
+  for (let i = 0; i < folders.length && i < 12; i++) {
+    const folder = folders[i];
+    const listing = await listSourceFolder(workspace, folder);
+    for (const { name, bytes } of listing.entries) {
+      const path = folder ? folder + '/' + name : name;
+      if (!bytes) {
+        if (folders.length < 12 && folder.split('/').length <= 2 && !ignore.test(name)) folders.push(path);
+        continue;
+      }
+      if (!/\.(?:[cm]?js|jsx|ts|tsx|css|html|gd|gdshader|tscn|tres|cs|cpp|h|hpp|lua|gml|rs|swift|kt|java|py|ink|yarn|json)$/iu.test(name) ||
+          /(?:^|[.\-_])(?:gamebrain|config|export|setup|server|main_process|smoke|build|test|spec|lock|package|min)(?:[.\-_]|$)/iu.test(name) ||
+          /secret|token|password|credential|private|auth|api[-_]?key/iu.test(path)) continue;
+      if (/\.json$/iu.test(name) && !/tuning|level|story|dialogue|gameplay|balance|settings-game/iu.test(name)) continue;
+      const rank = /game|play|rule|hud|menu|scene|level|tuning|dialogue|input|control|score/iu.test(name) ? 0 : 1;
+      candidates.push({ path, bytes, rank });
+    }
+  }
+  const files = [];
+  let total = 0;
+  let length = 0;
+  for (const { path, bytes } of candidates.sort((a, b) => a.rank - b.rank || a.bytes - b.bytes || a.path.localeCompare(b.path, 'en'))) {
+    if (total + bytes > sourceReviewLimits.bytes || length + path.length + 2 > sourceReviewLimits.pathList) continue;
+    files.push({ path, bytes });
+    total += bytes;
+    length += path.length + 2;
+    if (files.length === sourceReviewLimits.files) break;
+  }
+  return { files, total };
+}
+
 export async function readSelected(workspace, paths, editable = false, team = false) {
   if (!paths.length || paths.length > sourceReviewLimits.files || new Set(paths).size !== paths.length) {
     throw new StudioError(`Choose one to ${sourceReviewLimits.files} different project files.`);

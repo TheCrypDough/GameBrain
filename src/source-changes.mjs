@@ -22,6 +22,8 @@ export const sourceChangeFormat = {
   }
 };
 
+export class EmptySourceResult extends Error {}
+
 function replaceOnce(source, { before, after }, byteLimit = sourceReviewLimits.bytes) {
   const index = source.indexOf(before);
   if (index < 0 || source.indexOf(before, index + 1) !== -1) {
@@ -29,7 +31,8 @@ function replaceOnce(source, { before, after }, byteLimit = sourceReviewLimits.b
   }
   const changed = source.slice(0, index) + after + source.slice(index + before.length);
   const bytes = Buffer.from(changed, 'utf8');
-  if (!bytes.length || bytes.length > byteLimit) throw new Error(`The proposed file must fit within ${byteLimit / 1024} KiB of UTF-8 text.`);
+  if (!bytes.length) throw new EmptySourceResult('The proposed change would leave an empty source file.');
+  if (bytes.length > byteLimit) throw new Error(`The proposed file must fit within ${byteLimit / 1024} KiB of UTF-8 text.`);
   return { bytes, line: source.slice(0, index).split('\n').length };
 }
 

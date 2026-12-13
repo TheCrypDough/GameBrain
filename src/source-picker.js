@@ -6,24 +6,32 @@ const statusLine = picker.querySelector('[role=status]');
 const list = picker.querySelector('.source-list');
 const filter = picker.querySelector('input[type=search]');
 const team = form.elements.sourceTeam;
+const lead = form.elements.sourceLead;
 const panel = form.querySelector('.source-team');
 const assignments = panel.querySelector('.assignments');
 const filePaths = () => paths.value.split('\n').map(line => line.trim()).filter(Boolean);
 const briefs = new Map();
+const automatic = () => team.checked && lead?.checked;
 let current = '';
 let pending;
 
 function updateAssignments() {
   const selected = filePaths();
   panel.querySelector('div').hidden = !team.checked;
+  if (lead) {
+    lead.disabled = !team.checked;
+    panel.querySelector('.source-shortlist').hidden = !automatic();
+    panel.querySelector('.source-shortlist button').disabled = Boolean(selected.length);
+    panel.querySelector('.manual-briefs').hidden = automatic();
+  }
   if (form.elements.proposeChange) form.elements.proposeChange.disabled = team.checked;
-  const valid = selected.length >= 2 && selected.length <= 4 &&
+  const valid = selected.length >= 2 && selected.length <= (automatic() ? 6 : 4) &&
     new Set(selected.map(path => path.normalize('NFC').toLowerCase())).size === selected.length;
-  const hint = valid ? '' : 'Choose two to four different files for a team edit.';
-  panel.querySelector('[role=status]').textContent = hint;
+  const hint = valid ? '' : automatic() ? 'Choose two to six different files for the lead.' : 'Choose two to four different files for a team edit.';
+  panel.querySelector('.assignment-hint').textContent = hint;
   paths.setCustomValidity(team.checked ? hint : '');
   assignments.replaceChildren();
-  if (!team.checked) return;
+  if (!team.checked || automatic()) return;
   for (const [index, path] of [...new Set(selected)].slice(0, 4).entries()) {
     const row = panel.querySelector('template').content.firstElementChild.cloneNode(true);
     row.querySelector('legend').textContent = path;
@@ -52,7 +60,39 @@ assignments.addEventListener('input', event => {
   if (event.target.tagName === 'SELECT') checkRoles();
 });
 team.addEventListener('change', updateAssignments);
+lead?.addEventListener('change', updateAssignments);
+panel.querySelector('.source-shortlist button')?.addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = panel.querySelector('.source-shortlist [role=status]');
+  button.disabled = true;
+  status.textContent = 'Checking project file names and sizes…';
+  try {
+    const response = await fetch(form.action + '/files', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ scopeId: form.elements.scopeId.value, suggest: 'yes' }) });
+    const result = await response.json();
+    if (!response.ok) throw new Error();
+    if (!automatic() || filePaths().length) {
+      status.textContent = 'Kept your current selection.';
+      return;
+    }
+    paths.value = result.files.map(file => file.path).join('\n');
+    paths.rows = Math.max(3, result.files.length);
+    status.textContent = result.files.length + ' suggested · ' + result.total + ' bytes. Check the list above and remove anything private.';
+    if (result.files.length) paths.focus();
+  } catch {
+    status.textContent = 'Could not suggest files. Reopen source review or browse the project.';
+  } finally {
+    updateAssignments();
+  }
+});
 paths.addEventListener('input', updateAssignments);
+function resetSuggestions() {
+  if (!lead) return;
+  panel.querySelector('.source-shortlist [role=status]').textContent = filePaths().length
+    ? 'Check the shortlist and remove anything private. Clear the list to get suggestions.'
+    : 'Suggestions use names and sizes only.';
+}
+paths.addEventListener('input', resetSuggestions);
 panel.hidden = false;
 updateAssignments();
 
@@ -77,12 +117,13 @@ function selectFile(path) {
     return;
   }
   const value = [...selected].join('\n');
-  if (selected.size > (team.checked ? 4 : Number(picker.dataset.limit)) || value.length > paths.maxLength) {
+  if (selected.size > (team.checked && !automatic() ? 4 : Number(picker.dataset.limit)) || value.length > paths.maxLength) {
     statusLine.textContent = 'Remove a path before adding another file.';
     return;
   }
   paths.value = value;
   updateAssignments();
+  resetSuggestions();
   picker.open = false;
   paths.focus();
 }
