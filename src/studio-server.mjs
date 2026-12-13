@@ -141,6 +141,7 @@ const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url)
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const sourcePickerScript = await readFile(new URL('./source-picker.js', import.meta.url), 'utf8');
+const previewProgressScript = await readFile(new URL('./preview-progress.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
@@ -588,6 +589,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
+  function previewTools() {
+    return { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb,
+      portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured };
+  }
+
+  function previewSettings({ scopeId, requestId, builder, preset, profile, plan }) {
+    if (!runner.freezeRoundtablePipeline) throw new StudioError('Enable a local browser build worker.', 409);
+    const playtest = plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
+    if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
+    return { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest };
+  }
+
+  function previewRecipe(workspace, settings) {
+    return runner.freezeRoundtablePipeline({ agentId: settings.builder, actions: ['build'] }, workspace,
+      { target: 'browser', godotPreset: settings.preset });
+  }
+
   const dictate = createDictation(dictationModel);
   function enableDictation(response, canvas = false) {
     if (!dictate) return false;
@@ -873,6 +891,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/source-picker.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(sourcePickerScript);
+      }
+      if (method === 'GET' && path === '/preview-progress.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(previewProgressScript);
       }
       if (method === 'GET' && path === '/film-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2225,7 +2247,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (scoped && runner.sourceReviewConfigured) {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             }
-            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope?.id));
+            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope, previewTools()));
           }
           if (!runner.sourceReviewConfigured) throw new StudioError('Local source review is unavailable on this host.', 409);
           if (!scoped) throw new StudioError('Allow Plan for the Project Source Review Specialist in the project scope first.', 409);
@@ -2245,8 +2267,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const workspace = await resolveWorkspace(scope.workspace);
           if (workspace !== scope.workspace) throw new StudioError('The project workspace has been redirected. Update its scope.', 409);
-          const review = await runner.draftSourceReview(workspace, origin ? { ...input, proposeChange: 'yes' } : input);
-          const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId, origin && input);
+          let settings;
+          if (input.previewAction !== undefined) {
+            if (!['draft', 'start'].includes(input.previewAction)) throw new StudioError('Choose a preview action.');
+            settings = { ...previewSettings(input), start: input.previewAction === 'start' };
+            store.missions.previewWorker(scope, workspace, settings);
+          }
+          const review = await runner.draftSourceReview(workspace, origin || settings ? { ...input, proposeChange: 'yes' } : input);
+          const preview = settings && { settings, recipe: await previewRecipe(workspace, settings),
+            validateTask: (task, metadata) => runner.validateTask(task, metadata) };
+          const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId, origin && input, preview);
           return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
         }
         const feedbackUpdate = path.match(feedbackUpdateRoute);
@@ -3848,6 +3878,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 networkBuildOptions: runner.networkBuildOptions?.(scope?.workspace, scope?.agents) }));
           }
           if (method === 'GET' && missionId && !operation) {
+            if (url.searchParams.has('previewProgress')) {
+              const status = missions.previewStatus(projectId, missionId);
+              if (!status) throw new StudioError('Preview mission not found.', 404);
+              return canvasReply(response, status);
+            }
             const details = missions.details(projectId, missionId);
             const filmTasks = details.tasks.filter(task => task.input && JSON.parse(task.input).blenderShot?.film);
             if (url.searchParams.has('filmProgress')) {
@@ -3857,7 +3892,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, { state: task.run_state, total,
                 completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
             }
-            if (filmTasks.length) response.setHeader('Content-Security-Policy',
+            if (filmTasks.length || details.previewStatus?.live) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
@@ -3865,8 +3900,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canContinueRepair: Boolean(details.prototypeRepair && runner.browserQaConfigured && runner.modelTrialOptions?.length &&
                 canRepairPrototype(missions.scope(projectId), modelTrialSpecialist.id)),
               canSaveDocuments: Boolean(libraryFiles),
-              previewTools: { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb,
-                portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured },
+              previewTools: previewTools(),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               canRetestMappedGodot: runner.browserQaConfigured && Boolean(details.mappedGodotCandidate) &&
                 runner.networkBuildOptions?.(missions.scope(projectId)?.workspace, [details.mappedGodotCandidate])
@@ -4248,20 +4282,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'source-preview') {
-              const { scopeId, requestId, builder, preset, profile, plan } = await formData(request);
-              const playtest = plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
-              if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
-              const settings = { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest };
+              const settings = previewSettings(await formData(request));
               const { current, existing, change } = missions.sourcePreviewContext(projectId, missionId, taskId, settings);
               if (existing) return redirect(response, `${index}/${existing}`);
               const workspace = await resolveWorkspace(current.workspace);
-              if (workspace !== current.workspace || !runner.freezeRoundtablePipeline) {
+              if (workspace !== current.workspace) {
                 throw new StudioError('Verify the workspace and enable the selected browser build worker.', 409);
               }
               const [selected] = await readSelected(workspace, [change.file.path], true);
               if (!isDeepStrictEqual(selected.file, change.file)) throw new StudioError('The proposed file changed. Review its current source before previewing.', 409);
-              const recipe = await runner.freezeRoundtablePipeline({ agentId: builder, actions: ['build'] }, workspace,
-                { target: 'browser', godotPreset: settings.preset });
+              const recipe = await previewRecipe(workspace, settings);
               const draftId = missions.draftSourcePreview(projectId, missionId, taskId, settings, recipe,
                 (task, metadata) => runner.validateTask(task, metadata));
               return redirect(response, `${index}/${draftId}`);

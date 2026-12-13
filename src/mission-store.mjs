@@ -1411,12 +1411,120 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return prototypeWithHandoffs(input.modelTrial, reports);
   }
 
+  function previewWorker(current, workspace, { scopeId, builder, playtest, requestId, start }) {
+    const worker = [browserBuildSpecialist, godotSpecialist, portableSpecialist].find(item => item.id === builder);
+    if (!worker || !current || current.id !== scopeId || current.workspace !== workspace ||
+        !current.actions.includes('build') || !current.agents.includes(worker.id) || (playtest && !canRunBrowserQa(current))) {
+      throw new StudioError('Allow the selected build and test workers in the original project workspace.', 409);
+    }
+    if (start && current.mode !== 'yolo') throw new StudioError('Review and authorize this preview in mission approval mode.', 409);
+    if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source proposal before drafting a preview.');
+    return worker;
+  }
+
+  function repeatedPreview(projectId, requestId, signature) {
+    const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.sourcePreview.signature') AS signature
+      FROM mission m JOIN mission_task t ON m.id = t.mission_id WHERE m.project_id = ?
+        AND json_extract(t.input, '$.sourcePreview.requestId') = ?`).get(projectId, requestId);
+    if (existing && existing.signature !== signature) throw new StudioError('Reopen the source proposal before changing this preview.', 409);
+    return existing?.id;
+  }
+
+  function sourcePreviewContext(projectId, missionId, taskId, settings) {
+    const parent = mission(projectId, missionId);
+    const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
+      task.run_state === 'completed' && task.source_change && !JSON.parse(task.input)?.repair);
+    if (!step) throw new StudioError('Choose a completed standalone source proposal from this project.', 404);
+    const current = scope(projectId);
+    previewWorker(current, step.proposal_workspace, settings);
+    const { scopeId, builder, requestId, preset, playtest } = settings;
+    const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest])).digest('hex');
+    return { current, briefId: parent.brief_id, signature, change: JSON.parse(step.source_change),
+      existing: repeatedPreview(projectId, requestId, signature), source: JSON.parse(step.input) };
+  }
+
+  // A combined preview resolves its replacement from the preceding task at dispatch.
+  // A standalone preview pins the exact change that was already shown to the owner.
+  function addSourcePreview(projectId, { missionId, taskId, current, signature, source, change, briefId },
+    { settings, recipe, validateTask }) {
+    const worker = previewWorker(current, source.workspace, settings);
+    const { requestId, scopeId, playtest } = settings;
+    const { agentId, input } = recipe;
+    const baselineSource = input.viteBuild?.sourceSha256 ?? input.godotWeb?.sourceSha256 ?? input.portable?.inputs.sha256;
+    if (agentId !== worker.id || input.workspace !== current.workspace || !baselineSource ||
+        (agentId === portableSpecialist.id && !input.portable?.webExport)) {
+      throw new StudioError('Refresh the builder and its source snapshot before previewing.', 409);
+    }
+    const file = change?.file ?? source.sourceReview.files[0];
+    if (input.godotWeb) godotRepairFile(file.path, input.godotWeb.script);
+    if (input.viteBuild) browserRepairFile(file.path, { tool: 'vite' });
+    if (input.portable && (file.path === 'gamebrain-pipeline.json' ||
+        !input.portable.inputPaths.some(path => file.path === path || file.path.startsWith(path + '/')))) {
+      throw new StudioError('Choose a gameplay file from the portable pipeline’s declared inputs.', 409);
+    }
+    const revisionId = randomUUID();
+    const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? file.path).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
+    const id = change ? create(projectId, { briefId, title: revisionLabel, goal: change.summary }) : missionId;
+    const position = change ? 1 : 2;
+    const build = { specialist: worker.name, agentId, action: 'build',
+      instructions: change ? 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.'
+        : 'Build the specialist’s replacement on a staged copy without another review. Save a private playable revision.' };
+    const data = { ...input, browserCandidate: { missionId, taskId, baselineSource, ...(change ? { change } : { reviewedFile: file }) },
+      sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel },
+      ...(change && source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
+    validateTask(build, data);
+    insertTask(id, position, build, data);
+    if (playtest) {
+      const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
+      const testInput = { workspace: current.workspace, browserQa: { ...playtest, projectId, missionId: id, revisionId,
+        source: 'source-preview', revisionLabel } };
+      validateTask(test, testInput);
+      insertTask(id, position + 1, test, testInput);
+    }
+    return id;
+  }
+
+  function previewChange(missionId, candidate) {
+    if (!candidate.reviewedFile) return candidate.change;
+    if (candidate.missionId !== missionId) return;
+    const change = repairResult(missionId, candidate.taskId, 'codex-source')?.sourceChange;
+    if (!isDeepStrictEqual(change?.file, candidate.reviewedFile)) return;
+    try { validateSourceChange(change); } catch { return; }
+    return change;
+  }
+
+  function previewStatus(row, steps, active) {
+    const build = steps.find(step => step.action === 'build' && step.input && JSON.parse(step.input)?.sourcePreview);
+    if (!build) return null;
+    const { revisionId } = JSON.parse(build.input).sourcePreview;
+    const qa = steps.find(step => step.action === 'test');
+    const ready = build.run_state === 'completed' && Boolean(build.browser_build);
+    const next = steps.find(step => step.run_state !== 'completed');
+    const outcome = qa?.run_state === 'completed' && qa.browser_qa_outcome;
+    const running = ['sending', 'queued', 'starting', 'running'];
+    const held = row.state === 'paused' || row.scope_id !== active?.id;
+    const stopped = next?.run_state && !running.includes(next.run_state);
+    const live = row.state === 'ready' && !held && Boolean(next) && !stopped;
+    const message = !next ? (outcome === 'passed' ? 'Preview ready · Playtest passed'
+      : outcome === 'failed' ? 'Preview ready · Playtest failed' : qa ? 'Preview ready · Check the playtest report' : 'Preview ready')
+      : row.state === 'draft' ? 'Awaiting authorization'
+      : stopped ? next.specialist + ' stopped · Check the task report'
+      : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
+      : next.action === 'plan' ? 'Proposing the edit' : next.action === 'build' ? 'Building a private copy' : 'Testing the preview';
+    return { live, message, revisionId: ready ? revisionId : null, findingId: qa?.browser_finding_id ?? null,
+      steps: steps.map(step => ({ specialist: step.specialist, state: step.run_state === 'completed'
+        ? (step.action === 'test' ? step.browser_qa_outcome ?? 'reported' : 'completed')
+        : step.run_state || (live && step.id === next.id ? 'next' : 'waiting') })) };
+  }
+
   function saveSourcePreview(claim, input) {
     const provider = input.portable ? 'portable-engine' : input.godotWeb ? 'godot' : 'vite';
     const build = repairResult(claim.mission_id, claim.id, provider)?.browserBuild;
-    const { missionId, taskId, change } = input.browserCandidate;
+    const { missionId, taskId } = input.browserCandidate;
+    const change = previewChange(claim.mission_id, input.browserCandidate);
     const proof = build?.provenance?.stagedChange;
-    if (!proof || proof.missionId !== missionId || proof.taskId !== taskId || !isDeepStrictEqual(proof.original, change.file) ||
+    if (!change || !proof || proof.missionId !== missionId || proof.taskId !== taskId || !isDeepStrictEqual(proof.original, change.file) ||
         proof.file?.path !== change.file.path || proof.file.sha256 !== change.resultHash || proof.file.bytes !== change.resultBytes) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('The build receipt did not match the reviewed source replacement. No preview was saved.', claim.id);
@@ -3053,22 +3161,26 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftSourceReview(projectId, scopeId, review, findingId, origin) {
+    draftSourceReview(projectId, scopeId, review, findingId, origin, preview) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !current?.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
           throw new StudioError('Allow Plan for the Project Source Review Specialist in this project’s mission scope.', 409);
         }
-        if (origin) {
-          const plan = canvasOption(projectId, origin);
-          if (findingId || !batchIdPattern.test(origin.requestId ?? '') || !review.proposeChange || review.files.length !== 1) {
-            throw new StudioError('Open a Canvas proposal and select one source file.');
-          }
-          if (origin.scopeId !== current.id || plan.workspace !== current.workspace) {
-            throw new StudioError('Reopen the Canvas proposal under its original workspace.', 409);
-          }
-          const { fromMission, fromTask, option, selected } = plan;
-          const signature = createHash('sha256').update(JSON.stringify([fromMission, fromTask, option, scopeId, review])).digest('hex');
+        if ((origin || preview) && (!review.proposeChange || review.files.length !== 1)) {
+          throw new StudioError('Select one project file for a change proposal.');
+        }
+        const plan = origin && canvasOption(projectId, origin);
+        if (origin && (findingId || !batchIdPattern.test(origin.requestId ?? '') ||
+            origin.scopeId !== current.id || plan.workspace !== current.workspace)) {
+          throw new StudioError('Reopen the Canvas proposal under its original workspace.', 409);
+        }
+        const item = findingId ? workbench.finding(projectId, findingId) : null;
+        const finding = item && { title: item.title, revision: item.revision_label, observed: item.observed, expected: item.expected };
+        const identity = plan ? [plan.fromMission, plan.fromTask, plan.option] : ['workbench', findingId];
+        const signature = createHash('sha256').update(JSON.stringify([...identity, scopeId, review,
+          ...(preview ? [preview.settings] : [])])).digest('hex');
+        if (plan) {
           const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasEdit.signature') AS signature
             FROM mission m JOIN mission_task t ON t.mission_id = m.id
             WHERE m.project_id = ? AND json_extract(t.input, '$.canvasEdit.requestId') = ?`).get(projectId, origin.requestId);
@@ -3076,21 +3188,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (existing.signature !== signature) throw new StudioError('Reopen the proposal to change the source review.', 409);
             return existing.id;
           }
-          const canvasEdit = { fromMission, fromTask, option, selected, scopeId, signature, requestId: origin.requestId };
-          const id = create(projectId, { briefId: plan.briefId, title: 'Source edit · ' + selected.title, goal: review.question });
-          insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan',
-            instructions: 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.' },
-          { workspace: current.workspace, sourceReview: review, canvasEdit, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions });
-          return id;
         }
-        const item = findingId ? workbench.finding(projectId, findingId) : null;
-        const finding = item && { title: item.title, revision: item.revision_label, observed: item.observed, expected: item.expected };
-        const id = create(projectId, { title: item ? `Source review · ${item.title}` : 'Review project source', goal: review.question });
-        insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.proposeChange
-          ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
-          : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' },
-        { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) } });
+        if (preview) {
+          const existing = repeatedPreview(projectId, preview.settings.requestId, signature);
+          if (existing) return existing;
+        }
+        const title = preview ? 'Edit preview · ' + review.files[0].path.slice(0, 96)
+          : plan ? 'Source edit · ' + plan.selected.title : item ? `Source review · ${item.title}` : 'Review project source';
+        const id = create(projectId, { briefId: plan?.briefId, title, goal: review.question });
+        const source = { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) },
+          ...(preview && { buildProposal: true }),
+          ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
+            scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
+        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: plan
+          ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
+          : review.proposeChange ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
+          : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' };
+        if (preview) preview.validateTask(task, source);
+        const taskId = insertTask(id, 1, task, source);
         if (item) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, item.id);
+        if (preview) {
+          addSourcePreview(projectId, { missionId: id, taskId, current, source, signature }, preview);
+          if (preview.settings.start) startReady(id, current);
+        }
         return id;
       });
     },
@@ -3567,62 +3687,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    sourcePreviewContext(projectId, missionId, taskId, { scopeId, builder, requestId, preset, playtest }) {
-      const parent = mission(projectId, missionId);
-      const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
-        task.run_state === 'completed' && task.source_change && !JSON.parse(task.input)?.repair);
-      if (!step) throw new StudioError('Choose a completed standalone source proposal from this project.', 404);
-      const worker = [browserBuildSpecialist, godotSpecialist, portableSpecialist].find(item => item.id === builder);
-      const current = scope(projectId);
-      if (!worker || !current || current.id !== scopeId || current.workspace !== step.proposal_workspace ||
-          !current.actions.includes('build') || !current.agents.includes(worker.id) || (playtest && !canRunBrowserQa(current))) {
-        throw new StudioError('Reopen the source proposal and allow the selected build and test workers in its workspace.', 409);
-      }
-      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source proposal before drafting a preview.');
-      const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest])).digest('hex');
-      const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.sourcePreview.signature') AS signature
-        FROM mission m JOIN mission_task t ON m.id = t.mission_id WHERE m.project_id = ?
-          AND json_extract(t.input, '$.sourcePreview.requestId') = ?`).get(projectId, requestId);
-      if (existing && existing.signature !== signature) throw new StudioError('Reopen the source proposal before changing this preview.', 409);
-      return { current, parent, worker, signature, change: JSON.parse(step.source_change), existing: existing?.id,
-        source: JSON.parse(step.input) };
-    },
+    sourcePreviewContext,
+    previewWorker,
     draftSourcePreview(projectId, missionId, taskId, settings, recipe, validateTask) {
       return write(() => {
-        const { current, parent, worker, signature, change, existing, source } = this.sourcePreviewContext(projectId, missionId, taskId, settings);
-        if (existing) return existing;
-        const { requestId, scopeId, playtest } = settings;
-        const { agentId, input } = recipe;
-        const baselineSource = input.viteBuild?.sourceSha256 ?? input.godotWeb?.sourceSha256 ?? input.portable?.inputs.sha256;
-        if (agentId !== worker.id || input.workspace !== current.workspace || !baselineSource ||
-            (agentId === portableSpecialist.id && !input.portable?.webExport)) {
-          throw new StudioError('Refresh the builder and its source snapshot before previewing.', 409);
-        }
-        const revisionId = randomUUID();
-        if (input.godotWeb) godotRepairFile(change.file.path, input.godotWeb.script);
-        if (input.viteBuild) browserRepairFile(change.file.path, { tool: 'vite' });
-        if (input.portable && (change.file.path === 'gamebrain-pipeline.json' ||
-            !input.portable.inputPaths.some(path => change.file.path === path || change.file.path.startsWith(path + '/')))) {
-          throw new StudioError('Choose a gameplay file from the portable pipeline’s declared inputs.', 409);
-        }
-        const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? change.file.path).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
-        const id = create(projectId, { briefId: parent.brief_id, title: revisionLabel, goal: change.summary });
-        const build = { specialist: worker.name, agentId, action: 'build',
-          instructions: 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.' };
-        const data = { ...input, browserCandidate: { missionId, taskId, change, baselineSource },
-          sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel },
-          ...(source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
-        validateTask(build, data);
-        insertTask(id, 1, build, data);
-        if (playtest) {
-          const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-            instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
-          const testInput = { workspace: current.workspace, browserQa: { ...playtest, projectId, missionId: id, revisionId,
-            source: 'source-preview', revisionLabel } };
-          validateTask(test, testInput);
-          insertTask(id, 2, test, testInput);
-        }
-        return id;
+        const context = sourcePreviewContext(projectId, missionId, taskId, settings);
+        return context.existing ?? addSourcePreview(projectId, { ...context, missionId, taskId }, { settings, recipe, validateTask });
       });
     },
     prepareBrowserCandidate(projectId, missionId, taskId) {
@@ -4185,6 +4255,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         FROM mission m WHERE m.project_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?
       `).all(projectId, limit);
     },
+    previewStatus(projectId, missionId) {
+      return previewStatus(mission(projectId, missionId), tasks(missionId), scope(projectId));
+    },
     details(projectId, missionId) {
       const row = mission(projectId, missionId);
       const steps = tasks(missionId);
@@ -4227,6 +4300,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         total: editorRetests.length
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+        previewStatus: previewStatus(row, steps, active),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         weatherPass: firstInput?.weatherPass, cameraCrew: firstInput?.cameraCrew,
         editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
@@ -4739,6 +4813,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : 'The worker package has no verified launcher for the reviewed desktop target.';
           return { blockedReason };
         }
+      }
+      if (input?.sourcePreview && input.browserCandidate?.reviewedFile) {
+        const change = previewChange(claim.mission_id, input.browserCandidate);
+        if (!change) return { blockedReason: 'The specialist did not propose a usable change for the selected file. No preview was built.' };
+        input.browserCandidate.change = change;
       }
       if (input?.repairBuild) {
         const { sourceTaskId, sourceSha256, earlierHashes, expectedVersion, reviewedFile } = input.repairBuild;

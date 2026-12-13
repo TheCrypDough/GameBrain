@@ -2364,11 +2364,12 @@ function sourcePicker() {
   </details><script defer src="/source-picker.js"></script>`;
 }
 
-export function sourceReviewPage(project, scoped, configured, finding, plan, scopeId) {
+export function sourceReviewPage(project, scoped, configured, finding, plan, scope, tools) {
+  const scopeId = scope?.id;
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
   if (plan) return layout('Propose a code change', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
-    <h1>Propose a code change</h1><p>Choose one file from the project workspace. Review the replacement before building a preview or changing the original.</p></div>
+    <h1>Propose a code change</h1><p>Choose one project file. Review the suggested edit first or have the team build a private preview.</p></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Chosen option</h2>${canvasEditContext(base, plan)}
       <p class="muted prose">Planning focus · ${e(plan.canvasReplyPlan.focus)}</p></section>
     <section class="panel"><h2>Change to try</h2>
@@ -2383,7 +2384,8 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
           <p class="muted">Use a relative path with forward slashes. The file must be UTF-8 text up to 12 KiB.</p>
           ${area('question', 'What should change and how will you check it?', sourceReviewLimits.question, plan.selected.goal)}
           <p>The specialist reads the selected file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
-          <button class="action">Draft source review</button></form>`}
+          <button class="action">Draft source review</button>
+          ${combinedPreview(scope, tools)}</form>`}
     </section></div>`, 'studio');
   const back = finding ? `${workbench}/${e(finding.id)}` : workbench;
   return layout('Source review', `<div class="hero"><a class="back" href="${back}">← ${finding ? 'Finding' : 'Workbench'}</a>
@@ -2395,13 +2397,15 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
       : `<form method="post" action="${workbench}/source-review">
         ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
         <input type="hidden" name="scopeId" value="${e(scopeId)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
         ${sourcePicker()}
         <p class="muted">Select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
         ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
         <fieldset class="scope-actions"><legend>Optional follow-up</legend>
           <label><input type="checkbox" name="proposeChange" value="yes"> Propose one edit to the selected file</label></fieldset>
-        <button class="action">Review mission draft</button></form>`}</section>`, 'studio');
+        <button class="action">Review mission draft</button>
+        ${combinedPreview(scope, tools)}</form>`}</section>`, 'studio');
 }
 
 export function gameDesignPage(project, { current, selected }, { editing, canPlan }) {
@@ -5524,22 +5528,42 @@ function filmScreeningEvidence(source, revisionId, project) {
   ${revisionId ? `<a class="quiet" href="${project}#revision-${e(revisionId)}">Open screening revision</a>` : ''}`;
 }
 
-function sourcePreviewForm(path, task, scope, tools) {
+function previewFields(scope, tools) {
   const builders = [
     [browserBuildSpecialist.id, 'Vite', tools?.vite],
     [portableSpecialist.id, 'Portable browser export', tools?.portable],
     [godotSpecialist.id, 'Godot Web', tools?.godot]
   ].filter(([id, , enabled]) => enabled && scope?.agents.includes(id));
-  if (!builders.length || scope.workspace !== task.proposal_workspace || !scope.actions.includes('build')) {
+  if (!builders.length || !scope.actions.includes('build')) return '';
+  return `<label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
+    ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
+    <p>Portable exports must declare the edited file and all files needed to build.</p>
+    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}</details>` : ''}`;
+}
+
+function combinedPreview(scope, tools) {
+  const fields = previewFields(scope, tools);
+  if (!fields) return '<p class="muted">To include a playable preview, allow Build for a local Vite, portable web or Godot Web worker.</p>';
+  return `<details class="review source-preview"><summary>Propose and build in one mission</summary>
+    <div class="preview-options">
+      <p>Choose one file. The specialist will propose an edit and the builder will try it on a staged copy. The working file and live release stay unchanged.</p>
+      ${fields}
+      <p><strong>Only use trusted projects.</strong> Local tools can execute generated code with the host account’s permissions before you see the edit. To inspect it first, use the review button above.</p>
+      <button class="quiet" name="previewAction" value="draft">Draft edit and preview</button>
+      ${scope.mode === 'yolo' ? '<button class="action" name="previewAction" value="start">Start edit and preview · Scoped YOLO</button>' : ''}
+    </div></details>`;
+}
+
+function sourcePreviewForm(path, task, scope, tools) {
+  const fields = previewFields(scope, tools);
+  if (!fields || scope.workspace !== task.proposal_workspace) {
     return `<p>To try the change on a staged copy, allow Build for a local Vite, portable web or Godot Web worker in the original workspace.</p>`;
   }
   return `<details class="review source-preview"><summary>Preview without applying</summary>
     <form method="post" action="${path}/tasks/${e(task.id)}/source-preview">
       <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
-      <label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-      ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
-      <p>Review the exact edit and build configuration before starting. Project tools run locally on staged source. Portable exports must declare the edited file and all files needed to build.</p>
-      ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}</details>` : ''}
+      <p>Review the exact edit and build configuration before starting. Project tools run locally on staged source.</p>
+      ${fields}
       <button class="action">Draft playable preview</button>
     </form></details>`;
 }
@@ -5679,6 +5703,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
         <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
       <p>${edit.sourceReview.repair ? 'Codex proposes a replacement for this attempt against the original file.'
+        : edit.buildProposal ? 'This mission sends the proposed edit directly to the local builder. Build tools may execute generated code with host permissions before you see it. Applying the edit to your project is separate.'
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
@@ -5704,13 +5729,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     ${edit?.browserSource ? `<div class="review"><h4>Build from this source edit</h4><p><code>${e(edit.browserSource.file.path)}</code></p>
       <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
-    ${edit?.browserCandidate ? `${sourceReplacement(edit.browserCandidate.change)}
+    ${edit?.browserCandidate ? `${edit.browserCandidate.change ? sourceReplacement(edit.browserCandidate.change)
+      : `<p>Use the proposed change to <code>${e(edit.browserCandidate.reviewedFile.path)}</code> from the first task. Without a valid replacement the build stops.</p>`}
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${edit?.filmScreening ? filmScreeningEvidence(edit.filmScreening, task.film_screening_revision, project) : ''}
-    ${edit?.sourcePreview && task.run_state === 'completed' ? `<p><a class="action" href="${project}/canvas?revision=${e(edit.sourcePreview.revisionId)}">Play staged change</a></p>
-      <p>The source proposal stays separate. Return to it to draft an apply mission.</p>` : ''}
+    ${edit?.sourcePreview && task.run_state === 'completed' ? '<p>Return to the source proposal to draft a separate apply mission.</p>' : ''}
     ${task.browser_build && mission.complete && !edit?.sourcePreview && !edit?.prototype && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
@@ -5997,6 +6022,20 @@ function prototypeHistory(project, repair, canContinue) {
     <p>Play each version before accepting it. The replay covers only the recorded checks.</p></section>`;
 }
 
+function previewProgressPanel(status, path, project) {
+  const link = (name, text, id, href) => `<a class="${name === 'play' ? 'action' : 'quiet'}" data-${name}="${href}" ${id ? `href="${href}${e(id)}"` : 'hidden'}>${text}</a>`;
+  return `<section class="preview-progress" data-monitor="${path}?previewProgress=1" aria-label="Preview progress">
+    <strong role="status">${e(status.message)}</strong>
+    <ol>${status.steps.map(step => `<li><span>${e(step.specialist)}</span><b data-state="${e(step.state)}">${e(step.state)}</b></li>`).join('')}</ol>
+    <div class="row">
+      ${link('play', 'Play staged change', status.revisionId, project + '/canvas?revision=')}
+      ${link('finding', 'Review failed check', status.findingId, project + '/workbench/')}
+      ${status.live ? `<a class="quiet" href="${path}">Refresh task reports</a>` : ''}
+    </div>
+    ${status.live ? '<script type="module" src="/preview-progress.js"></script>' : ''}
+  </section>`;
+}
+
 export function missionPage(project, mission, scope, groups, { canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -6015,8 +6054,10 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
-      <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
-        : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      <p class="prose">${e(mission.goal)}</p>
+      ${mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id))
+        : `<p>Status · ${e(mission.complete ? 'Completed'
+          : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>`}
       ${mission.promo ? `<section class="review"><h2>Private trailer exports</h2>
         <p><strong>${e(mission.promo.title)}</strong> · ${e(mission.promo.brand)} · ${e(mission.promo.palette)}</p>
         <p>${mission.promo.formats.map(f => e(promoFormats[f])).join(' + ')} · ${e(promoFraming[mission.promo.framing])}${mission.promo.framing === 'fill' ? ' · ' + mission.promo.focus + '%' : ''}</p>

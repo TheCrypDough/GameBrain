@@ -426,7 +426,17 @@ details p { margin-top: 7px; color: var(--muted); }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }
 .scope-actions input { min-height: 0; width: auto; accent-color: var(--accent); }
 form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display: none; }
-.source-preview form { display: grid; gap: 14px; margin-block: 14px; }
+.source-preview form, .source-preview .preview-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-block: 14px; }
+.source-preview .preview-options button { white-space: normal; }
+.preview-progress { padding: 16px; border: 1px solid var(--rule); background: var(--panel); max-width: 660px; }
+.preview-progress ol { padding: 0; margin: 10px 0; }
+.preview-progress li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--rule); }
+.preview-progress span { overflow-wrap: anywhere; }
+.preview-progress b { font: 13px var(--mono); text-transform: capitalize; color: var(--accent); }
+.preview-progress b:is([data-state=passed], [data-state=completed]) { color: #8dd5b5; }
+.preview-progress b[data-state=failed] { color: var(--danger); }
+.preview-progress b[data-state=waiting] { color: var(--muted); }
+.preview-progress [hidden] { display: none; }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
 .source-picker summary { color: var(--accent); min-height: 44px; padding-block: 10px; }
 .source-picker strong { font: 14px var(--mono); }

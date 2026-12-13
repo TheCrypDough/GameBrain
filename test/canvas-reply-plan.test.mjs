@@ -26,6 +26,8 @@ import { createWebBuilds } from '../src/web-build.mjs';
 test('Canvas advice becomes a separately approved mission and playable release', t => verifyReplyPlan(t));
 test('A shared Canvas team plan compares independent replies and carries both into the approved browser build',
   t => verifyReplyPlan(t, null, true));
+test('A team can propose, stage and test a Canvas change in one pausable Scoped YOLO mission',
+  t => verifyReplyPlan(t, null, true, true));
 test('A forced comparison cannot assign build work to a planner even if a backend ignores the schema', () => {
   const comparison = canvasComparison([{ number: 1, actions: ['plan'] }, { number: 2, actions: ['build'] }], 'build');
   const option = { title: 'Plan it', goal: 'Map the cue', tradeoff: 'Fast', instructions: 'Check the timing.', assignment: 1 };
@@ -58,7 +60,7 @@ test('Installed Ollama specialists and Main Studio Agent plan a playable release
     model: teamModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN
   }), true));
 
-async function verifyReplyPlan(t, live, team = false) {
+async function verifyReplyPlan(t, live, team = false, oneMission = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
@@ -122,6 +124,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const browserQa = chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chrome,
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate });
   const nativeSource = team && live && process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  const combined = oneMission || Boolean(nativeSource);
   const sourceReview = nativeSource ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'source-review'),
     model: nativeSource, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
@@ -384,6 +387,15 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal((await send(reviewRoute, editFields, false)).status, 401);
   assert.equal((await send(reviewRoute, { ...editFields, scopeId })).status, 409);
   assert.equal((await send(reviewRoute, { ...editFields, paths: '../outside.html' })).status, 400);
+  const preview = { scopeId: editScopeId, requestId: randomUUID(), builder: portableSpecialist.id, ...(chrome &&
+    { profile: 'phone', plan: 'tap #pulse\nexpect text #status | Signal waiting.\ntap #pulse\nexpect text #status | Lantern lit.' }) };
+  if (combined) Object.assign(editFields, preview, { previewAction: 'start' });
+  async function configurePreview(form) {
+    await form.getByLabel('Preview builder').selectOption(preview.builder);
+    await form.getByText('Check the preview automatically (optional)', { exact: true }).click();
+    await form.getByLabel('Browser profile').selectOption(preview.profile);
+    await form.getByLabel('Playtest steps').fill(preview.plan);
+  }
   let reviewPath;
   if (chrome) await withPhone(async page => {
     await page.goto(origin + base + '/canvas');
@@ -405,7 +417,12 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     assert.equal(await tab.getByLabel('What should change').inputValue(), editFields.question);
     editFields.requestId = await tab.locator('input[name=requestId]').inputValue();
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
-    await tab.getByRole('button', { name: 'Draft source review' }).click();
+    if (combined) {
+      await tab.getByText('Propose and build in one mission', { exact: true }).tap();
+      await configurePreview(tab.locator('.source-preview'));
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+      await tab.getByRole('button', { name: 'Start edit and preview · Scoped YOLO' }).tap();
+    } else await tab.getByRole('button', { name: 'Draft source review' }).click();
     await tab.getByText('Original Canvas proposal', { exact: true }).waitFor();
     reviewPath = new URL(tab.url()).pathname;
   });
@@ -421,7 +438,12 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const reviewed = details(reviewPath);
   assert.deepEqual(reviewed.canvasReplyPlan, work.canvasReplyPlan);
   assert.match(await (await send(reviewPath)).text(), /Original Canvas proposal/u);
-  await approve(reviewPath);
+  if (combined) {
+    assert.equal(reviewed.state, 'ready');
+    assert.deepEqual(reviewed.tasks.map(task => task.action), chrome ? ['plan', 'build', 'test'] : ['plan', 'build']);
+    assert.equal((await send(reviewRoute, { ...editFields, previewAction: 'draft' })).status, 409);
+    assert.match(await (await send(reviewPath)).text(), /before you see it/u);
+  } else await approve(reviewPath);
   await finishTask();
   const [edit] = details(reviewPath).tasks;
   assert.equal(edit.run_state, 'completed', edit.answer ?? edit.last_error);
@@ -431,34 +453,35 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal(source.replace(proposed.before, proposed.after), expected);
   const reviewTask = reviewPath + '/tasks/' + edit.id;
   const previewRoute = reviewTask + '/source-preview';
-  const preview = { scopeId: editScopeId, requestId: randomUUID(), builder: portableSpecialist.id, ...(chrome &&
-    { profile: 'phone', plan: 'tap #pulse\nexpect text #status | Signal waiting.\ntap #pulse\nexpect text #status | Lantern lit.' }) };
   assert.equal((await send(previewRoute, { ...preview, builder: 'unregistered' })).status, 409);
   assert.equal((await send(previewRoute.replace(project, other), preview)).status, 404);
-  let previewPath;
-  if (chrome) await withPhone(async page => {
-    await page.goto(origin + reviewPath);
-    await page.getByText('Preview without applying', { exact: true }).click();
-    const form = page.locator('.source-preview form');
-    await form.getByLabel('Preview builder').selectOption(preview.builder);
-    await form.getByText('Check the preview automatically (optional)', { exact: true }).click();
-    await form.getByLabel('Browser profile').selectOption(preview.profile);
-    await form.getByLabel('Playtest steps').fill(preview.plan);
-    preview.requestId = await form.locator('input[name=requestId]').inputValue();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    await form.getByRole('button', { name: 'Draft playable preview' }).click();
-    await page.getByText('Open the source proposal', { exact: true }).waitFor();
-    previewPath = new URL(page.url()).pathname;
-  });
-  else previewPath = (await post(previewRoute, preview)).get('location');
-  assert.equal((await post(previewRoute, preview)).get('location'), previewPath);
-  assert.equal((await send(previewRoute, { ...preview, scopeId })).status, 409);
-  if (chrome) assert.equal((await send(previewRoute, { ...preview, plan: 'expect visible #pulse' })).status, 409);
-  assert.equal((await send(previewPath + '/tasks/' + details(previewPath).tasks[0].id + '/remove', {})).status, 409);
-  assert.match(await (await send(previewPath)).text(), /replacement applies to the staged build copy/u);
-  await approve(previewPath);
+  let previewPath = reviewPath;
+  if (combined) {
+    await post(reviewPath + '/pause', {});
+    assert.equal(await worker.tick(), false);
+    await post(reviewPath + '/resume', {});
+  } else {
+    if (chrome) await withPhone(async page => {
+      await page.goto(origin + reviewPath);
+      await page.getByText('Preview without applying', { exact: true }).click();
+      const form = page.locator('.source-preview form');
+      await configurePreview(form);
+      preview.requestId = await form.locator('input[name=requestId]').inputValue();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await form.getByRole('button', { name: 'Draft playable preview' }).click();
+      await page.getByText('Open the source proposal', { exact: true }).waitFor();
+      previewPath = new URL(page.url()).pathname;
+    });
+    else previewPath = (await post(previewRoute, preview)).get('location');
+    assert.equal((await post(previewRoute, preview)).get('location'), previewPath);
+    assert.equal((await send(previewRoute, { ...preview, scopeId })).status, 409);
+    if (chrome) assert.equal((await send(previewRoute, { ...preview, plan: 'expect visible #pulse' })).status, 409);
+    assert.equal((await send(previewPath + '/tasks/' + details(previewPath).tasks[0].id + '/remove', {})).status, 409);
+    assert.match(await (await send(previewPath)).text(), /replacement applies to the staged build copy/u);
+    await approve(previewPath);
+  }
   await finishTask();
-  const [built] = details(previewPath).tasks;
+  const built = details(previewPath).tasks[combined ? 1 : 0];
   assert.equal(built.run_state, 'completed', built.last_error ?? built.answer);
   const { sourcePreview } = JSON.parse(built.input);
   const candidate = store.revisionWebBuild(project, sourcePreview.revisionId);
@@ -468,7 +491,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal((await store.browserBuildJobs.list(project)).length, 1);
   if (chrome) {
     await finishTask();
-    const check = details(previewPath).tasks[1];
+    const check = details(previewPath).tasks.at(-1);
     assert.equal(check.run_state, 'completed', check.answer ?? check.last_error);
     assert.equal(check.browser_qa_outcome, 'passed', check.answer);
     await withPhone(async page => {
@@ -485,7 +508,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     });
   }
-  if (!live) {
+  if (!live && !combined) {
     const retry = { ...preview, requestId: randomUUID(), ...(chrome && { plan: 'tap #pulse\nexpect text #status | Lantern lit.' }) };
     const secondPreview = (await post(previewRoute, retry)).get('location');
     await approve(secondPreview);

@@ -81,6 +81,7 @@ async function studio(t, specialist) {
       const { repair, files } = job.input.sourceReview;
       const [selected] = await readSelected(job.workspace, [files[0].path], true);
       assert.equal(selected.file.sha256, files[0].sha256);
+      if (job.input.sourceReview.question === 'Report only.') return { status: 'completed', answer: 'No change needed.' };
       const [before, after] = files[0].path === 'tuning.json' ? ['"pulses": 3', '"pulses": 4']
         : !repair ? ['Signal restored.', 'Channel secured.'] : ['Relay fault.', repair.tried.length ? 'Signal restored.' : 'Still faulty.'];
       return sourceChangeProposal(selected, JSON.stringify({ before, after, summary: 'Restore the expected signal response.', check: 'Replay the owner’s browser check.' }));
@@ -261,7 +262,7 @@ for (const godot of [false, true]) {
   test(`preview one source proposal in ${godot ? 'Godot Web' : 'Vite'} without modifying the project`,
     { skip: godot && !godotExecutable, timeout: 180_000 }, async t => {
     const builder = godot ? godotSpecialist : browserBuildSpecialist;
-    const { base, store, project, workspace, fields, post, send, tick } = await studio(t, builder);
+    const { base, store, project, workspace, fields, post, send, tick, scope, worker } = await studio(t, builder);
     if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
     else await prepareVite(workspace);
     const paths = godot ? 'tuning.json' : nativeVite ? 'station.mjs' : 'index.html';
@@ -314,9 +315,125 @@ for (const godot of [false, true]) {
     assert.equal(await readFile(file, 'utf8'), original);
     assert.deepEqual(store.catalog(), []);
     assert.throws(() => store.publish(project, revision.id), /Record acceptance/u);
+    const review = base + '/workbench/source-review';
+    const policy = { ...scope, mode: 'mission', actions: ['plan', 'build', 'test'] };
+    const scopeId = store.missions.saveScope(project, policy);
+    const combined = { ...preview(), scopeId, paths, question: 'Try a different pulse.', previewAction: 'draft' };
+    const form = await (await send(review)).text();
+    assert.match(form, /Draft edit and preview/u);
+    assert.doesNotMatch(form, /Start edit and preview/u);
+    assert.equal((await send(review, { ...combined, previewAction: 'start' })).status, 409);
+    assert.equal((await send(review, { ...combined, builder: 'unknown' })).status, 409);
+    const mission = await post(review, combined);
+    assert.equal(await post(review, combined), mission);
+    assert.equal((await send(review, { ...combined, question: 'Change it again.' })).status, 409);
+    const draft = details(mission);
+    assert.equal(draft.state, 'draft');
+    assert.equal(await worker.tick(), false);
+    assert.equal((await send(mission + '/tasks/' + draft.tasks[1].id + '/remove', {})).status, 409);
+    assert.equal((await send(mission + '/authorize', { mode: 'mission', reviewed: 'stale' })).status, 409);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+    for (const _task of draft.tasks) { await tick(); await tick(); }
+    const [edit, staged, qa] = details(mission).tasks;
+    assert.equal(staged.run_state, 'completed', staged.last_error ?? staged.answer);
+    const stage = JSON.parse(staged.input);
+    assert.equal(stage.browserCandidate.change, undefined);
+    const saved = store.revisionWebBuild(project, stage.sourcePreview.revisionId);
+    assert.equal(saved.build.provenance.stagedChange.missionId, draft.id);
+    assert.equal(saved.build.provenance.stagedChange.taskId, edit.id);
+    assert.equal(saved.build.provenance.stagedChange.file.sha256, JSON.parse(edit.source_change).resultHash);
+    if (chrome) assert.equal(qa.browser_qa_outcome, 'passed', qa.last_error ?? qa.answer);
+    assert.equal(await readFile(file, 'utf8'), original);
+    assert.equal(store.projectDetails(project).revisions.length, 2);
+    assert.deepEqual(store.catalog(), []);
     t.diagnostic(`Previewed ${paths} in ${build.provenance.tool} ${build.provenance.version}.`);
   });
 }
+
+test('combined preview stops on missing proposals, scope changes and stale build inputs', async t => {
+  const { base, store, project, workspace, post, send, tick, scope, worker } = await studio(t, browserBuildSpecialist);
+  const { html } = await prepareVite(workspace);
+  const original = await readFile(html, 'utf8');
+  const review = base + '/workbench/source-review';
+  const fields = (question, previewAction = 'start') => ({ scopeId: store.missions.scope(project).id, requestId: randomUUID(),
+    builder: browserBuildSpecialist.id, paths: nativeVite ? 'station.mjs' : 'index.html', previewAction, question });
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const staleScope = await post(review, fields('Try another response.', 'draft'));
+  store.missions.saveScope(project, { ...scope, actions: ['plan'] });
+  assert.equal((await send(review, fields('Try another response.'))).status, 409);
+  store.missions.saveScope(project, { ...scope, actions: ['plan', 'build'] });
+  assert.equal((await send(staleScope + '/authorize', { mode: 'yolo', reviewed: details(staleScope).reviewKey })).status, 409);
+  if (chrome) assert.equal((await send(review, { ...fields('Try it.'), profile: 'phone', plan: 'expect visible #pulse' })).status, 409);
+  const noChange = await post(review, fields('Report only.'));
+  await tick(); await tick(); await tick();
+  const stopped = details(noChange).tasks;
+  assert.equal(stopped[0].run_state, 'completed');
+  assert.equal(stopped[1].run_state, 'failed');
+  assert.match(stopped[1].last_error, /did not propose a usable change/u);
+  assert.equal(await worker.tick(), false);
+  const changed = await post(review, fields('Try another response.'));
+  await tick(); await tick();
+  await writeFile(html, original + '\n');
+  await tick(); await tick();
+  assert.equal(details(changed).tasks[1].run_state, 'failed');
+  assert.equal(await readFile(html, 'utf8'), original + '\n');
+  assert.equal(store.projectDetails(project).revisions.length, 0);
+});
+
+test('a phone follows a private edit through build and a failed playtest without reloading', { skip: !chrome }, async t => {
+  const { store, project, workspace, base, origin, cookie, send, tick } = await studio(t, browserBuildSpecialist);
+  await prepareVite(workspace);
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + base + '/workbench/source-review');
+    await page.getByLabel('Relative paths').fill(nativeVite ? 'station.mjs' : 'index.html');
+    await page.getByLabel('Review question').fill('Use a different signal response.');
+    await page.getByText('Propose and build in one mission', { exact: true }).tap();
+    await page.getByLabel('Preview builder').selectOption(browserBuildSpecialist.id);
+    await page.getByText('Check the preview automatically (optional)', { exact: true }).tap();
+    await page.getByLabel('Browser profile').selectOption('phone');
+    await page.getByLabel('Playtest steps').fill('tap #pulse\nexpect text #status | Original response.');
+    await page.getByRole('button', { name: 'Start edit and preview · Scoped YOLO' }).tap();
+    const panel = page.getByRole('region', { name: 'Preview progress' });
+    const status = panel.getByRole('status');
+    await panel.getByText('Proposing the edit').waitFor();
+    const location = new URL(page.url()).pathname;
+    const progress = location + '?previewProgress=1';
+    const hidden = await send(progress, undefined, false);
+    assert.notEqual(hidden.status, 200);
+    const initial = await (await send(progress)).json();
+    assert.equal(initial.live, true);
+    assert.equal(initial.revisionId, null);
+    assert.doesNotMatch(JSON.stringify(initial), /sourceReview|reviewKey|sha256|instructions|workspace|Original response/u);
+    let navigations = 0;
+    page.on('framenavigated', () => { navigations++; });
+    await tick(); await tick();
+    await panel.getByText('Building a private copy').waitFor();
+    await tick(); await tick();
+    const play = panel.getByRole('link', { name: 'Play staged change' });
+    await play.waitFor();
+    assert.equal(await status.textContent(), 'Testing the preview');
+    const [revision] = store.projectDetails(project).revisions;
+    assert.equal(await play.getAttribute('href'), base + '/canvas?revision=' + revision.id);
+    await tick(); await tick();
+    const finding = panel.getByRole('link', { name: 'Review failed check' });
+    await finding.waitFor();
+    assert.equal(await status.textContent(), 'Preview ready · Playtest failed');
+    const final = await (await send(progress)).json();
+    assert.deepEqual(final.steps.map(item => item.state), ['completed', 'completed', 'failed']);
+    assert.equal(final.live, false);
+    assert.equal(await finding.getAttribute('href'), base + '/workbench/' + final.findingId);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    assert.equal(navigations, 0);
+    await finding.tap();
+    await page.waitForURL(origin + base + '/workbench/' + final.findingId);
+    assert.deepEqual(store.catalog(), []);
+  } finally { await browser.close(); }
+});
 
 test('production roundtable builds a frozen Vite export for private browser play', { timeout: 150_000 }, async t => {
   const app = await studio(t, browserBuildSpecialist);
