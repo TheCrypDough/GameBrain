@@ -33,6 +33,34 @@ test('the department lead can only address the selected roles with distinct plai
   }
 });
 
+test('only the default delegated comparison limits each option to a single planning assignment', async t => {
+  const store = openStudio(':memory:');
+  t.after(() => store.close());
+  const project = store.createProject({ title: 'Ferry', creator: 'Studio', description: 'Find the landing.', media: 'game' });
+  const { missions } = store;
+  const postId = randomUUID();
+  store.postBrief(project, { id: postId, brief: 'Land at the pier.' });
+  const scopeId = missions.saveScope(project, { workspace: await realpath('.'), mode: 'mission',
+    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan', 'test'] });
+  const assignments = [{ number: 1, name: 'Tester', actions: ['test'] }, { number: 2, name: 'Reviewer', actions: ['plan', 'test'] }];
+  function review(changes = {}) {
+    const id = missions.draftCanvasQuestion(project, {
+      requestId: randomUUID(), kind: 'brief', postId, scopeId, teamPlan: true, assignments, delegate: 'game',
+      roleIds: ['gameplay-designer', 'playability-specialist'], question: creativeGuides.game.question,
+      focus: creativeGuides.game.focus, ...changes
+    }, () => {});
+    return JSON.parse(missions.details(project, id).tasks.at(-1).input).leadReview;
+  }
+  const plan = review();
+  assert.equal(plan.maxTasks, 1);
+  assert.deepEqual(plan.assignments, [{ number: 2, name: 'Reviewer', actions: ['plan'] }]);
+  for (const change of [{ delegate: undefined }, { focus: 'Try two steps.' }, { compareAction: 'test' }]) {
+    const custom = review(change);
+    assert.equal(custom.maxTasks, undefined);
+    assert.deepEqual(custom.assignments, assignments);
+  }
+});
+
 test('Scoped YOLO preserves order across a pause, rejects altered retries and never skips over a failed handoff', async t => {
   const store = openStudio(':memory:');
   const { missions } = store;
@@ -268,6 +296,9 @@ async function exercise(t, delegate, guideId = 'film') {
   assert.ok(replies.every(p => p.sourcePost.text === brief && p.missionGoal === guide.question));
   assert.equal(packets.at(-1).canvasReply.focus, guide.focus);
   if (delegate) {
+    for (const option of JSON.parse(tasks.at(-1).lead_proposal).options) {
+      assert.deepEqual(option.tasks.map(task => task.action), ['plan']);
+    }
     const detail = await (await send(location)).text();
     assert.match(detail, /Handoff order/u);
     assert.ok(detail.includes('From ' + tasks[1].specialist));

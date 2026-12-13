@@ -55,6 +55,8 @@ In **How the team works**, select **Let the … Lead assign the work**. The Game
 
 The lead writes a short planning assignment for each person you chose. Check the handoff order before approval. The first specialist gets their own assignment. Each later specialist also receives up to 1,600 characters of the preceding reply from this discussion. Follow **Assigned by** and **Follows** on Canvas to see the original reports. The mission shows exactly which passage the next person received. A missing or failed handoff stops dependent work. Pausing holds the next assignment. Work already sent can finish.
 
+With delegation on, the default planning focus gives each proposal one **Plan** task. Edit the focus or choose an explicit action comparison to let the Main Studio Agent use other assignments within the project’s scope.
+
 On December 13, 2026, the embedded OpenBot transport ran three private discussions with Ollama `qwen2.5:7b` under Ubuntu WSL. Each used a fictional brief. The same local model took separate turns in each role. Here is what the teams proposed.
 
 | Brief | What passed between specialists | Turns including the lead and the Main Studio Agent |

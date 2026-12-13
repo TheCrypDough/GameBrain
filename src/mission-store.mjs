@@ -2201,6 +2201,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction) {
+    // The unchanged guided prompt requests one planning task per option.
+    // Custom briefs and explicit action comparisons retain their normal scope.
+    const singlePlan = metadata.canvasTeamReview?.singlePlan;
+    if (singlePlan) assignments = assignments?.filter(item => item.actions.includes('plan'))
+      .map(item => ({ ...item, actions: ['plan'] }));
     if (!canPlanCanvasReply(current) || !assignments?.length) {
       throw new StudioError('Allow Plan for the Main Studio Agent and at least one available assignment.', 409);
     }
@@ -2215,6 +2220,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
       leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+        ...(singlePlan && { maxTasks: 1 }),
         canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
         ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
     const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
@@ -2697,8 +2703,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           validateTask(task, input);
           taskIds.push(insertTask(id, index + 1, task, input));
         }
-        if (teamPlan) addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
-          { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal } }, validateTask, compareAction);
+        if (teamPlan) {
+          const singlePlan = delegate && !compareAction && planningFocus === creativeGuides[delegate].focus;
+          addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
+            { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal, ...(singlePlan && { singlePlan }) } },
+            validateTask, compareAction);
+        }
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });

@@ -12,7 +12,7 @@ export const creativeGuides = {
       ['playability-specialist', 'Find where a first-time player might get stuck.']
     ],
     question: 'Use my brief to teach me how to design the first playable moment. From your own specialty, describe one move, the feedback it needs and one thing to watch for in a first playtest. Explain why it matters in plain language.',
-    focus: 'Compare two ways to prototype the first action. Give each option one short planning task. Say what the tester should try and how I can judge the result.'
+    focus: 'Compare two ways to prototype the first action. Name each option for the control or feedback that changes. Give each one short planning task. Say what the tester should try and how I can judge the result.'
   },
   film: {
     lead: 'cinematics-editorial-lead',
@@ -24,7 +24,7 @@ export const creativeGuides = {
       ['sound-effects-designer', 'Place a sound or a moment of silence against the cut.']
     ],
     question: 'Using my brief, teach me how to stage one moment. From your specialty, suggest a specific shot, edit or sound cue. Explain its effect in plain language and tell me what to look or listen for when I compare it with another version.',
-    focus: 'Compare a picture-first cut with a sound-first cut. Give each option one short planning task. Say what to pass to the other craft and how I can compare the cuts.'
+    focus: 'Compare two cuts titled “Picture first” and “Sound first”. Give each one short planning task. Say what to pass to the other craft and what to watch or listen for when I compare them.'
   },
   interactive: {
     lead: 'cinematics-editorial-lead',
@@ -36,7 +36,7 @@ export const creativeGuides = {
       ['playability-specialist', 'Check that both paths make sense and return control.']
     ],
     question: 'From your specialty, show me where this scene could become playable. Describe one meaningful choice and its two visible outcomes. Explain one timing tradeoff in plain language and how to test both paths.',
-    focus: 'Compare two ways to move from watching to playing. Give each option one short planning task. Show how to test the handoff and both outcomes.'
+    focus: 'Compare two ways to give the viewer control, titled “Pause for input” and “Keep the scene moving”. Both versions must offer both endings. Give each version one short planning task to test when control changes and how to reach both endings.'
   }
 };
 
