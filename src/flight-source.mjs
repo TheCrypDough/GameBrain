@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { checkedRescue } from './rescue-rules.mjs';
+import { checkRescueRuntime } from './flight-runtime.mjs';
 import { checkMoorings, coastalWaters, obstructionFile } from './coastal-rescue.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { checkedMove, checkedSequence } from './environment/three/camera-move.mjs';
@@ -224,6 +225,36 @@ export async function seaInputs(build, webBuilds, timeline) {
 
 export const withFlightSource = (options, use) => withGameSource(options, use, false);
 export const withSeaSource = (options, use) => withGameSource(options, use, true);
+
+// Unity and Unreal use the same verified chart and the same east/south
+// coordinate pairs, even though their scene axes and units differ.
+export async function withEngineSource(options, use) {
+  const { build, webBuilds, selection } = options;
+  if (!build) return withPinnedEnvironment(options, use);
+  if (!hasRescue(build)) return withFlightSource(options, use);
+  await checkRescueRuntime(build, webBuilds);
+  return withSeaSource(options, async source => {
+    const { directory, files } = source;
+    const geography = selection.timeline.geography;
+    const rules = checkedRescue(build.provenance.rescue);
+    if (Boolean(geography) !== Boolean(build.provenance.files['geography.json'])) throw mismatch();
+    if (geography) {
+      const read = name => readFile(join(directory, name));
+      let mask;
+      if (geography.city) {
+        mask = (await worldFiles(build, webBuilds, [obstructionFile]))[obstructionFile];
+        await writeFile(join(directory, obstructionFile), mask, { flag: 'wx', mode: 0o600 });
+        files[obstructionFile] = sha(mask);
+      }
+      const waters = coastalWaters(geography, await read('regional-water.bin'),
+        geography.coastalWaves && await read('coastal-waves.bin'), mask);
+      checkMoorings(waters, rules);
+    }
+    const rescue = { ...rules, moored: Boolean(geography), buildings: Boolean(geography?.city),
+      alternate: files[alternate] ? JSON.parse(await readFile(join(directory, alternate), 'utf8')) : [] };
+    return use({ ...source, rescue });
+  });
+}
 
 async function withGameSource({ build, webBuilds, selection, libraryFiles, scratchRoot }, use, sea) {
   if (!build) throw mismatch();

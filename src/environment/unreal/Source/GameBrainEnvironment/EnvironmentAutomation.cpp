@@ -1,7 +1,35 @@
 #include "EnvironmentModel.h"
+#include "RescueRules.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameBrainRescue, "GameBrain.Environment.SeaRescue",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameBrainRescue::RunTest(const FString& Parameters)
+{
+    GameBrainRescue::Run Boat;
+    Boat.chart = { {{0, -32}, {28, -32}}, 6, 3, .45, false };
+    Boat.Reset(0);
+    auto Flat = [](double, double) { return 0.; };
+    GameBrainWeather::State Weather{};
+    Weather.current.east = 2;
+    Boat.Advance(.1, 0, 0, Weather, Flat);
+    TestTrue(TEXT("The chart stays fixed as the active raft drifts"), Boat.Target().x > .19 && Boat.chart.rafts[0].x == 0);
+    Boat.Reset(0);
+    Boat.Z = -32;
+    Boat.Advance(.1, 0, 0, {}, Flat);
+    TestTrue(TEXT("A brief contact is insufficient"), Boat.Aboard == 0 && Boat.Alongside > 0);
+    for (int I = 0; I < 4; ++I) Boat.Advance(.1, 0, 0, {}, Flat);
+    TestTrue(TEXT("The next crew becomes active"), Boat.Aboard == 1 && Boat.Target().x == 28);
+    Boat.X = 28;
+    for (int I = 0; I < 5; ++I) Boat.Advance(.1, 0, 0, {}, Flat);
+    TestTrue(TEXT("All crews are aboard"), Boat.Finished());
+    Boat.Reset(0);
+    TestTrue(TEXT("Restart restores the chart and clock"), !Boat.Finished() && Boat.Target().x == 0 && Boat.Elapsed == 0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameBrainWeatherField, "GameBrain.Environment.WeatherAndCoast",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

@@ -1848,9 +1848,13 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <a class="quiet" href="${e(download)}?format=story-json">Download story JSON</a></div>
       </section>` : ''}
       ${download && launchProject ? `<section aria-label="Editable boat project">
-        <h2>Continue in Godot</h2>
-        <p>Take the boat, water physics and saved weather into a private, editable Godot 4 project.</p>
-        <a class="quiet" href="${e(download)}?format=godot">Download Godot boat project</a></section>` : ''}
+        <h2>${rescuePath ? 'Continue in another engine' : 'Continue in Godot'}</h2>
+        <p>Take the boat, water physics and saved weather into a private, editable project.${rescuePath ? ' The rescue chart and pickup rules follow this revision.' : ''}</p>
+        <div class="row"><a class="quiet" href="${e(download)}?format=godot">Download Godot boat project</a>
+          ${rescuePath ? `<a class="quiet" href="${e(download)}?format=unity">Download Unity rescue project</a>
+          <a class="quiet" href="${e(download)}?format=unreal">Download Unreal ${unrealEnvironmentStable} rescue project</a>
+          <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview rescue project</a>` : ''}
+        </div></section>` : ''}
       ${download && flightProjects ? `<section aria-label="Editable flight projects">
         <h2>Continue in another engine</h2>
         <p>These private projects include the verified route, environment and weather takes.</p>

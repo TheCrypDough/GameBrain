@@ -112,11 +112,13 @@ namespace GameBrain.EnvironmentKit
         private void OnApplicationFocus(bool focus)
         {
             if (!focus && racing) flightMenu = true;
+            if (!focus && rescue != null) rescuePaused = true;
         }
 
         private void OnApplicationPause(bool paused)
         {
             if (paused && racing) flightMenu = true;
+            if (paused && rescue != null) rescuePaused = true;
         }
 
         private bool HeldFlight(int index, KeyCode key, KeyCode arrow) =>

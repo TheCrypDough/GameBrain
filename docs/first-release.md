@@ -776,6 +776,16 @@ Open the private player for a boat game, a flight course or an illustrated choic
 
 To repeat the [desktop rehearsal](../test/portable-world.test.mjs), set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the Godot 4 executable on a host with matching templates. Run `node --test --test-name-pattern="a private story, boat" test/portable-world.test.mjs`. Without the variable the test exercises staging, permissions and failure handling only.
 
+#### Continue a rescue in Unity or Unreal
+
+Open a private **Standard** or **Offline** rescue revision and choose **Continue in another engine**. The Unity 6.6, Unreal 5.8.4 and Unreal 5.9 Preview downloads include editable source, the saved chart, pinned weather takes and any mapped terrain, city or fitted operator. Keep the timeline and kit pinned. Studio verifies the browser rules and assets before exporting. The receipt identifies the browser revision. The editable projects stay private when you publish the browser game. A boat set up for free exploration still uses the Godot download.
+
+1. In [Unity](../src/environment/unity/README.md) choose **GameBrain → Assemble or Open Environment**. In [Unreal](../src/environment/unreal/README.md) build the Editor target and run the included assembly script. Press Play and choose **Take the helm** or **Start rescue**.
+2. Follow the bearing to the flagged raft. Brake with **S** and stay alongside until the crew is aboard. Use **V** for the bow camera, **P** to pause and **R** to reset. If the revision has two takes, changing weather resets the run.
+3. Open `scene.json` to inspect `rescue`. Coordinates are metres east and south from the start. Moored crews use speed over ground. Drifting crews use speed relative to the water. The six hull contacts check mapped depth and the city obstruction mask. Rebuild the chart in Studio after changing the coastline or buildings.
+
+The [portable checks](../test/rescue-engines.test.mjs) compile the C# and C++ rules and compare boat motion with the browser. Set `GAMEBRAIN_TEST_PWSH` to PowerShell 7 and `GAMEBRAIN_TEST_CXX` to a C++20 compiler. The new players use procedural models and an engine-specific water surface. Verify the supplied Editor tests, both cameras, weather, input, grounding and a complete run in the intended Editor before shipping. These downloads do not include the browser recorder or its local wake simulation.
+
 #### Continue in Godot
 
 In the private player for a **Standard** or **Offline** revision that starts in the boat, choose **Download Godot boat project**. Keep the timeline and kit pinned. Studio verifies the stored browser files, the launch choice, the pinned source and the weather takes. The ZIP carries a file inventory and browser fingerprint in `launch-build.json`. Publishing a browser game leaves this project private.

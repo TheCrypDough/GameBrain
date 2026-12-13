@@ -839,6 +839,19 @@ print("RIDE",json.dumps(list(cars["Taxi 001"].location)))`;
       label: 'Glasswater coastal rescue', atSea: 'rescue', portable: 'yes' }));
     const ferryBuild = store.revisionWebBuild(project, ferry.split('/').at(-2)).build;
     assert.ok(ferryBuild.provenance.files['rescue-buildings.bin']);
+    for (const [format, data, suffix] of [
+      ['unity', 'Assets/GameBrain/EnvironmentData/', '.bytes'],
+      ['unreal', 'Content/GameBrainData/', '.bin']
+    ]) {
+      const response = await send(ferry + '/export?format=' + format);
+      assert.equal(response.status, 200, format);
+      const kit = await zipContents(Buffer.from(await response.arrayBuffer()));
+      assert.deepEqual(JSON.parse(kit.get(data + 'scene.json')).rescue,
+        { ...ferryBuild.provenance.rescue, moored: true, buildings: true, alternate: [] });
+      for (const name of ['regional-water', 'rescue-buildings']) {
+        assert.equal(hash(kit.get(data + name + suffix)), ferryBuild.provenance.files[name + '.bin']);
+      }
+    }
     const chart = await send(ferry.replace(/play$/u, 'rescue'));
     assert.equal(chart.status, 200);
     assert.match(await chart.text(), /Coastal rescue/u);

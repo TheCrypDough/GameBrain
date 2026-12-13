@@ -1,4 +1,5 @@
 #include "GameBrainStage.h"
+#include "StageControls.h"
 #include "GameBrainFittingStage.h"
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
@@ -19,78 +20,6 @@ namespace
 {
 using FCoursePoint = GameBrainWeather::Vector;
 using ERunState = GameBrainFlight::Status;
-
-struct FFlightButton
-{
-    float X, Y, W, H;
-
-    bool Contains(float PX, float PY) const
-    {
-        return PX >= X && PX < X + W && PY >= Y && PY < Y + H;
-    }
-};
-
-// Input hit regions and the HUD share the same viewport coordinates.
-struct FFlightControls
-{
-    FFlightButton Play, Restart, Change, Leave, Pause, Enter, Up, Down, Left, Right;
-    FFlightControls(float Width, float Height)
-    {
-        const float W = FMath::Min(408.f, Width - 24);
-        const float X = (Width - W) / 2;
-        const float Y = FMath::Max(8.f, (Height - 256) / 2);
-        Play = { X, Y + 94, W, 46 };
-        Restart = { X, Y + 146, W, 46 };
-        Change = { X, Y + 198, (W - 6) / 2, 46 };
-        Leave = { X + (W + 6) / 2, Y + 198, (W - 6) / 2, 46 };
-        Enter = { 14, 112, 152, 44 };
-        Pause = { Width - 98, 18, 86, 44 };
-        Up = { 61, Height - 112, 46, 46 };
-        Down = { 61, Height - 62, 46, 46 };
-        Left = { 11, Height - 62, 46, 46 };
-        Right = { 111, Height - 62, 46, 46 };
-    }
-};
-
-struct FFlightGeometry
-{
-    TArray<FVector> Points;
-    TArray<FColor> Colors;
-    TArray<int32> Indices;
-
-    void Triangle(FVector A, FVector B, FVector C, FColor Color)
-    {
-        for (const FVector& V : { A, B, C })
-        {
-            Indices.Add(Points.Add(V));
-            Colors.Add(Color);
-        }
-    }
-
-    void Ring(double Y, double Radius, double Thickness, FColor Color)
-    {
-        auto Edge = [Y](int32 I, double R)
-        {
-            const double Angle = I * GameBrainWeather::Tau / 48;
-            return FVector(R * std::cos(Angle), Y + R * std::sin(Angle), 0);
-        };
-        for (int32 I = 0; I < 48; ++I)
-        {
-            const FVector A = Edge(I, Radius - Thickness), B = Edge(I, Radius + Thickness);
-            const FVector C = Edge(I + 1, Radius + Thickness), D = Edge(I + 1, Radius - Thickness);
-            Triangle(A, B, C, Color);
-            Triangle(C, D, A, Color);
-        }
-    }
-
-    void Apply(UProceduralMeshComponent& Mesh, UMaterialInterface* Material)
-    {
-        TArray<FVector2D> UV;
-        TArray<FProcMeshTangent> Tangents;
-        Mesh.CreateMeshSection(0, Points, Indices, {}, UV, Colors, Tangents, false);
-        Mesh.SetMaterial(0, Material);
-    }
-};
 }
 
 void AGameBrainStage::BuildFlight()
@@ -126,7 +55,7 @@ void AGameBrainStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AGameBrainStage::PauseFlight()
 {
-    if (bTrial) bTrialMenu = true;
+    if (bTrial || !Rescue.chart.rafts.empty()) bTrialMenu = true;
 }
 
 void AGameBrainStage::ResetFlight()
@@ -159,25 +88,8 @@ double AGameBrainStage::FlightAltitude(FCoursePoint Point) const
     return Floor + FMath::Max(250.0, Course.radius * 135);
 }
 
-bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step, bool& Reset)
+bool AGameBrainStage::StageFocused(APlayerController& Controller)
 {
-    int32 ViewWidth = 0, ViewHeight = 0;
-    Controller.GetViewportSize(ViewWidth, ViewHeight);
-    const FFlightControls UI(ViewWidth, ViewHeight);
-    auto Pressed = [&](const FKey& Key) { return Controller.WasInputKeyJustPressed(Key); };
-    auto Pointer = [&](const FFlightButton& Bounds, bool JustPressed)
-    {
-        float X = 0, Y = 0;
-        if ((JustPressed ? Pressed(EKeys::LeftMouseButton) : Controller.IsInputKeyDown(EKeys::LeftMouseButton))
-            && Controller.GetMousePosition(X, Y) && Bounds.Contains(X, Y)) return true;
-        for (int32 I = 0; I < 2; ++I)
-        {
-            bool Down = false;
-            Controller.GetInputTouchState(static_cast<ETouchIndex::Type>(I), X, Y, Down);
-            if (Down && (!JustPressed || Pressed(I == 0 ? EKeys::Touch1 : EKeys::Touch2)) && Bounds.Contains(X, Y)) return true;
-        }
-        return false;
-    };
     if (!bFlightInput)
     {
         Controller.SetShowMouseCursor(true);
@@ -191,7 +103,17 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
     FViewport* GameView = Client ? Client->Viewport : nullptr;
     Focused = GameView && GameView->HasFocus() && GameView->IsForegroundWindow();
 #endif
-    if (!Focused)
+    return Focused;
+}
+
+bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step, bool& Reset)
+{
+    int32 ViewWidth = 0, ViewHeight = 0;
+    Controller.GetViewportSize(ViewWidth, ViewHeight);
+    const FFlightControls UI(ViewWidth, ViewHeight);
+    auto Pressed = [&](const FKey& Key) { return Controller.WasInputKeyJustPressed(Key); };
+    auto Pointer = [&](const FFlightButton& Bounds, bool JustPressed) { return Bounds.PressedBy(Controller, JustPressed); };
+    if (!StageFocused(Controller))
     {
         if (!bTrial) return false;
         PauseFlight();
@@ -272,7 +194,12 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
     Explorer.View->SetRelativeRotation(FRotator::ZeroRotator);
     Explorer.SetActorLocationAndRotation(Eye, (Pilot + FVector(.6 * Zoom, 0, 0) - Eye).Rotation());
     Fog->SetStartDistance(FVector::Dist(Eye, Pilot));
-    const auto Weather = GameBrainWeather::sample(Profile, Seconds);
+    UpdateStageWeather(GameBrainWeather::sample(Profile, Seconds), Eye);
+    return true;
+}
+
+void AGameBrainStage::UpdateStageWeather(const GameBrainWeather::State& Weather, const FVector& Eye)
+{
     UpdateStorm(Weather, Eye);
     UpdateRain(Weather, Eye);
     UpdateTraffic(Weather.seconds);
@@ -282,7 +209,6 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
         UpdatePlants(Weather, Eye);
         NextSurface = Seconds + 1.0 / 30;
     }
-    return true;
 }
 
 bool AGameBrainEnvironmentHUD::DrawFlight(const AGameBrainStage& Stage)

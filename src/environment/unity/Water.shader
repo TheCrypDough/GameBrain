@@ -99,11 +99,13 @@ Shader "GameBrain/Environment Water" {
                 float3 water = lerp(float3(.025,.23,.29), float3(.025,.12,.16), saturate(_WaveState.w / 85.0));
                 float foam = smoothstep(.72, 1, i.field.x) * min(_WaveState.y * .45, .75)
                     + i.field.z * smoothstep(-.16, .14, i.field.x) * .8;
-                if (regional) {
+                if (regional || dot(_Hull.zw, _Hull.zw) > .1156) {
                     float2 p = i.world.xz - _Drift.xy;
                     float streak = sin(dot(p, float2(1.42, 2.37)) + sin(p.x * 1.2) - _WaveState.x * 1.6);
-                    water = lerp(float3(.025,.34,.32), water * .58, smoothstep(0, 3.5, depth)) * (1 + .09 * streak);
-                    foam += .58 * (1 - smoothstep(0, .28 + .1 * streak, depth));
+                    if (regional) {
+                        water = lerp(float3(.025,.34,.32), water * .58, smoothstep(0, 3.5, depth)) * (1 + .09 * streak);
+                        foam += .58 * (1 - smoothstep(0, .28 + .1 * streak, depth));
+                    }
                     float speed = length(_Hull.zw);
                     if (speed > .34) {
                         float2 heading = _Hull.zw / speed;

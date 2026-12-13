@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { packageLibraryKit } from './library-kit.mjs';
-import { environmentProvenance, withPinnedEnvironment } from './environment-source.mjs';
+import { environmentProvenance } from './environment-source.mjs';
 import { environmentLayout } from './environment-layout.mjs';
-import { withFlightSource } from './flight-source.mjs';
+import { withEngineSource } from './flight-source.mjs';
 
 export const unityEnvironmentVersion = '6000.6.12f1';
 export const unityGltfVersion = '6.21.0';
@@ -22,13 +22,13 @@ export function unityFittingData(fitting) {
 
 export async function stageUnityEnvironment(options, use) {
   const { selection } = options;
-  const sourceFiles = options.build ? withFlightSource : withPinnedEnvironment;
-  return sourceFiles(options, async ({ scratch, directory, files, flight, browserFingerprint }) => {
+  return withEngineSource(options, async ({ scratch, directory, files, flight, rescue, browserFingerprint }) => {
     const project = Object.fromEntries(Object.keys(files).map(name => [
       data + name.replace(/\.bin$/u, '.bytes'), join(directory, name)
     ]));
     const layout = await environmentLayout(selection, directory);
     if (flight) layout.flight = flight;
+    if (rescue) layout.rescue = rescue;
     if (selection.timeline.profile.garment) {
       const fitting = JSON.parse(await readFile(join(directory, 'fitting.json'), 'utf8'));
       project[data + 'fitting-unity.json'] = json(unityFittingData(fitting));
@@ -51,6 +51,7 @@ export async function stageUnityEnvironment(options, use) {
     const templates = {
       'Runtime/EnvironmentModel.cs': 'EnvironmentModel.cs', 'Runtime/GameBrainEnvironment.cs': 'GameBrainEnvironment.cs',
       'Runtime/FlightRules.cs': 'FlightRules.cs', 'Runtime/FlightPlayer.cs': 'FlightPlayer.cs',
+      'Runtime/RescueRules.cs': 'RescueRules.cs', 'Runtime/RescuePlayer.cs': 'RescuePlayer.cs',
       'Runtime/Traffic.cs': 'Traffic.cs',
       'Runtime/EnvironmentStormCamera.cs': 'EnvironmentStormCamera.cs', 'Runtime/FittingModel.cs': 'fitting/FittingModel.cs',
       'Runtime/LiveGarment.cs': 'fitting/LiveGarment.cs', 'Editor/FittingArt.cs': 'fitting/FittingArt.cs',
@@ -65,7 +66,7 @@ export async function stageUnityEnvironment(options, use) {
     const target = join(scratch, 'environment-unity.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
       'environment-unity.json', { schema: 1, ...provenance, gltfVersion: unityGltfVersion, convertedSha256,
-        ...(flight && { browserFingerprint }),
+        ...((flight || rescue) && { browserFingerprint }),
         ...(fitting && { fittingSha256: createHash('sha256').update(fitting).digest('hex') }) });
     return await use(target);
   });

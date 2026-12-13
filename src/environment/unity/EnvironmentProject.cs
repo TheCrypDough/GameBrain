@@ -65,6 +65,9 @@ namespace GameBrain.EnvironmentKit.Editor
             var runtime = root.AddComponent<GameBrainEnvironment>();
             runtime.timeline = timeline;
             runtime.sceneDescription = description;
+            var rescue = JsonUtility.FromJson<RescueScene>(description.text).rescue;
+            if (rescue?.buildings == true)
+                runtime.rescueBuildings = Require<TextAsset>(Inputs + "rescue-buildings.bytes");
             runtime.coastalWaves = layout.coastalSamples > 0 ? Require<TextAsset>(Inputs + "coastal-waves.bytes") : null;
             if (layout.regionalColumns != 0 || layout.regionalRows != 0)
             {
@@ -113,7 +116,7 @@ namespace GameBrain.EnvironmentKit.Editor
                 }
             }
             if (!string.IsNullOrEmpty(layout.overview?.file)) AddOverview(layout, runtime);
-            if (!layout.mapped)
+            if (!layout.mapped && !(rescue?.rafts?.Length > 0))
             {
                 var shore = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 shore.name = "Breakwater";

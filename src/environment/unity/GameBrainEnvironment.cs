@@ -63,6 +63,8 @@ namespace GameBrain.EnvironmentKit
             if (layout.coastalSamples > 0) coastal = new CoastalField(coastalWaves.bytes, layout.coastalSamples, layout.coastalSpan);
             if (layout.regionalColumns != 0 || layout.regionalRows != 0)
                 region = new RegionalField(regionalWater != null ? regionalWater.bytes : null, layout);
+            rescue = JsonUtility.FromJson<RescueScene>(sceneDescription.text).rescue;
+            if (rescue?.rafts == null || rescue.rafts.Length == 0) rescue = null;
             BuildWater();
             BuildBuoy();
             BuildRain();
@@ -81,6 +83,7 @@ namespace GameBrain.EnvironmentKit
             RenderSettings.ambientLight = new Color(.58f, .66f, .72f);
             Restart();
             SetupFlight();
+            if (rescue != null) SetupRescue();
             Debug.Log("GameBrain environment stage ready.");
         }
 
@@ -92,6 +95,9 @@ namespace GameBrain.EnvironmentKit
             if (region != null) columns = rows = 320;
             float width = region == null ? (float)layout.waterWidth : 2;
             float length = region == null ? (float)layout.waterLength : 2;
+            bool ocean = rescue != null && region == null;
+            if (ocean) { columns = rows = 256; width = length = 1024; }
+            float Axis(float t) => ocean ? t * (.055f + 3.78f * t * t) : t;
             int stride = columns + 1;
             var vertices = new Vector3[stride * (rows + 1)];
             var indices = new int[columns * rows * 6];
@@ -101,7 +107,7 @@ namespace GameBrain.EnvironmentKit
                 for (int x = 0; x <= columns; x++)
                 {
                     int a = y * stride + x;
-                    vertices[a] = new Vector3((x / (float)columns - .5f) * width, 0, (y / (float)rows - .5f) * length);
+                    vertices[a] = new Vector3(Axis(x / (float)columns - .5f) * width, 0, Axis(y / (float)rows - .5f) * length);
                     if (x == columns || y == rows) continue;
                     indices[triangle++] = a;
                     indices[triangle++] = a + stride;
@@ -116,6 +122,11 @@ namespace GameBrain.EnvironmentKit
             waterMesh.SetTriangles(indices, 0);
             waterMesh.bounds = new Bounds(Vector3.zero, new Vector3((float)layout.waterWidth, 12, (float)layout.waterLength));
             var surface = new GameObject("Water", typeof(MeshFilter), typeof(MeshRenderer));
+            if (ocean)
+            {
+                seaSurface = surface.transform;
+                waterMesh.bounds = new Bounds(Vector3.zero, new Vector3(width, 16, length));
+            }
             surface.transform.SetParent(transform);
             surface.transform.position = new Vector3(0, (float)profile.waterLevel, 0);
             surface.GetComponent<MeshFilter>().sharedMesh = waterMesh;
@@ -167,6 +178,7 @@ namespace GameBrain.EnvironmentKit
         {
             buoy = new GameObject("Buoy").transform;
             buoy.SetParent(transform);
+            if (rescue != null && !layout.fittedOperator) return;
             var hull = GameObject.CreatePrimitive(PrimitiveType.Cube);
             hull.transform.SetParent(buoy, false);
             hull.transform.localScale = layout.fittedOperator ? new Vector3(1.30f, .595f, 1.80f) : new Vector3(1.04f, .47f, 1.52f);
@@ -357,6 +369,7 @@ namespace GameBrain.EnvironmentKit
 
         private void Update()
         {
+            if (rescue != null) { UpdateRescue(); return; }
             if (course != null && Input.GetKeyDown(KeyCode.T)) SetFlight(!racing);
             if (racing) { UpdateFlight(); return; }
             if (Input.GetKeyDown(KeyCode.R)) Restart();
@@ -446,7 +459,7 @@ namespace GameBrain.EnvironmentKit
             sun.intensity = Mathf.Lerp(1.4f, .53f, wet) + UpdateLightning() * 1.8f;
             water.SetVector("_WaveState", new Vector4((float)state.Time, (float)state.WaveHeight, (float)state.WindChop, (float)state.Rain));
             water.SetVector("_Drift", new Vector4((float)state.DriftEast, (float)state.DriftNorth, 0, 0));
-            if (region != null)
+            if (region != null || rescue != null)
             {
                 var focus = fly ? flyingPosition : buoy.position;
                 water.SetVector("_WaterFocus", new Vector4(focus.x, focus.z, 0, 0));
@@ -471,6 +484,12 @@ namespace GameBrain.EnvironmentKit
         private void OnGUI()
         {
             if (layout == null) return;
+            if (rescue != null)
+            {
+                if (rescuePaused) DrawCredits();
+                if (!showCredits) DrawRescue();
+                return;
+            }
             if (racing) { DrawFlight(); return; }
             if (course != null && !showCredits && GUI.Button(new Rect(12, 92, 148, 40), "Flight time trial · T")) SetFlight(true);
             GUI.Label(new Rect(12, 12, Screen.width - 106, 20), layout.title + $"   {state.Time:F1}s   Rain {state.Rain:F1} mm/h");
@@ -484,6 +503,12 @@ namespace GameBrain.EnvironmentKit
                 if (ready && GUI.Button(new Rect(Screen.width - 142, Screen.height - 108, 130, 42),
                     inspectGarment ? "Return to wide view" : "Inspect garment")) InspectGarment();
             }
+            DrawCredits();
+            DrawExplorationControls();
+        }
+
+        private void DrawCredits()
+        {
             if (terrainCredits != null || !string.IsNullOrEmpty(layout.credit) || !string.IsNullOrEmpty(layout.rights) ||
                 !string.IsNullOrEmpty(fittedOperator?.Credits))
             {
@@ -502,6 +527,10 @@ namespace GameBrain.EnvironmentKit
                     GUI.EndScrollView();
                 }
             }
+        }
+
+        private void DrawExplorationControls()
+        {
             if (GUI.Button(new Rect(Screen.width - 184, Screen.height - 60, 108, 44), fly ? "Return to buoy" : "Fly over")) SwitchMode();
             if (GUI.Button(new Rect(Screen.width - 69, Screen.height - 60, 57, 44), "Reset")) Restart();
             float bottom = Screen.height - 54;
