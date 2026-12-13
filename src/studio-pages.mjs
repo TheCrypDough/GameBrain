@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
 import { decisionLimits, decisionOutcomes } from './project-decisions.mjs';
@@ -2407,7 +2408,7 @@ function workingHistoryPanel(path, history) {
     </details>`;
 }
 
-function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject,
+function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject, voice,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts, releaseRoundtable, hasFilmScreeningDraft }) {
   const { recent, page, hasOlder } = conversation;
@@ -2506,6 +2507,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
       <form method="post" action="${path}/conversation" class="conversation-composer">
         <input type="hidden" name="id" value="${randomUUID()}">
         ${area('brief', 'Brief or direction', briefLimit)}
+        ${voice ? voiceDraft('brief') : ''}
         <button class="action">Post to project</button></form>
       ${leadReviewConfigured ? '' : `<p><a href="${path}/missions?agents=1#scope">Configure studio lead review</a></p>`}
     </section>
@@ -2584,7 +2586,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 export function projectPage({ project, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
-    modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured,
+    modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers,
@@ -2621,7 +2623,7 @@ export function projectPage({ project, creatorProfileId, revisions, workingHisto
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
-      gameProject: project.media === 'game',
+      gameProject: project.media === 'game', voice,
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
@@ -5008,7 +5010,7 @@ export function toolSearchPage(project, recent, selected, canPlan, suggestion) {
     </section>` : ''}`, 'studio');
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -5050,6 +5052,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${canConsultSpecialists(scope) ? `<form class="conversation-composer" method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
         ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit)}
+        ${voice ? voiceDraft('message') : ''}
         <button class="action">${scope.mode === 'yolo' ? 'Ask specialist' : 'Draft question for approval'}</button>
       </form>` : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialist conversations</a></p>`}
     </section>`, 'studio');

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { voiceDraft } from './voice-draft.mjs';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storyThemes } from './story-game.mjs';
 import { isThreeGame } from './three-game.mjs';
@@ -69,7 +70,7 @@ function revisionFields(source) {
       <p>The developer reads ${isThreeGame(build) ? 'the 3D scene and game rules' : 'this game’s HTML'} and replaces one matching passage. Review the code change before sharing.</p>`}`;
 }
 
-export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch }) {
+export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch, voice }) {
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
@@ -103,6 +104,8 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <p class="muted">Try the Studio example in a new tab. No model needed. Keep its name in your 3D brief to give the developer the working example as a starting point.</p>` : ''}
             <label>Private Canvas brief<textarea name="brief" rows="6" maxlength="1800" required
               placeholder="A lighthouse keeper sends coded flashes to guide ships through a storm…">${e(prompt)}</textarea></label>
+            ${voice ? voiceDraft('brief') : `<details class="voice-help"><summary>Set up voice drafts</summary>
+              <p>Configure local Whisper on the Studio host with <code>GAMEBRAIN_WHISPER_PYTHON</code> and <code>GAMEBRAIN_WHISPER_MODEL</code>. Restart Studio and open it on localhost or private HTTPS to use the microphone.</p></details>`}
             <p class="muted">Your brief stays in Studio. Review the generated game before sharing it.</p>
             <div class="idea-credit">
               <label>Game title<input name="title" value="${e(title)}" maxlength="120" required></label>

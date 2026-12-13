@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
@@ -73,7 +74,7 @@ function preview(base, { selected, screening, view, track, note }) {
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"
-    sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *; microphone 'none'; camera 'none'" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
   if (view.id === 'preview' || view.assetId) {
     const src = view.assetId ? `/studio/library/assets/${e(view.assetId)}/versions/${e(view.id)}/preview` : path + '/preview/media';
     return `<video class="review-video" aria-label="Watch ${e(selected.label)}" controls playsinline preload="metadata"
@@ -143,6 +144,7 @@ export function liveCanvasPage(project, settings) {
             <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
             <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
             <div class="lc-send">
+              ${settings.voice ? voiceDraft('brief') : ''}
               ${timed ? '<button type="button" data-mark>Mark time</button><input type="hidden" name="positionMs">' : ''}
               <button class="action">Post to chat</button>
               ${selected && !timed && project.media === 'game' ? '<button class="quiet" name="standalone" value="yes">Post as new brief</button>' : ''}</div>

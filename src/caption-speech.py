@@ -33,13 +33,18 @@ def run():
     digest = fingerprint(folder)
     if len(sys.argv) == 2:
         return {"digest": digest, "version": __version__}
-    if digest != sys.argv[2]:
+    draft = sys.argv[2:] == ["--dictate"]
+    if not draft and digest != sys.argv[2]:
         return {"changed": True}
     model = WhisperModel(str(folder), device="cpu", compute_type="int8", cpu_threads=2,
                          local_files_only=True)
     if fingerprint(folder) != digest:
         return {"changed": True}
-    audio = np.fromfile(sys.argv[3], dtype="<i2").astype(np.float32) / 32768.0
+    if draft:
+        samples = np.frombuffer(sys.stdin.buffer.read(90 * 16000 * 2 + 1), dtype="<i2")
+    else:
+        samples = np.fromfile(sys.argv[3], dtype="<i2")
+    audio = samples.astype(np.float32) / 32768.0
     # A short pause can mark a new line even while the musical score continues.
     segments, info = model.transcribe(
         audio, vad_filter=True, vad_parameters={"min_silence_duration_ms": 650, "speech_pad_ms": 200},

@@ -22,6 +22,17 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
 
+### Speak a draft
+
+Use **Speak a draft** in **Start from an idea**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.
+
+1. Set `GAMEBRAIN_WHISPER_PYTHON` to the absolute path of a Python interpreter with faster-whisper and `GAMEBRAIN_WHISPER_MODEL` to your local CTranslate2 model directory. Restart Studio. No FFmpeg worker or external speech service is needed for drafts. Use localhost or private HTTPS, including on a phone. The browser will ask for microphone access when you choose **Record**.
+2. Record up to 90 seconds. **Stop** lets you play back the take on this device. **Discard** clears it. Only **Transcribe** sends a 16 kHz mono WAV to your signed-in Studio host. The host passes samples in memory to the offline speech model, one draft at a time. Studio saves no audio file, Library asset or transcript history for this action.
+3. Check names, numbers and punctuation. Correct the transcript, then insert it, append to what you typed or explicitly replace existing text. If transcription fails, retry while the take is open. Leaving the page discards it. For audio you want to keep, use [Record voice](#record-your-own-voice).
+4. Inserting words leaves the usual Save, Post, mission review and scoped YOLO controls in your hands. Saving or posting the resulting text gives it the same history, visibility and specialist context as typed text.
+
+Run `node --test test/voice-draft.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for the synthetic microphone. To test an authorized local recording, set `GAMEBRAIN_TEST_WHISPER_AUDIO`, `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and optionally `GAMEBRAIN_TEST_WHISPER_PHRASE`. This test uses FFmpeg to prepare the recording.
+
 ### Start from an idea
 
 Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
