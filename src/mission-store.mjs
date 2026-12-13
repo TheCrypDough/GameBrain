@@ -25,6 +25,7 @@ import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash }
 import { describedShots, storyboardArtist } from './edit-inspection.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
+import { playerApplicationId } from './player-android.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { editorRepairFile, editorSpecialists } from './editor-tests.mjs';
@@ -846,7 +847,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.desktop_outcome === 'failed');
     if (!step) throw new StudioError('Select a completed check that recorded a failed packaged run.', 404);
     const current = scope(projectId);
-    const { workspace, godotDesktop, godotPackage } = JSON.parse(step.input);
+    const { workspace, godotDesktop, godotPackage, playerGame } = JSON.parse(step.input);
+    if (playerGame) throw new StudioError('Return to the original player to rebuild the generated game.', 409);
     if (!packageCheckScope(current) || current.workspace !== workspace ||
       !current.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
       throw new StudioError('Allow Source Review and Godot Build and Test in the original project workspace.', 409);
@@ -1206,7 +1208,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
   }
 
-  function finishRoundtableAndroid(claim, { roundtableAndroidRevision: revisionId, godotPackage }) {
+  function finishRoundtableAndroid(claim, { roundtableAndroidRevision: revisionId, godotPackage, playerGame }) {
     const report = repairResult(claim.mission_id, claim.id, 'godot')?.godotPackage;
     if (report?.outcome !== 'passed') return;
     const receipt = godotBuilds.roundtableBuild(claim.project_id, claim.mission_id, claim.id, revisionId, 'android');
@@ -1217,15 +1219,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         report.expectedLog !== godotPackage.expectedLog || report.android.serial !== emulator.serial ||
         report.android.api !== emulator.api || report.android.abi !== emulator.abi ||
         evidence.boot.api !== emulator.api || evidence.boot.abi !== emulator.abi ||
-        evidence.application.id !== report.android.applicationId || evidence.application.certificateSha256 !== report.android.certificateSha256) {
+        evidence.application.id !== report.android.applicationId || evidence.application.certificateSha256 !== report.android.certificateSha256 ||
+        (playerGame && (evidence.application.id !== playerApplicationId(playerGame.manifest) || evidence.application.mode !== 'debug' ||
+          evidence.boot.marker !== godotPackage.startupMarker || report.candidateSha256 !== godotPackage.sourceSha256 ||
+          !report.observed || !report.ready || report.errors))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
         .run('The Android report could not be linked to its exact build and emulator.', claim.id);
       return;
     }
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id, build_evidence)
       VALUES (?, ?, ?, 'download', '', ?, ?, ?, ?)`)
-      .run(revisionId, claim.project_id, `Roundtable Android build · ${revisionId}`,
-        'Verified debug APK from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
+      .run(revisionId, claim.project_id, playerGame ? `Android test · ${playerGame.revisionLabel.slice(0, 55)} · ${revisionId}`
+        : `Roundtable Android build · ${revisionId}`,
+        playerGame ? `Private debug APK from browser revision ${playerGame.revisionId}. Emulator startup passed.`
+          : 'Verified debug APK from the production roundtable.', now(), claim.mission_id, JSON.stringify(evidence));
   }
 
   function narrationForCut(missionId, taskId) {
@@ -3413,18 +3420,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = test.id
         LEFT JOIN revision v ON v.project_id = m.project_id AND v.mission_id = m.id AND v.id = json_extract(t.input, '$.roundtableDesktopRevision')
         WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.revisionId') = ?
+          AND json_extract(t.input, '$.godotPackage.platform') IN ('windows', 'linux')
         ORDER BY m.rowid DESC LIMIT 1`).get(projectId, revisionId);
     },
-    draftPlayerDesktop(projectId, revisionId, { scopeId, requestId, manifest, platform }, plan) {
+    playerAndroid(projectId, revisionId) {
+      return db.prepare(`SELECT m.id, m.state, v.id AS revisionId, b.state AS building,
+          json_extract(j.result, '$.godotPackage.outcome') AS outcome
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        LEFT JOIN mission_run b ON b.task_id = t.id
+        LEFT JOIN local_job j ON j.id = b.delivery_id AND j.task_id = t.id
+        LEFT JOIN revision v ON v.project_id = m.project_id AND v.mission_id = m.id AND v.id = json_extract(t.input, '$.roundtableAndroidRevision')
+        WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.revisionId') = ?
+          AND json_extract(t.input, '$.godotPackage.platform') = 'android'
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, revisionId);
+    },
+    draftPlayerBuild(projectId, revisionId, { scopeId, requestId, manifest, platform }, plan) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the private player to build this game.');
       return write(() => {
         const current = scope(projectId);
-        const startup = desktopRecipeStartupAssignment(current, { godotPackage: plan }, desktopStartupPlatform);
-        if (!packageCheckScope(current) || current.id !== scopeId || !startup || platform !== plan.platform) {
-          throw new StudioError('Reopen the player with Godot Build and desktop Test enabled for this host.', 409);
+        const mobile = platform === 'android';
+        const startup = !mobile && desktopRecipeStartupAssignment(current, { godotPackage: plan }, desktopStartupPlatform);
+        if (!packageCheckScope(current) || current.id !== scopeId || platform !== plan.platform || (!mobile && !startup)) {
+          throw new StudioError('Reopen the player with Build and Test enabled for this target.', 409);
         }
         const { revisionLabel, manifestSha256 } = browserQaSnapshot(projectId, revisionId);
         if (manifestSha256 !== manifest) throw new StudioError('Reopen the private player to review the game source.', 409);
+        if (mobile && (!plan.plannedEmulator || plan.playerApplicationId !== playerApplicationId(manifest) ||
+            !plan.sourceSha256 || !plan.expectedVersion || plan.expectedLog !== plan.startupMarker)) {
+          throw new StudioError('Review the Android build and emulator again.', 409);
+        }
         const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId };
         const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.requestId') = ?`).get(projectId, requestId);
@@ -3434,6 +3458,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('Reopen the player to build a different version.', 409);
           }
           return prior.id;
+        }
+        if (mobile) {
+          const id = create(projectId, { title: `Build for Android · ${revisionLabel.slice(0, 90)}`,
+            goal: 'Build a private Android test APK from this browser revision and verify startup on the reviewed emulator.' });
+          insertTask(id, 1, { specialist: 'Godot Android build and test', agentId: godotSpecialist.id, action: 'build',
+            instructions: 'Recreate the reviewed source, smoke-test the game, export and verify the debug APK, then launch it on the dedicated emulator and remove the test installation.' },
+          { workspace: current.workspace, playerGame, godotPackage: plan, packageScopeId: scopeId, roundtableAndroidRevision: randomUUID() });
+          if (current.mode === 'yolo') startReady(id, current);
+          return id;
         }
         const id = create(projectId, { title: `Build for ${platform === 'windows' ? 'Windows' : 'Linux'} · ${revisionLabel.slice(0, 90)}`,
           goal: 'Package this browser revision with Godot, then launch a verified copy and save the result for private review.' });

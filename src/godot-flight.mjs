@@ -5,6 +5,7 @@ import { godotEnvironmentRuntime } from './environment-kit.mjs';
 import { withFlightSource, withSeaSource } from './flight-source.mjs';
 import { godotLaunchRuntime } from './godot-launch.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
+import { addPlayerAndroidPreset } from './player-android.mjs';
 
 async function godotFlightRuntime(fitted) {
   const runtime = await godotEnvironmentRuntime(fitted);
@@ -29,6 +30,7 @@ export function withGodotGame(options, name, use) {
   const { selection } = options;
   return withSource(options, async ({ scratch, directory, files, browserFingerprint }) => {
     const runtime = await createRuntime(Boolean(selection.timeline.profile.garment), Boolean(selection.timeline.geography), options.build.provenance.rescue);
+    if (!options.desktopOnly) addPlayerAndroidPreset(runtime, browserFingerprint);
     if (selection.timeline.geography?.traffic) runtime['import-traffic.py'] = await readFile(new URL('./blender/import-traffic.py', import.meta.url));
     const hashes = Object.fromEntries(Object.entries(runtime).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]));
     const receipt = {

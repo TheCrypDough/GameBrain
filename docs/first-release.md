@@ -776,6 +776,19 @@ Open the private player for a boat game, a flight course or an illustrated choic
 
 To repeat the [desktop rehearsal](../test/portable-world.test.mjs), set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the Godot 4 executable on a host with matching templates. Run `node --test --test-name-pattern="a private story, boat" test/portable-world.test.mjs`. Without the variable the test exercises staging, permissions and failure handling only.
 
+#### Build an Android test APK
+
+In the private player for an illustrated story, flight course or boat game, open **Build an Android test APK**. You can start the build from a phone. The Linux Studio host runs Godot and checks the app on its dedicated Android emulator.
+
+1. On the host, enable `GAMEBRAIN_LOCAL_GODOT=1`, install the matching Android export templates and [configure the SDK tools and emulator](../ops/omarchy/studio.env.example). Use an arm64-v8a or x86_64 test emulator. In **Missions**, allow **Build** and **Test** for the **Local Godot worker**.
+2. Choose **Draft Android build and test**. Review the game link, debug application ID, Godot version, source, emulator and startup marker before approving. In scoped YOLO, **Start Android build and test** queues the same check immediately. Keep any source timeline and kit pinned.
+3. Godot regenerates the approved project in temporary storage, smoke-tests it and exports a debug APK. Studio checks its application ID, signature and native support before installing. It preserves an existing installation. After the test it removes its own installation. A changed source or emulator requires a new draft.
+4. Once startup passes, choose **Download private test APK** on the mission or original player. Check the game on a phone before preparing a release. Each browser fingerprint gets a separate application ID, so different builds can coexist. The browser release stays unchanged. Publishing to Google Play requires a separately signed [release bundle](#signed-android-upload-bundles).
+
+The Godot ZIP also includes an **Android** preset for manual export. If an older story draft reports a source change after the audio test update, draft it again from the same private player.
+
+On Linux, run `node --test --test-name-pattern="reviewed Android emulator" test/portable-world.test.mjs` for the simulated SDK and APK workflow. Set `GAMEBRAIN_TEST_PLAYER_PACK` to a Godot 4 executable to also export and play the Android resource packs with that engine. For a real APK and installation test, set `GAMEBRAIN_TEST_PLAYER_ANDROID` to the configured Godot executable on the dedicated emulator host. The real test installs and removes its own test builds. Set `GAMEBRAIN_TEST_CHROMIUM` and run the **phone-width private player** test to check the draft form.
+
 #### Continue a rescue in Unity or Unreal
 
 Open a private **Standard** or **Offline** rescue revision and choose **Continue in another engine**. The Unity 6.6, Unreal 5.8.4 and Unreal 5.9 Preview downloads include editable source, the saved chart, pinned weather takes and any mapped terrain, city or fitted operator. Keep the timeline and kit pinned. Studio verifies the browser rules and assets before exporting. The receipt identifies the browser revision. The editable projects stay private when you publish the browser game. A boat set up for free exploration still uses the Godot download.
@@ -790,7 +803,7 @@ The [portable checks](../test/rescue-engines.test.mjs) compile the C# and C++ ru
 
 In the private player for a **Standard** or **Offline** revision that starts in the boat, choose **Download Godot boat project**. Keep the timeline and kit pinned. Studio verifies the stored browser files, the launch choice, the pinned source and the weather takes. The ZIP carries a file inventory and browser fingerprint in `launch-build.json`. Publishing a browser game leaves this project private.
 
-1. Unzip and import `project.godot` in Godot 4. Run `launch.tscn` with **F5**. The project includes Windows Desktop and Linux Desktop export presets. Use export templates matching the editor.
+1. Unzip and import `project.godot` in Godot 4. Run `launch.tscn` with **F5**. The project includes Windows Desktop, Linux Desktop and Android export presets. Use export templates matching the editor.
 2. Steer with WASD, arrow keys or the on-screen controls. Use **V** for the bow camera, **M** for sound, **P** to hold the weather while piloting and **R** to restart. **T** restarts on the other weather take when available.
 3. Edit raft positions and transfer thresholds in `launch.json`. Positions are in metres east and south from the start. The editable models are `launch.glb` and, for rescues, `raft.glb`. A coastal rescue sets `moored` to true. Free exploration has no rescue targets. Choose deeper water in Studio if the hull cannot launch.
 4. Run `npm run test:godot -- <extracted-directory> smoke.gd` from the GameBrain checkout to test startup, steering, weather hold and reset. Open the included `environment.tscn` separately for the buoy and environment tools. Recording and publishing remain available in Studio.

@@ -1813,19 +1813,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `${base}/${revision}/flight`);
         }
-        if (method === 'POST' && studioPlay && !studioPlay[3] && url.searchParams.get('direct') === 'desktop' && webBuilds) {
+        if (method === 'POST' && studioPlay && !studioPlay[3] && ['desktop', 'android'].includes(url.searchParams.get('direct')) && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
           back = path;
           const fields = await formData(request);
           const scope = store.missions.scope(projectId);
-          if (!runner.freezePlayerGame || !runner.godotDesktopPlatform || runner.desktopStartupPlatform !== runner.godotDesktopPlatform ||
-              fields.platform !== runner.godotDesktopPlatform || !canRunGodotPackagedCheck(scope) || !canRunDesktopStartup(scope) ||
-              fields.scopeId !== scope.id) {
-            throw new StudioError('Reopen the player with local Godot Build and desktop Test enabled.', 409);
+          const mobile = url.searchParams.get('direct') === 'android';
+          const target = mobile ? 'android' : runner.godotDesktopPlatform;
+          if (!target || fields.platform !== target || !canRunGodotPackagedCheck(scope) || fields.scopeId !== scope.id ||
+              (mobile ? !runner.freezePlayerAndroid : !runner.freezePlayerGame ||
+                runner.desktopStartupPlatform !== target || !canRunDesktopStartup(scope))) {
+            throw new StudioError(mobile ? 'Configure local Godot Build and Test with a dedicated Android emulator.'
+              : 'Reopen the player with local Godot Build and desktop Test enabled.', 409);
           }
-          const plan = await runner.freezePlayerGame({ projectId, revisionId, manifest: fields.manifest });
+          const source = { projectId, revisionId, manifest: fields.manifest };
+          const plan = mobile ? await runner.freezePlayerAndroid(source) : await runner.freezePlayerGame(source);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to build this game.', 401);
-          const id = store.missions.draftPlayerDesktop(projectId, revisionId, fields, plan);
+          const id = store.missions.draftPlayerBuild(projectId, revisionId, fields, plan);
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
         if (method === 'POST' && studioPlay && !studioPlay[3] && url.searchParams.get('direct') === 'sequence' && webBuilds) {
@@ -1925,7 +1929,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const desktopGame = (flightProjects || launchProject || isStoryBuild(build)) && {
             path, previous: store.missions.playerDesktop(projectId, revisionId),
             platform: runner.freezePlayerGame && runner.desktopStartupPlatform === runner.godotDesktopPlatform && runner.godotDesktopPlatform,
-            scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope
+            scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope,
+            android: { previous: store.missions.playerAndroid(projectId, revisionId), configured: Boolean(runner.freezePlayerAndroid),
+              scope: canRunGodotPackagedCheck(scope) && scope }
           };
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
