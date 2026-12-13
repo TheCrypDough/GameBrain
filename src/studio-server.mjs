@@ -74,6 +74,8 @@ import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
+import { recordingPage } from './recording-page.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -143,6 +145,8 @@ const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, awa
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.url), 'utf8');
+const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
+const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
@@ -179,6 +183,7 @@ const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
+const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
@@ -826,6 +831,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/browser-asset-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
+      }
+      if (method === 'GET' && (path === '/voice-recorder.js' || path === '/voice-input.js')) {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(path === '/voice-input.js' ? voiceInput : voiceRecorder);
       }
       if (method === 'GET' && path === '/edit-playback.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2253,6 +2262,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }));
           return redirect(response, `${base}/storyboards/${render.storyboard.id}/${saved.boardVersion}#shot-${render.storyboard.shotId}`);
         }
+        const recordingTarget = path.match(recordingRoute);
+        if (recordingTarget) {
+          const [, projectId, cutId] = recordingTarget;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}/content`;
+          back = cutId ? `${base}/cuts/${cutId}` : base;
+          const details = cutId && store.content.details(projectId, cutId);
+          if (!libraryFiles?.retainRecording) throw new StudioError('Studio Library storage is unavailable.', 409);
+          if (method === 'GET') {
+            response.setHeader('Permissions-Policy', 'microphone=(self), camera=(), display-capture=()');
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+              "; script-src 'self'; worker-src 'self'; connect-src 'self'; media-src 'self' blob:");
+            const preview = cutId && reviewMedia && store.content.renders(projectId, cutId).find(item => item.preview);
+            return page(response, recordingPage({ project, details, preview, voiceSeconds, sourceHash: details && pictureHash(details) }));
+          }
+          if (method === 'POST') {
+            const recording = await readVoiceRecording(request);
+            const saved = await libraryFiles.retainRecording(recording.bytes, snapshot => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your recording.', 401);
+              return store.content.saveRecording(projectId, recording, snapshot, cutId && { id: cutId,
+                current: () => pictureHash(store.content.details(projectId, cutId)) === recording.sourceHash });
+            });
+            return canvasReply(response, { ...saved, duration: recording.duration,
+              sourceHash: cutId && pictureHash(store.content.details(projectId, cutId)) });
+          }
+        }
         if (voiceTarget) {
           const [, projectId, renderId, action] = voiceTarget;
           const base = `/studio/projects/${projectId}`;
@@ -2261,7 +2296,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, voiceTakesPage(store.project(projectId), await runner.voiceOptions?.() ?? [],
               store.content.voiceTakes(projectId), store.missions.scope(projectId),
-              libraryFiles ? store.library.references(projectId) : []));
+              libraryFiles ? store.library.references(projectId) : [], Boolean(libraryFiles?.retainRecording)));
           }
           if (method === 'POST' && !renderId) {
             const fields = await formData(request);
@@ -2984,7 +3019,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/content`;
           const content = store.content;
-          if (method === 'GET' && !resource) return page(response, contentPage(store.project(projectId), content.list(projectId)));
+          if (method === 'GET' && !resource) return page(response, contentPage(store.project(projectId), content.list(projectId),
+            Boolean(libraryFiles?.retainRecording)));
           if (method === 'POST' && resource && !cutId) {
             const id = content.create(projectId, await formData(request));
             return redirect(response, `${back}/cuts/${id}`);
@@ -3004,6 +3040,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
                 canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
+                canRecord: Boolean(libraryFiles?.retainRecording),
                 transcripts: store.missions.recentTranscripts(projectId, cutId),
                 canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
                 sourceHash: libraryFiles && reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) &&

@@ -56,13 +56,16 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       return source;
     }
 
-    // An input with missing or short audio must never end the narration or
-    // score early. Make the first input span the complete timeline in samples.
-    const filters = [`[0:a:0]aresample=48000:async=1:first_pts=0,apad=whole_len=${timelineMs * 48},` +
-      `atrim=end_sample=${timelineMs * 48},asetpts=N/SR/TB[bed]`];
+    // FFmpeg 6.1 can finish an amix as soon as a shorter WAV ends when
+    // the first input uses larger ALAC frames. Give all tracks the same
+    // sample clock, frame size and length, with silence after shorter takes.
+    const align = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
+      `apad=whole_len=${timelineMs * 48},atrim=end_sample=${timelineMs * 48},asetpts=N/SR/TB,asetnsamples=n=1024:p=0`;
+    const filters = [`[0:a:0]aresample=48000:async=1:first_pts=0,${align}[bed]`];
     const mix = ['[bed]'];
     if (narration) {
-      mix.push(`[${(await stageAudio(narration)).index}:a:0]`);
+      filters.push(`[${(await stageAudio(narration)).index}:a:0]${align}[voice]`);
+      mix.push('[voice]');
     }
     for (const cue of cues) {
       const source = await stageAudio(cue);
@@ -76,13 +79,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       if (cue.fade_out_ms) effects.push(`afade=t=out:st=${seconds(duration - cue.fade_out_ms)}:d=${seconds(cue.fade_out_ms)}`);
       if (cue.at_ms) effects.push(`adelay=${cue.at_ms}:all=1`);
       const output = `[cue${mix.length}]`;
-      filters.push(`[${source.index}:a:0]${effects.join(',')}${output}`);
+      filters.push(`[${source.index}:a:0]${effects.join(',')},${align}${output}`);
       mix.push(output);
     }
     const weights = narration ? ['0.3', '1'] : ['1'];
     for (const cue of cues) weights.push('1');
-    // With different input frame sizes FFmpeg 6.1 can stop "first" before
-    // queued samples drain. Let every track run to the exact sample boundary.
     filters.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:normalize=0:weights='${weights.join(' ')}',` +
       `atrim=end_sample=${timelineMs * 48},alimiter=limit=0.95:level=false:latency=true[mix]`);
     await ffmpeg([...inputs, '-filter_complex_threads', '1', '-filter_complex', filters.join(';'),

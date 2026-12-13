@@ -246,6 +246,9 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       const stem = basename(filename, extname(filename)).replace(/[^\p{L}\p{N}_ -]+/gu, '_').trim().slice(0, 100);
       return retainBuffer((stem || 'replacement') + extension, bytes, save);
     },
+    retainRecording(bytes, save) {
+      return retainBuffer('voice-take.wav', bytes, save);
+    },
     async retainGeneratedImage(bytes, name = 'sorceress-art') {
       if (bytes.length < 16 || bytes.length > maxInspectionImageBytes) throw new StudioError('The generated image size could not be accepted.');
       const types = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };

@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+Choose **Content Studio → [Record voice](docs/first-release.md#record-your-own-voice)** to record, audition and trim up to three takes on your device. Open the recorder from a cut to follow its caption cues and muted preview, then save the selected WAV as narration.
+
 In Content Studio, [direct two cuts to the same voiceover](docs/first-release.md#direct-two-cuts). Choose saved caption timings or have local Whisper time a pinned voice take. Compare the Film Director’s and Editor’s choices at the same moment, jump to a line and open either version for further editing.
 
 In Content Studio, [transcribe a finished cut](docs/first-release.md#transcribe-a-finished-cut) with local Whisper. Replay a line, fix its timing, download the edited WebVTT or save a private captioned version with the exact same picture and sound.

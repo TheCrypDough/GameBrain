@@ -256,6 +256,19 @@ export function createContentStore(db, write, project, storyboards, library) {
     `).all(id);
   }
 
+  function selectNarration(projectId, id, versionId) {
+    cut(projectId, id);
+    if (versionId === '') {
+      db.prepare('DELETE FROM content_narration WHERE cut_id = ?').run(id);
+      return;
+    }
+    if (narration(id)?.version_id === versionId) return;
+    const pinned = db.prepare(`${audioSources} AND v.id = ?`).get(projectId, versionId ?? '');
+    if (!pinned) throw new StudioError('Pin an MP3 or WAV version to this project first.', 409);
+    db.prepare(`INSERT INTO content_narration VALUES (?, ?) ON CONFLICT(cut_id)
+      DO UPDATE SET version_id = excluded.version_id`).run(id, pinned.version_id);
+  }
+
   function captions(id) {
     const track = db.prepare('SELECT track FROM content_caption WHERE cut_id = ?').get(id);
     return track ? JSON.parse(track.track) : null;
@@ -438,18 +451,15 @@ export function createContentStore(db, write, project, storyboards, library) {
       });
     },
     setNarration(projectId, id, input) {
-      write(() => {
-        cut(projectId, id);
-        if (input.versionId === '') {
-          db.prepare('DELETE FROM content_narration WHERE cut_id = ?').run(id);
-          return;
+      write(() => selectNarration(projectId, id, input.versionId));
+    },
+    saveRecording(projectId, recording, snapshot, target) {
+      return library.saveRecording(projectId, recording, snapshot, target && (versionId => {
+        if (narration(target.id)?.version_id !== versionId && !target.current()) {
+          throw new StudioError('This cut changed. Save to Library, then reopen the cut to select the take.', 409);
         }
-        if (narration(id)?.version_id === input.versionId) return;
-        const pinned = db.prepare(`${audioSources} AND v.id = ?`).get(projectId, input.versionId ?? '');
-        if (!pinned) throw new StudioError('Pin an MP3 or WAV version to this project first.', 409);
-        db.prepare(`INSERT INTO content_narration VALUES (?, ?) ON CONFLICT(cut_id)
-          DO UPDATE SET version_id = excluded.version_id`).run(id, pinned.version_id);
-      });
+        selectNarration(projectId, target.id, versionId);
+      }));
     },
     saveAudioCue(projectId, id, cueId, input) {
       return write(() => {
