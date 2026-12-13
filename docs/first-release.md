@@ -58,6 +58,18 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
+#### Sound clues in illustrated games
+
+For **Illustrated choices**, tell the developer what players should hear at each decision and at the ending. A brief can say “On the ridge, guide a lost caller by echoing a church bell, a train whistle and three knocks. Repeat the knocks at the door when the caller gets home.” Keep a readable clue for anyone playing silently.
+
+- The developer can choose a bell, whistle, knocks, radio call, breaking wave, mountain wind, songbird, rising chime or silence. These are original synthesized effects. No audio download or external service is required.
+- On Canvas, open **Edit decisions**. Choose a sound for any scene or the ending. **Listen** auditions the selection. **Save and play revision** keeps the earlier game and creates a separate private revision. Test the new version. A targeted text edit preserves the existing sound, so check that it still fits the revised clue.
+- Players start with sound off. Select **Sound off** to turn it on and play the current cue. **Replay cue** repeats it without spending a move. Muting, changing scenes or losing the game stops the previous cue. If every scene is silent, the player has no audio controls.
+
+Existing silent games keep their original player. A pending generation mission pinned to an earlier player version must be drafted again after this upgrade. Saved revisions remain available. Gameplay tests check both routes, but they do not establish that the developer chose the right sound or that the writing makes sense. Listen to the cues and check the ending before release.
+
+Run `node --test test/idea.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` set to Chrome to include the phone editor, offline waveform checks and playthroughs.
+
 #### Build a custom Three.js game
 
 Choose **Start from an idea → Rainwright** or **Windkeeper**. **Play example** opens a Studio-authored version in another tab, even without a local model. Playing the example creates no project. Keeping the name Rainwright or Windkeeper in a custom 3D brief includes that example as a starting point for the developer. The model’s version can differ from the example.

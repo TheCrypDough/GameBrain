@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
+
 Choose **Studio → Start from an idea → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.
 
 In **Content Studio**, open a finished cut and [create trailers and Shorts](docs/first-release.md#create-trailers-and-shorts). Choose the moment once, ask the Trailer and Shorts Producer for title cards or write your own, then review vertical and widescreen versions together. You can also make a square video. Exports stay private until you publish.

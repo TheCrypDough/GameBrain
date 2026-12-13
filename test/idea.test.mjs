@@ -20,7 +20,7 @@ import { preferredPrototypeTest, prototypeRepairInput, readPrototypePatch, repai
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
-import { storyGame } from '../src/story-game.mjs';
+import { storyGame, storySounds } from '../src/story-game.mjs';
 import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
 import { changeThreeGame, threeDirection, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
 import { threeStarters } from '../src/three-starters.mjs';
@@ -861,6 +861,81 @@ test('Canvas questions give the specialist verified playtest summaries for the n
   assert.ok(canvasReference.tests.every(test => !test.steps && !test.clip && test.passed > 0));
 });
 
+test('the developer can score the clues, targeted story changes preserve the owner’s cue and silent games stay portable', async t => {
+  assert.doesNotMatch(storyGame(story), /AudioContext/u);
+  assert.throws(() => storyGame({ ...story, endingSound: 'constructor' }), /sound cue/u);
+  const scored = structuredClone(story);
+  scored.turns[0].sound = 'wave';
+  scored.endingSound = 'bell';
+  const decision = { ...story.turns[0], advance: 'Stay near shore', sound: 'knock' };
+  const { project, store, run, post, request, path, requests, builds, build } =
+    await noteOnGame(t, { story: scored, patches: [{ decision }] }, 'Keep the ferry close to shore.');
+  const schema = requests[0].format.properties;
+  assert.deepEqual(schema.turns.items.properties.sound.enum, Object.keys(storySounds));
+  assert.deepEqual(schema.endingSound.enum, Object.keys(storySounds));
+  assert.equal(await readFile(join(builds, build.id, 'index.html'), 'utf8'), storyGame(scored));
+  await post(path, { ...request, target: 'turn1' });
+  await run(1);
+  const next = store.revisionWebBuild(project, store.latestRevision(project).id).build;
+  scored.turns[0].advance = decision.advance;
+  assert.equal(await readFile(join(builds, next.id, 'index.html'), 'utf8'), storyGame(scored));
+});
+
+test('offline story audio produces eight distinct non-clipping cues, replay, mute and silence after loss',
+  { skip: !executable }, async t => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 718 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5500);
+    const game = structuredClone(story);
+    game.turns[0].sound = 'bell';
+    game.turns[2].sound = 'whistle';
+    game.endingSound = 'knock';
+    await page.setContent(storyGame(game));
+    const rendered = await page.evaluate(async ids => {
+      const results = [];
+      for (const id of ids) {
+        const ctx = new OfflineAudioContext(1, 48000 * 4, 48000);
+        createStoryAudio(ctx).play(id);
+        const wave = (await ctx.startRendering()).getChannelData(0);
+        let peak = 0, energy = 0;
+        for (const sample of wave) {
+          peak = Math.max(peak, Math.abs(sample));
+          energy += sample ** 2;
+        }
+        results.push({ id, peak, energy: Math.round(energy * 100) });
+      }
+      return results;
+    }, Object.keys(storySounds));
+    assert.equal(rendered[0].peak, 0);
+    assert.equal(new Set(rendered.map(result => result.energy)).size, rendered.length);
+    for (const { id, peak } of rendered.slice(1)) assert.ok(peak > .04 && peak < 1, id + ' peak ' + peak);
+    const toggle = page.locator('#sound'), replay = page.locator('#replay');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    assert.ok(await replay.isHidden());
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    await replay.click();
+    const move = name => page.getByRole('button', { name, exact: true }).click();
+    await move('Safe course 0');
+    assert.ok(await replay.isHidden());
+    await move('Safe course 1');
+    await replay.click();
+    await move('Safe course 2');
+    await replay.click();
+    await page.locator('#reset').click();
+    await move('Unsafe course 0');
+    await move('Unsafe course 0');
+    assert.ok(await replay.isHidden());
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+    assert.deepEqual(errors, []);
+  });
+
 test('Canvas edits use the exact noted game, even with newer versions, and preserve every other decision', async t => {
   const ending = 'Three lights return to <shore>.';
   const decision = { ...story.turns[1], advance: 'Shield the lantern' };
@@ -1067,9 +1142,14 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     await page.getByLabel('Scene and clue').first().fill('The tide is rising.');
     await page.getByLabel('Move that advances').first().fill('Cross at dawn');
     await page.getByLabel('Illustration').selectOption('ridge');
+    await page.getByLabel('Sound for decision 1').selectOption('radio');
+    await page.locator('[data-sound-picker]').first().getByRole('button', { name: 'Listen' }).tap();
+    await page.getByLabel('Ending sound').selectOption('chime');
     await page.getByText('Save and play revision').tap();
     await page.waitForURL('**/canvas?revision=*');
     assert.equal(await player.locator('#scene').textContent(), 'The tide is rising.');
+    await player.locator('#sound').tap();
+    await player.locator('#replay').tap();
     await move('Cross at dawn');
     assert.equal(await player.locator('#moves').textContent(), '1');
     const after = store.latestRevision(project).id;

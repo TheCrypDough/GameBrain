@@ -151,7 +151,9 @@ const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.ur
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
-const voiceScripts = new Map([
+const audioScripts = new Map([
+  ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
+  ['/story-sound-editor.js', await readFile(new URL('./story-sound-editor.js', import.meta.url), 'utf8')],
   ['/voice-input.js', voiceInput], ['/voice-recorder.js', voiceRecorder],
   ['/voice-wave.js', await readFile(new URL('./voice-wave.js', import.meta.url), 'utf8')],
   ['/voice-draft.js', await readFile(new URL('./voice-draft.js', import.meta.url), 'utf8')]
@@ -850,9 +852,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
       }
-      if (method === 'GET' && voiceScripts.has(path)) {
+      if (method === 'GET' && audioScripts.has(path)) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(voiceScripts.get(path));
+        return response.end(audioScripts.get(path));
       }
       if (method === 'GET' && path === '/promo-preview.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -1183,7 +1185,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const story = await readStory(webBuilds, build);
-          if (method === 'GET') return page(response, storyEditorPage(project, revisionId, label, build, story));
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response, storyEditorPage(project, revisionId, label, build, story));
+          }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);

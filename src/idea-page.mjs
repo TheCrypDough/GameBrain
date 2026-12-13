@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
-import { storyThemes } from './story-game.mjs';
+import { storySounds, storyThemes } from './story-game.mjs';
 import { isThreeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
 import { editTargets, storyPart } from './prototype-edit.mjs';
@@ -16,6 +16,10 @@ const starters = {
 };
 
 export function storyEditorPage(project, revisionId, label, build, story) {
+  const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
+    <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
+      `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
+    <button type="button" class="quiet" hidden>Listen</button></div>`;
   const base = projectPath(project.id);
   const field = (name, caption, value, limit) => `<label>${caption}
     <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
@@ -24,12 +28,14 @@ export function storyEditorPage(project, revisionId, label, build, story) {
   return layout('Edit decisions', `<section class="idea">
     <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
     <h1>Edit decisions</h1>
+    <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
     <form method="post" class="idea-form" action="${base}/revisions/${revisionId}/story">
       <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
       <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
         <h2>Decision ${i + 1}</h2>
         ${area('scene' + i, 'Scene and clue', turn.scene, 280)}
+        ${picker('sound' + i, 'Sound for decision ' + (i + 1), turn.sound)}
         ${field('advance' + i, 'Move that advances', turn.advance, 70)}
         ${field('mistake' + i, 'Move that costs a chance', turn.mistake, 70)}
         ${area('setback' + i, 'Consequence', turn.setback, 220)}
@@ -40,9 +46,10 @@ export function storyEditorPage(project, revisionId, label, build, story) {
           `<option value="${id}"${id === story.theme ? ' selected' : ''}>${title}</option>`).join('')}</select></label>
         ${area('objective', 'Objective', story.objective, 180)}
         ${area('ending', 'Ending', story.ending, 240)}
+        ${picker('endingSound', 'Ending sound', story.endingSound)}
         ${field('label', 'New revision name', 'Story edit · ' + randomUUID().slice(0, 8), 80)}
         <button class="action">Save and play revision</button></section></div>
-    </form></section>`, 'studio');
+    </form></section><script type="module" src="/story-sound-editor.js"></script>`, 'studio');
 }
 
 function currentPart(story, id) {
@@ -124,7 +131,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
               <option value="three"${['rain', 'wind'].includes(starter) ? ' selected' : ''}>Custom 3D · Three.js</option>
               <option value="custom">Custom code · experimental</option></select></label>
-            <p class="idea-story muted">Play through 3–6 illustrated decisions.</p>
+            <p class="idea-story muted">Play through 3–6 illustrated decisions. Describe sounds you want the developer to match to the clues. You can audition and change them in Edit decisions.</p>
             <div class="idea-courier">
               <p class="muted">Fly through six rings with touch or keyboard. Requires WebGL 2. These choices override the brief for this build.</p>
               <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
