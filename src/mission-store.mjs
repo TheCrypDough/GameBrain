@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { filmFinding } from './film-feedback.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
@@ -1262,7 +1263,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
       return;
     }
-    const label = recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
+    const label = recipe.filmFindingId ? `Review cut · ${revisionId.slice(0, 8)}` :
+      recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
     const notes = recipe.narratedCut ? 'Verified cut with narration recorded in the same mission.' : 'Verified render from a saved Content Studio cut.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'watch', '', ?, ?, ?)`)
@@ -2658,7 +2660,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2672,7 +2674,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         throw new StudioError(`Choose 2 to ${maxMissionTasks - 1} specialists to compare team replies.`);
       }
       if (delegate !== undefined) {
-        if (kind !== 'brief' || !Object.hasOwn(creativeGuides, delegate)) {
+        const editorial = filmFindingId && kind === 'direct' && delegate === 'film' && !postId;
+        if ((!editorial && kind !== 'brief') || !Object.hasOwn(creativeGuides, delegate)) {
           throw new StudioError('Choose a team guide for a saved brief.');
         }
         const lead = findSpecialist(creativeGuides[delegate].lead);
@@ -2693,11 +2696,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (direct && db.prepare('SELECT 1 FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, requestId)) {
           throw new StudioError('Already posted. Start a new question.', 409);
         }
-        const binding = direct && view && canvas.bind(projectId, view);
+        const moment = filmFindingId && filmFinding(db, projectId, filmFindingId);
+        const binding = moment ? canvas.bind(projectId, { revisionId: moment.revision_id, source: 'preview', positionMs: String(moment.frame_ms) })
+          : direct && view && canvas.bind(projectId, view);
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(delegate ? ['delegate', delegate] : []),
           ...(playable ? ['playable-opening'] : []),
           ...(outcomeReview ? ['outcome-review'] : []),
+          ...(moment ? ['film-finding', moment.id, study] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2706,20 +2712,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
           return existing.id;
         }
-        const source = direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
+        const source = moment ? { kind: 'direct', author: 'Creator', body: goal,
+          canvasReference: planningReference(projectId, null, binding) }
+          : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const id = create(projectId, { briefId: source.briefId, title: delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        const id = create(projectId, { briefId: source.briefId, title: moment ? 'Review a film moment' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        if (moment) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
+          if (moment && index) input.specialistWork.editorialReview = { movingCue: Boolean(study) };
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           if (delegate && !index) {
+            if (moment && study) input.canvasQuestion.study = study;
             input.canvasQuestion.delegate = delegate;
             input.specialistWork.crew = roles.slice(1).map(member => member.id);
           } else if (delegate) {
@@ -2741,7 +2752,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction);
         }
-        if (current.mode === 'yolo') startReady(id, current);
+        if (!moment && current.mode === 'yolo') startReady(id, current);
         return id;
       });
     },
@@ -4567,6 +4578,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             return existing.id;
           }
         }
+        const feedback = recipe.cutId && db.prepare(`SELECT e.finding_id FROM film_feedback_edit e
+          JOIN content_cut c ON c.id = e.cut_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, recipe.cutId);
         const draft = create(projectId, { title: `Render ${recipe.title}`,
           goal: teaser ? 'Render an opening-scene excerpt from the exact playable film revision and keep it private for press review.'
             : recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
@@ -4577,7 +4590,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           instructions: teaser ? 'Verify the saved opening clip and render the reviewed time range with its audio.'
             : recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
             : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
-        { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }) });
+        { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }),
+          ...(feedback && { filmFindingId: feedback.finding_id, roundtableFilmRevision: randomUUID() }) });
+        if (feedback) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, feedback.finding_id);
         if (teaser && current.mode === 'yolo') startReady(draft, current);
         return draft;
       });

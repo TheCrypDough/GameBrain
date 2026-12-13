@@ -264,6 +264,10 @@ A public identity that connects a creator's work and links.
 
 A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
 
+### Reported moment
+
+A viewer's private note at a playback time in one released video. The time stays on that version when a creator turns the report into a Workbench finding. The creator can choose a different time for the corresponding action in a later cut. A bookmark identifies where to look. Picture edits and sound placements come from the saved timeline.
+
 ### Workbench finding
 
 A private record of a problem observed on a specific saved revision. It records the expected behavior and can link to the original report, follow-up missions and later retests.

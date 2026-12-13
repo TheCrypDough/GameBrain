@@ -108,6 +108,7 @@ test('stores a verified private finding on the observed revision and tracks its 
       steps: 'Select channel 7 and press Pulse twice.', expected: 'The dial should show channel 7.' };
     await post(`${releasePath}/feedback`, { auth: false, fields: visitor });
     await post(`${releasePath}/feedback`, { auth: false, fields: { note: 'An older plain note.' } });
+    assert.equal((await send(`${releasePath}/feedback`, { auth: false, fields: { ...visitor, positionMs: '0' } })).status, 409);
     assert.equal((await send(`${releasePath}/feedback`, { auth: false, fields: { ...visitor, kind: 'unknown' } })).status, 400);
     const [legacy, report] = store.projectDetails(first).feedback;
     assert.equal(legacy.kind, 'general');

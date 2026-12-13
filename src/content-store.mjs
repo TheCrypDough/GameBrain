@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
 import { parseCaptions, verifyCaptions } from './captions.mjs';
+import { creativeGuides } from './creative-guide.mjs';
+import { cueStudy, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
@@ -204,6 +206,20 @@ export function createContentStore(db, write, project, storyboards, library) {
 
   const footage = `SELECT v.id, v.sha256, v.size FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     WHERE p.project_id = ? AND v.id = ? AND v.preview IN ('video/mp4', 'video/webm')`;
+
+  function releasedTimeline(projectId, original) {
+    const job = original.render && db.prepare("SELECT input FROM local_job WHERE id = ? AND provider = 'ffmpeg'")
+      .get(original.render.id);
+    if (!job) return;
+    const recipe = JSON.parse(job.input);
+    // Render-only effects and generated narration cannot be reconstructed
+    // with ordinary timeline tracks. Keep the original available for review.
+    if (recipe.cutId && recipe.clips?.length && !recipe.narratedCut && !recipe.editRender && !recipe.promo &&
+        !recipe.comparisonVideo && !recipe.playableTeaser) {
+      cut(projectId, recipe.cutId);
+      return recipe;
+    }
+  }
 
   function insertClip(id, versionId, position, start, end) {
     db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, versionId, position, start, end);
@@ -454,6 +470,75 @@ export function createContentStore(db, write, project, storyboards, library) {
         return id;
       });
     },
+    momentReview(projectId, findingId) {
+      const note = filmFinding(db, projectId, findingId);
+      const original = filmPreview(db, projectId, note.revision_id);
+      const candidates = db.prepare(`SELECT v.id, v.label FROM revision v JOIN revision_preview p ON p.revision_id = v.id
+        WHERE v.project_id = ? AND v.rowid > ? ORDER BY v.rowid DESC`).all(projectId, original.ordinal);
+      const advice = db.prepare(`SELECT t.mission_id, t.specialist, r.answer, source.goal,
+          json_extract(t.input, '$.canvasQuestion.study') AS study FROM mission_task t
+        JOIN mission source ON source.id = t.mission_id
+        JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        WHERE t.mission_id = (SELECT m.id FROM mission m JOIN workbench_mission w ON w.mission_id = m.id
+          JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+          WHERE w.finding_id = ? AND m.project_id = ? AND json_extract(first.input, '$.canvasQuestion.delegate') = 'film'
+          AND EXISTS (SELECT 1 FROM mission_run reply WHERE reply.task_id = first.id AND reply.state = 'completed')
+          ORDER BY m.rowid DESC LIMIT 1) ORDER BY t.position`).all(note.id, projectId);
+      const recipe = releasedTimeline(projectId, original);
+      const proposal = advice.length === creativeGuides.film.team.length + 1 && advice[0].study && JSON.parse(advice[0].study);
+      return { note, advice, candidates, proposal, cues: recipe?.audioCues ?? [], canEdit: Boolean(note.cut_id || recipe) };
+    },
+    studyCue(projectId, findingId, fields) {
+      const note = filmFinding(db, projectId, findingId);
+      const recipe = releasedTimeline(projectId, filmPreview(db, projectId, note.revision_id));
+      return cueStudy(recipe, note.frame_ms, fields.cue, fields.start);
+    },
+    comparisonPreview(projectId, id) {
+      return filmPreview(db, projectId, id);
+    },
+    copyForFeedback(projectId, findingId, missionId) {
+      return write(() => {
+        const note = filmFinding(db, projectId, findingId);
+        if (note.cut_id) {
+          if (missionId && missionId !== note.mission_id) throw new StudioError('Another edit is already in progress. Reopen the copy.', 409);
+          return cut(projectId, note.cut_id).id;
+        }
+        const recipe = releasedTimeline(projectId, filmPreview(db, projectId, note.revision_id));
+        if (!recipe) throw new StudioError('This film has no timeline that can be copied here.', 409);
+        let move;
+        if (missionId) {
+          const { advice, proposal } = this.momentReview(projectId, findingId);
+          if (!proposal || advice[0].mission_id !== missionId) throw new StudioError('Reopen the completed team review before using this timing.', 409);
+          move = cueStudy(recipe, note.frame_ms, proposal.cueId, (proposal.to / 1000).toFixed(3));
+          if (move.timing !== proposal.timing) throw new StudioError('This timeline differs from the timing reviewed by the team.', 409);
+        }
+        // Copy the approved inputs of the actual render. The live cut may
+        // have changed since the viewer saw it, even its order and mix.
+        const id = create(projectId, { title: ('Review · ' + recipe.title).slice(0, 100), format: recipe.format });
+        recipe.clips.forEach((shot, index) => {
+          if (db.prepare(footage).get(projectId, shot.version_id)?.sha256 !== shot.sha256) {
+            throw new StudioError('Pin the original footage before copying the released edit.', 409);
+          }
+          insertClip(id, shot.version_id, index + 1, shot.start_ms, shot.end_ms);
+        });
+        if (recipe.narration) {
+          this.verifyEditVoice(projectId, recipe.narration);
+          db.prepare('INSERT INTO content_narration VALUES (?, ?)').run(id, recipe.narration.version_id);
+        }
+        const track = db.prepare('SELECT track FROM revision_caption WHERE revision_id = ?').get(note.revision_id);
+        if (track) db.prepare('INSERT INTO content_caption VALUES (?, ?)').run(id, track.track);
+        for (const cue of recipe.audioCues ?? []) {
+          if (db.prepare(`${audioSources} AND v.id = ?`).get(projectId, cue.version_id)?.sha256 !== cue.sha256) {
+            throw new StudioError('Pin the original music and effects before copying the released edit.', 409);
+          }
+          db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), id,
+            cue.version_id, cue.kind, move?.cueId === cue.id ? move.to : cue.at_ms,
+            cue.start_ms, cue.end_ms, cue.level, cue.fade_in_ms, cue.fade_out_ms);
+        }
+        db.prepare('INSERT INTO film_feedback_edit VALUES (?, ?, ?)').run(note.id, id, missionId || null);
+        return id;
+      });
+    },
     details(projectId, id) {
       const selected = cut(projectId, id);
       const sources = db.prepare(`
@@ -461,7 +546,9 @@ export function createContentStore(db, write, project, storyboards, library) {
         JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND v.preview IN ('video/mp4', 'video/webm')
         ORDER BY a.title, v.created_at DESC
       `).all(projectId);
-      return { cut: selected, storyboard: cutStoryboard(id), clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
+      const feedback = db.prepare(`SELECT e.finding_id, w.frame_ms FROM film_feedback_edit e
+        JOIN workbench_finding w ON w.id = e.finding_id WHERE e.cut_id = ?`).get(id);
+      return { cut: selected, ...(feedback && { feedback }), storyboard: cutStoryboard(id), clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
     setCaptions(projectId, id, fields) {

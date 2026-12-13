@@ -111,6 +111,18 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .outcome-review [aria-pressed=true] { color: #121311; background: var(--accent); }
 .outcome-review [data-outcome-clip] { margin: 0; }
 .outcome-review [data-outcome-clip] video { max-height: 48vh; }
+
+[data-film-feedback] [hidden], [data-film-feedback][hidden] { display: none; }
+[data-film-feedback] { margin-block: 1rem; }
+[data-film-feedback] button { min-height: 44px; }
+[data-film-feedback] label:has([type="checkbox"]) { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+[data-film-feedback] input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+#film-review .comparison-grid > *, #film-review form { min-width: 0; }
+#film-review .review { margin-top: 18px; }
+#film-review p, #film-review summary { margin-block: 10px; }
+[data-film-moment] video.review-video { max-height: 45vh; }
+[data-film-moment] .row { flex-wrap: wrap; gap: 8px; margin-block: 10px; }
+[data-film-moment] button { min-height: 44px; }
 [data-film-scene] legend, [data-place-render] { max-width: 100%; overflow-wrap: anywhere; }
 #choice-timer { overflow-wrap: anywhere; }
 #decision button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); }

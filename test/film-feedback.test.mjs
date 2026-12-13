@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+test('the end of a video is exclusive, including a fractional final millisecond', () => {
+  const preview = { id: 'one', sha256: 'media' };
+  const measured = { ...preview, duration: 1.733333 };
+  assert.equal(checkFilmTime(preview, '1733', measured), 1733);
+  assert.equal(checkFilmTime({ render: measured }, '0'), 0);
+  assert.throws(() => checkFilmTime(preview, '1734', measured), /within this video/u);
+  assert.throws(() => checkFilmTime({ render: { duration: 1 } }, '1000'), /within this video/u);
+  for (const evidence of [undefined, { ...measured, id: 'another' }, { ...measured, sha256: 'other' }]) {
+    assert.throws(() => checkFilmTime(preview, '0', evidence), /duration/u);
+  }
+});
+
+test('a proposed cue uses cut-relative positions from trimmed clips and a specific sound occurrence', () => {
+  const clips = [0, 1, 2].map(i => ({ start_ms: i * 200, end_ms: i * 200 + 900 }));
+  const cue = { id: 'a', at_ms: 100, start_ms: 500, end_ms: 800 };
+  const recipe = { clips, audioCues: [cue, { ...cue, id: 'b', at_ms: 1900 }] };
+  const onCut = cueStudy(recipe, 1810, 'b', '1.8');
+  assert.match(onCut.timing, /100 ms after the cut.*1\.800 s \(on the cut\)/u);
+  assert.equal(cueStudy(recipe, 0, 'a', '0').to, 0);
+  assert.match(cueStudy(recipe, 0, 'a', '2.4').timing, /0\.900 s.*800 ms before/u);
+  assert.throws(() => cueStudy(recipe, 0, 'a', '2.401'), /whole cue/u);
+  assert.throws(() => cueStudy(recipe, 0, 'c', '0.25'), /Select one/u);
+  const editor = editorialAdvice('editor', onCut.timing, true);
+  assert.throws(() => editor.read('{"edit":"Remove the chime","keep":"Same volume"}'), /same audible cue/u);
+  assert.throws(() => editor.read('{"edit":"Play at 1.825 s","keep":"Same volume"}'), /timing/u);
+  assert.throws(() => editor.read(JSON.stringify({ edit: 'Play later.\nTry 1.825 s.', keep: 'Same volume' })), /timing/u);
+  assert.match(editor.read('{"edit":"Play at 1.8 s","keep":"Same volume"}').answer, /Hold steady/u);
+});
+
+test('schema 80 preserves an existing untimed audience note, finding and listing from schema 79', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-film-migration-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const store = openStudio(file);
+  const project = store.createProject({ title: 'Horizon', creator: 'Fixture', media: 'film', description: 'The tide turns.' });
+  const revision = store.addRevision(project, { label: 'First', destination: 'watch', url: 'https://example.test/film', notes: 'Opening.' });
+  store.review(project, revision, { decision: 'accepted', reviewer: 'Editor', evidence: 'Checked.' });
+  const release = store.publish(project, revision);
+  const feedback = store.addFeedback(release, { note: 'The bell is early.' });
+  const finding = store.workbench.addFeedbackFinding(project, feedback, { title: 'Chime', observed: 'Early', expected: 'Later' });
+  store.close();
+  const old = new DatabaseSync(file);
+  old.exec('DROP TABLE film_feedback_comparison; DROP TABLE film_feedback_edit; DROP TABLE film_feedback_time; PRAGMA user_version = 79;');
+  old.close();
+  const upgraded = openStudio(file);
+  try {
+    const details = upgraded.projectDetails(project);
+    assert.equal(details.listing.release_id, release);
+    assert.equal(details.feedback[0].position_ms, null);
+    assert.equal(details.feedback[0].finding_id, finding);
+    assert.equal(upgraded.workbench.finding(project, finding).feedback_id, feedback);
+    assert.throws(() => upgraded.content.momentReview(project, finding), /timed audience finding/u);
+    assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(file, { readOnly: true });
+  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 80);
+  assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  check.close();
+});

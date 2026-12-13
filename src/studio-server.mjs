@@ -131,6 +131,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { creativeGuides } from './creative-guide.mjs';
+import { editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
@@ -150,6 +151,7 @@ const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.me
 const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
+const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -245,7 +247,7 @@ const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uu
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
@@ -924,6 +926,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(previewProgressScript);
       }
+      if (method === 'GET' && path === '/film-moment.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(filmMomentScript);
+      }
       if (method === 'GET' && path === '/film-outcome.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(outcomeReplayScript);
@@ -1166,7 +1172,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'watch/captions') return serveCaptions(response, method, captions);
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'; connect-src 'self'`);
-          return page(response, watchPage(entry, media, captions, campaign));
+          return page(response, watchPage(entry, media, captions, campaign, store.community.viewer(origin, request.headers.cookie)));
         }
         if (method === 'GET' && operation === 'export') {
           const entry = store.release(id);
@@ -1214,6 +1220,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { campaign, ...feedback } = await formData(request);
           const viewer = feedback.updates ? store.community.viewer(origin, request.headers.cookie) : null;
           const feedbackId = store.addFeedback(id, feedback, viewer?.id);
+          if (feedback.positionMs !== undefined && request.headers.accept === 'application/json') {
+            return canvasReply(response, { sent: true, ...(viewer && { thread: '/community/feedback/' + feedbackId }) });
+          }
           if (feedback.updates === 'yes') return redirect(response, '/community/feedback/' + feedbackId);
           const source = store.audience.campaign(id, campaign);
           return redirect(response, `${back}?${new URLSearchParams({ feedback: 'sent', ...(source && { campaign: source }) })}`);
@@ -2158,6 +2167,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ...(webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session)) };
           });
           const pair = store.comparisons.filmPair(projectId, id);
+          const feedback = store.comparisons.feedbackPair(projectId, id);
+          const moment = feedback && { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms };
           let filmReviewPair;
           if (pair) {
             if (!webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
@@ -2169,7 +2180,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             filmReviewPair = { note, before, after };
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (filmReviewPair ? "; script-src 'self'" : ''));
+            (filmReviewPair || moment ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
@@ -2184,7 +2195,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           };
           return page(response, comparisonPage(project, saved, variants, {
             next,
-            filmReviewPair,
+            filmReviewPair, moment,
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
@@ -2537,6 +2548,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench${id ? `/${id}` : ''}`;
           const workbench = store.workbench;
+          if (method === 'POST' && action === 'film-review') {
+            const fields = await formData(request);
+            const { note } = store.content.momentReview(projectId, id);
+            if (fields.intent === 'ask') {
+              const study = store.content.studyCue(projectId, id, fields);
+              const { id: missionId } = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, delegate: 'film',
+                ...Object.fromEntries(creativeGuides.film.team.map(([role]) => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.requestId, filmFindingId: note.id,
+                question: editorialQuestion(fields.direction, study), study });
+              return redirect(response, base + '/missions/' + missionId);
+            }
+            if (fields.intent === 'edit') {
+              const cut = store.content.copyForFeedback(projectId, note.id, fields.missionId);
+              return redirect(response, base + '/content/cuts/' + cut);
+            }
+            if (fields.intent === 'compare') {
+              const target = store.content.comparisonPreview(projectId, fields.candidate ?? '');
+              const measurement = !target.render && await reviewMedia?.measureVideo(target);
+              const comparison = store.comparisons.create(projectId, { id: fields.requestId, baseline: note.revision_id,
+                candidate: fields.candidate, criterion: fields.criterion }, undefined,
+                { findingId: note.id, candidateMs: filmComparisonTime(fields.candidateTime) }, measurement);
+              return redirect(response, base + '/comparisons/' + comparison);
+            }
+            throw new StudioError('Choose a film review action.');
+          }
           const repairBuilder = (baseline, scope) => {
             if (!baseline || !runner.sourceReviewConfigured || !runner.browserQaConfigured) return null;
             const { build } = store.revisionWebBuild(projectId, baseline.revisionId, { optional: true }) ?? {};
@@ -2556,6 +2593,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && id && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
+            let filmReview;
+            if (details.item.feedback_id && details.item.frame_ms !== null) {
+              const source = store.content.momentReview(projectId, id);
+              filmReview = { ...source, configured: runner.localTextConfigured, pairs: store.comparisons.forFinding(projectId, id),
+                preview: reviewMedia && store.revisionPreview(projectId, source.note.revision_id) };
+              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'`);
+            }
             const browserRevisions = details.baseline ? store.browserQaRevisions(projectId, details.item, Boolean(details.baseline.film)) : [];
             const chosenRevision = browserRevisions.find(revision => revision.id === url.searchParams.get('revision'));
             const scope = store.missions.scope(projectId);
@@ -2583,7 +2627,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
+              { filmReview, browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {

@@ -26,9 +26,10 @@ const available = alias => `${alias}.withdrawn_at IS NULL AND ${activeHold(alias
 const readThread = `
   SELECT f.id, f.note, f.created_at, p.id AS project_id, p.title, p.creator, v.label AS revision,
     v.rowid AS revision_position, r.id AS release_id, ${available('r')} AS release_available,
-    COALESCE(d.kind, 'general') AS kind, d.steps, d.expected, d.finding_id
+    COALESCE(d.kind, 'general') AS kind, d.steps, d.expected, d.finding_id, t.position_ms
   FROM feedback_followup s JOIN feedback f ON f.id = s.feedback_id
   JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id JOIN project p ON p.id = r.project_id
+  LEFT JOIN film_feedback_time t ON t.feedback_id = f.id
   LEFT JOIN feedback_detail d ON d.feedback_id = f.id`;
 
 export function createFeedbackFollowupStore(db, write) {

@@ -15,6 +15,8 @@ import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { marketingChannels } from '../src/marketing-store.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -51,15 +53,29 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const modelProposals = [];
   const launchPackets = [];
   const storyboardPackets = [];
+  const feedbackPackets = [];
+  const feedbackModel = process.env.GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT;
+  const editorial = feedbackModel && createOpenBotTextBackend({ scratchRoot: join(root, 'editorial'),
+    backend: createOllamaBackend({ model: feedbackModel }) });
   const liveModel = process.env.GAMEBRAIN_TEST_FILM_ROUNDTABLE_LM_STUDIO;
   const tokenFile = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
   const live = liveModel && createLmStudioModel({ model: liveModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
     key: tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
-    provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-film-leads',
-    async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
+    provider: live?.provider ?? editorial?.provider ?? 'ollama', model: live?.model ?? editorial?.model ?? 'fixture-film-leads',
+    async installedDigest() { return live ? live.installedDigest() : editorial ? editorial.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.sourcePost?.author === 'Creator') {
+        feedbackPackets.push(packet);
+        if (editorial) return editorial.complete(request);
+        const content = JSON.stringify(packet.crew ? Object.fromEntries(packet.crew.map(member =>
+          [member.id, 'Review chime placement as ' + member.role])) : request.format.required.includes('viewer')
+          ? { viewer: feedbackPackets.length === 2 ? 'Invent a third time at 0.825 s.' : 'The later chime answers the cut.', risk: 'The early chime could feel like a warning.' }
+          : request.format.required.includes('edit') ? { edit: 'Move the chime later.', keep: 'Keep the same picture.' }
+            : { listen: 'Listen for the bell after blue.', replay: 'Alternate the cuts at equal volume.' });
+        return { complete: true, message: { role: 'assistant', content } };
+      }
       if (packet.storyboard) {
         const artist = request.messages[0].content.includes('Storyboard Artist');
         storyboardPackets.push({ artist, packet });
@@ -92,7 +108,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   let at = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
   t.after(async () => {
-    if (server.listening) await new Promise(resolve => server.close(resolve));
+    if (server.listening) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
     await runner.stop();
     store.close();
     await rm(root, { recursive: true, force: true });
@@ -554,6 +570,183 @@ test('renders the approved timeline and publishes a verified captioned cut after
   await post(`/studio/moderation/revisions/${saved.id}`, { heldBy: hold.id, note: 'Caption attribution verified.' });
   assert.equal(await (await send(`${watch}/captions`, { authenticated: false })).text(), expectedVtt);
   assert.equal((await send(`${watch}/media`, { authenticated: false, method: 'HEAD' })).headers.get('content-length'), String(bytes.length));
+  await t.test('a viewer marks the cut, the film team advises, and a revised mix plays against the original', async t => {
+    const privateNote = 'Private viewer observation <b>ring</b>.';
+    const viewerCookie = community.headers.get('set-cookie').split(';')[0];
+    const feedback = release + '/feedback';
+    for (const positionMs of ['-1', '1.3', '2000', '86400000', '']) {
+      assert.equal((await send(feedback, { authenticated: false, fields: { note: privateNote, positionMs } })).status, 400);
+    }
+    const viewer = (path, fields) => fetch(origin + path, { method: fields ? 'POST' : 'GET', redirect: 'manual',
+      headers: { Origin: origin, Cookie: viewerCookie }, body: fields && new URLSearchParams(fields) });
+    let page;
+    if (testChromium) {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+      t.after(() => browser.close());
+      page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+      page.setDefaultTimeout(8000);
+      const [name, value] = viewerCookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + watch);
+      await page.locator('video').evaluate(el => { el.currentTime = 0.750; });
+      const mark = page.getByRole('button', { name: 'Leave a note at this moment' });
+      await mark.tap();
+      const form = page.locator('[data-film-feedback] form');
+      await form.getByLabel('What did you notice here?').fill(privateNote);
+      await page.locator('video').evaluate(el => { el.currentTime = 1.1; });
+      assert.equal(await form.locator('[name=positionMs]').inputValue(), '750');
+      await form.getByLabel('Receive private creator updates').check();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await form.getByRole('button', { name: 'Send private note' }).tap();
+      await page.getByText(/Private note sent at 0\.750 s/u).waitFor();
+      assert.equal(page.url(), origin + watch);
+      assert.equal(await page.locator('video').evaluate(el => el.currentTime), 1.1);
+      await page.getByRole('link', { name: 'Open private updates' }).tap();
+      await page.getByText('Reported moment · 0.750 s').waitFor();
+      await page.context().clearCookies();
+      await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+    } else {
+      assert.equal((await viewer(feedback, { positionMs: '750', note: privateNote, updates: 'yes' })).status, 303);
+    }
+    const [report] = store.projectDetails(project).feedback;
+    assert.equal(report.position_ms, 750);
+    assert.equal(report.followed, 1);
+    const url = base + '/feedback/' + report.id + '/finding';
+    const reportFields = { title: 'Film review at 0.750 s', observed: report.note, expected: 'Hear a response to the cut.' };
+    if (page) {
+      await page.goto(origin + base + '#feedback-' + report.id);
+      const row = page.locator('#feedback-' + report.id);
+      await row.locator('summary').tap();
+      await row.getByLabel('Expected result').fill(reportFields.expected);
+      await row.getByRole('button', { name: 'Save finding' }).tap();
+      await page.locator('#film-review').waitFor();
+    }
+    const finding = await post(url, reportFields);
+    const findingId = finding.split('/').at(-1);
+    assert.equal(store.workbench.finding(project, findingId).frame_ms, 750);
+    const route = finding + '/film-review';
+    const edit = { intent: 'edit' };
+    assert.equal((await send(route, { authenticated: false, fields: edit })).status, 401);
+    assert.equal((await send(route.replace(project, other), { fields: edit })).status, 404);
+    for (const path of [release, watch, release + '/export']) {
+      assert.doesNotMatch(await (await send(path, { authenticated: false })).text(), /Private viewer observation/u);
+    }
+    assert.doesNotMatch(JSON.stringify(store.councilSource(project, saved.id)), /Private viewer observation/u);
+    const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
+      agentIds: [specialistConsultant.id, ffmpegSpecialist.id], actions: ['plan', 'render'] });
+    t.after(() => store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] }));
+    const ask = { intent: 'ask', requestId: randomUUID(), scopeId, cue: approvedMix[1].id, start: '0.950',
+      direction: 'We cut from red to blue. Should a single chime warn us about the change or answer it?' };
+    for (const [cue, start, status] of [[randomUUID(), '0.25', 409], [ask.cue, '0.70', 400], [ask.cue, '1.50', 400]]) {
+      assert.equal((await send(route, { fields: { ...ask, cue, start } })).status, status);
+    }
+    if (page) {
+      await page.goto(origin + finding);
+      const review = page.locator('#film-review');
+      await review.locator('[data-jump]').tap();
+      assert.equal(await review.locator('video').evaluate(video => video.currentTime), .75);
+      await review.getByLabel('Your direction for the team').fill(ask.direction);
+      await review.getByText('Try a different cue time').tap();
+      await review.getByLabel('Sound in the released cut').selectOption(ask.cue);
+      await review.getByLabel('New start in seconds').fill(ask.start);
+      ask.requestId = await review.locator('[name=requestId]').first().inputValue();
+      await review.getByRole('button', { name: 'Draft film team review' }).tap();
+      await page.waitForURL(url => url.pathname.startsWith(base + '/missions/'));
+    }
+    const discussion = await post(route, ask);
+    if (page) assert.equal(new URL(page.url()).pathname, discussion);
+    assert.equal((await send(route, { fields: { ...ask, direction: 'A different request.' } })).status, 409);
+    assert.equal((await send(route, { fields: { ...ask, start: '0.25' } })).status, 409);
+    const apply = { ...edit, missionId: discussion.split('/').at(-1) };
+    assert.equal((await send(route, { fields: apply })).status, 409);
+    assert.equal((await send(route, { fields: { ...ask, scopeId: randomUUID() } })).status, 409);
+    async function run(path, count) {
+      const mission = () => store.missions.details(project, path.split('/').at(-1));
+      assert.equal(mission().state, 'draft');
+      assert.equal(mission().tasks.length, count);
+      assert.equal(mission().workbenchFinding.finding_id, findingId);
+      assert.equal(await worker.tick(), false);
+      await post(path + '/authorize', { mode: 'yolo', reviewed: mission().reviewKey });
+      for (let i = 0; i < count * 2; i++) {
+        assert.ok(await worker.tick(), JSON.stringify(mission().tasks.map(row => row.answer)));
+        await runner.stop();
+        at += 4000;
+      }
+      assert.ok(mission().complete, JSON.stringify(mission().tasks.map(row => row.answer)));
+      return mission();
+    }
+    const advice = await run(discussion, 4);
+    assert.deepEqual(advice.tasks.map(r => r.specialist), ['Cinematics & Editorial Lead', 'Film Director', 'Editor', 'Sound Effects Designer']);
+    if (editorial) for (const task of advice.tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
+    assert.ok(feedbackPackets.length >= 4);
+    if (!editorial) assert.equal(feedbackPackets.length, 5);
+    assert.match(advice.tasks[1].answer, /^Audience — .*\nRisk — /u);
+    assert.match(advice.tasks[2].answer, /^Edit — .*\nHold steady — /u);
+    assert.match(advice.tasks[3].answer, /^Listen for — .*\nReplay check — /u);
+    assert.ok(advice.tasks.slice(1).every(task => !task.answer.includes('0.750')));
+    assert.doesNotMatch(JSON.stringify(advice.tasks.map(row => row.answer)), /0\.825/u);
+    assert.ok(feedbackPackets.every(p => p.canvasReference.revisionId === saved.id && p.canvasReference.view.ms === 750));
+    assert.ok(feedbackPackets.at(-1).delegatedTask.previous);
+    assert.doesNotMatch(JSON.stringify(feedbackPackets), /Private viewer observation/u);
+    const html = await (await send(finding)).text();
+    assert.match(html, /Nearest picture cut at 0\.900 s\. Original cue at 0\.700 s \(200 ms before the cut\)\. Proposed cue at 0\.950 s \(50 ms after the cut\)/u);
+    assert.ok(html.includes(discussion) && html.includes('Latest handoff') && !html.includes('<b>ring</b>'));
+    assert.equal((await send(route, { fields: { ...apply, missionId: randomUUID() } })).status, 409);
+    if (page) {
+      await page.goto(origin + finding);
+      await page.getByRole('button', { name: 'Copy and move this cue' }).tap();
+      await page.waitForURL(url => url.pathname.startsWith(base + '/content/cuts/'));
+    }
+    const copy = await post(route, apply);
+    if (page) assert.equal(new URL(page.url()).pathname, copy);
+    const copyId = copy.split('/').at(-1);
+    const revised = () => store.content.details(project, copyId);
+    assert.equal(revised().captions.language, 'en');
+    assert.equal(revised().narration.version_id, narration.versionId);
+    assert.deepEqual(revised().audioCues.map(({ kind, at_ms, level }) => [kind, at_ms, level]),
+      [['music', 450, 65], ['effect', 950, 45]]);
+    assert.equal(revised().clips[0].version_id, red.versionId);
+    assert.equal((await send(route, { fields: { ...apply, missionId: randomUUID() } })).status, 409);
+    assert.equal(await post(route, edit), copy);
+    assert.equal(revised().audioCues[1].at_ms, 950);
+    assert.equal(store.content.details(project, cutId).audioCues.length, 1);
+    const rework = await run(await post(copy + '/render', {}), 1);
+    const [result] = store.content.renders(project, copyId);
+    assert.ok(result.revision_id && result.mission_id === rework.id);
+    const corrected = join(storageDirectory, result.preview.id);
+    assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);
+    assert.ok((await levels('1.12', '0.1', corrected))[880] > 0.032);
+    assert.deepEqual(await readFile(renderedFile), bytes);
+    assert.equal(store.projectDetails(project).listing.release_id, releaseId);
+    const compare = { intent: 'compare', requestId: randomUUID(), candidate: result.revision_id, candidateTime: '0.950',
+      criterion: 'Does the chime feel like an answer to the cut?' };
+    for (const [candidate, candidateTime, status] of [[saved.id, '0', 400], [cameraOriginal.id, '3', 400],
+      [result.revision_id, '59', 400], [result.revision_id, '-1', 400]]) {
+      assert.equal((await send(route, { fields: { ...compare, candidate, candidateTime } })).status, status);
+    }
+    const paired = await post(route, compare);
+    assert.equal(await post(route, compare), paired);
+    assert.equal((await send(route, { fields: { ...compare, candidateTime: '0.2' } })).status, 409);
+    const pairId = paired.split('/').at(-1);
+    assert.deepEqual(store.comparisons.feedbackPair(project, pairId), { findingId, candidateMs: 950 });
+    assert.ok((await (await send(finding)).text()).includes(paired));
+    if (page) {
+      await page.goto(origin + paired);
+      const videos = page.locator('[data-film-moment] video');
+      await page.locator('[data-film-moment="750"] [data-jump]').tap();
+      assert.equal(await videos.first().evaluate(v => v.currentTime), .75);
+      await page.locator('[data-film-moment="950"] [data-jump]').tap();
+      assert.equal(await videos.last().evaluate(v => v.currentTime), .95);
+      await page.locator('[data-film-moment="750"] [data-replay]').tap();
+      await page.locator('[data-film-moment="950"] [data-replay]').tap();
+      assert.ok(await videos.first().evaluate(v => v.paused));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await post(paired, { verdict: 'candidate', observations: 'The later chime lands after the color change.' });
+    assert.match(await (await send(paired)).text(), /Continue with Review cut/u);
+    assert.equal(store.projectDetails(project).listing.release_id, releaseId);
+  });
   const earlierCampaign = store.audience.createCampaign(project, { releaseId, label: 'Earlier screening' });
   await post(`${base}/withdraw`, { releaseId });
   for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
