@@ -144,7 +144,8 @@ async function scanControls(frame, useTouch) {
     const elements = Array.from(document.querySelectorAll(query)).slice(0, 256);
     const identified = Array.from(document.querySelectorAll('[id]')).slice(0, 256).filter(element =>
       /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/.test(element.id) && document.querySelectorAll('#' + element.id).length === 1);
-    const ordered = [...identified, ...elements].filter(element =>
+    const prioritizeInputs = group => [...group.filter(el => el.matches(interactive)), ...group.filter(el => !el.matches(interactive))];
+    const ordered = [...prioritizeInputs(identified), ...prioritizeInputs(elements)].filter(element =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }) &&
       !element.matches('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, iframe, script, style'));
     const unique = (element, selector) => element.matches(selector) && document.querySelectorAll(selector).length === 1;
@@ -187,7 +188,7 @@ async function scanControls(frame, useTouch) {
         ...(label && { label }), ...(role && { role }), ...(text && { text }), ...(value !== undefined && { value }), ...(options && { options }) };
     }
     const controls = [];
-    for (const element of [...ordered.filter(el => el.matches(interactive)), ...ordered.filter(el => !el.matches(interactive))]) {
+    for (const element of ordered) {
       const control = describe(element);
       if (control) controls.push(control);
       if (controls.length === 48) break;

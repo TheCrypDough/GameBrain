@@ -431,7 +431,8 @@ test('a plain language preview assigns the team and the QA Lead checks the resul
 
 test('a preview can play named controls without IDs but skips ambiguous, hidden and unsafe names', { skip: !chrome, timeout: 500_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
-  const { project, workspace, base, store, post, fields, tick, models } = await studio(t, portableSpecialist, model, true);
+  const app = await studio(t, portableSpecialist, model, true);
+  const { project, workspace, base, store, fields, tick, models } = app;
   await prepareRelay(workspace, ['rules.js', 'hud.js']);
   await writeFile(join(workspace, 'index.html'), `<!doctype html>
     <label>Channel <select aria-label="Channel"><option value="2">Two</option><option value="7">Seven</option></select></label>
@@ -444,25 +445,25 @@ test('a preview can play named controls without IDs but skips ambiguous, hidden 
       if (document.querySelector('select').value === '7' && ++count === window.threshold)
         document.querySelector('output').textContent = window.message;
     };</script>`);
-  const input = { ...correctionFields(fields().expectedScopeId), sourceLead: 'yes', plan: '', question: relayGoal,
+  // Hold the two source assignments fixed to test the QA Lead on the new controls.
+  const input = { ...correctionFields(fields().expectedScopeId, model), plan: '', question: relayGoal,
+    ...(model && { instruction1: 'Change only window.message from "Signal restored." to "Channel secured." Keep the period.' }),
     previewObjective: 'Select Seven in Channel\nTap Pulse twice', previewExpected: 'Channel secured.' };
-  const path = await post(base + '/workbench/source-review', input);
+  const path = await submitTeamOnPhone(app, base + '/workbench/source-review', input);
   const tasks = () => store.missions.details(project, path.split('/').at(-1)).tasks;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     await tick(); await tick();
     const task = tasks()[i];
     assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
   }
-  const changes = JSON.parse(tasks()[1].source_change);
-  t.diagnostic('Team edits ' + JSON.stringify(changes.changes.map((edit, i) => [changes.team[i].instruction, edit.before, edit.after])));
-  assert.ok(tasks()[3].browser_qa_controls, tasks()[3].answer);
-  const controls = JSON.parse(tasks()[3].browser_qa_controls);
+  assert.ok(tasks()[2].browser_qa_controls, tasks()[2].answer);
+  const controls = JSON.parse(tasks()[2].browser_qa_controls);
   const channel = 'role=combobox[name="Channel"]', pulse = 'role=button[name="Pulse"]';
   assert.deepEqual(controls.map(control => control.selector), [channel, pulse, 'role=button[name="Locked"]', 'output']);
   assert.deepEqual(controls[2].operations, ['expect visible']);
   for (let i = 0; i < 4; i++) await tick();
-  const report = tasks()[5];
-  assert.ok(report, tasks()[4].last_error);
+  const report = tasks()[4];
+  assert.ok(report, tasks()[3].last_error);
   const { steps, observedText } = store.browserQaJobs.get(project, report.delivery_id);
   t.diagnostic((model || 'Fixture') + ' · QA Lead ' + JSON.stringify(steps));
   assert.deepEqual(steps, [{ operation: 'select', selector: channel, value: '7' },
@@ -471,6 +472,24 @@ test('a preview can play named controls without IDs but skips ambiguous, hidden 
   assert.equal(report.browser_qa_outcome, 'passed', report.answer + ' Observed ' + observedText);
   assert.ok(models.at(-1).controls.every(control => !('id' in control) && !('selector' in control)));
   assert.deepEqual(store.catalog(), []);
+});
+
+test('crowded menus keep the original controls and status before filling the remaining slots', { skip: !chrome }, async t => {
+  const { project, workspace, base, store, post, fields, tick } = await studio(t, portableSpecialist);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  const html = join(workspace, 'index.html');
+  const buttons = Array.from({ length: 24 }, (_, i) => '<button>Option ' + i + '</button>').join('');
+  await writeFile(html, (await readFile(html, 'utf8')) + buttons);
+  const input = { ...correctionFields(fields().expectedScopeId), plan: '', previewObjective: 'Tap Pulse twice',
+    previewExpected: 'Channel secured.' };
+  const path = await post(base + '/workbench/source-review', input);
+  for (let i = 0; i < 10; i++) await tick();
+  const { tasks } = store.missions.details(project, path.split('/').at(-1));
+  const controls = JSON.parse(tasks[2].browser_qa_controls);
+  assert.equal(controls.length, 24);
+  assert.deepEqual(controls.slice(0, 2).map(control => control.selector), ['#pulse', '#status']);
+  assert.equal(controls.at(-1).selector, 'role=button[name="Option 21"]');
+  assert.equal(tasks[4].browser_qa_outcome, 'passed', tasks[4].answer);
 });
 
 test('a preview can use a sole canvas while skipping duplicate names beyond the scan limit', { skip: !chrome }, async t => {
