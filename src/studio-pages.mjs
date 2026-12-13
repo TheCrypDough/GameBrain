@@ -4057,10 +4057,16 @@ export function editComparisonPage(projectId, { missionId, source, goal, choices
       <h1>Compare cuts</h1>
       <p><strong>Editor’s pick · ${e(choices[1].plan.preferred)}</strong> · ${e(choices[1].plan.reason)}</p>
       <details><summary>Editing direction</summary><p class="prose">${e(goal)}</p></details></div>
-    <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues }, i) => `
+    ${source.sync?.model ? '<p>Check the words and timing from Whisper. You can correct the captions in either editable cut.</p>' : ''}
+    <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues, narration, captions }, i) => `
       <section class="panel"><p class="muted">${i ? 'Editor' : 'Film Director'} · ${duration.toFixed(2)} s</p>
         <h2>${e(title)}</h2>
-        <video class="review-video" aria-label="Preview ${variant}" controls playsinline preload="metadata" src="${base}/content/renders/${e(renderId)}/preview"></video>
+        <video class="review-video" aria-label="Preview ${variant}" controls playsinline preload="metadata" src="${base}/content/renders/${e(renderId)}/preview">
+          ${captionTrack(captions, `${base}/content/renders/${e(renderId)}/captions`)}</video>
+        ${plan.lines ? `<button type="button" hidden class="quiet switch-cut">Switch to ${i ? 'A' : 'B'} at this moment</button>
+          <p class="muted">${narration ? `Voice · ${e(narration.title)} · ${e(narration.label)}` : 'Saved caption timing'}</p>
+          <div class="line-matches">${plan.lines.map(line => `<span data-time="${line.start / 1000}">${line.start / 1000} s · Shot ${plan.matches[line.key]} · ${e(line.text)}</span>`).join('')}</div>
+          ${captionDownload(captions, `${base}/content/renders/${e(renderId)}/captions`)}` : ''}
         <p class="shot-strip">${shotStrip({ plan, clips }, source)}</p>
         ${audioCues.map(cue => `<p class="muted">Music · ${e(cue.title)} · ${(cue.end_ms - cue.start_ms) / 1000} s</p>`).join('')}
         ${i ? '' : `<p>${e(plan.reason)}</p>`}
@@ -4158,11 +4164,17 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
         : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
     </section></div>
     ${clips.length || edits.length ? `<section class="panel feedback"><h2>Direct two cuts</h2>
-      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. They cannot hear dialogue.</p>
-        <p>Each cut keeps source audio. Narration, captions and other cues stay on this timeline.</p>
+      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. Both cuts keep the clip audio.</p>
         <form method="post" action="${path}/direct">
           <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="sourceHash" value="${e(sourceHash)}">
+          ${captions || (narration && canTranscribe) ? `<label>Time both edits to<select name="timing">
+            <option value="">Free pacing · leave voice and captions here</option>
+            ${captions ? `<option value="captions">Saved captions · ${e(captions.label)}${narration ? ' + voice' : ''}</option>` : ''}
+            ${narration && canTranscribe ? `<option value="speech">Voice take · ${e(narration.title)} · time with local Whisper</option>` : ''}
+          </select></label>
+          <p class="muted">Timed cuts pair shots with lines and keep the same captions${narration ? ' and voice take' : ''} in both versions. The longer of the take and the last caption sets the length, including protected sections. Short shots may need cutaways.</p>` :
+          '<p class="muted">Save captions or select a narration take with local Whisper configured to match shots to spoken lines.</p>'}
           ${canInspectShots ? `<label class="inspect-frames"><input type="checkbox" name="inspect" value="frames">
             Have the Storyboard Artist inspect the shots</label>
             <p class="muted">Save one private still per shot and describe it with the local vision model. Up to 32 frames. Review the pictures and notes with both cuts.</p>`
@@ -5723,6 +5735,10 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/transcripts/${e(mission.id)}">Review dialogue</a>` : ''}` : ''}
       ${mission.editScan ? `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>
         <details><summary>Footage selected for this mission</summary>${editTimeline(mission.editScan.clips)}</details>
+        ${mission.editScan.sync ? `<h3>Timing for both cuts</h3>
+          ${mission.editScan.sync.narration ? `<p>Voice · ${e(mission.editScan.sync.narration.title)} · ${e(mission.editScan.sync.narration.label)} · <code>${e(mission.editScan.sync.narration.sha256.slice(0, 12))}</code></p>` : ''}
+          ${mission.editScan.sync.model ? `<p>Local Whisper · ${e(mission.editScan.sync.model.version)} · <code>${e(mission.editScan.sync.model.digest.slice(0, 12))}</code></p>` :
+            `<details><summary>Saved captions · ${e(mission.editScan.sync.captions.label)}</summary><p class="prose">${e(captionText(mission.editScan.sync.captions.cues))}</p></details>`}` : ''}
         ${mission.editScan.vision ? `<p>Storyboard Artist · up to 32 private frames · ${e(mission.editScan.vision.model)}
           <code>${e(mission.editScan.vision.digest.slice(0, 12))}</code></p>` : ''}
         ${mission.editScan.vision && mission.tasks[0]?.run_state === 'completed' ?

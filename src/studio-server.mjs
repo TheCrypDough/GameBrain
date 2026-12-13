@@ -2973,6 +2973,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await libraryFiles.verify({ ...version, id: versionId });
           }
           for (const cue of selected.audioCues) await libraryFiles.verify({ ...cue, id: cue.version_id });
+          if (selected.narration) await libraryFiles.verify({ ...selected.narration, id: selected.narration.version_id });
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before creating a cut.', 401);
           const id = store.content.openEdit(projectId, selected);
           return redirect(response, `/studio/projects/${projectId}/content/cuts/${id}`);
@@ -3026,7 +3027,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Configure Library, private previews, a local model and FFmpeg.', 409);
             }
             const fields = await formData(request);
-            let vision;
+            let vision, speech;
+            if (fields.timing === 'speech') {
+              const scope = store.missions.scope(projectId);
+              if (!runner.speechModel || !canConsultSpecialists(scope) || !canRenderCut(scope) || scope.id !== fields.scopeId) {
+                throw new StudioError('Check the project scope and local Whisper configuration before timing narration.', 409);
+              }
+              speech = await runner.speechModel().catch(() => null);
+              if (!speech) throw new StudioError('Restore the configured local Whisper model or choose another timing option.', 409);
+            }
             if (fields.inspect) {
               const scope = store.missions.scope(projectId);
               if (fields.inspect !== 'frames' || !workbenchFiles || !runner.canInspectShots ||
@@ -3038,7 +3047,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to direct edits.', 401);
             const missionId = store.missions.draftDirectorCuts(projectId, cutId, fields,
-              (task, input) => runner.validateTask(task, input), vision);
+              (task, input) => runner.validateTask(task, input), vision, speech);
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && operation === 'trailer' && !clipId) {
