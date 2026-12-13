@@ -73,6 +73,7 @@ import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { liveFittingInputs } from './nedo-live-data.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
+import { cityDefaults, districtStyles } from './city-generator.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
@@ -3538,7 +3539,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
               </div>
             </details>` : ''}
             <div class="environment-fields">
-              <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? 0))}"></label>
+              <label>Still-water elevation (m Up)<input name="waterUp" type="number" step="any" value="${e(location(placement?.up ?? district?.receipt.source.generation?.generator.water ?? 0))}"></label>
               <label>Water patch width (m)<input name="waterSpan" type="number" step="any" value="${e(location(placement?.span ?? 96))}"></label>
               <label>Launch east (m)<input name="launchEast" type="number" step="any" value="${e(location(placement?.east))}"></label>
               <label>Launch north (m)<input name="launchNorth" type="number" step="any" value="${e(location(placement?.north))}"></label>
@@ -3674,26 +3675,93 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
     </section></div></div>`, 'studio');
 }
 
-export function cityPage(project, ready, tiles, districts, selected, region = []) {
+function districtFields(recipe, floorHeight) {
+  const field = (key, label, min, max) => `<label>${label}<input name="${key}" type="number" min="${min}" max="${max}"
+    value="${e(recipe[key])}" required></label>`;
+  return `<label>Layout<select name="style">${options(districtStyles, recipe.style)}</select></label>
+    <p class="muted">Allow 64 m per village block, 84 m for courtyards or 100 m downtown. Gaps between blocks reserve space for streets.</p>
+    <div class="row">${field('columns', 'Block columns', 1, 20)}${field('rows', 'Block rows', 1, 20)}</div>
+    <div class="row">${field('seed', 'Seed', 0, 4294967295)}
+      <label>Floor height (m)<input name="floorHeight" type="number" min="2" max="8" step="0.001" value="${e(floorHeight)}" required></label></div>
+    <div class="row">${field('water', 'Water level (m Up)', -15000, 12000)}${field('grade', 'Maximum grade (%)', 1, 100)}</div>
+    <p class="muted">Sites touching water or steep ground stay empty. Match the water level to your weather scene.</p>
+    <div class="row">${field('east', 'East position (%)', 0, 100)}${field('north', 'North position (%)', 0, 100)}</div>
+    <p class="muted">50 and 50 centers the plan. 0 and 0 moves it to the southwest corner.</p>
+    <button class="action" name="operation" value="preview">Preview district</button>`;
+}
+
+function districtMap({ relief, lots, area: { width, depth, west, south } }) {
+  const colors = ['#2b6596','#42877d','#538f78','#6a9a79','#86a479','#a2b482','#c0c88d'];
+  const layers = colors.map(() => '');
+  for (const [j, row] of relief.entries()) {
+    for (let i = 0; i < row.length;) {
+      const start = i, code = row[i++];
+      while (row[i] === code) i++;
+      layers[code] += `M${start} ${j}h${i - start}v1H${start}Z`;
+    }
+  }
+  const roofs = ['','',''];
+  let shadow = '';
+  const round = n => Math.round(n * 10) / 10;
+  for (const { rings, floors } of lots) {
+    const path = d => rings.map(ring => 'M' + ring.slice(0,-1).map(([x,y]) =>
+      `${round(x - west + d)} ${round(south + depth - y + d)}`).join('L') + 'Z').join('');
+    shadow += path(Math.min(9, 1 + floors * .45));
+    roofs[floors > 10 ? 2 : floors > 3 ? 1 : 0] += path(0);
+  }
+  return `<svg viewBox="0 0 ${width} ${depth}" role="img" aria-label="District plan with ${lots.length} buildings, north up">
+    <g shape-rendering="crispEdges" transform="scale(${width / relief[0].length} ${depth / relief.length})">
+      ${layers.map((d,i) => d && `<path fill="${colors[i]}" d="${d}"/>`).join('')}</g>
+    <g fill-rule="evenodd"><path fill="#0c2638" opacity=".55" d="${shadow}"/>
+    ${roofs.map((d,i) => d && `<path stroke="#283b44" stroke-width=".9" fill="${['#ffefc1','#ffb668','#ec6541'][i]}" d="${d}"/>`).join('')}</g></svg>`;
+}
+
+function districtPreview(path, preview) {
+  const { input, key, area, summary } = preview;
+  const { generator, terrainVersion, companionVersions, title, floorHeight } = input;
+  const { version, ...settings } = generator;
+  const fields = { title, terrainVersion, floorHeight, ...settings, previewKey: key,
+    ...Object.fromEntries(companionVersions.map(id => [companionFieldPrefix + id, 'yes'])) };
+  return `<section id="district-preview" class="detail-grid panel">
+    <div class="district-map">${districtMap(preview)}</div>
+    <div><p class="eyebrow">${e(districtStyles[generator.style])} · Seed ${generator.seed}</p>
+      <h2>${e(title)}</h2><p>${summary.buildings} buildings · ${area.width} × ${area.depth} m · North up</p>
+      <p class="muted">Cream roofs mark 1–3 floors, orange 4–10 and red 11 or more. Blue marks water at ${generator.water} m.</p>
+      <p>${summary.parks} open blocks · ${summary.water} sites excluded for water · ${summary.steep} for steep terrain</p>
+      ${summary.buildings ? `<p>Tallest building · ${summary.tallestFloors} floors · ${Number((floorHeight * summary.tallestFloors).toFixed(3))} m</p>
+        <form method="post" action="${path}" enctype="multipart/form-data">
+          ${Object.entries(fields).map(([name,value]) => `<input type="hidden" name="${e(name)}" value="${e(value)}">`).join('')}
+          <button class="action" name="operation" value="generate">Build this plan and pin</button>
+        </form>` : '<p>No suitable sites. Move the plan or adjust the grade and water level.</p>'}
+      <a href="#district-settings">Change the plan</a></div></section>`;
+}
+
+export function cityPage(project, ready, tiles, districts, selected, region = [], { generate, preview, reuse } = {}) {
   const base = projectPath(project.id);
   const path = base + '/content/city';
   const choices = Object.fromEntries(tiles.map(tile => [tile.id, tile.title]));
+  const query = new URLSearchParams(region.map(tile => ['region', tile.id]));
+  if (selected) query.set('terrain', selected);
+  if (!generate) query.set('source', 'procedural');
+  const plan = preview?.input.generator ?? reuse?.source.generation.generator ?? cityDefaults;
   return layout('City districts', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-    <h1>City districts</h1><p>Build editable structures from geographic footprints on a pinned terrain tile or region.</p>
-    <div class="row"><a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
+    <h1>City districts</h1><p>Generate a fictional neighborhood or bring your own building footprints to a pinned landscape.</p>
+    <div class="row"><a class="quiet" href="${path}?${e(query.toString())}#district-settings">${generate ? 'Import footprints' : 'Generate a district'}</a>
+      <a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
       <a class="quiet" href="https://docs.overturemaps.org/getting-data/" rel="noreferrer" target="_blank">Get Overture building data ↗</a></div></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>Build a district</h2>
+    ${preview ? districtPreview(path, preview) : ''}
+    <div class="detail-grid studio-grid"><section id="district-settings" class="panel"><h2>${generate ? 'Generate a district' : 'Build a district'}</h2>
       ${!ready ? '<p>Configure native Blender and Python with Shapely on the Studio host.</p>'
         : !tiles.length ? `<p><a href="${base}/content/terrain">Pin a terrain scene and its kit</a> to build a district.</p>`
-          : `<form method="post" enctype="multipart/form-data" action="${path}">
-            ${input('title', 'District title', 100)}
+          : `<form method="post" enctype="multipart/form-data" action="${path}${generate ? '#district-preview' : ''}">
+            <label>District title<input name="title" maxlength="100" value="${e(preview?.input.title ?? reuse?.title)}" required></label>
             ${region.length ? `<input type="hidden" name="terrainVersion" value="${e(region[0].id)}">
               ${region.slice(1).map(tile => `<input type="hidden" name="${companionFieldPrefix}${e(tile.id)}" value="yes">`).join('')}
               <details><summary>Source terrain · ${region.length} ${region.length === 1 ? 'tile' : 'tiles'}</summary>
                 <ul>${region.map(tile => `<li>${e(tile.title)}</li>`).join('')}</ul></details>` : `<label>Terrain tile<select name="terrainVersion" required>
               <option value="">Choose a pinned tile</option>${options(choices, selected)}</select></label>
             ${selected && !Object.hasOwn(choices, selected) ? '<p class="error">Pin both files for the selected terrain tile.</p>' : ''}`}
-            <label>Building footprints<input type="file" name="footprints" accept=".geojson,.json" required></label>
+            ${generate ? districtFields(plan, preview?.input.floorHeight ?? reuse?.floorHeight ?? 3) : `<label>Building footprints<input type="file" name="footprints" accept=".geojson,.json" required></label>
             <p class="muted">Upload a WGS84 GeoJSON FeatureCollection with up to 4,000 Polygon or MultiPolygon footprints.</p>
             <div class="row">
               <label>Typical floor height (m)<input name="floorHeight" type="number" min="2" max="8" step="0.001" value="3" required></label>
@@ -3704,14 +3772,16 @@ export function cityPage(project, ready, tiles, districts, selected, region = []
             ${input('rights', 'Footprint usage rights', 400)}
             <label>Source release (optional)<input name="sourceRelease" maxlength="100"></label>
             <label>Footprint source URL (optional)<input name="sourceUrl" type="url" maxlength="2048"></label>
-            <button class="action">Build city and pin</button>
+            <button class="action">Build city and pin</button>`}
           </form>`}
     </section><section><h2>Districts</h2>
       ${districts.length ? `<ul class="index">${districts.map(district => `<li class="project-row" id="city-${e(district.id)}">
         <div><h3><a href="${assetPath(district.asset_id)}#version-${e(district.id)}">${e(district.title)}</a></h3>
-          <p class="muted">${e(district.receipt.summary.placed)} buildings · ${e(district.receipt.summary.reported)} reported heights
-            · ${e(district.receipt.summary.floors + district.receipt.summary.fallback)} estimated · ${e(district.receipt.summary.skipped)} skipped</p></div>
+          <p class="muted">${e(district.receipt.summary.placed)} buildings · ${district.receipt.source.generation ?
+            `Fictional · ${e(districtStyles[district.receipt.source.generation.generator.style])} · Seed ${e(district.receipt.source.generation.generator.seed)}` :
+            `${e(district.receipt.summary.reported)} reported heights · ${e(district.receipt.summary.floors + district.receipt.summary.fallback)} estimated · ${e(district.receipt.summary.skipped)} skipped`}</p></div>
         <div class="row">
+          ${district.receipt.source.generation ? `<a class="quiet" href="${path}?reuse=${e(district.id)}#district-settings">Reuse district recipe</a>` : ''}
           <a class="quiet" href="${assetPath(district.asset_id)}/versions/${e(district.id)}/download">Download Blender district</a>
           <a href="${assetPath(district.kit_asset)}/versions/${e(district.kit_version)}/download">Download city kit</a>
           <a href="${base}/content/environment?city=${e(district.id)}">Use district in a weather scene</a>

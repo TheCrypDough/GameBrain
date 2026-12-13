@@ -2508,15 +2508,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           back = path;
           const ready = Boolean(libraryFiles && await city?.ready());
-          if (method === 'GET') {
-            const region = loadTerrainTiles(store.library, projectId, url.searchParams.getAll('region'), maxLandscapeTiles);
+          function districtEditor(versions, selected, generate, preview, reuse) {
+            const region = loadTerrainTiles(store.library, projectId, versions, maxLandscapeTiles);
             return page(response, cityPage(project, ready, store.library.pinnedTerrains(projectId),
-              store.library.cities(projectId), url.searchParams.get('terrain'), region));
+              store.library.cities(projectId), selected, region, { generate, preview, reuse }));
+          }
+          if (method === 'GET') {
+            const reuse = url.searchParams.get('reuse');
+            if (reuse) {
+              const { receipt } = store.library.pinnedCity(projectId, reuse);
+              if (!receipt.source.generation) throw new StudioError('Choose a generated city district to reuse.', 409);
+              const versions = [receipt.terrain, ...(receipt.companions ?? [])].map(tile => tile.sceneVersion);
+              return districtEditor(versions, null, true, null, receipt);
+            }
+            return districtEditor(url.searchParams.getAll('region'), url.searchParams.get('terrain'),
+              url.searchParams.get('source') === 'procedural');
           }
           if (method === 'POST') {
             if (!ready) throw new StudioError('Configure native Blender and Python with Shapely on the Studio host.', 409);
             const saved = await city.receive(request, projectId, (input, scene, kit, receipt) => libraryFiles.retainFilePair(scene, kit,
               (blend, bundle) => store.library.saveCity(projectId, input, blend, bundle, receipt)));
+            if (saved.preview) {
+              const { terrainVersion, companionVersions } = saved.preview.input;
+              return districtEditor([terrainVersion, ...companionVersions], null, true, saved.preview);
+            }
             return redirect(response, path + '#city-' + saved.versionId);
           }
         }

@@ -8,7 +8,7 @@ export const maxLandscapeTiles = 16;
 export const companionFieldPrefix = 'companion-';
 const tolerance = 1e-7;
 
-export async function composeLandscape(tiles, { overview = false } = {}) {
+export async function composeLandscape(tiles, { overview = false, elevations = false } = {}) {
   const { receipt: origin } = tiles[0];
   const reference = origin.grid;
   const step = reference.metersPerSample;
@@ -39,13 +39,27 @@ export async function composeLandscape(tiles, { overview = false } = {}) {
   const columns = Math.max(...[...cells.values()].map(cell => cell.x)) + 1;
   const rows = Math.max(...[...cells.values()].map(cell => cell.y)) + 1;
   if (columns * rows !== cells.size) throw new StudioError('Fill every cell in the rectangular terrain layout.', 409);
-  const preview = [];
+  const preview = [], surfaces = [];
   try {
     for (const cell of cells.values()) {
       const mesh = await readFile(cell.tile.files['terrain.glb']);
       const grid = cell.tile.receipt.grid;
       const reduced = overview && overviewGrid(grid);
-      cell.edges = await terrainMeshEdges(mesh, grid, reduced ? reduced.visit : undefined);
+      // Reuse the mesh validation pass for decisions that need the original float heights.
+      const heights = elevations && new Float32Array(grid.rows * grid.columns).fill(NaN);
+      function visit(row, column, x, height, z) {
+        if (reduced) reduced.visit(row, column, x, height, z);
+        if (heights) {
+          const index = row * grid.columns + column;
+          if (Number.isFinite(heights[index]) && heights[index] !== height) throw new Error('Conflicting terrain heights.');
+          heights[index] = height;
+        }
+      }
+      cell.edges = await terrainMeshEdges(mesh, grid, heights || reduced ? visit : undefined);
+      if (heights) {
+        if (!heights.every(Number.isFinite)) throw new Error('Incomplete terrain heights.');
+        surfaces.push({ grid, heights });
+      }
       if (reduced) preview.push(reduced.mesh());
     }
   } catch {
@@ -73,7 +87,7 @@ export async function composeLandscape(tiles, { overview = false } = {}) {
     return east + width >= westMeters - tolerance && east - width <= eastMeters + tolerance &&
       north + length >= southMeters - tolerance && north - length <= northMeters + tolerance;
   }
-  return { bounds, preview, samples: {
+  return { bounds, preview, ...(elevations && { surfaces }), samples: {
     height(east, north) {
       return tiles.find(tile => overlaps(tile, east, north, 0, 0))?.samples.height(east, north) ?? NaN;
     },

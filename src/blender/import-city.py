@@ -137,6 +137,55 @@ def export_meshes(path, objects):
         raise ValueError("Blender could not export the city district.")
 
 
+def facade_material(label, wall, glass, trim, opening):
+    """One packed, repeating four-storey texture per style. No external image paths."""
+    image = bpy.data.images.new(label, width=128, height=128, alpha=False)
+    pixels = []
+    for y in range(128):
+        for x in range(128):
+            u, v = x % 32, y % 32
+            color = trim if v < 3 or v > 29 else wall
+            if opening <= u < 32 - opening and 6 <= v < 28:
+                color = glass
+                if (x // 32, y // 32) in ((1, 2), (3, 1), (0, 0)):
+                    color = (1.0, .66, .26)
+                if u in (15, 16) or v == 25:
+                    color = trim
+                elif v < 11:
+                    color = tuple(c * .65 for c in color)
+            pixels.extend((*color, 1))
+    image.pixels.foreach_set(pixels)
+    image.pack()
+    material = bpy.data.materials.new(label)
+    material.diffuse_color = (*wall, 1)
+    material.use_nodes = True
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.location = (-550, 300)
+    surface = material.node_tree.nodes.get("Principled BSDF")
+    material.node_tree.links.new(texture.outputs["Color"], surface.inputs["Base Color"])
+    return material
+
+
+def apply_facade(mesh, top, floor_height, floors, materials):
+    # Keep the original roof triangles and a single glTF primitive per building for collision.
+    mesh.materials.append(materials[2 if floors > 10 else 1 if floors > 3 else 0])
+    uv = mesh.uv_layers.new(name="Facade").data
+    for polygon in mesh.polygons:
+        if polygon.loop_total == 3:
+            for index in polygon.loop_indices:
+                uv[index].uv = (0.01, 0.14)
+            continue
+        a, b, c, d = polygon.loop_indices
+        left = mesh.vertices[mesh.loops[a].vertex_index].co
+        right = mesh.vertices[mesh.loops[b].vertex_index].co
+        span = max(1, round((left - right).xy.length / 3.6)) / 4
+        uv[a].uv = (0, (left.z - top) / (4 * floor_height))
+        uv[b].uv = (span, (right.z - top) / (4 * floor_height))
+        uv[c].uv = (span, 0)
+        uv[d].uv = (0, 0)
+
+
 def build(terrain_path, plan_path, settings_path, scene_path, model_path, output):
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     options = json.loads(settings_path.read_text(encoding="utf-8"))
@@ -172,6 +221,13 @@ def build(terrain_path, plan_path, settings_path, scene_path, model_path, output
         material.diffuse_color = color
         materials[label] = material
 
+    facades = None
+    if options["source"].get("generation"):
+        facades = [
+            facade_material("Limestone", (.94, .77, .52), (.04, .13, .18), (.49, .18, .09), 8),
+            facade_material("Terracotta", (.73, .27, .13), (.04, .11, .16), (.95, .57, .28), 5),
+            facade_material("Harbor glass", (.12, .28, .39), (.045, .19, .29), (.43, .67, .72), 2),
+        ]
     totals, built, skipped = Counter(), [], plan["skipped"]
     faces = 0 if companions else 2 * (asset["grid"]["rows"] - 1) * (asset["grid"]["columns"] - 1)
     chunks = [[] for _ in tiles]
@@ -186,7 +242,10 @@ def build(terrain_path, plan_path, settings_path, scene_path, model_path, output
         mesh.from_pydata(vertices, [], polygons)
         mesh.update()
         origin = building["heightSource"]
-        mesh.materials.append(materials[origin])
+        if facades:
+            apply_facade(mesh, top, options["floorHeight"], round(building["height"] / options["floorHeight"]), facades)
+        else:
+            mesh.materials.append(materials[origin])
         obj = bpy.data.objects.new(label, mesh)
         collection.objects.link(obj)
         obj["Footprint ID"] = building["id"]
