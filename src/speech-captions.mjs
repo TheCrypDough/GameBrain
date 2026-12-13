@@ -12,10 +12,16 @@ const script = fileURLToPath(new URL('./caption-speech.py', import.meta.url));
 
 export function localSpeechModel({ python = process.env.GAMEBRAIN_WHISPER_PYTHON, model = process.env.GAMEBRAIN_WHISPER_MODEL } = {}) {
   if (!python || !model || !isAbsolute(python) || !isAbsolute(model)) return;
-  async function call(args, timeout) {
+  async function call(args, timeout, input, signal) {
     try {
-      const { stdout } = await execute(python, ['-I', '-B', script, model, ...args],
-        { windowsHide: true, maxBuffer: 1024 * 1024, timeout });
+      const result = execute(python, ['-I', '-B', script, model, ...args],
+        { windowsHide: true, maxBuffer: 1024 * 1024, timeout, signal });
+      if (input && result.child.stdin) {
+        // A missing local model can close the pipe before all samples arrive.
+        result.child.stdin.on('error', () => {});
+        result.child.stdin.end(input);
+      }
+      const { stdout } = await result;
       return JSON.parse(stdout);
     } catch {
       throw new Error('Check the local faster-whisper installation and the model folder. No captions were saved.');
@@ -23,6 +29,7 @@ export function localSpeechModel({ python = process.env.GAMEBRAIN_WHISPER_PYTHON
   }
   return {
     inspect: () => call([], 45_000),
+    dictate: (pcm, signal) => call(['--dictate'], 120_000, pcm, signal),
     async recognize(audio, digest) {
       const result = await call([digest, audio], 20 * 60_000);
       if (result.changed) throw new Error('The speech model changed. Review it in a new transcription mission.');

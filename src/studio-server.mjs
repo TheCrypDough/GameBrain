@@ -67,6 +67,8 @@ import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
+import { localSpeechModel } from './speech-captions.mjs';
+import { createDictation } from './voice-draft.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
@@ -149,6 +151,11 @@ const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.ur
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
+const voiceScripts = new Map([
+  ['/voice-input.js', voiceInput], ['/voice-recorder.js', voiceRecorder],
+  ['/voice-wave.js', await readFile(new URL('./voice-wave.js', import.meta.url), 'utf8')],
+  ['/voice-draft.js', await readFile(new URL('./voice-draft.js', import.meta.url), 'utf8')]
+]);
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
@@ -551,11 +558,19 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot,
-  githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false, screeningClock = Date.now }) {
+  githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
+  const dictate = createDictation(dictationModel);
+  function enableDictation(response, canvas = false) {
+    if (!dictate) return false;
+    response.setHeader('Permissions-Policy', 'microphone=(self), camera=(), display-capture=()');
+    const extensions = canvas ? '' : "; script-src 'self'; connect-src 'self'; media-src blob:";
+    response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + extensions);
+    return true;
+  }
   const trustedAddress = httpsOrigin(privateOrigin, 'GAMEBRAIN_PRIVATE_ORIGIN', 'https://studio.example.com');
   const publicPlayer = httpsOrigin(publicPlayerOrigin, 'GAMEBRAIN_PUBLIC_PLAYER_ORIGIN', 'https://play.example.com');
   const studioHosts = ['127.0.0.1', 'localhost', trustedAddress?.hostname.replace(/\.$/u, '')];
@@ -835,9 +850,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
       }
-      if (method === 'GET' && (path === '/voice-recorder.js' || path === '/voice-input.js')) {
+      if (method === 'GET' && voiceScripts.has(path)) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(path === '/voice-input.js' ? voiceInput : voiceRecorder);
+        return response.end(voiceScripts.get(path));
       }
       if (method === 'GET' && path === '/promo-preview.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -1146,6 +1161,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        if (path === '/studio/voice-draft') {
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          if (!dictate) throw new StudioError('Configure local Whisper to transcribe a voice draft.', 409);
+          const result = await dictate(request, response, () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to transcribe.', 401);
+          });
+          if (!response.destroyed) return canvasReply(response, result);
+          return;
+        }
         const example = path.match(/^\/studio\/idea\/example\/([a-z]+)$/u);
         if (example && Object.hasOwn(threeStarters, example[1])) {
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
@@ -1197,6 +1221,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
           if (method === 'GET') return page(response, ideaPage({ project, brief, source, scope, models, permitted, team: await teamAvailable(), phone,
+            voice: !project && enableDictation(response),
             canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
@@ -1326,9 +1351,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
           }
-          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'`);
+          const voice = enableDictation(response, true);
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
-            variants, view, screening, track, flight, illustrated, note, latest, working }));
+            variants, view, screening, track, flight, illustrated, note, latest, working, voice }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -3506,7 +3532,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
-            }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] }));
+            }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
+            canConsultSpecialists(scope) && enableDictation(response)));
           }
           if (method === 'POST' && settings === 'guides') {
             if (!libraryFiles) throw new StudioError('Library guides are unavailable on this host.', 409);
@@ -4173,6 +4200,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ['test', 'build'].every(action => scope.actions.includes(action))
               ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
+              voice: enableDictation(response),
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,
               canCheckApple: Boolean(appleDistribution), canCheckIPA: appleDistribution?.canCheckIPA, canCheckPlay: Boolean(googlePlay),
@@ -4518,7 +4546,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       }
       if (error instanceof StudioError) {
         if (error.status === 413) request.resume();
-        if (request.headers.accept === 'application/json' && request.url.startsWith('/studio/projects/')) {
+        if (request.headers.accept === 'application/json' && (request.url.startsWith('/studio/projects/') || request.url === '/studio/voice-draft')) {
           return canvasReply(response, { error: error.message }, error.status);
         }
         return page(response, errorPage(error.message, back), error.status);
@@ -4709,6 +4737,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
+    dictationModel: localSpeechModel(),
     workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay,
     environmentScratchRoot: join(directory, 'render-work'),
     prototypeWorkspace: join(directory, 'prototype-work'),

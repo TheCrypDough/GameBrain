@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+Choose **Studio → Start from an idea → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.
+
 In **Content Studio**, open a finished cut and [create trailers and Shorts](docs/first-release.md#create-trailers-and-shorts). Choose the moment once, ask the Trailer and Shorts Producer for title cards or write your own, then review vertical and widescreen versions together. You can also make a square video. Exports stay private until you publish.
 
 Choose **Content Studio → [Record voice](docs/first-release.md#record-your-own-voice)** to record, audition and trim up to three takes on your device. Open the recorder from a cut to follow its caption cues and muted preview, then save the selected WAV as narration.

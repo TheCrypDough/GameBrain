@@ -63,5 +63,5 @@ export function recordingPage({ project, details, preview, sourceHash, voiceSeco
           <p class="muted">These notes stay on this device. Use headphones to keep other sounds out of the take.</p>
         </section>
       </div>
-    </div><script src="/voice-recorder.js" defer></script>`, 'studio');
+    </div><script type="module" src="/voice-recorder.js"></script>`, 'studio');
 }

@@ -1,3 +1,5 @@
+import { waveBlob } from './voice-wave.js';
+
 const booth = document.querySelector('.booth');
 const get = selector => booth.querySelector(selector);
 const record = get('#record'), stop = get('#stop'), count = get('#count');
@@ -39,17 +41,6 @@ function waveform(peaks, from = 0, to = 1) {
     const h = Math.max(2, Math.sqrt(peak / 32767) * (height - 6));
     pen.fillRect(i * width / bars, (height - h) / 2, width / bars - 2, h);
   }
-}
-
-function waveBlob(samples, rate) {
-  const view = new DataView(new ArrayBuffer(44));
-  const bytes = samples.byteLength;
-  for (const [at, label] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']]) {
-    for (let i = 0; i < label.length; i++) view.setUint8(at + i, label.charCodeAt(i));
-  }
-  for (const [at, value] of [[4, bytes + 36], [16, 16], [24, rate], [28, rate * 2], [40, bytes]]) view.setUint32(at, value, true);
-  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]]) view.setUint16(at, value, true);
-  return new Blob([view, samples], { type: 'audio/wav' });
 }
 
 function clearPreview() {
