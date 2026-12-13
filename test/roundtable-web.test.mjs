@@ -111,11 +111,11 @@ async function studio(t, specialist, teamModel, coordinate = false) {
       const { team, question } = job.input.sourceReview;
       if (team) {
         const selected = await readSelected(job.workspace, files.map(file => file.path), true, true);
-        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview, teamDiagnosis, correction }) => {
+        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview, teamDiagnosis, correction, verifiedMatch }) => {
           if (teamDiagnosis) return JSON.stringify({ file: 2, guidance: 'Correct just the success message.' });
           if (teamReview) return 'Check both changes together. <script>data</script>';
-          const [before, after] = /^Replace (.+) with (.+) and preserve other behavior\.$/u.exec(assignment.instruction)?.slice(1)
-            ?? JSON.parse(assignment.instruction);
+          const [before, after] = verifiedMatch ? [verifiedMatch.before, verifiedMatch.after] :
+            JSON.parse(assignment.instruction);
           return JSON.stringify({ before, after: correction ? 'Relay online.' : after, summary: 'Update ' + assignment.path, check: 'Play the relay.' });
         }, job.input.sourceReview.correction);
       }
@@ -1161,6 +1161,50 @@ for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', b
 }
 
 for (const godot of [false, true]) {
+  const leadModel = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  test('local leads assign, build and play ' + (godot ? 'Godot Web' : 'Three.js'),
+    { skip: !leadModel || !chrome || (godot ? !godotExecutable : !nativeVite), timeout: 550_000 }, async t => {
+    const builder = godot ? godotSpecialist : browserBuildSpecialist;
+    const app = await studio(t, builder, leadModel, true);
+    const { workspace, base, store, project, fields, tick, post } = app;
+    if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    else await prepareVite(workspace);
+    const files = godot ? ['tuning.json', 'station-panel.gd'] : ['station.mjs', 'index.html'];
+    const read = () => Promise.all(files.map(path => readFile(join(workspace, path), 'utf8')));
+    const originals = await read();
+    const input = { scopeId: fields().expectedScopeId, requestId: randomUUID(), builder: builder.id, paths: files.join('\n'),
+      sourceLead: 'yes', sourceTeam: 'yes', previewAction: 'start', profile: 'phone', previewExpected: 'Channel secured.',
+      ...(godot ? { preset: 'Web', previewOutcome: 'log', previewReady: 'Weather Signal station panel ready.', previewExpected: 'Signal restored.',
+        question: 'Require four pulses instead of three. Rename the Send a pulse button to Link channel. Keep channel 7 and the success message unchanged.',
+        previewObjective: ['Press Tab', 'Press Enter', 'Press ArrowDown twice', 'Press Enter', 'Press Tab', 'Press Enter four times'].join('\n') }
+        : { question: 'Rename the Send a pulse button to Link channel. Change the success message from Signal restored. to Channel secured. Keep channel 7 and the three pulses unchanged.',
+          previewObjective: 'Choose channel 7\nTap Link channel three times' }) };
+    const path = await post(base + '/workbench/source-review', input);
+    const tasks = () => store.missions.details(project, path.split('/').at(-1)).tasks;
+    for (let i = 0; i < 6; i++) {
+      await tick(); await tick();
+      const task = tasks()[i];
+      if (i === 0) t.diagnostic(task.answer ?? task.last_error);
+      assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+      if (i === 1) t.diagnostic(JSON.stringify(JSON.parse(task.source_change).changes.map(edit => [edit.before, edit.after])));
+    }
+    const preview = tasks()[5];
+    const report = store.browserQaJobs.get(project, preview.delivery_id);
+    t.diagnostic(JSON.stringify(report.steps));
+    assert.equal(report.outcome, 'passed', preview.answer);
+    assert.deepEqual(await read(), originals);
+    const apply = await post(path + '/tasks/' + preview.id + '/apply-preview', {});
+    const saved = await app.approveApply(apply, 6);
+    assert.ok(saved.complete, JSON.stringify(saved.tasks.map(task => task.answer)));
+    const replay = store.browserQaJobs.get(project, saved.tasks[2].delivery_id);
+    assert.deepEqual(replay.steps, report.steps);
+    assert.equal(replay.outcome, 'passed');
+    const expected = godot ? [originals[0].replace('"pulses": 3', '"pulses": 4'), originals[1].replace('Send a pulse', 'Link channel')]
+      : [originals[0].replace('Signal restored.', 'Channel secured.'), originals[1].replace('Send a pulse', 'Link channel')];
+    assert.deepEqual(await read(), expected);
+    assert.deepEqual(store.catalog(), []);
+  });
+
   test('QA Lead maps a preview scenario to ' + (godot ? 'Godot Web' : 'Vite'),
     { skip: !chrome || (godot && !godotExecutable), timeout: 180_000 }, async t => {
     const builder = godot ? godotSpecialist : browserBuildSpecialist;

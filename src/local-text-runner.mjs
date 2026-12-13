@@ -276,7 +276,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         const [instructions, data] = request.messages;
         const content = coordinationGuidance + ' Assign work only from file numbers ' + candidates.join(', ') + '. ' +
           instructions.content.slice(system.length);
-        const next = await complete({ ...request, format, messages: [{ ...instructions, content }, data] });
+        const briefs = { ...data, content: JSON.stringify({ roster: coordination.roster, ...JSON.parse(data.content) }) };
+        const next = await complete({ ...request, format, messages: [{ ...instructions, content }, briefs] });
         await checkLead();
         return completeAnswer(next);
       });

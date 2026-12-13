@@ -84,6 +84,7 @@ test('plain playtest assignments are based on the approved source and one decisi
   const run = data => previewAssignmentReport(plan, packet, JSON.stringify(data), () => assert.fail('Unexpected second turn'));
   const result = await run(comparisons);
   assert.deepEqual(result.data.sourceDelegation.team.map(member => member.path), paths.slice(0, 2));
+  assert.deepEqual(result.data.sourceDelegation.team[0].comparison, { before: 'const value = 0;', after: 'const value = 1;' });
   assert.match(result.answer, /relay-2.js · kept/u);
   const last = comparisons[paths[2]];
   for (const change of [{ current: 'absent' }, { required: last.current }, { required: 'x'.repeat(120) }, { current: 'a' }]) {
@@ -99,6 +100,37 @@ test('plain playtest assignments are based on the approved source and one decisi
   await assert.rejects(run({ ...comparisons, [paths[0]]: undefined }), /approved files/u);
   await assert.rejects(run({ ...comparisons, [paths[0]]: last }), /fewer than two/u);
   await assert.rejects(run({ ...comparisons, [paths[0]]: { ...comparisons[paths[0]], roleId: ids[1] } }), /different roster/u);
+});
+
+test('builders receive their own confirmed excerpt and repairs set the old excerpt aside', async t => {
+  const { dir, paths, plan, packet, comparisons } = await previewComparison(t);
+  const result = await previewAssignmentReport(plan, packet, JSON.stringify(comparisons));
+  const { team } = result.data.sourceDelegation;
+  const selected = await readSelected(dir, paths.slice(0, 2), true, true);
+  const context = { question: plan.question };
+  const review = await proposeTogether(team, selected, context, async request => {
+    if (request.teamReview) return 'Play both changes together.';
+    const index = paths.indexOf(request.assignment.path);
+    const { line, excerpt, before, after } = request.verifiedMatch;
+    assert.equal(line, 2);
+    assert.equal(excerpt, selected[index].source);
+    assert.ok(!JSON.stringify(request).includes('private-' + (1 - index)));
+    assert.deepEqual({ before, after }, team[index].comparison);
+    return answer(index);
+  });
+  const prior = review.data.sourceChange;
+  await proposeTogether(team, selected, context, async request => {
+    if (request.teamDiagnosis) return JSON.stringify({ file: 1, guidance: 'Adjust the first value.' });
+    if (request.teamReview) return 'Check the fix.';
+    assert.ok(request.correction);
+    assert.equal(request.verifiedMatch, undefined);
+    return answer(0, 'const value = 7;');
+  }, { prior, tried: [previewHashes(prior)], feedback: { observedText: 'Still waiting.' } });
+  const tampered = structuredClone(team);
+  tampered[0].comparison.after = 'Other';
+  assert.throws(() => validateAssignments(tampered, selected.map(row => row.file)), /different roster/u);
+  const repeated = selected.map(item => ({ ...item, source: item.source.repeat(2) }));
+  await assert.rejects(proposeTogether(team, repeated, context, () => assert.fail('Ambiguous match')), /no longer matches/u);
 });
 
 test('the lead can write general briefs once, restricted to marked files and the approved local model', async t => {
@@ -124,7 +156,9 @@ test('the lead can write general briefs once, restricted to marked files and the
       context: { instructions: 'Plan the team.' }, input: { sourceCoordination: plan } });
     await runner.stop();
     assert.equal(calls.length, 2);
-    assert.deepEqual(calls[0].messages[1], calls[1].messages[1]);
+    const { roster, ...secondPacket } = JSON.parse(calls[1].messages[1].content);
+    assert.ok(roster.includes(ids[0]));
+    assert.deepEqual(JSON.parse(calls[0].messages[1].content), secondPacket);
     assert.deepEqual(calls[1].format.properties.work.items.properties.file.enum, [1, 2]);
     return result;
   }
@@ -132,6 +166,7 @@ test('the lead can write general briefs once, restricted to marked files and the
   assert.equal(general.status, 'completed', general.answer);
   assert.match(general.answer, /general file briefs/u);
   assert.deepEqual(general.data.sourceDelegation.team.map(item => item.path), paths.slice(0, 2));
+  assert.ok(general.data.sourceDelegation.team.every(item => !item.comparison));
   for (const [options, pattern] of [[{ second: 3 }, /outside its edit list/u], [{ switchModel: true }, /local model changed/u],
     [{ incomplete: true }, /no complete text/u]]) {
     const failed = await planWith(options);
@@ -266,7 +301,7 @@ test('a missing edit drains the other turn, stops later builders and never reque
     await new Promise(resolve => setImmediate(resolve));
     drained = true;
     return answer(1);
-  }), /Gameplay Designer.*No exact replacement/u);
+  }), /Gameplay Designer.*No exact replacement.*Unsure.*Suggested check: Look\./su);
   assert.equal(drained, true);
   assert.equal(calls, 2);
   await assert.rejects(propose(async request => request.teamReview ? ' ' : answer(ids.indexOf(request.assignment.specialist.id))), /QA lead review/u);

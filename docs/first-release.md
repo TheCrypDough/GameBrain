@@ -1602,9 +1602,15 @@ Choose **Let the Main Studio Agent assign the team** together with **Let the QA 
 
 For each proposed edit, Studio checks that the quoted original text occurs exactly once in the selected file. It skips missing, repeated, unchanged or potentially truncated quotes. The comparison uses short excerpts, so quotes reaching the 120-character limit are treated as incomplete. Review the lead’s report for skipped files. The specialists still write their own proposals, which can differ from the lead’s advice.
 
+For a confirmed match, the specialist sees the original line number, nearby code and the suggested replacement alongside its own file. If a specialist declines, the report includes its explanation and suggested check. A repair uses the failed playtest and previous edit instead of sending that original match again.
+
 If the lead marks at least two files for editing but fewer than two changes pass the quote checks, the same local model can write general briefs once for files it marked. The report identifies this case. Each assignment still needs its own file and specialist. When fewer than two files need work, use a single-file proposal.
 
 On December 13, 2026, the [menu rehearsal](../test/roundtable-web.test.mjs) gave the lead three suggested files. It assigned the threshold and success message to two specialists. Studio skipped a clipped suggestion for the entry page. The QA Lead chose channel Seven, tapped Pulse twice and confirmed “Channel secured.” A separate approval applied the edits in a temporary project and rebuilt it. The original check passed again. An independent browser check confirmed that two taps on the wrong channel and the first tap on Seven left “Waiting” on screen. The entry page stayed byte-for-byte identical. This is a small browser game in phone emulation. Larger projects, other models and physical devices need their own checks.
+
+The Windows engine runs used local Ollama `qwen2.5:7b`, Codex and phone-width Chromium. In Three.js, a specialist first missed a string in the larger station module. With the matching excerpt, the team renamed the pulse button and changed the success text. The QA Lead selected channel 7 and tapped three times. In Godot 4.7.2 Web, the existing smoke test rejected an attempt to rename the success message. A second brief preserved that message, renamed the button and required four pulses. The general briefs assigned the JSON and GDScript edits. The QA Lead used the keyboard and checked the game log. Both successful runs applied changes with separate approval, rebuilt, repeated the same checks and compared the two saved files with the intended edits.
+
+To rerun the optional engine checks, set `GAMEBRAIN_TEST_CODEX_SOURCE_MODEL`, `GAMEBRAIN_TEST_CHROMIUM` and the native Codex path if needed. Set `GAMEBRAIN_TEST_VITE=1` for the Three.js fixture or `GAMEBRAIN_TEST_GODOT_WEB` to the Godot executable with matching Web export templates. Run `node --test --test-name-pattern="local leads assign" test/roundtable-web.test.mjs`.
 
 #### Apply a passing preview
 

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';
-import { validateAssignments } from './source-team.mjs';
+import { comparisonBrief, comparisonQuoteLimit as quoteLimit, validateAssignments } from './source-team.mjs';
 import { findSpecialist, specialistTeams } from './specialist-roster.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -40,7 +40,6 @@ const comparisonGuidance = 'You are the Main Studio Agent. Compare each shortlis
   'If a file needs no change, set edit to false. Choose a different specialist for each edit. ' +
   'Assign gameplay-systems-engineer for rules, menu-and-hud-specialist for feedback, controls-designer for inputs. Do not claim anything ran.';
 
-const quoteLimit = 120;
 function comparisonRequest(packet, goal) {
   const { roster, ...context } = packet;
   const quote = { type: 'string', maxLength: quoteLimit };
@@ -51,7 +50,7 @@ function comparisonRequest(packet, goal) {
     properties: Object.fromEntries(paths.map(path => [path, item])), required: paths };
   const result = { 'expect text': 'expectedText', 'expect log': 'expectedLog', 'expect value': 'expectedValue' }[goal.operation];
   const playtest = { actions: goal.requests.map(({ action, count }) => ({ action, count })), [result]: goal.value };
-  return { format, packet: { ...context, playtest }, guidance: comparisonGuidance };
+  return { format, packet: { ...context, playtest }, guidance: comparisonGuidance, roster };
 }
 
 export async function coordinationRequest(workspace, plan) {
@@ -114,7 +113,8 @@ export async function previewAssignmentReport(plan, packet, answer, requestBrief
       notes.push(path + ' · skipped because the lead did not identify one complete, distinct change.');
       continue;
     }
-    work.push({ file, roleId: row.roleId, instruction: 'Replace ' + before + ' with ' + after + ' and preserve other behavior.' });
+    const comparison = { before, after };
+    work.push({ file, roleId: row.roleId, comparison, instruction: comparisonBrief(comparison) });
   }
   // A larger change may not fit in a short quotation. The same lead gets one
   // opportunity to give ordinary file briefs, only for files it marked for edits.
@@ -124,27 +124,29 @@ export async function previewAssignmentReport(plan, packet, answer, requestBrief
     if (!Array.isArray(general?.work) || general.work.some(entry => !candidates.includes(entry?.file))) {
       throw new Error('The Main Studio Agent assigned a file outside its edit list.');
     }
-    return teamReport(plan, general, 'The comparison did not yield two exact changes. The lead wrote general file briefs.\n');
+    return teamReport(plan, general, { prefix: 'The comparison did not yield two exact changes. The lead wrote general file briefs.\n' });
   }
   if (work.length < 2) {
     throw new Error('The lead found fewer than two files to change. Review the goal or propose a single-file edit.\n' + notes.join('\n'));
   }
-  return teamReport(plan, { work, reason: ['Compared the shortlisted files with the planned playtest.', ...notes].join('\n') });
+  return teamReport(plan, { work, reason: ['Compared the shortlisted files with the planned playtest.', ...notes].join('\n') },
+    { compared: true });
 }
 
 export function coordinationReport(plan, answer) {
   return teamReport(plan, readAssignments(answer));
 }
 
-function teamReport(plan, record, prefix = '') {
-  const reason = prefix + required(record?.reason, 'Assignment rationale', plan.previewGoal && !prefix ? 2400 : 400);
+function teamReport(plan, record, { compared = false, prefix = '' } = {}) {
+  const reason = prefix + required(record?.reason, 'Assignment rationale', compared ? 2400 : 400);
   if (!Array.isArray(record.work) || record.work.length > 4) throw new Error('Choose a smaller team for this change.');
   if (record.work.length === 0) throw new Error('The Main Studio Agent stopped before assigning work. ' + reason);
   const files = numberedFiles(plan.files);
   const team = record.work.map(item => {
     const file = Number.isInteger(item?.file) && files[item.file - 1];
     if (!file) throw new Error('The Main Studio Agent chose a file outside the approved shortlist.');
-    return { path: file.path, roleId: item.roleId, instruction: required(item.instruction, 'File brief', 350) };
+    return { path: file.path, roleId: item.roleId, instruction: required(item.instruction, 'File brief', 350),
+      ...(compared && { comparison: item.comparison }) };
   });
   validateAssignments(team, team);
   const assignments = team.map(member => findSpecialist(member.roleId).name + ' · ' + member.path + '\n' + member.instruction);
