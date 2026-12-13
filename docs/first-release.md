@@ -1515,7 +1515,7 @@ The progress panel tracks each specialist. **Play staged change** opens the priv
    ```
 
 5. Choose **Draft playable preview**, review the build inputs and authorize the mission. Studio checks the original file and build snapshot, stages the replacement and verifies the builder’s receipt before saving a private revision. Use **Play staged change** to try it in Canvas. A failed check creates a Workbench finding. You can build a new preview from the same proposal and retain both results.
-6. To keep the edit, allow **Improve** for the source specialist. Follow **Open the source proposal** and select **Draft apply mission**. Review and authorize it separately, even with Scoped YOLO. **Undo this edit** creates a separate restore draft. Both operations check the current file before writing. The released game stays on its existing revision until you accept and publish a new one.
+6. To keep the edit, allow **Improve** for the source specialist. From a passing playtest, [apply and retest the preview](#apply-a-passing-preview). To save just the edit, follow **Open the source proposal** and select **Draft apply mission**. Review and authorize either mission separately, even with Scoped YOLO. **Undo this edit** creates a separate restore draft. The released game stays on its existing revision until you accept and publish a new one.
 
 On December 13, 2026, the [Canvas rehearsal](../test/canvas-reply-plan.test.mjs) used Windows Chrome at 390 CSS pixels, local Ollama `qwen2.5:7b` and native Codex through the OpenBot transport. The owner’s instruction specified the new threshold. The model proposed the exact replacement. The portable export stayed dark after one tap and lit after two. Applying and undoing the edit restored the original file. Discover kept serving the original release on the isolated test site. A separate scripted run repeated the preview with a deliberately incorrect expectation and recorded a finding.
 
@@ -1570,6 +1570,20 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels submitted the playtest fro
 When a roundtable playtest fails, Studio records a Workbench finding against the exact private revision, with the report, original steps and final frame. The owner can opt into a staged repair before convening by choosing one source file and the limits for attempts and retry time. The studio saves the file and model fingerprints, then starts the repair only after a failure under the approved scope. The Browser Playtest Specialist reruns the same checks after each staged build. The finding links the reports and repair mission. Pausing before the handoff leaves the finding for review. A passing candidate keeps the separate apply and publication actions.
 
 On December 5, 2026, the native Windows Three.js/Vite and Godot 4.7.2 fixtures completed the handoff from failed browser checks to passing staged candidates. Vite took two attempts. Godot passed 14 Chrome checks after adjusting the expected pulse count. The tests verified a private finding on failure, a pause before repair, a changed authorization on retry, a blocked repair without the required scope, and unchanged source bytes. Local model and source proposals came from fixtures. Native Omarchy and live model repair through this handoff remain open. [Roundtable browser repair tests](../test/roundtable-web.test.mjs)
+
+#### Apply a passing preview
+
+Open a passing **Browser playtest** task in a source preview mission. Choose **Draft apply and retest**. This works for a single file or a team, including previews built from a previously reviewed proposal. Allow **Improve** for Source Review, **Build** for the original web builder and **Test** for Browser Playtest in the same workspace.
+
+Review the replacements and authorize the draft. Studio checks the project against the original or already applied source, writes the approved changes, then rebuilds with the saved Vite, Godot Web or portable web settings. Portable web exports run in a temporary copy of their declared inputs. Studio checks the saved files and source fingerprint before replaying the same steps at the same browser size. A successful replay adds a new private revision with its own report. Repairs also keep the retest with the original Workbench finding.
+
+If the build or playtest fails after the edit, your files keep the change. Check the task report and use **Undo this edit** on the completed edit to draft a restore. A failed playtest can leave a playable revision for investigation. A missing or inconsistent receipt stops the mission. No apply mission accepts or publishes a release.
+
+Use **Play rebuilt project** to check the new version. Its report links to the review council, listing preview and launch copy for that revision. Accept the revision separately before publishing. Undoing a project edit leaves published files unchanged.
+
+On December 13, 2026, [the browser rehearsals](../test/roundtable-web.test.mjs) used native Codex and local Ollama on Windows and Ubuntu under WSL. After a portable web game passed the replay, the test accepted and published the rebuilt revision on a temporary local Studio. It undid the working edits, checked the released files still matched the accepted build, then withdrew the fixture release.
+
+Separate Windows tests used scripted edits with Vite and Godot Web. Chrome at 390 CSS pixels followed authorization through the replay without reloading the progress page. Changes to an unrelated input, the pipeline file and worker receipts stopped the affected missions. A test exporter produced a different message from unchanged source. The replay caught the error, opened a finding and left the rebuilt game available for inspection. An authorized undo restored both files. Physical phones, native Omarchy and public hosting still need verification.
 
 #### Apply and retest a browser repair
 

@@ -120,12 +120,12 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
       const assets = await stageLibraryAssets(job.input.browserAssets, source, files, libraryFiles, loadAsset);
       const stagedChange = candidate && await stageSourceReplacement(source, files, candidate);
       const { browserSource } = job.input;
-      const from = browserSource?.file;
+      const changed = browserSource?.files ?? (browserSource?.file ? [browserSource.file] : []);
       const sourceSha256 = sourceFilesDigest(files);
       if (browserSource?.sourceSha256 && sourceSha256 !== browserSource.sourceSha256) {
         throw new Error('The working source no longer matches the passing browser repair. Review the workspace before rebuilding.');
       }
-      if (from && !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes)) {
+      if (changed.some(from => !files.some(file => file.path === from.path && file.sha256 === from.sha256 && file.bytes === from.bytes))) {
         throw new Error('The changed file no longer matches the completed source edit. Draft a build for the current project version.');
       }
       const { packages, cli, version } = await readToolchain(job.workspace, source);

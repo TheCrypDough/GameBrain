@@ -21,7 +21,9 @@ export async function applyReviewedSource(workspace, input, studioState) {
   if (browserApply) {
     if (!studioState) throw new Error('The Studio state directory is needed to verify this browser repair before applying it.');
     const { baselineSha256, sourceSha256, tool, assets } = browserApply;
-    const digest = await browserWorkspaceDigest(workspace, await realpath(studioState), tool, assets);
+    const digest = tool === 'portable'
+      ? await (await import('./portable-engine.mjs')).portableWebSourceDigest(workspace, browserApply)
+      : await browserWorkspaceDigest(workspace, await realpath(studioState), tool, assets);
     if (digest !== baselineSha256 && digest !== sourceSha256) {
       throw new Error('The working source no longer matches the passing repair or its baseline. Review the workspace before applying the edit.');
     }

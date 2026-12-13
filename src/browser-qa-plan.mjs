@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const browserQaSpecialist = { id: 'gamebrain-browser-qa', name: 'Browser Playtest Specialist', actions: ['test'] };
@@ -34,6 +35,14 @@ export function browserQaPixel(value) {
 
 export function browserQaStep(step) {
   return `${step.operation}${step.selector ? ' ' + step.selector : ''}${step.value === undefined ? '' : ` | ${step.value}`}`;
+}
+
+export function matchesPreviewCheck(plan, report) {
+  return Boolean(report?.image && report.profile === plan.profile && report.total === plan.steps.length &&
+    Number.isInteger(report.passed) && report.passed >= 0 && report.passed <= report.total &&
+    isDeepStrictEqual(report.firstFailed, plan.steps[report.passed]) &&
+    Array.isArray(report.errors) && ['passed', 'failed'].includes(report.outcome) &&
+    (report.outcome === 'passed') === (report.passed === report.total && !report.errors.length));
 }
 
 export function browserQaPlan(input) {
